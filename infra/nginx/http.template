@@ -10,6 +10,6 @@ server {
         default_type text/plain;
         try_files $uri =404;
     }
-    location = /_ready { allow 127.0.0.1; deny all; empty_gif; }
+    location = /_ready { allow 127.0.0.1; deny all; ${READY_ACTION}; }
     location / { ${HTTP_ACTION}; }
 }

@@ -110,27 +110,45 @@ function Lessons({
 }) {
   const { state, open, save, notify, today } = useStudio();
   const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState("");
   const { teacher, timezone } = state.me;
   const future = items.filter(
-    (l) => l.status === "planned" && Date.parse(l.start) > Date.now(),
+    (l) =>
+      !l.published &&
+      l.status === "planned" &&
+      Date.parse(l.start) > Date.now(),
   );
   async function swap(first: Lesson, second: Lesson) {
     if (moving) return;
     setMoving(true);
+    setMoveError("");
     try {
-      await save("swap", { first: first.id, second: second.id });
+      await save("swap", {
+        first: first.id,
+        second: second.id,
+        first_revision: first.revision,
+        second_revision: second.revision,
+      });
       notify("Темы поменялись местами");
     } catch (e) {
-      notify(errorText(e));
+      setMoveError(errorText(e));
     } finally {
       setMoving(false);
     }
   }
   return (
     <div className="ui-list">
+      {moveError && (
+        <p className="ui-error" role="alert">
+          {moveError}
+        </p>
+      )}
       {items.map((lesson) => {
         const index = future.indexOf(lesson),
-          day = dayKey(lesson.start, timezone);
+          day = dayKey(lesson.start, timezone),
+          archived = state.students.some(
+            (s) => s.id === lesson.student && s.archived,
+          );
         return (
           <div className="ui-list-row" key={lesson.id}>
             <a className="ui-lesson-row" href={"#lesson/" + lesson.id}>
@@ -163,7 +181,7 @@ function Lessons({
               </div>
               {!teacher && <ChevronRight size={17} />}
             </a>
-            {teacher && (
+            {teacher && !archived && (
               <div className="ui-editors">
                 {reorder && index >= 0 && future.length > 1 && (
                   <>

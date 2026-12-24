@@ -22,9 +22,9 @@ def state(request):
 @endpoint("POST", public=True)
 def command(request, action, data):
     result = account_action(request, action, data)
-    if result is not None:
+    if action == "invite":
         return result
-    return dashboard(request.user)
+    return dashboard(request.user) | (result or {})
 
 
 @endpoint()

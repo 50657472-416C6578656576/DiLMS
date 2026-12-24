@@ -3,6 +3,7 @@ from channels.testing import WebsocketCommunicator
 from config.asgi import application
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.test import Client, TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -56,5 +57,8 @@ class RoomEvents(TransactionTestCase):
             self.assertEqual(await socket.receive_json_from(), {"type": "changed"})
         await database_sync_to_async(disconnect_student)(self.alice.user_id)
         self.assertEqual((await pupil.receive_output())["code"], 4403)
+        await Session.objects.filter(session_key=self.tokens[0]).aupdate(expire_date=timezone.now())
+        await database_sync_to_async(notify)(self.lesson.pk)
+        self.assertEqual((await teacher.receive_output())["code"], 4403)
         await pupil.disconnect()
         await teacher.disconnect()

@@ -10,7 +10,7 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from .http import Invalid, check, flag, number, require, string, throttle, url, zone
+from .http import Invalid, check, check_revision, flag, number, require, string, throttle, url, zone
 from .live import disconnect_student
 from .models import Student, Studio
 
@@ -19,8 +19,12 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def normalized_login(value):
+    return string(User.normalize_username(string(value, 64, True)).lower(), 64, True)
+
+
 def create_user(d):
-    username = string(d["username"], 64, True).lower()
+    username = normalized_login(d["username"])
     try:
         UnicodeUsernameValidator()(username)
     except ValidationError:
@@ -38,7 +42,7 @@ def sign_in(request, action, d):
     throttle(request)
     if action == "login":
         string(d["password"], 128, True)
-        user = authenticate(request, username=string(d["username"], 64).lower(), password=d["password"])
+        user = authenticate(request, username=normalized_login(d["username"]), password=d["password"])
         require(user, "Неверный логин или пароль", 401)
     elif action == "setup":
         token = string(d["token"], 256)
@@ -72,6 +76,7 @@ def sign_in(request, action, d):
         student.invite_digest = ""
         student.expires = None
         student.timezone = zone(d["timezone"])
+        student.profile_version += 1
         student.save()
     login(request, user)
 
@@ -82,15 +87,31 @@ def update_student(d):
         if d.get("id")
         else Student()
     )
+    if s.pk:
+        check_revision(d, s.profile_version, "profile_version")
+        s.profile_version += 1
+    check("archived" not in d, "Для изменения статуса используйте действие в профиле.")
     s.name = string(d["name"], 80, True)
     s.timezone = zone(d["timezone"])
     for key, limit in (("level", 32), ("goal", 5000), ("notes", 12000)):
         setattr(s, key, string(d.get(key, getattr(s, key)), limit))
     s.link = url(d.get("link", s.link))
-    archived = flag(d.get("archived", s.archived))
+    s.save()
+    return s.pk
+
+
+def archive_student(d):
+    from .schedule import cancel_upcoming
+
+    s = get_object_or_404(Student.objects.select_for_update(), pk=number(d["id"]))
+    archived = flag(d["archived"])
     if archived != s.archived:
         s.archived = archived
         s.invite_digest = ""
+        s.expires = None
+        s.profile_version += 1
+        if archived:
+            cancel_upcoming(s)
         if s.user_id:
             u = s.user
             u.is_active = not archived
@@ -107,7 +128,7 @@ def update_student(d):
                 ]
                 Session.objects.filter(pk__in=ids).delete()
                 disconnect_student(u.pk)
-    s.save()
+        s.save(update_fields=["archived", "profile_version", "invite_digest", "expires"])
 
 
 def account_action(request, action, d):
@@ -121,6 +142,8 @@ def account_action(request, action, d):
     site = get_object_or_404(Studio.objects.select_for_update(), pk=1)
     if action == "settings":
         if request.user.pk == site.owner_id:
+            check_revision(d, site.settings_version, "settings_version")
+            site.settings_version += 1
             site.name = string(d["studio"], 80, True)
             site.teacher = string(d["name"], 80, True)
             site.duration = number(d["duration"], 1, 120)
@@ -128,14 +151,20 @@ def account_action(request, action, d):
             site.timezone = zone(d["timezone"])
             site.save()
         else:
-            s = get_object_or_404(Student, user=request.user, archived=False)
+            s = get_object_or_404(Student.objects.select_for_update(), user=request.user, archived=False)
+            check_revision(d, s.profile_version, "settings_version")
             s.name = string(d.get("name", s.name), 80, True)
             s.timezone = zone(d["timezone"])
-            s.save(update_fields=["name", "timezone"])
+            s.profile_version += 1
+            s.save(update_fields=["name", "timezone", "profile_version"])
         return
     require(request.user.pk == site.owner_id)
     if action == "student":
-        update_student(d)
+        student_id = update_student(d)
+        if not d.get("id"):
+            return {"created_id": student_id}
+    elif action == "archive":
+        archive_student(d)
     elif action == "invite":
         s = get_object_or_404(
             Student.objects.select_for_update(), pk=number(d["student"]), archived=False
@@ -149,4 +178,4 @@ def account_action(request, action, d):
     else:
         from .schedule import schedule
 
-        schedule(site, action, d)
+        return schedule(site, action, d)

@@ -2,9 +2,10 @@
 
 import json
 import os
+import re
 from datetime import UTC, datetime
 
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import expect, sync_playwright
 
 BASE = "http://127.0.0.1:5173"
 
@@ -55,6 +56,31 @@ def screenshot(page, name):
         page.screenshot(path=f"test-results/{name}.png", full_page=True, animations="disabled")
 
 
+def stay_in_lesson(page, navigate):
+    current = page.url
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    with page.expect_event("dialog", timeout=5000) as pending:
+        navigate()
+    dialog = pending.value
+    assert dialog.type == "confirm"
+    expect(page).to_have_url(current)
+
+
+def check_stale_lesson_form(teacher, lid):
+    button(teacher, "Изменить занятие · English at work").click()
+    # A second tab hides the lesson while the original form is still open.
+    state = teacher.request.get(BASE + "/api/state/").json()
+    old = next(item for item in state["lessons"] if item["id"] == lid)
+    newer = {**old, "published": False, "date": "2031-02-11", "time": "12:00", "title": "Private"}
+    post(teacher, "lesson", source_timezone="UTC", **newer)
+    teacher.locator("input[name=duration]").fill("75")
+    button(teacher, "Сохранить").click()
+    expect(teacher.get_by_text("Данные уже изменились.", exact=False)).to_be_visible()
+    latest = teacher.request.get(BASE + f"/api/room/{lid}/").json()["lesson"]
+    assert not latest["published"] and latest["title"] == "Private"
+    assert latest["duration"] == 60
+
+
 def run(browser):
     teacher = browser.new_page(viewport={"width": 1360, "height": 850}, timezone_id="UTC")
     assert not teacher.request.get(BASE + "/api/state/").json()["initialized"]
@@ -71,6 +97,7 @@ def run(browser):
     session = post(
         teacher,
         "lesson",
+        source_timezone="UTC",
         date="2031-02-11",
         time="12:00",
         duration=60,
@@ -93,25 +120,46 @@ def run(browser):
     expect(teacher.get_by_text("opens", exact=True)).to_be_visible(timeout=5000)
     teacher.get_by_label("Виден ученику").fill("After doesn’t, use the base form of the verb.")
     teacher.get_by_label("Личные заметки").fill("Обсудить разницу между open и start.")
+    stay_in_lesson(teacher, lambda: teacher.evaluate("history.back()"))
+    expect(teacher.get_by_label("Личные заметки")).to_have_value("Обсудить разницу между open и start.")
     button(teacher, "Сохранить записи").click()
     expect(teacher.get_by_text("Записи сохранены")).to_be_visible()
     expect(pupil.get_by_text("After doesn’t, use the base form of the verb.")).to_be_visible()
-    assert "Обсудить" not in pupil.request.get(BASE + f"/api/room/{lid}/").text()
+    public = pupil.request.get(BASE + f"/api/room/{lid}/").json()
+    assert "private_note" not in public and "accepted" not in public["blocks"][0]
     screenshot(teacher, "lesson")
+    teacher.evaluate("history.back()")
+    expect(teacher).to_have_url(BASE + "/#today")
+    teacher.evaluate("history.forward()")
+    expect(teacher).to_have_url(BASE + f"/#lesson/{lid}")
+    expect(teacher.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
     pupil.reload()
     expect(answer).to_have_value("opens")
     pupil.context.set_offline(True)
     expect(pupil.get_by_text("Нет связи", exact=True)).to_be_visible()
+    answer.fill("edited offline")
+    stay_in_lesson(pupil, lambda: pupil.get_by_role("link", name="Все уроки").click(no_wait_after=True))
+    expect(answer).to_have_value("edited offline")
     pupil.context.set_offline(False)
     expect(pupil.get_by_text("Подключено", exact=True)).to_be_visible(timeout=10000)
+    expect(teacher.get_by_text("edited offline", exact=True)).to_be_visible(timeout=10000)
     button(teacher, "Дать на дом").click()
     button(teacher, "Назначить").click()
     expect(teacher.get_by_text("Ответ ещё не отправлен", exact=True)).to_be_visible()
+    button(teacher, "Изменить срок").click()
+    teacher.get_by_label("Сдать до (необязательно)").fill("2031-02-15")
+    button(teacher, "Сохранить срок").click()
+    expect(pupil.get_by_text(re.compile("До 15 февраля 2031"))).to_be_visible()
     pupil.reload()
-    expect(answer).to_have_value("opens")
+    expect(answer).to_have_value("edited offline")
     button(pupil, "Проверить").click()
     expect(button(pupil, "Проверить ещё раз")).to_be_visible()
+    expect(button(teacher, "Обратная связь")).to_be_visible()
     answer.fill("open")
+    expect(pupil.get_by_text("Сохранено", exact=True)).to_be_visible()
+    expect(button(teacher, "Обратная связь")).to_have_count(0)
+    waiting = teacher.request.get(BASE + f"/api/room/{lid}/").json()["blocks"][0]
+    assert waiting["value"] == "edited offline" and waiting["status"] == "draft"
     button(pupil, "Проверить ещё раз").click()
     expect(pupil.get_by_text("Верно", exact=True).first).to_be_visible()
     expect(answer).to_be_disabled()
@@ -120,14 +168,22 @@ def run(browser):
     assert pupil.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
     screenshot(pupil, "homework")
     post(
-        teacher, "lesson", student=second, title="A weekend away", date="2031-02-11",
-        time="15:30", duration=45, published=True,
+        teacher,
+        "lesson",
+        source_timezone="UTC",
+        student=second,
+        title="A weekend away",
+        date="2031-02-11",
+        time="15:30",
+        duration=45,
+        published=True,
     )
     teacher.clock.set_fixed_time(datetime(2031, 2, 11, 10, 0, tzinfo=UTC))
     teacher.goto(BASE + "/#today")
     teacher.reload()
     expect(teacher.get_by_text("A weekend away", exact=True)).to_be_visible()
     screenshot(teacher, "today")
+    check_stale_lesson_form(teacher, lid)
     print("Three roles, live answers, reload, reconnect, homework and retry passed")
 
 

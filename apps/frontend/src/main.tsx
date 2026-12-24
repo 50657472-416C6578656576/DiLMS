@@ -19,7 +19,8 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import "./style.css";
-import { api } from "./api";
+import { api, ApiError } from "./api";
+import { watchRoute } from "./navigation";
 import { Illustration } from "./Illustration";
 import {
   Brand,
@@ -253,9 +254,15 @@ function Shell({
           ? "calendar"
           : page;
   const save = async (path: string, body: object) => {
-    const updated = await api(path, body);
-    apply(updated);
-    return updated as SignedIn;
+    try {
+      const updated = await api(path, body);
+      apply(updated);
+      return updated as SignedIn;
+    } catch (error) {
+      // Keep the open form intact, but load the current data for the next edit.
+      if (error instanceof ApiError && error.status === 409) await refresh();
+      throw error;
+    }
   };
   useEffect(() => {
     const timer = window.setInterval(() => tick(Date.now()), 30_000);
@@ -367,19 +374,18 @@ function App() {
   }, [apply]);
   useEffect(() => {
     refresh();
-    function change() {
+    const stopWatching = watchRoute(() => {
       setRoute(location.hash.slice(1) || "today");
       refresh();
-    }
+    });
     function focus() {
       if (!document.hidden) refresh();
     }
-    window.addEventListener("hashchange", change);
     window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", focus);
     const timer = window.setInterval(focus, 30_000);
     return () => {
-      window.removeEventListener("hashchange", change);
+      stopWatching();
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", focus);
       clearInterval(timer);

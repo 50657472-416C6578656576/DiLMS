@@ -65,11 +65,20 @@ def edit(m, b, d, files):
             not b.homework and not b.version and not b.attempts.exists(),
             "Блок уже используется. Добавьте новый.",
         )
+        # A first answer might still be in the browser's autosave queue.
+        # Retire its target so that it cannot be saved against a new question.
         snapshot(b)
+        b.archived = True
+        b.save(update_fields=["archived"])
+        b = Block(
+            material=m, position=b.position, file=b.file.name, filename=b.filename, review=b.review
+        )
     else:
         b = Block(material=m, position=m.blocks.count())
     kind = d["kind"]
     check(kind in TYPES)
+    if kind not in EXERCISES:
+        b.review = False
     b.kind = kind
     b.prompt = string(d.get("prompt", ""), 16000, kind != "file")
     b.visible = flag(d.get("visible", False))
@@ -99,6 +108,14 @@ def edit(m, b, d, files):
     b.save()
 
 
+def due_date(value):
+    if not value:
+        return None
+    result = date.fromisoformat(string(value, 10))
+    check(result.isoformat() == value and 2000 <= result.year <= 2100, "Проверьте срок сдачи.")
+    return result
+
+
 def assign(b, d):
     check(b.kind in EXERCISES and b.visible, "Сначала откройте упражнение")
     check(not b.homework, "Это уже домашнее задание")
@@ -112,7 +129,7 @@ def assign(b, d):
     elif b.status in ("submitted", "correct", "accepted"):
         raise Invalid("Для завершённой работы выберите новую попытку")
     b.homework = True
-    b.due = date.fromisoformat(string(d["due"], 10)) if d.get("due") else None
+    b.due = due_date(d.get("due"))
     b.version += 1
     b.status = "draft"
 
@@ -130,6 +147,8 @@ def respond(b, action, d):
         string(value, 16000)
         if b.kind == "choice":
             check(value in b.choices or not value)
+        if b.status == "incorrect" and value != b.value:
+            b.status = "draft"
         b.value = value
     else:
         check(b.value.strip(), "Сначала введите ответ")
@@ -146,6 +165,7 @@ def respond(b, action, d):
             assisted=b.hint_shown,
             homework=b.homework,
         )
+        b.comment = ""
         b.status = "submitted" if correct is None else "correct" if correct else "incorrect"
         if correct is False and b.hint:
             b.hint_shown = True
@@ -202,6 +222,7 @@ def apply(lesson, teacher, action, data, files):
         notify(lesson.id)
         return
     check(b is not None)
+    previous_status = b.status
     if action in ("assign", "feedback"):
         require(number(data["version"], 0) == b.version, "Работа уже изменилась. Сверьте ответы.", 409)
     if action == "delete":
@@ -212,6 +233,10 @@ def apply(lesson, teacher, action, data, files):
         check(b.visible or not b.homework, "Нельзя скрывать назначенную работу")
     elif action == "assign":
         assign(b, data)
+    elif action == "deadline":
+        check(b.homework, "Сначала назначьте домашнее задание.")
+        require(due_date(data["previous_due"]) == b.due, "Срок уже изменён. Сверьте дату.", 409)
+        b.due = due_date(data["due"])
     elif action in ("save", "submit"):
         if not respond(b, action, data):
             return
@@ -226,5 +251,6 @@ def apply(lesson, teacher, action, data, files):
     else:
         raise Invalid("Неизвестная команда")
     b.save()
-    if action != "review" and not (b.homework and action == "save"):
+    private_edit = b.homework and action == "save" and previous_status == b.status
+    if action != "review" and not private_edit:
         notify(lesson.id)

@@ -5,8 +5,10 @@ from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.layers import get_channel_layer
+from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.http import Http404
+from django.utils import timezone
 
 from .queries import accessible
 
@@ -50,6 +52,10 @@ class LessonEvents(AsyncJsonWebsocketConsumer):
 
     @database_sync_to_async
     def permitted(self, user):
+        # Expired database sessions can remain until clearsessions runs.
+        key = self.scope["session"].session_key
+        if not Session.objects.filter(session_key=key, expire_date__gt=timezone.now()).exists():
+            return False
         try:
             accessible(user, self.lid)
         except Http404:
@@ -60,10 +66,7 @@ class LessonEvents(AsyncJsonWebsocketConsumer):
         if event["kind"] == "revoke":
             await self.close(code=4403)
             return
-        # A session may have expired or been revoked after the handshake.
-        session = self.scope["session"]
-        still_active = await database_sync_to_async(session.exists)(session.session_key)
-        if not still_active or not await self.permitted(self.scope["user"]):
+        if not await self.permitted(self.scope["user"]):
             await self.close(code=4403)
             return
         await self.send_json({"type": "changed"})

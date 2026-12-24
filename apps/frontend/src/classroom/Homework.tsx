@@ -1,17 +1,21 @@
 import { useState, type FormEvent } from "react";
 import { CircleCheck, RotateCcw } from "lucide-react";
 import { editable } from "./Answer";
-import { ErrorBox, BusyButton, useOperation, type Command } from "./common";
+import {
+  ErrorBox,
+  BusyButton,
+  dueLabel,
+  useOperation,
+  type Command,
+} from "./common";
 import type { Block } from "../types";
-export function Assign({
-  block: b,
-  command,
-  close,
-}: {
+type Props = {
   block: Block;
   command: Command;
   close: () => void;
-}) {
+};
+
+export function Assign({ block: b, command, close }: Props) {
   const { busy, run, error } = useOperation();
   const [version, setVersion] = useState(b.version);
   const finished = !editable(b);
@@ -54,7 +58,7 @@ export function Assign({
       </div>
       <label>
         Сдать до (необязательно)
-        <input type="date" name="due" />
+        <input type="date" name="due" min="2000-01-01" max="2100-12-31" />
       </label>
       <small>
         Предыдущие попытки сохранятся. Ввод дома виден только ученику до
@@ -85,15 +89,79 @@ export function Assign({
   );
 }
 
-export function Feedback({
-  block: b,
-  command,
-  close,
-}: {
-  block: Block;
-  command: Command;
-  close: () => void;
-}) {
+export function Deadline({ block: b, command, close }: Props) {
+  const { busy, run, error } = useOperation();
+  const [previousDue, setPreviousDue] = useState(b.due);
+  const [due, setDue] = useState(b.due);
+  const conflict = previousDue !== b.due;
+  function save(e: FormEvent) {
+    e.preventDefault();
+    if (conflict || due === previousDue) return;
+    void run(async () => {
+      await command("deadline", { id: b.id, previous_due: previousDue, due });
+      close();
+    });
+  }
+  return (
+    <form className="cr-alert cr-stack" onSubmit={save}>
+      <label>
+        Сдать до (необязательно)
+        <input
+          type="date"
+          name="due"
+          value={due}
+          min="2000-01-01"
+          max="2100-12-31"
+          disabled={busy}
+          onChange={(e) => setDue(e.target.value)}
+        />
+      </label>
+      {conflict ? (
+        <div role="alert" className="cr-between">
+          Срок изменился в другой вкладке. Сейчас{" "}
+          {b.due ? "до " + dueLabel(b.due) : "без срока"}.
+          <button
+            type="button"
+            className="cr-button"
+            onClick={() => setPreviousDue(b.due)}
+          >
+            Учесть изменения
+          </button>
+        </div>
+      ) : (
+        <ErrorBox message={error} />
+      )}
+      <div className="cr-row">
+        <button
+          className="cr-button cr-primary"
+          disabled={busy || conflict || due === previousDue}
+        >
+          {busy ? "Сохраняем…" : "Сохранить срок"}
+        </button>
+        {due && (
+          <button
+            type="button"
+            className="cr-button"
+            disabled={busy}
+            onClick={() => setDue("")}
+          >
+            Убрать срок
+          </button>
+        )}
+        <button
+          type="button"
+          className="cr-button"
+          disabled={busy}
+          onClick={close}
+        >
+          Отмена
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function Feedback({ block: b, command, close }: Props) {
   const { busy, run, error } = useOperation();
   const [version, setVersion] = useState(b.version);
   const [comment, setComment] = useState(b.attempts.at(-1)?.comment ?? "");

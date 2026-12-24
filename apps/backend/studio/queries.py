@@ -15,6 +15,7 @@ def lesson_row(obj, teacher, count):
         "call_url": obj.link or obj.student.link,
         "status": obj.status,
         "published": obj.material.published,
+        "revision": obj.revision,
         "blocks": count,
     }
 
@@ -24,6 +25,7 @@ def student_row(obj, teacher, previous):
         "id": obj.pk,
         "name": obj.name,
         "level": obj.level,
+        "profile_version": obj.profile_version,
         "goal": obj.goal,
         "timezone": obj.timezone,
         "link": obj.link if teacher else "",
@@ -66,6 +68,7 @@ def dashboard(user):
         blocks = blocks.filter(homework=True, visible=True, material__published=True)
     state["me"] = {
         "id": user.pk,
+        "settings_version": site.settings_version if teacher else student.profile_version,
         "username": user.username,
         "name": name,
         "timezone": tz,

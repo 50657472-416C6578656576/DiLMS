@@ -13,6 +13,9 @@ export function useRoom(
   const [connected, setConnected] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   const readGeneration = useRef(0);
+  const reading = useRef<ReturnType<Load> | null>(null);
+  const queued = useRef(false);
+  const lastTasks = useRef<string | undefined>(undefined);
   const pending = useRef(0);
   const stale = useRef(false);
   const mounted = useRef(false);
@@ -21,46 +24,83 @@ export function useRoom(
     onChange.current = onRefresh;
   }, [onRefresh]);
   const route = (preview ? "preview/" : "room/") + lessonId;
-  const load = useCallback<Load>(async () => {
-    const generation = ++readGeneration.current;
-    try {
-      const result = await api<Room>(route);
-      if (!mounted.current || generation !== readGeneration.current) return;
-      if (pending.current) {
-        stale.current = true;
-        return;
-      }
+  const accept = useCallback(
+    (result: Room, refresh = false) => {
       setRoom(result);
       setError("");
       setOffline(false);
-      return result;
-    } catch (e) {
-      if (!mounted.current || generation !== readGeneration.current) return;
-      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
-        setError(e.message);
-        setRoom(undefined);
-      } else {
-        setOffline(true);
-        setError(errorText(e));
+      if (preview) return;
+      // Saving the first correction changes an incorrect answer back to a draft.
+      // Refresh the dashboard on that transition, not on every keystroke.
+      const tasks = JSON.stringify(
+        result.blocks
+          .filter((b) => b.homework || b.review)
+          .map((b) => [
+            b.id,
+            b.status,
+            b.due,
+            b.review,
+            b.attempts.length,
+            b.comment,
+          ]),
+      );
+      if (
+        refresh ||
+        (lastTasks.current !== undefined && lastTasks.current !== tasks)
+      )
+        void onChange.current().catch(() => {});
+      lastTasks.current = tasks;
+    },
+    [preview],
+  );
+  const load = useCallback<Load>(async () => {
+    // A slow GET still gets to paint. Collapse invalidations into one follow-up.
+    if (pending.current || reading.current) {
+      queued.current = true;
+      return reading.current ?? undefined;
+    }
+    queued.current = false;
+    const generation = readGeneration.current;
+    async function read() {
+      try {
+        const result = await api<Room>(route);
+        if (!mounted.current || generation !== readGeneration.current) return;
+        accept(result);
+        return result;
+      } catch (e) {
+        if (!mounted.current || generation !== readGeneration.current) return;
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+          setError(e.message);
+          setRoom(undefined);
+        } else {
+          setOffline(true);
+          setError(errorText(e));
+        }
+      } finally {
+        if (generation === readGeneration.current) {
+          reading.current = null;
+          if (queued.current && mounted.current) void load();
+        }
       }
     }
-  }, [route]);
+    reading.current = read();
+    return reading.current;
+  }, [route, accept]);
   const command = useCallback<Command>(
     async (action, payload) => {
       if (preview)
         throw new ApiError(403, "В предпросмотре нельзя менять урок.");
       // Concurrent POST responses can describe different snapshots. Reconcile last.
       readGeneration.current++;
+      reading.current = null;
       if (pending.current) stale.current = true;
       pending.current++;
       try {
         const result = await api<Room>(route + "/" + action, payload);
         if (mounted.current) {
-          if (!stale.current) setRoom(result);
-          setOffline(false);
-          setError("");
-          if (!["save", "hint"].includes(action))
-            void onChange.current().catch(() => {});
+          const refresh = !["save", "hint"].includes(action);
+          if (!stale.current) accept(result, refresh);
+          else if (refresh) void onChange.current().catch(() => {});
         }
         return result;
       } catch (e) {
@@ -68,13 +108,17 @@ export function useRoom(
           stale.current = true;
         throw e;
       } finally {
-        if (!--pending.current && stale.current && mounted.current) {
+        if (
+          !--pending.current &&
+          (stale.current || queued.current) &&
+          mounted.current
+        ) {
           stale.current = false;
           void load();
         }
       }
     },
-    [load, preview, route],
+    [accept, load, preview, route],
   );
   useEffect(() => {
     mounted.current = true;
@@ -144,6 +188,7 @@ export function useRoom(
       active = false;
       mounted.current = false;
       readGeneration.current++;
+      reading.current = null;
       clearInterval(poll);
       clearInterval(reconcile);
       clearTimeout(reconnect);

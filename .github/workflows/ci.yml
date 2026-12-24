@@ -76,24 +76,47 @@ jobs:
   containers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      COMPOSE_FILE: compose.yaml:infra/compose.ci.yaml
+      COMPOSE_PROJECT_NAME: dilms-ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Boot the stack and validate recovery
+      - name: Check HTTP-01 bootstrap before TLS issuance
         run: |
           ./infra/init-env.sh localhost 8443
+          mkdir -p "$RUNNER_TEMP/dilms-acme/.well-known/acme-challenge" "$RUNNER_TEMP/dilms-tls/live/dilms"
+          echo first-issuance > "$RUNNER_TEMP/dilms-acme/.well-known/acme-challenge/probe"
           docker compose config --quiet
-          docker compose up --wait --wait-timeout 150 --build -d
-          docker compose exec -T backend python manage.py shell --verbosity 0 <<'PY'
-          from django.core.files.base import ContentFile
-          from studio.models import Block, Material
-          lesson = Material.objects.create(title="Restore test")
-          Block.objects.create(material=lesson, position=1, kind="file", prompt="Test",
-                               file=ContentFile(b"test attachment", name="fixture.txt"))
-          PY
-          ./infra/restore-drill.sh "$(./infra/backup.sh)" | tee /tmp/recovery.log
-          grep -F '2 studio rows, 1 accessible files.' /tmp/recovery.log
+          docker compose build
+          docker compose up -d --no-deps web
+          curl --retry 5 --retry-all-errors --fail --silent --show-error \
+            http://127.0.0.1/.well-known/acme-challenge/probe | grep -Fx first-issuance
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/)" = 503
+          if docker compose exec -T web wget -q -O /dev/null http://127.0.0.1/_ready; then
+            echo 'nginx reported ready without a certificate' >&2
+            exit 1
+          fi
+      - name: Validate HTTPS, frontend, API and authenticated WebSocket
+        run: |
+          cert="$RUNNER_TEMP/dilms-tls/live/dilms"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
+            -addext 'subjectAltName=DNS:localhost' -keyout "$cert/privkey.pem" -out "$cert/fullchain.pem"
+          docker compose up -d --wait --wait-timeout 150 --force-recreate web
+          curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/ | grep -F 'id="root"'
+          curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/api/health/ | \
+            python3 -c 'import json, sys; assert json.load(sys.stdin) == {"ok": True}'
+          docker compose exec -T -e DILMS_CI_CERT="$(cat "$cert/fullchain.pem")" \
+            backend python manage.py shell --verbosity 0 < infra/ci_stack.py
+      - name: Verify database, current and historical attachments
+        run: |
+          snapshot=$(./infra/backup.sh)
+          ./infra/restore-drill.sh "$snapshot" | tee "$RUNNER_TEMP/recovery.log"
+          grep -F 'Current files: 1. Historical files: 1.' "$RUNNER_TEMP/recovery.log"
       - name: Diagnostics
         if: failure()
         run: docker compose logs --tail 60 web backend db

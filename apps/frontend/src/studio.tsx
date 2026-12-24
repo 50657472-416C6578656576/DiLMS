@@ -158,7 +158,7 @@ export function useSubmit(handler: (form: FormData) => Promise<void>) {
       setBusy(false);
     }
   }
-  return { error, busy, submit };
+  return { error, busy, submit, clearError: () => setError("") };
 }
 export function Message({ error }: { error: string }) {
   return error ? (

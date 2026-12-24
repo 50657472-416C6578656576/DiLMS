@@ -20,7 +20,7 @@ class Registration(TestCase):
 
     def test_setup_invite_archive(self):
         creds = {
-            "username": "teacher",
+            "username": "Ｔｅａｃｈｅｒ",
             "password": "test-only-pass",
             "name": "Instructor",
             "studio": "Tea",
@@ -36,9 +36,10 @@ class Registration(TestCase):
         self.assertEqual(
             post(Client(), "setup", **creds, token="example-setup-token-for-tests-only").status_code, 403
         )
-        student = post(self.client, "student", name="Anna", timezone="UTC", notes="secret").json()[
-            "students"
-        ][0]
+        self.assertEqual(post(Client(), "login", **creds).status_code, 200)
+        created = post(self.client, "student", name="Anna", timezone="UTC", notes="secret").json()
+        student = created["students"][0]
+        self.assertEqual(created["created_id"], student["id"])
         pk = student["id"]
         old = post(self.client, "invite", student=pk).json()["token"]
         new = post(self.client, "invite", student=pk).json()["token"]
@@ -50,10 +51,10 @@ class Registration(TestCase):
         self.assertNotContains(response, "secret")
         self.assertEqual(post(Client(), "join", **join, token=new).status_code, 403)
         self.assertEqual(post(pupil, "student", name="any").status_code, 403)
-        self.assertEqual(post(self.client, "student", **{**student, "archived": True}).status_code, 200)
+        self.assertEqual(post(self.client, "archive", id=pk, archived=True).status_code, 200)
         self.assertIsNone(pupil.get("/api/state/").json()["me"])
         self.assertEqual(post(pupil, "login", **join).status_code, 401)
-        post(self.client, "student", **student)
+        post(self.client, "archive", id=pk, archived=False)
         self.assertIsNone(pupil.get("/api/state/").json()["me"])
         self.assertEqual(post(pupil, "login", **join).status_code, 200)
 
@@ -160,6 +161,38 @@ class Cycle(TestCase):
         b = self.get_room(self.pupil).json()["blocks"][0]
         self.assertEqual((b["value"], b["class_answer"]), ("", "started in class"))
 
+    def test_edit_retires_old_answer_target_and_keeps_order(self):
+        self.show()
+        Block.objects.create(material=self.lesson.material, position=1, kind="text", prompt="Next")
+        result = self.send(
+            self.client, "block", kind="gap", prompt="They ___", accepted=["go"], visible=True
+        )
+        current, following = result.json()["blocks"]
+        self.assertNotEqual(current["id"], self.bid)
+        self.assertEqual(following["prompt"], "Next")
+        self.assertEqual(self.send(self.pupil, "save", value="opens", version=0).status_code, 404)
+        self.assertEqual(self.get_room(self.pupil).json()["blocks"][0]["value"], "")
+
+    def test_unsubmitted_retry_cannot_be_graded(self):
+        self.show()
+        self.send(self.client, "assign", version=0)
+        self.send(self.pupil, "save", value="opens", version=1)
+        self.send(self.pupil, "submit", version=2, request_id="initial")
+        self.send(self.pupil, "save", value="Private retry", version=3)
+        block = self.get_room(self.client).json()["blocks"][0]
+        self.assertEqual(block["status"], "draft")
+        self.assertEqual(block["value"], "opens")
+        self.assertEqual(
+            self.send(self.client, "feedback", version=4, comment="Wait", redo=False).status_code, 400
+        )
+        self.send(self.pupil, "submit", version=4, request_id="retry")
+        self.send(self.client, "feedback", version=5, comment="Try again", redo=True)
+        self.send(self.pupil, "save", value="open", version=6)
+        result = self.send(self.pupil, "submit", version=7, request_id="final").json()["blocks"][0]
+        self.assertEqual(result["status"], "correct")
+        self.assertEqual(result["comment"], "")
+        self.assertEqual(result["attempts"][1]["comment"], "Try again")
+
     def test_notes_and_files(self):
         self.send(
             self.client, "notes", summary="Class summary", private_note="Teacher only", note_version=0
@@ -191,12 +224,15 @@ class Cycle(TestCase):
         data = {
             "student": self.student.pk,
             "month": "2027-02",
+            "source_timezone": "Asia/Almaty",
+            "previous_goal": "",
             "goal": "Updates",
             "weekdays": [1, 3],
             "time": "12:00",
             "duration": 60,
         }
         self.assertEqual(post(self.client, "plan", **data).status_code, 200)
+        data["previous_goal"] = data["goal"]
         self.assertEqual(post(self.client, "plan", **data).status_code, 409)
         monthly = Lesson.objects.filter(start__year=2027).order_by("start")
         self.assertEqual(monthly.count(), 8)
@@ -205,6 +241,8 @@ class Cycle(TestCase):
         change = {
             "student": self.student.pk,
             "id": monthly[2].pk,
+            "source_timezone": "Asia/Almaty",
+            "revision": 0,
             "title": "Updates",
             "date": "2027-02-10",
             "time": "12:00",
@@ -213,6 +251,7 @@ class Cycle(TestCase):
         }
         delta = post(self.client, "lesson", **change)
         self.assertEqual(delta.status_code, 200)
+        change["revision"] = 1
         self.assertEqual(monthly.filter(duration=60).count(), 7)
         self.assertEqual(
             post(self.client, "lesson", **{**change, "date": "2027-02-11"}).status_code, 409
@@ -226,8 +265,141 @@ class Cycle(TestCase):
             duration=60,
             material=Material.objects.create(title="Dialog"),
         )
-        self.assertEqual(
-            post(self.client, "swap", first=self.lesson.pk, second=later.pk).status_code, 200
+        swap = {"first": self.lesson.pk, "second": later.pk, "first_revision": 0, "second_revision": 0}
+        self.assertEqual(post(self.client, "swap", **swap).status_code, 400)
+        Material.objects.filter(pk__in=[self.lesson.material_id, later.material_id]).update(
+            published=False
         )
+        self.assertEqual(post(self.client, "swap", **swap).status_code, 200)
+        self.assertEqual(post(self.client, "swap", **swap).status_code, 409)
         self.lesson.refresh_from_db()
         self.assertEqual(self.lesson.material.title, "Dialog")
+
+    def test_schedule_edit_from_another_tab_cannot_republish(self):
+        data = {
+            "id": self.lesson.pk,
+            "source_timezone": "Asia/Almaty",
+            "student": self.student.pk,
+            "title": "Private",
+            "date": "2031-02-11",
+            "time": "12:00",
+            "duration": 60,
+            "published": False,
+            "revision": 0,
+        }
+        changed = post(self.client, "lesson", **data)
+        self.assertEqual(changed.status_code, 200)
+        self.assertEqual(changed.json()["lessons"][0]["revision"], 1)
+        stale = {**data, "title": "Original", "duration": 30, "published": True}
+        self.assertEqual(post(self.client, "lesson", **stale).status_code, 409)
+        self.assertEqual(self.get_room(self.pupil).status_code, 404)
+        self.assertEqual(self.get_room(self.client).json()["lesson"]["title"], "Private")
+
+    def test_archive_releases_time_without_overwriting_student_or_history(self):
+        pk = self.student.pk
+        data = {"id": pk, "name": "Anna", "timezone": "UTC", "notes": "Latest", "profile_version": 0}
+        self.assertEqual(post(self.client, "student", **data).status_code, 200)
+        self.assertEqual(post(self.client, "student", **{**data, "notes": "Old"}).status_code, 409)
+        past = Lesson.objects.create(
+            student=self.student,
+            material=Material.objects.create(title="Past"),
+            start=datetime(2020, 1, 1, tzinfo=UTC),
+            duration=60,
+            status="completed",
+        )
+        self.assertEqual(post(self.pupil, "archive", id=pk, archived=True).status_code, 403)
+        self.assertEqual(post(self.client, "archive", id=pk, archived=True).status_code, 200)
+        self.student.refresh_from_db()
+        self.lesson.refresh_from_db()
+        past.refresh_from_db()
+        self.assertEqual(self.student.notes, "Latest")
+        self.assertEqual(self.lesson.status, "cancelled")
+        self.assertEqual(self.lesson.changes[-1]["status"], "planned")
+        self.assertEqual(past.status, "completed")
+        other = Student.objects.exclude(pk=pk).get()
+        new = post(
+            self.client,
+            "lesson",
+            student=other.pk,
+            source_timezone="Asia/Almaty",
+            title="Replacement",
+            date="2031-01-01",
+            time="05:00",
+            duration=60,
+        )
+        self.assertEqual(new.status_code, 200)
+        self.assertEqual(new.json()["created_id"], Lesson.objects.get(student=other).pk)
+        self.assertEqual(post(self.client, "archive", id=pk, archived=False).status_code, 200)
+        self.lesson.refresh_from_db()
+        self.assertEqual(self.lesson.status, "cancelled")
+
+    def test_deadline_is_independent_of_an_in_progress_answer(self):
+        self.show()
+        self.send(self.client, "assign", version=0)
+        self.send(self.pupil, "save", value="Private homework", version=1)
+        data = {"previous_due": "", "due": "2031-02-10"}
+        self.assertEqual(self.send(self.pupil, "deadline", **data).status_code, 403)
+        updated = self.send(self.client, "deadline", **data)
+        self.assertEqual(updated.status_code, 200)
+        self.assertNotContains(updated, "Private homework")
+        self.assertEqual(self.send(self.client, "deadline", **data).status_code, 409)
+        self.assertEqual(self.get_room(self.pupil).json()["blocks"][0]["due"], data["due"])
+        self.assertEqual(
+            self.send(self.pupil, "submit", version=2, request_id="submitted").status_code, 200
+        )
+        self.assertEqual(
+            self.send(self.client, "deadline", previous_due=data["due"], due="").status_code, 200
+        )
+        self.assertEqual(Attempt.objects.get().value, "Private homework")
+
+    def test_outdated_settings_and_calendar_context(self):
+        state = self.pupil.get("/api/state/").json()
+        pk = self.student.pk
+        post(self.client, "student", id=pk, name="New name", timezone="UTC", profile_version=0)
+        stale = post(
+            self.pupil,
+            "settings",
+            name="Anna",
+            timezone="Asia/Tokyo",
+            settings_version=state["me"]["settings_version"],
+        )
+        self.assertEqual(stale.status_code, 409)
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.name, "New name")
+        plan = {
+            "student": pk,
+            "month": "2031-02",
+            "goal": "Speaking",
+            "previous_goal": "",
+            "source_timezone": "Asia/Almaty",
+            "weekdays": [],
+        }
+        self.assertEqual(post(self.client, "plan", **plan).status_code, 200)
+        self.assertEqual(post(self.client, "plan", **{**plan, "goal": ""}).status_code, 409)
+        settings = {
+            "studio": "English",
+            "name": "Tutor",
+            "timezone": "UTC",
+            "duration": 60,
+            "mascot": True,
+            "settings_version": 0,
+        }
+        self.assertEqual(post(self.client, "settings", **settings).status_code, 200)
+        self.assertEqual(post(self.client, "settings", **settings).status_code, 409)
+        self.assertEqual(
+            post(self.client, "plan", **{**plan, "previous_goal": "Speaking"}).status_code, 409
+        )
+        move = post(
+            self.client,
+            "lesson",
+            student=pk,
+            id=self.lesson.pk,
+            revision=0,
+            date="2031-01-02",
+            time="12:00",
+            duration=60,
+            title="Changed",
+            source_timezone="Asia/Almaty",
+        )
+        self.assertEqual(move.status_code, 409)
+        self.assertEqual(Lesson.objects.get(pk=self.lesson.pk).start, self.lesson.start)

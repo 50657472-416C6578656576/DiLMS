@@ -5,13 +5,13 @@ from zoneinfo import ZoneInfo
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from .http import Invalid, check, flag, number, string, url
+from .http import Invalid, check, check_revision, flag, number, require, string, url
 from .live import notify
 from .models import Lesson, Material, Plan, Student
 
 
 def instant(day, clock, tz):
-    local = datetime.strptime(f"{day} {clock}", "%Y-%m-%d %H:%M")
+    local = datetime.strptime(f"{string(day, 10)} {string(clock, 5)}", "%Y-%m-%d %H:%M")
     check(2000 <= local.year <= 2100, "Дата вне допустимого диапазона")
     z = ZoneInfo(tz)
     aware = local.replace(tzinfo=z)
@@ -38,10 +38,15 @@ def available(start, duration, exclude=None):
 def plan_month(site, student, d):
     month = string(d["month"], 7, True)
     base = datetime.strptime(month, "%Y-%m")
-    check(base.strftime("%Y-%m") == month)
-    Plan.objects.update_or_create(
-        student=student, month=month, defaults={"goal": string(d.get("goal", ""))}
+    check(2000 <= base.year <= 2100 and base.strftime("%Y-%m") == month)
+    plan, _ = Plan.objects.get_or_create(student=student, month=month)
+    require(
+        plan.goal == d.get("previous_goal"),
+        "Цель месяца уже изменилась. Откройте план заново и проверьте цель.",
+        409,
     )
+    plan.goal = string(d["goal"])
+    plan.save(update_fields=["goal"])
     days = d["weekdays"]
     topics = d.get("topics", [])
     check(isinstance(days, list) and isinstance(topics, list))
@@ -55,11 +60,34 @@ def plan_month(site, student, d):
         if day.month == base.month and day.weekday() in selected
     ]
     for i, day in enumerate(dates):
-        start = instant(day, d["time"], site.timezone)
+        start = instant(day.isoformat(), d["time"], site.timezone)
         available(start, duration)
         title = string(topics[i], 240) if i < len(topics) else ""
         material = Material.objects.create(title=title or f"Урок {i + 1}", published=False)
         Lesson.objects.create(student=student, material=material, start=start, duration=duration)
+
+
+def record_change(lesson):
+    lesson.changes.append(
+        {
+            "at": timezone.now().isoformat(),
+            "start": lesson.start.isoformat(),
+            "duration": lesson.duration,
+            "status": lesson.status,
+        }
+    )
+
+
+def cancel_upcoming(student):
+    upcoming = Lesson.objects.select_for_update().filter(
+        student=student, start__gt=timezone.now(), status="planned"
+    )
+    for lesson in upcoming:
+        record_change(lesson)
+        lesson.status = "cancelled"
+        lesson.revision += 1
+        lesson.save(update_fields=["status", "revision", "changes"])
+        notify(lesson.pk)
 
 
 def swap(d):
@@ -68,7 +96,11 @@ def swap(d):
         for k in ("first", "second")
     ]
     check(a.student_id == b.student_id and a.pk != b.pk)
+    check(not a.student.archived, "Сначала восстановите профиль ученика.")
+    check_revision(d, a.revision, "first_revision")
+    check_revision(d, b.revision, "second_revision")
     for lsn in (a, b):
+        check(not lsn.material.published, "Переставлять можно только неопубликованные темы.")
         check(
             lsn.status == "planned" and lsn.start > timezone.now(),
             "Переставлять можно только будущие занятия.",
@@ -83,7 +115,8 @@ def swap(d):
         )
     a.material_id, b.material_id = b.material_id, a.material_id
     for lsn in (a, b):
-        lsn.save(update_fields=["material"])
+        lsn.revision += 1
+        lsn.save(update_fields=["material", "revision"])
         notify(lsn.id)
 
 
@@ -92,6 +125,11 @@ def schedule(site, action, d):
         return swap(d)
     if action not in ("plan", "lesson"):
         raise Invalid("Действие не найдено", 404)
+    require(
+        d.get("source_timezone") == site.timezone,
+        "Часовой пояс студии изменился. Откройте форму заново и проверьте время.",
+        409,
+    )
     student = get_object_or_404(Student, pk=number(d["student"]), archived=False)
     if action == "plan":
         return plan_month(site, student, d)
@@ -102,21 +140,16 @@ def schedule(site, action, d):
     check(status in ("planned", "completed", "cancelled", "missed"))
     if d.get("id"):
         obj = get_object_or_404(Lesson.objects.select_for_update(), pk=number(d["id"]), student=student)
+        check_revision(d, obj.revision)
+        obj.revision += 1
         if (obj.start, obj.duration, obj.status) != (start, duration, status):
-            obj.changes.append(
-                {
-                    "at": timezone.now().isoformat(),
-                    "start": obj.start.isoformat(),
-                    "duration": obj.duration,
-                    "status": obj.status,
-                }
-            )
+            record_change(obj)
     else:
         obj = Lesson(student=student, material=Material())
     if status != "cancelled":
         available(start, duration, obj.pk)
     obj.material.title = title
-    obj.material.published = flag(d.get("published", True))
+    obj.material.published = flag(d.get("published", obj.material.published))
     obj.material.save()
     obj.start = start
     obj.duration = duration
@@ -124,3 +157,5 @@ def schedule(site, action, d):
     obj.link = url(d.get("link", ""))
     obj.save()
     notify(obj.pk)
+    if not d.get("id"):
+        return {"created_id": obj.pk}

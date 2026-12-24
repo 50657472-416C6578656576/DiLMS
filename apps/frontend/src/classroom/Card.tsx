@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  CalendarDays,
   Check,
   Eye,
   EyeOff,
@@ -25,7 +26,7 @@ import {
   useOperation,
 } from "./common";
 import { BlockEditor } from "./BlockEditor";
-import { Assign, Feedback } from "./Homework";
+import { Assign, Deadline, Feedback } from "./Homework";
 import type { Block } from "../types";
 function Material({ block: b }: { block: Block }) {
   if (b.kind === "link" && linked(b.url)) {
@@ -111,6 +112,7 @@ export function Card({
   const [panel, setPanel] = useState<
     "edit" | "delete" | "assign" | "feedback" | null
   >(null);
+  const [editingDue, setEditingDue] = useState(false);
   const allowEdit = !b.homework && !b.version && !b.attempts.length;
   const exercise = isExercise(b.kind);
   const reviewable = ["submitted", "correct", "incorrect", "accepted"].includes(
@@ -273,7 +275,7 @@ export function Card({
               <p className="cr-copy">{b.class_answer}</p>
             </details>
           )}
-          {b.comment && (
+          {b.status !== "draft" && b.comment && (
             <div className="cr-alert cr-copy">
               <strong>Комментарий преподавателя</strong>
               <p>{b.comment}</p>
@@ -361,6 +363,16 @@ export function Card({
                     Дать на дом
                   </button>
                 )}
+                {b.homework && !editingDue && (
+                  <button
+                    className="cr-button"
+                    disabled={busy}
+                    onClick={() => setEditingDue(true)}
+                  >
+                    <CalendarDays size={15} />
+                    Изменить срок
+                  </button>
+                )}
                 {reviewable &&
                   b.status !== "submitted" &&
                   panel !== "feedback" && (
@@ -397,6 +409,13 @@ export function Card({
           </div>
           {panel === "assign" && b.visible && !b.homework && (
             <Assign block={b} command={command} close={close} />
+          )}
+          {b.homework && editingDue && (
+            <Deadline
+              block={b}
+              command={command}
+              close={() => setEditingDue(false)}
+            />
           )}
           {b.homework && !published && (
             <p className="cr-alert">

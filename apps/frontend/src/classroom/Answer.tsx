@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lightbulb, Send } from "lucide-react";
 import { ApiError } from "../api";
+import { useUnsavedChanges } from "../navigation";
 import type { Block } from "../types";
 import {
   ErrorBox,
@@ -30,6 +31,7 @@ function useDraft({ block, command, load }: DraftProps) {
   const firstKeystroke = useRef(0);
   const submission = useRef<string | null>(null);
   const { id } = block;
+  useUnsavedChanges(phase !== "idle" && phase !== "saved");
 
   function sync(remote: Block) {
     if (remote.version <= saved.current.version) return;
@@ -103,40 +105,18 @@ function useDraft({ block, command, load }: DraftProps) {
   }, [id, command, load]);
 
   useEffect(() => {
-    function leave(event: BeforeUnloadEvent) {
-      if (local.current !== saved.current.value || saving.current) {
-        event.preventDefault();
-        event.returnValue = true;
-      }
-    }
-    function navigate(event: MouseEvent) {
-      if (!(event.target instanceof Element) || event.defaultPrevented) return;
-      const link = event.target.closest("a");
-      if (
-        link?.target !== "_blank" &&
-        link?.hash &&
-        (conflict.current || !navigator.onLine) &&
-        local.current !== saved.current.value &&
-        !window.confirm("Выйти из урока без сохранения ответа?")
-      )
-        event.preventDefault();
-    }
     function retry() {
       if (local.current !== saved.current.value) void flush();
     }
     function hide() {
       if (document.hidden) retry();
     }
-    window.addEventListener("beforeunload", leave);
     window.addEventListener("online", retry);
     document.addEventListener("visibilitychange", hide);
-    document.addEventListener("click", navigate, true);
     return () => {
       clearTimeout(timer.current);
-      window.removeEventListener("beforeunload", leave);
       window.removeEventListener("online", retry);
       document.removeEventListener("visibilitychange", hide);
-      document.removeEventListener("click", navigate, true);
       if (!conflict.current && editable(saved.current)) retry();
     };
   }, [flush]);
@@ -328,7 +308,9 @@ export function Answer({ block: b, command, load }: DraftProps) {
               ? "Отправляем…"
               : b.kind === "open"
                 ? "Сдать на проверку"
-                : b.status === "incorrect"
+                : b.attempts.some(
+                      (a) => a.homework === b.homework && a.correct === false,
+                    )
                   ? "Проверить ещё раз"
                   : "Проверить"}
           </button>

@@ -1,0 +1,6 @@
+# Compose merges bind mounts by container target. Nothing under the runner's /etc is mounted.
+services:
+  web:
+    volumes:
+      - "${RUNNER_TEMP:?Requires a disposable CI runner}/dilms-tls:/etc/letsencrypt:ro"
+      - "${RUNNER_TEMP:?Requires a disposable CI runner}/dilms-acme:/var/www/letsencrypt:ro"

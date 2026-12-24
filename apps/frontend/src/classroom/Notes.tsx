@@ -1,7 +1,8 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Check, LockKeyhole, NotebookPen } from "lucide-react";
 import { ErrorBox, useOperation, type Command } from "./common";
 import { Panda } from "./Panda";
+import { useUnsavedChanges } from "../navigation";
 import type { Room } from "../types";
 export function Notes({
   room,
@@ -17,6 +18,7 @@ export function Notes({
   const [saved, setSaved] = useState(false);
   const data = draft ?? room;
   const conflict = draft && draft.note_version !== room.note_version;
+  useUnsavedChanges(!!draft);
   function field(
     key: "summary" | "private_note" | "continuation" | "revision",
     label: string,
@@ -56,29 +58,6 @@ export function Notes({
       setSaved(true);
     });
   }
-  useEffect(() => {
-    if (!draft) return;
-    function leave(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    function navigate(event: MouseEvent) {
-      if (!(event.target instanceof Element)) return;
-      const link = event.target.closest("a");
-      if (
-        link?.target !== "_blank" &&
-        link?.hash &&
-        !window.confirm("Выйти из урока без сохранения заметок?")
-      )
-        event.preventDefault();
-    }
-    window.addEventListener("beforeunload", leave);
-    document.addEventListener("click", navigate, true);
-    return () => {
-      window.removeEventListener("beforeunload", leave);
-      document.removeEventListener("click", navigate, true);
-    };
-  }, [draft]);
   return (
     <form className="cr-stack" onSubmit={save}>
       <section className="cr-panel cr-stack">

@@ -1,5 +1,6 @@
 export type Me = {
   id: number;
+  settings_version: number;
   username: string;
   name: string;
   teacher: boolean;
@@ -7,6 +8,7 @@ export type Me = {
 };
 export type Student = {
   id: number;
+  profile_version: number;
   name: string;
   level: string;
   goal: string;
@@ -21,6 +23,7 @@ export type Student = {
 export type Plan = { student: number; month: string; goal: string };
 export type Lesson = {
   id: number;
+  revision: number;
   student: number;
   title: string;
   start: string;
@@ -45,6 +48,7 @@ export type Task = {
   comment: string;
 };
 export type State = {
+  created_id?: number;
   initialized: boolean;
   studio: string;
   mascot: boolean;

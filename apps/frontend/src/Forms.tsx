@@ -72,29 +72,38 @@ function Duration({ value }: { value: number }) {
 }
 function StudentSelect({
   student,
-  disabled = false,
+  onChange,
 }: {
-  student?: number;
-  disabled?: boolean;
+  student: number;
+  onChange?: (id: number) => void;
 }) {
   const { state } = useStudio();
+  const active = state.students.filter((s) => !s.archived);
+  const available = active.some((s) => s.id === student);
   return (
     <label>
       Ученик
       <select
         name="student"
-        defaultValue={student}
+        value={available ? student : ""}
+        onChange={(e) => onChange?.(Number(e.target.value))}
         required
-        disabled={disabled}
+        disabled={!onChange}
       >
-        {state.students
-          .filter((s) => !s.archived || s.id === student)
-          .map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
+        {!available && (
+          <option value="" disabled>
+            Ученик в архиве
+          </option>
+        )}
+        {active.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
       </select>
+      {!available && (
+        <small>Выберите активного ученика или восстановите профиль.</small>
+      )}
     </label>
   );
 }
@@ -104,15 +113,14 @@ function Enrollment({ student }: { student?: Student }) {
     const fresh = await save("student", {
       ...Object.fromEntries(form),
       id: student?.id,
+      profile_version: student?.profile_version,
     });
     if (student) {
       open(null);
       notify("Профиль обновлён");
       return;
     }
-    const created = fresh.students
-      .filter((s) => !state.students.some((old) => old.id === s.id))
-      .sort((a, b) => b.id - a.id)[0];
+    const created = fresh.students.find((s) => s.id === fresh.created_id);
     if (!created) {
       open(null);
       notify("Ученик добавлен");
@@ -284,17 +292,7 @@ function Invite({ student, token }: { student: Student; token?: string }) {
 function Archive({ student }: { student: Student }) {
   const { save, open, notify } = useStudio();
   const { submit, busy, error } = useSubmit(async () => {
-    const { id, name, level, goal, link, timezone, notes } = student;
-    await save("student", {
-      id,
-      name,
-      level,
-      goal,
-      link,
-      timezone,
-      notes,
-      archived: !student.archived,
-    });
+    await save("archive", { id: student.id, archived: !student.archived });
     open(null);
     notify(student.archived ? "Профиль восстановлен" : "Ученик в архиве");
   });
@@ -308,10 +306,9 @@ function Archive({ student }: { student: Student }) {
     >
       <form className="ui-form" onSubmit={submit}>
         <p>
-          {student.name}{" "}
           {student.archived
-            ? "сможет снова заходить в свой кабинет."
-            : "потеряет доступ к кабинету. История занятий, работы и заметки сохранятся."}
+            ? `Профиль «${student.name}» снова станет активным. Отменённые занятия нужно будет запланировать заново.`
+            : `Ученик «${student.name}» потеряет доступ к кабинету. Все будущие запланированные занятия будут отменены и не восстановятся автоматически. История, работы и заметки сохранятся.`}
         </p>
         <FormActions busy={busy} error={error} onCancel={cancel}>
           {student.archived ? "Восстановить" : "В архив"}
@@ -330,23 +327,26 @@ function LessonForm({
   student?: number;
 }) {
   const { state, open, save, notify, today } = useStudio();
-  const zone = state.me.timezone;
+  const [zone] = useState(state.me.timezone);
+  const [defaultDay] = useState(date || today);
+  const [studentId, setStudent] = useState(
+    () =>
+      lesson?.student ?? student ?? state.students.find((s) => !s.archived)!.id,
+  );
   const { submit, busy, error } = useSubmit(async (form) => {
     const result = await save("lesson", {
       ...Object.fromEntries(form),
       id: lesson?.id,
-      student: lesson?.student || Number(form.get("student")),
+      revision: lesson?.revision,
+      student: studentId,
+      source_timezone: zone,
       duration: Number(form.get("duration")),
       published: form.has("published"),
     });
     open(null);
     notify(lesson ? "Занятие обновлено" : "Занятие запланировано");
-    if (!lesson) {
-      const created = result.lessons
-        .filter((l) => !state.lessons.some((old) => old.id === l.id))
-        .sort((a, b) => b.id - a.id)[0];
-      if (created) location.hash = "lesson/" + created.id;
-    }
+    if (!lesson && result.created_id)
+      location.hash = "lesson/" + result.created_id;
   });
   const cancel = () => {
     if (!busy) open(null);
@@ -358,8 +358,8 @@ function LessonForm({
     >
       <form className="ui-form" onSubmit={submit}>
         <StudentSelect
-          student={lesson?.student || student}
-          disabled={!!lesson}
+          student={studentId}
+          onChange={lesson ? undefined : setStudent}
         />
         <label>
           Тема урока
@@ -379,7 +379,7 @@ function LessonForm({
             max="2100-12-31"
             name="date"
             required
-            defaultValue={lesson ? dayKey(lesson.start, zone) : date || today}
+            defaultValue={lesson ? dayKey(lesson.start, zone) : defaultDay}
           />
         </label>
         <div className="ui-pair">
@@ -423,15 +423,18 @@ function LessonForm({
 }
 function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
   const { state, open, save, notify, today } = useStudio();
+  const [zone] = useState(state.me.timezone);
+  const [plans] = useState(state.plans);
   const [studentId, setStudent] = useState(
     student ?? state.students.find((s) => !s.archived)!.id,
   );
   const [period, setPeriod] = useState(month || today.slice(0, 7));
   const [weekdays, select] = useState<number[]>([]);
   const [topics, setTopics] = useState<Record<string, string>>({});
+  const topicKey = (date: string) => studentId + "/" + date;
   const goal =
-    state.plans.find((p) => p.student === studentId && p.month === period)
-      ?.goal || "";
+    plans.find((p) => p.student === studentId && p.month === period)?.goal ||
+    "";
   const planned = /^(20[0-9]{2}|2100)-(0[1-9]|1[0-2])$/.test(period)
     ? dates(period).filter((day) => weekdays.includes(weekday(day)))
     : [];
@@ -439,11 +442,15 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
     await save("plan", {
       student: studentId,
       month: period,
+      source_timezone: zone,
+      previous_goal: goal,
       goal: form.get("goal"),
       weekdays: [...weekdays].sort(),
       time: form.get("time"),
       duration: Number(form.get("duration")),
-      topics: planned.map((day, i) => topics[day]?.trim() || "Урок " + (i + 1)),
+      topics: planned.map(
+        (day, i) => topics[topicKey(day)]?.trim() || "Урок " + (i + 1),
+      ),
     });
     open(null);
     location.hash = "student/" + studentId + "/" + period;
@@ -459,21 +466,7 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
   return (
     <Modal title="План на месяц" onClose={cancel}>
       <form className="ui-form" onSubmit={submit}>
-        <label>
-          Ученик
-          <select
-            value={studentId}
-            onChange={(e) => setStudent(Number(e.target.value))}
-          >
-            {state.students
-              .filter((s) => !s.archived)
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-          </select>
-        </label>
+        <StudentSelect student={studentId} onChange={setStudent} />
         <label>
           Месяц
           <input
@@ -524,9 +517,7 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
               </label>
               <Duration value={state.duration} />
             </div>
-            <p className="ui-sub ui-help">
-              Ваш часовой пояс · {state.me.timezone}
-            </p>
+            <p className="ui-sub ui-help">Ваш часовой пояс · {zone}</p>
             <div className="ui-between">
               <strong>{monthLabel(period)}</strong>
               <span>Занятий · {planned.length}</span>
@@ -542,11 +533,11 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
                     {dateLabel(date, { day: "2-digit", weekday: "short" })}
                   </span>
                   <input
-                    value={topics[date] || ""}
+                    value={topics[topicKey(date)] || ""}
                     maxLength={240}
                     placeholder={"Урок " + (i + 1)}
                     onChange={(e) =>
-                      setTopics({ ...topics, [date]: e.target.value })
+                      setTopics({ ...topics, [topicKey(date)]: e.target.value })
                     }
                   />
                 </label>
@@ -580,6 +571,25 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
 export function Panel({ panel }: { panel: DialogData }) {
   const { state, open } = useStudio();
   if (
+    panel.kind === "lesson" &&
+    panel.lesson &&
+    state.students.some((s) => s.id === panel.lesson?.student && s.archived)
+  )
+    return (
+      <Modal title="Ученик в архиве" onClose={() => open(null)}>
+        <div className="ui-form">
+          <p>Чтобы изменить занятие, сначала восстановите профиль ученика.</p>
+          <a
+            className="ui-btn"
+            href={"#student/" + panel.lesson.student}
+            onClick={() => open(null)}
+          >
+            Открыть профиль
+          </a>
+        </div>
+      </Modal>
+    );
+  if (
     (panel.kind === "lesson" || panel.kind === "plan") &&
     !state.students.some((s) => !s.archived) &&
     !(panel.kind === "lesson" && panel.lesson)
@@ -609,10 +619,13 @@ export function Panel({ panel }: { panel: DialogData }) {
   }
 }
 export function Settings({ logout }: { logout: () => void }) {
-  const { state, save, notify } = useStudio();
+  const { state: current, save, notify } = useStudio();
+  const [state, load] = useState(current);
   const { me } = state;
-  const { submit, busy, error } = useSubmit(async (form) => {
+  const changed = current.me.settings_version !== me.settings_version;
+  const { submit, busy, error, clearError } = useSubmit(async (form) => {
     const body: Record<string, unknown> = {
+      settings_version: me.settings_version,
       name: form.get("name"),
       timezone: form.get("timezone"),
     };
@@ -622,14 +635,18 @@ export function Settings({ logout }: { logout: () => void }) {
         mascot: form.has("mascot"),
         duration: Number(form.get("duration")),
       });
-    await save("settings", body);
+    load(await save("settings", body));
     notify("Настройки сохранены");
   });
   return (
     <>
       <Heading title="Настройки" />
       <div className="ui-split">
-        <form className="ui-card ui-form" onSubmit={submit}>
+        <form
+          key={me.settings_version}
+          className="ui-card ui-form"
+          onSubmit={submit}
+        >
           <h2>{me.teacher ? "Моя студия" : "Мой профиль"}</h2>
           {me.teacher && (
             <label>
@@ -663,10 +680,29 @@ export function Settings({ logout }: { logout: () => void }) {
               </label>
             </>
           )}
-          <Message error={error} />
-          <button type="submit" className="ui-btn" disabled={busy}>
-            {busy ? "Сохраняем…" : "Сохранить настройки"}
-          </button>
+          {changed ? (
+            <>
+              <Message error="Настройки уже изменились. При обновлении формы ваши несохранённые правки будут потеряны." />
+              <button
+                type="button"
+                className="ui-btn"
+                disabled={busy}
+                onClick={() => {
+                  clearError();
+                  load(current);
+                }}
+              >
+                Загрузить актуальные настройки
+              </button>
+            </>
+          ) : (
+            <>
+              <Message error={error} />
+              <button type="submit" className="ui-btn" disabled={busy}>
+                {busy ? "Сохраняем…" : "Сохранить настройки"}
+              </button>
+            </>
+          )}
         </form>
         <aside className="ui-card ui-stack">
           <span className="ui-kicker">

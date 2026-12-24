@@ -28,6 +28,14 @@ def check(condition, message="Проверьте заполнение полей
     require(condition, message, 400)
 
 
+def check_revision(data, expected, key="revision"):
+    require(
+        key in data and number(data[key], 0) == expected,
+        "Данные уже изменились. Закройте форму и откройте её заново.",
+        409,
+    )
+
+
 def number(value, low=1, high=2**53):
     try:
         n = int(str(value))

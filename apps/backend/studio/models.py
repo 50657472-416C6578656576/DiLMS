@@ -7,6 +7,7 @@ from django.db.models import Q
 
 class Studio(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    settings_version = models.PositiveIntegerField(default=0)
     owner = models.OneToOneField(User, on_delete=models.PROTECT)
     name = models.CharField(max_length=80)
     teacher = models.CharField(max_length=80)
@@ -19,6 +20,7 @@ class Studio(models.Model):
 
 
 class Student(models.Model):
+    profile_version = models.PositiveIntegerField(default=0)
     user = models.OneToOneField(User, null=True, on_delete=models.PROTECT)
     name = models.CharField(max_length=80)
     level = models.CharField(max_length=32, blank=True)
@@ -51,6 +53,7 @@ class Material(models.Model):
 
 
 class Lesson(models.Model):
+    revision = models.PositiveIntegerField(default=0)
     student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="lessons")
     material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name="meetings")
     start = models.DateTimeField(db_index=True)
