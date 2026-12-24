@@ -1,0 +1,476 @@
+.classroom {
+  --cr-radius: 17px;
+  --cr-shadow: 0 2px 6px #243a2911;
+  --cr-error: #913822;
+  --cr-error-bg: #fff0e8;
+  container-type: inline-size;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.classroom :is(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+}
+.classroom button {
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.classroom button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.classroom :is(input:not([type="checkbox"], [type="radio"]), textarea, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  background: var(--sheet);
+  border: 1px solid #becfc6;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 400;
+  box-shadow: none;
+}
+.classroom :is(textarea, input):focus {
+  border-color: var(--pine);
+}
+.classroom textarea {
+  resize: vertical;
+  min-height: 84px;
+  line-height: 1.55;
+}
+.classroom label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.classroom :is(input[type="checkbox"], input[type="radio"]) {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--pine);
+  margin: 0;
+  flex-shrink: 0;
+}
+.classroom :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--pine);
+  outline-offset: 3px;
+}
+.classroom svg {
+  flex: none;
+}
+.classroom a {
+  color: var(--pine);
+  text-underline-offset: 3px;
+}
+.classroom h1 {
+  font-size: clamp(25px, 3.8cqw, 35px);
+  letter-spacing: -0.036em;
+  line-height: 1.17;
+  font-weight: 700;
+  margin: 4px 0 6px;
+}
+.classroom h2 {
+  font-size: clamp(18px, 2.4cqw, 21px);
+  letter-spacing: -0.025em;
+  line-height: 1.28;
+  font-weight: 650;
+}
+.classroom .cr-row,
+.classroom .cr-between,
+.classroom .cr-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.classroom .cr-between {
+  justify-content: space-between;
+}
+.classroom .cr-stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.classroom .cr-stack.cr-close-stack {
+  gap: 8px;
+}
+.classroom .cr-shell {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.classroom .cr-shell.cr-teacher {
+  grid-template-columns: minmax(0, 2fr) minmax(264px, 1fr);
+}
+.classroom .cr-heading {
+  margin: 16px 0 20px;
+  gap: 16px;
+}
+.classroom .cr-panel {
+  background: var(--sheet);
+  padding: clamp(16px, 2.4cqw, 25px);
+  border: 1px solid var(--line);
+  border-radius: var(--cr-radius);
+  box-shadow: var(--cr-shadow);
+  scroll-margin-top: 78px;
+  min-width: 0;
+}
+.classroom .cr-note {
+  background: var(--note);
+  border-color: #f6e5ad;
+  color: #4c3b19;
+  padding: 20px;
+  overflow: hidden;
+}
+.classroom .cr-note :is(textarea, input:not([type="checkbox"])) {
+  background: #fffaf0;
+  border-color: #e4cf94;
+}
+.classroom .cr-note .cr-overline,
+.classroom .cr-note .cr-muted {
+  color: var(--sepia);
+}
+.classroom .cr-button {
+  display: inline-flex;
+  justify-content: center;
+  min-height: 40px;
+  padding: 9px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--sheet);
+  text-decoration: none;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.classroom .cr-button:hover:not(:disabled) {
+  background: var(--tint);
+  border-color: var(--pine);
+}
+.classroom .cr-button.cr-primary {
+  background: var(--pine);
+  color: #fff;
+  border-color: var(--pine);
+}
+.classroom .cr-button.cr-primary:hover:not(:disabled) {
+  background: #103d32;
+}
+.classroom .cr-button.cr-quiet {
+  background: transparent;
+  color: var(--pine);
+  border-color: transparent;
+  padding: 7px 8px;
+  min-height: 34px;
+}
+.classroom .cr-button.cr-icon {
+  padding: 8px;
+  min-width: 36px;
+  min-height: 36px;
+}
+.classroom .cr-muted {
+  font-size: 13px;
+  font-weight: 440;
+  color: var(--sub);
+  line-height: 1.5;
+}
+.classroom .cr-overline {
+  font-size: 11px;
+  color: var(--sub);
+  font-weight: 710;
+  letter-spacing: 0.095em;
+  text-transform: uppercase;
+}
+.classroom .cr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 99px;
+  padding: 4px 9px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: var(--tint);
+  color: var(--pine);
+  font-weight: 610;
+}
+.classroom .cr-pill.cr-yellow {
+  background: var(--note);
+  color: var(--sepia);
+}
+.classroom .cr-pill.cr-grey {
+  background: var(--paper);
+  color: var(--sub);
+}
+.classroom .cr-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  height: 0;
+}
+.classroom .cr-alert {
+  font-size: 14px;
+  border-radius: 11px;
+  padding: 12px 14px;
+  background: var(--tint);
+  color: var(--pine);
+  line-height: 1.55;
+}
+.classroom .cr-alert.cr-danger {
+  color: var(--cr-error);
+  background: var(--cr-error-bg);
+}
+.classroom .cr-button.cr-danger {
+  color: var(--cr-error);
+}
+.classroom .cr-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.classroom .cr-phrase {
+  padding: clamp(17px, 2.3cqw, 26px);
+  background: #153f35;
+  color: #fcfff8;
+  border-radius: 14px;
+  font-size: clamp(21px, 2.6cqw, 27px);
+  letter-spacing: -0.025em;
+  line-height: 1.4;
+  font-weight: 570;
+}
+.classroom .cr-blank {
+  display: inline-block;
+  min-width: 2.5em;
+  border-bottom: 2px solid #ffda84;
+  vertical-align: baseline;
+}
+.classroom .cr-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+.classroom .cr-option {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid #ccd9d1;
+  border-radius: 11px;
+  font-size: 16px;
+  font-weight: 570;
+  color: var(--ink);
+}
+.classroom .cr-option:disabled {
+  opacity: 1;
+}
+.classroom .cr-option:hover:not(:disabled),
+.classroom .cr-option[aria-pressed="true"] {
+  border-color: var(--pine);
+}
+.classroom .cr-letter {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  color: var(--sub);
+  font-weight: 620;
+  font-size: 13px;
+}
+.classroom .cr-option[aria-pressed="true"] {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 0.4px var(--pine);
+  color: var(--pine);
+}
+.classroom .cr-option[aria-pressed="true"] .cr-letter {
+  background: var(--pine);
+  color: white;
+}
+.classroom .cr-hint {
+  border-left: 3px solid #e8ba56;
+  padding: 5px 0 5px 12px;
+  color: #65480e;
+  font-size: 14px;
+}
+.classroom .cr-mascot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 8px;
+  margin: -8px 0 -21px;
+}
+.classroom .cr-mascot button {
+  width: 74px;
+  display: flex;
+  align-items: flex-end;
+  flex: none;
+  transform: translateY(7px);
+  transition: transform 0.23s ease-in-out;
+}
+.classroom .cr-mascot svg {
+  width: 100%;
+  height: auto;
+}
+.classroom .cr-mascot button:is(:hover, [aria-pressed="true"]) {
+  transform: translateY(0) rotate(-5deg);
+}
+.classroom .cr-mascot span {
+  font:
+    italic 16px Georgia,
+    serif;
+  color: var(--sepia);
+  margin-bottom: 15px;
+}
+.classroom .cr-checkrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 36px;
+}
+.classroom .cr-media {
+  display: block;
+  max-width: 100%;
+  max-height: 56vh;
+  margin-inline: auto;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.classroom .cr-panel.cr-hidden {
+  border-style: dashed;
+  border-color: #b1c2b9;
+  background: #fbfcf9;
+  box-shadow: none;
+}
+.classroom summary {
+  cursor: pointer;
+  color: var(--pine);
+  font-size: 14px;
+  font-weight: 600;
+}
+.classroom details[open] > summary {
+  margin-bottom: 10px;
+}
+.classroom .cr-history {
+  border-left: 2px solid var(--line);
+  padding-left: 12px;
+  font-size: 14px;
+}
+@container (max-width:740px) {
+  .classroom .cr-shell.cr-teacher {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .classroom .cr-heading {
+    margin-top: 10px;
+  }
+  .classroom .cr-shell {
+    gap: 14px;
+  }
+}
+@container (max-width:470px) {
+  .classroom .cr-row {
+    gap: 7px;
+  }
+  .classroom .cr-button {
+    padding: 9px 11px;
+  }
+  .classroom .cr-options {
+    grid-template-columns: 1fr;
+  }
+  .classroom .cr-option {
+    min-height: 48px;
+  }
+}
+@media (pointer: coarse) {
+  .classroom
+    :is(.cr-button, .cr-checkrow, .cr-button.cr-icon, .cr-button.cr-quiet) {
+    min-height: 44px;
+  }
+  .classroom
+    :is(input:not([type="checkbox"], [type="radio"]), textarea, select) {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .classroom .cr-mascot button,
+  .classroom .cr-button {
+    transition: none;
+  }
+}
+.classroom.cr-reading {
+  max-width: 790px;
+  margin-inline: auto;
+}
+.classroom .cr-key {
+  border-radius: 11px;
+  background: var(--note);
+  color: #4c3b19;
+  padding: 14px;
+  font-size: 14px;
+}
+.classroom .cr-key .cr-overline {
+  color: var(--sepia);
+}
+.classroom .cr-long-text {
+  font-size: 18px;
+}
+.classroom .cr-empty {
+  text-align: center;
+  justify-items: center;
+  padding: 48px clamp(16px, 5cqw, 65px);
+}
+.classroom .cr-empty svg {
+  color: var(--pine);
+}
+.classroom .cr-empty .cr-button svg {
+  color: inherit;
+}
+.classroom .cr-empty p {
+  max-width: 42ch;
+  font-size: 15px;
+}
+.classroom .cr-panel.cr-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.classroom .cr-panel .cr-history .cr-copy {
+  padding: 3px 0;
+}
+.classroom.cr-loading {
+  text-align: center;
+  padding: 40px 0;
+}
+.classroom.cr-loading .cr-row {
+  justify-content: center;
+}
+.classroom .cr-button.cr-notes-toggle {
+  display: none;
+}
+@container (max-width:740px) {
+  .classroom .cr-button.cr-notes-toggle {
+    display: flex;
+    margin-bottom: 14px;
+    width: 100%;
+  }
+  .classroom .cr-teacher aside {
+    grid-row: 1;
+    min-width: 0;
+  }
+  .classroom .cr-teacher aside:not(.cr-notes-open) {
+    display: none;
+  }
+}

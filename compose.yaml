@@ -1,0 +1,109 @@
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  db:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: dilms
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
+      DILMS_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/db-init.sql:/docker-entrypoint-initdb.d/dilms.sql:ro
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dilms", "-d", "dilms"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  redis:
+    <<: *service
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  backend:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infra/backend.Dockerfile
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      DEBUG: "0"
+      ALLOWED_HOSTS: "${SITE_HOST:?Set SITE_HOST},localhost,127.0.0.1"
+      CSRF_TRUSTED_ORIGINS: "https://${SITE_HOST}:${HTTPS_PORT:-443}"
+      ENABLE_HTTPS: "1"
+      POSTGRES_HOST: db
+      POSTGRES_DB: dilms
+      POSTGRES_USER: dilms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: redis://redis:6379/0
+      MEDIA_ROOT: /app/media
+    volumes:
+      - media:/app/media
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    networks: [private, proxy]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; r = u.Request('http://127.0.0.1:8000/api/health/', headers={'X-Forwarded-Proto':'https'}); assert u.urlopen(r, timeout=4).status == 200"]
+      start_period: 30s
+      interval: 15s
+      timeout: 6s
+      retries: 5
+
+  web:
+    <<: *service
+    build:
+      context: .
+      dockerfile: ${WEB_DOCKERFILE:-infra/web.Dockerfile}
+    environment:
+      SITE_HOST: ${SITE_HOST}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+    ports:
+      - "80:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/letsencrypt:/var/www/letsencrypt:ro
+    networks: [proxy]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/_ready"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+
+networks:
+  private:
+    internal: true
+  proxy:
+
+volumes:
+  pgdata:
+  media:

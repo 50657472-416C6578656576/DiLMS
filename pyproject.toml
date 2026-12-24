@@ -1,0 +1,21 @@
+[project]
+name = "dilms"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "Django>=5.2.10,<5.3",
+  "channels>=4.2,<5",
+  "channels-redis>=4.2,<5",
+  "psycopg[binary]>=3.2,<4",
+  "uvicorn[standard]>=0.34,<1",
+  "pillow>=11.3",
+]
+[dependency-groups]
+dev = ["ruff>=0.11", "daphne>=4.1", "playwright>=1.50"]
+[tool.ruff]
+line-length = 105
+exclude = ["migrations"]
+
+[tool.ruff.lint.per-file-ignores]
+# Django reads these lists as model metadata, never as per-instance state.
+"**/models.py" = ["RUF012"]

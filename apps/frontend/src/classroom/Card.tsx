@@ -1,0 +1,411 @@
+import { Fragment, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Eye,
+  EyeOff,
+  ExternalLink,
+  FileText,
+  Home,
+  Lightbulb,
+  LockKeyhole,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { editable, Answer, Choices, Attempts, type DraftProps } from "./Answer";
+import {
+  ErrorBox,
+  dueLabel,
+  linked,
+  isExercise,
+  kinds,
+  statusText,
+  useOperation,
+} from "./common";
+import { BlockEditor } from "./BlockEditor";
+import { Assign, Feedback } from "./Homework";
+import type { Block } from "../types";
+function Material({ block: b }: { block: Block }) {
+  if (b.kind === "link" && linked(b.url)) {
+    return (
+      <div className="cr-stack cr-close-stack">
+        <a
+          className="cr-row"
+          href={b.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <ExternalLink size={17} />
+          {b.prompt}
+        </a>
+        <span className="cr-muted">{b.url}</span>
+      </div>
+    );
+  }
+  if (b.kind === "file") {
+    const pdf = /\.pdf$/i.test(b.filename);
+    return (
+      <div className="cr-stack">
+        {b.prompt !== b.filename && <p className="cr-copy">{b.prompt}</p>}
+        {!pdf && (
+          <img
+            className="cr-media"
+            loading="lazy"
+            src={b.file}
+            alt={b.prompt}
+          />
+        )}
+        <a
+          className="cr-row"
+          href={b.file}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <FileText size={17} />
+          {pdf ? "Скачать PDF" : "Открыть изображение"} · {b.filename}
+        </a>
+      </div>
+    );
+  }
+  if (!isExercise(b.kind)) return <div className="cr-copy">{b.prompt}</div>;
+  return (
+    <div
+      className={
+        "cr-copy " + (b.prompt.length < 220 ? "cr-phrase" : "cr-long-text")
+      }
+    >
+      {b.prompt.split(/_{3,}/).map((text, index) => (
+        <Fragment key={index}>
+          {index > 0 && <span className="cr-blank" aria-label="пропуск" />}
+          {text}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+type CardProps = DraftProps & {
+  teacher: boolean;
+  preview: boolean;
+  zone: string;
+  ids: number[];
+  position: number;
+  home: boolean;
+  published: boolean;
+};
+
+export function Card({
+  block: b,
+  command,
+  load,
+  teacher,
+  preview,
+  zone,
+  ids,
+  position,
+  home,
+  published,
+}: CardProps) {
+  const { busy, run, error } = useOperation();
+  const [panel, setPanel] = useState<
+    "edit" | "delete" | "assign" | "feedback" | null
+  >(null);
+  const allowEdit = !b.homework && !b.version && !b.attempts.length;
+  const exercise = isExercise(b.kind);
+  const reviewable = ["submitted", "correct", "incorrect", "accepted"].includes(
+    b.status,
+  );
+  const selected = teacher || preview;
+  const close = () => setPanel(null);
+  function move(step: number) {
+    const next = ids.slice();
+    next.splice(position, 1);
+    next.splice(position + step, 0, b.id);
+    void run(() => command("reorder", { ids: next }));
+  }
+  if (panel === "edit" && allowEdit)
+    return <BlockEditor block={b} command={command} close={close} />;
+  return (
+    <section
+      className={"cr-panel cr-stack " + (!b.visible ? "cr-hidden" : "")}
+      aria-label={kinds[b.kind] + " " + (position + 1)}
+    >
+      <div className="cr-between">
+        <div className="cr-row">
+          <span className="cr-overline">
+            {!home && String(position + 1).padStart(2, "0") + " · "}
+            {kinds[b.kind]}
+          </span>
+          {b.homework && !home && (
+            <span className="cr-pill cr-grey">
+              <Home size={13} />
+              На дом
+            </span>
+          )}
+          {b.homework && b.due && (
+            <span className="cr-muted">До {dueLabel(b.due)}</span>
+          )}
+          {!b.visible && (
+            <span className="cr-pill cr-yellow">
+              <EyeOff size={13} />
+              Скрыт
+            </span>
+          )}
+        </div>
+        {teacher && !home && (
+          <div className="cr-row">
+            {ids.length > 1 && (
+              <>
+                <button
+                  className="cr-button cr-icon"
+                  aria-label="Переместить выше"
+                  disabled={busy || !position}
+                  onClick={() => move(-1)}
+                >
+                  <ArrowUp size={16} />
+                </button>
+                <button
+                  className="cr-button cr-icon"
+                  aria-label="Переместить ниже"
+                  disabled={busy || position === ids.length - 1}
+                  onClick={() => move(1)}
+                >
+                  <ArrowDown size={16} />
+                </button>
+              </>
+            )}
+            {allowEdit && (
+              <>
+                <button
+                  className="cr-button cr-icon"
+                  aria-label="Редактировать блок"
+                  onClick={() => setPanel("edit")}
+                  disabled={busy}
+                >
+                  <Pencil size={15} />
+                </button>
+                <button
+                  className="cr-button cr-icon"
+                  aria-label="Удалить блок"
+                  onClick={() => setPanel("delete")}
+                  disabled={busy}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {panel === "delete" && (
+        <div className="cr-alert cr-danger cr-between">
+          Удалить блок?
+          <div className="cr-row">
+            <button
+              className="cr-button cr-danger"
+              disabled={busy}
+              onClick={() => void run(() => command("delete", { id: b.id }))}
+            >
+              Удалить
+            </button>
+            <button className="cr-button" disabled={busy} onClick={close}>
+              Отмена
+            </button>
+          </div>
+        </div>
+      )}
+      <Material block={b} />
+      {exercise && (
+        <>
+          {selected ? (
+            <>
+              {b.kind === "choice" && <Choices block={b} value={b.value} />}
+              {b.value ? (
+                <div className="cr-alert">
+                  <div className="cr-muted">
+                    {b.homework
+                      ? "Последний отправленный ответ"
+                      : "Ответ на уроке"}
+                  </div>
+                  <p className="cr-copy">{b.value}</p>
+                </div>
+              ) : (
+                <span className="cr-muted">
+                  {b.homework ? "Ответ ещё не отправлен" : "Пока нет ответа"}
+                </span>
+              )}
+              {b.hint_shown && b.hint && (
+                <p className="cr-hint cr-copy">
+                  <b>Подсказка. </b>
+                  {b.hint}
+                </p>
+              )}
+            </>
+          ) : (
+            <Answer block={b} command={command} load={load} />
+          )}
+          {b.status !== "draft" && (
+            <div className="cr-row" role="status">
+              <span
+                className={
+                  "cr-pill " +
+                  (b.status === "incorrect" || b.status === "returned"
+                    ? "cr-yellow"
+                    : "")
+                }
+              >
+                {b.status === "accepted" || b.status === "correct" ? (
+                  <Check size={14} />
+                ) : null}
+                {b.status === "incorrect" && teacher
+                  ? "Есть ошибка"
+                  : statusText[b.status]}
+              </span>
+              {b.attempts.some((a) => a.assisted) && (
+                <span className="cr-muted">Были попытки с подсказкой</span>
+              )}
+            </div>
+          )}
+          {b.class_answer && (
+            <details>
+              <summary>Исходный ответ на уроке</summary>
+              <p className="cr-copy">{b.class_answer}</p>
+            </details>
+          )}
+          {b.comment && (
+            <div className="cr-alert cr-copy">
+              <strong>Комментарий преподавателя</strong>
+              <p>{b.comment}</p>
+            </div>
+          )}
+          <Attempts block={b} zone={zone} />
+          {teacher && (
+            <>
+              {(!!b.accepted?.length || b.hint) && (
+                <div className="cr-key cr-stack cr-close-stack">
+                  <div className="cr-row cr-overline">
+                    <LockKeyhole size={13} />
+                    Только мне
+                  </div>
+                  {!!b.accepted?.length && (
+                    <p className="cr-copy">
+                      <b>Ключ · </b>
+                      {b.accepted.join(" / ")}
+                    </p>
+                  )}
+                  {!!b.hint && !b.hint_shown && (
+                    <p className="cr-copy">
+                      <b>Подсказка · </b>
+                      {b.hint}
+                    </p>
+                  )}
+                </div>
+              )}
+              {reviewable &&
+                (panel === "feedback" || b.status === "submitted") && (
+                  <Feedback close={close} block={b} command={command} />
+                )}
+            </>
+          )}
+        </>
+      )}
+      {teacher && (
+        <>
+          <hr className="cr-divider" />
+          <div className="cr-row">
+            {!b.homework && (
+              <button
+                disabled={busy}
+                className={"cr-button " + (b.visible ? "" : "cr-primary")}
+                onClick={() =>
+                  void run(() =>
+                    command("reveal", { id: b.id, visible: !b.visible }),
+                  )
+                }
+              >
+                {b.visible ? (
+                  <>
+                    <EyeOff size={15} />
+                    Скрыть
+                  </>
+                ) : (
+                  <>
+                    <Eye size={15} />
+                    Открыть ученику
+                  </>
+                )}
+              </button>
+            )}
+            {exercise && (
+              <>
+                {b.visible && b.has_hint && !b.hint_shown && editable(b) && (
+                  <button
+                    disabled={busy}
+                    className="cr-button"
+                    onClick={() =>
+                      void run(() => command("hint", { id: b.id }))
+                    }
+                  >
+                    <Lightbulb size={15} />
+                    Дать подсказку
+                  </button>
+                )}
+                {!b.homework && b.visible && panel !== "assign" && (
+                  <button
+                    className="cr-button cr-primary"
+                    disabled={busy}
+                    onClick={() => setPanel("assign")}
+                  >
+                    <Home size={15} />
+                    Дать на дом
+                  </button>
+                )}
+                {reviewable &&
+                  b.status !== "submitted" &&
+                  panel !== "feedback" && (
+                    <button
+                      className="cr-button"
+                      onClick={() => setPanel("feedback")}
+                    >
+                      <Pencil size={15} />
+                      Обратная связь
+                    </button>
+                  )}
+                <button
+                  className="cr-button cr-quiet"
+                  aria-pressed={b.review}
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      command("review", { id: b.id, review: !b.review }),
+                    )
+                  }
+                >
+                  {b.review ? (
+                    <>
+                      <Check size={16} />В разминке
+                    </>
+                  ) : (
+                    <>
+                      <Plus size={16} />В разминку
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+          </div>
+          {panel === "assign" && b.visible && !b.homework && (
+            <Assign block={b} command={command} close={close} />
+          )}
+          {b.homework && !published && (
+            <p className="cr-alert">
+              Домашка станет доступна, когда урок будет опубликован.
+            </p>
+          )}
+          <ErrorBox message={error} />
+        </>
+      )}
+    </section>
+  );
+}

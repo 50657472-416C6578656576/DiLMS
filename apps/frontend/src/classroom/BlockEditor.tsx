@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { X } from "lucide-react";
+import { ApiError } from "../api";
+import type { Block, Kind } from "../types";
+import {
+  kinds,
+  isExercise,
+  ErrorBox,
+  BusyButton,
+  useOperation,
+  type Command,
+} from "./common";
+export function BlockEditor({
+  block,
+  command,
+  close,
+}: {
+  block?: Block;
+  command: Command;
+  close: () => void;
+}) {
+  const [kind, setKind] = useState<Kind>(block?.kind ?? "text");
+  const [options, setOptions] = useState(block?.choices.join("\n") ?? "");
+  const choices = options
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const { busy, run, error } = useOperation();
+  const top = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+  function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const answers = String(form.get("accepted") ?? "")
+      .split("\n")
+      .map((answer) => answer.trim())
+      .filter(Boolean);
+    form.set("choices", JSON.stringify(kind === "choice" ? choices : []));
+    form.set("accepted", JSON.stringify(answers));
+    form.set("visible", String(form.has("visible")));
+    if (block) form.set("id", String(block.id));
+    const file = form.get("file");
+    if (file instanceof File && !file.size) form.delete("file");
+    void run(async () => {
+      if (file instanceof File && file.size > 10 * 1024 * 1024)
+        throw new ApiError(400, "Максимальный размер файла — 10 МБ.");
+      await command("block", form);
+      close();
+    });
+  }
+  return (
+    <form className="cr-panel cr-stack" ref={top} onSubmit={save}>
+      <div className="cr-between">
+        <h2>{block ? "Редактирование блока" : "Новый блок"}</h2>
+        <button
+          type="button"
+          className="cr-button cr-icon"
+          aria-label="Закрыть редактор"
+          onClick={close}
+          disabled={busy}
+        >
+          <X size={17} />
+        </button>
+      </div>
+      <label>
+        Тип блока
+        <select
+          name="kind"
+          value={kind}
+          onChange={(e) => setKind(e.target.value as Kind)}
+        >
+          {Object.entries(kinds).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {kind === "text"
+          ? "Текст"
+          : kind === "file"
+            ? "Подпись к файлу"
+            : kind === "link"
+              ? "Название ссылки"
+              : "Задание"}
+        <textarea
+          rows={kind === "text" ? 5 : 3}
+          name="prompt"
+          defaultValue={block?.prompt}
+          required={kind !== "file"}
+          maxLength={16000}
+          placeholder={
+            kind === "gap"
+              ? "The app doesn’t ___ after the update."
+              : kind === "open"
+                ? "Напишите короткое сообщение коллеге…"
+                : undefined
+          }
+        />
+        {kind === "gap" && (
+          <small className="cr-muted">
+            Для пропуска используйте три знака подчёркивания ___
+          </small>
+        )}
+      </label>
+      {kind === "link" && (
+        <label>
+          Ссылка
+          <input
+            type="url"
+            required
+            name="url"
+            placeholder="https://"
+            defaultValue={block?.url}
+            maxLength={2048}
+            pattern="https://.+"
+          />
+        </label>
+      )}
+      {kind === "file" && (
+        <label>
+          {block?.filename ? "Заменить " + block.filename : "Прикрепить файл"}
+          <input
+            type="file"
+            name="file"
+            accept=".jpg,.jpeg,.png,.webp,.pdf"
+            required={!block?.filename}
+          />
+          <small className="cr-muted">
+            PNG, JPG, WebP или PDF до 10 МБ. Изображения до 25 Мп.
+          </small>
+        </label>
+      )}
+      {kind === "choice" && (
+        <>
+          <label>
+            Варианты ответа
+            <textarea
+              value={options}
+              onChange={(e) => setOptions(e.target.value)}
+              placeholder={"opens\nopen"}
+              required
+              rows={3}
+            />
+            <small className="cr-muted">
+              Каждый вариант с новой строки, от 2 до 20 разных вариантов.
+            </small>
+          </label>
+          <label>
+            Правильный ответ
+            <select
+              name="accepted"
+              required
+              defaultValue={block?.accepted?.[0] ?? ""}
+            >
+              <option value="">Выберите вариант</option>
+              {choices.map((v, i) => (
+                <option key={i} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+      {kind === "gap" && (
+        <label>
+          Правильные ответы
+          <textarea
+            name="accepted"
+            defaultValue={block?.accepted?.join("\n")}
+            required
+            rows={2}
+          />
+          <small className="cr-muted">
+            Каждый допустимый ответ с новой строки. Регистр и пробелы по краям
+            не учитываются.
+          </small>
+        </label>
+      )}
+      {isExercise(kind) && (
+        <label>
+          Подсказка
+          <textarea
+            name="hint"
+            defaultValue={block?.hint}
+            rows={2}
+            maxLength={3000}
+            placeholder="Необязательно"
+          />
+        </label>
+      )}
+      <label className="cr-checkrow">
+        <input
+          type="checkbox"
+          name="visible"
+          defaultChecked={block?.visible ?? false}
+        />
+        Сразу открыть ученику
+      </label>
+      <ErrorBox message={error} />
+      <div className="cr-row">
+        <BusyButton
+          busy={busy}
+          label={block ? "Сохранить изменения" : "Добавить блок"}
+        />
+        <button
+          type="button"
+          className="cr-button"
+          disabled={busy}
+          onClick={close}
+        >
+          Отмена
+        </button>
+      </div>
+    </form>
+  );
+}

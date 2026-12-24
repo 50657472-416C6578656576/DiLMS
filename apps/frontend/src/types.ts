@@ -1,0 +1,102 @@
+export type Me = {
+  id: number;
+  username: string;
+  name: string;
+  teacher: boolean;
+  timezone: string;
+};
+export type Student = {
+  id: number;
+  name: string;
+  level: string;
+  goal: string;
+  timezone: string;
+  link: string;
+  notes: string;
+  archived: boolean;
+  joined: boolean;
+  continuation: string;
+  revision: string;
+};
+export type Plan = { student: number; month: string; goal: string };
+export type Lesson = {
+  id: number;
+  student: number;
+  title: string;
+  start: string;
+  duration: number;
+  link: string;
+  call_url: string;
+  status: "planned" | "completed" | "cancelled" | "missed";
+  published: boolean;
+  blocks: number;
+};
+export type Task = {
+  homework: boolean;
+  first_answer: string;
+  assisted: boolean;
+  id: number;
+  lesson: number;
+  student: number;
+  prompt: string;
+  due: string;
+  status: WorkStatus;
+  review: boolean;
+  comment: string;
+};
+export type State = {
+  initialized: boolean;
+  studio: string;
+  mascot: boolean;
+  duration: number;
+  me: Me | null;
+  students: Student[];
+  lessons: Lesson[];
+  plans: Plan[];
+  tasks: Task[];
+};
+export type WorkStatus =
+  "draft" | "submitted" | "correct" | "incorrect" | "returned" | "accepted";
+export type Kind = "text" | "link" | "file" | "choice" | "gap" | "open";
+export type Attempt = {
+  id: number;
+  value: string;
+  correct: boolean | null;
+  comment: string;
+  assisted: boolean;
+  created: string;
+  homework: boolean;
+};
+export type Block = {
+  class_answer: string;
+  has_hint: boolean;
+  id: number;
+  kind: Kind;
+  prompt: string;
+  visible: boolean;
+  choices: string[];
+  accepted?: string[];
+  hint: string;
+  hint_shown: boolean;
+  url: string;
+  file: string;
+  filename: string;
+  homework: boolean;
+  due: string;
+  value: string;
+  version: number;
+  attempts: Attempt[];
+  status: WorkStatus;
+  review: boolean;
+  comment: string;
+};
+export type Room = {
+  note_version: number;
+  lesson: Lesson;
+  student: string;
+  summary: string;
+  private_note?: string;
+  continuation?: string;
+  revision?: string;
+  blocks: Block[];
+};

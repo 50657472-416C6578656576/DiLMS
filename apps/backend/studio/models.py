@@ -1,0 +1,119 @@
+import uuid
+
+from django.contrib.auth.models import User
+from django.db import models
+from django.db.models import Q
+
+
+class Studio(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    owner = models.OneToOneField(User, on_delete=models.PROTECT)
+    name = models.CharField(max_length=80)
+    teacher = models.CharField(max_length=80)
+    timezone = models.CharField(max_length=64)
+    duration = models.PositiveSmallIntegerField(default=60)
+    mascot = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="one_studio")]
+
+
+class Student(models.Model):
+    user = models.OneToOneField(User, null=True, on_delete=models.PROTECT)
+    name = models.CharField(max_length=80)
+    level = models.CharField(max_length=32, blank=True)
+    goal = models.TextField(blank=True)
+    timezone = models.CharField(max_length=64)
+    link = models.URLField(max_length=2048, blank=True)
+    notes = models.TextField(blank=True)
+    archived = models.BooleanField(default=False)
+    invite_digest = models.CharField(max_length=64, blank=True)
+    expires = models.DateTimeField(null=True)
+
+
+class Plan(models.Model):
+    student = models.ForeignKey(Student, on_delete=models.CASCADE)
+    month = models.CharField(max_length=7)
+    goal = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student", "month"], name="student_month")]
+
+
+class Material(models.Model):
+    title = models.CharField(max_length=240)
+    published = models.BooleanField(default=True)
+    note_version = models.PositiveIntegerField(default=0)
+    summary = models.TextField(blank=True)
+    private_note = models.TextField(blank=True)
+    continuation = models.TextField(blank=True)
+    revision = models.TextField(blank=True)
+
+
+class Lesson(models.Model):
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="lessons")
+    material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name="meetings")
+    start = models.DateTimeField(db_index=True)
+    duration = models.PositiveSmallIntegerField()
+    link = models.URLField(max_length=2048, blank=True)
+    status = models.CharField(max_length=16, default="planned")
+    changes = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(duration__range=(1, 120)), name="lesson_duration")
+        ]
+
+
+def private_path(instance, filename):
+    return "resources/" + uuid.uuid4().hex
+
+
+class Block(models.Model):
+    material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="blocks")
+    position = models.PositiveIntegerField()
+    kind = models.CharField(max_length=16)
+    prompt = models.TextField()
+    choices = models.JSONField(default=list)
+    accepted = models.JSONField(default=list)
+    hint = models.TextField(blank=True)
+    hint_shown = models.BooleanField(default=False)
+    visible = models.BooleanField(default=False)
+    url = models.URLField(max_length=2048, blank=True)
+    file = models.FileField(upload_to=private_path, blank=True)
+    filename = models.CharField(max_length=180, blank=True)
+    homework = models.BooleanField(default=False)
+    class_answer = models.TextField(blank=True)
+    due = models.DateField(null=True)
+    value = models.TextField(blank=True)
+    version = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=20, default="draft")
+    review = models.BooleanField(default=False)
+    comment = models.TextField(blank=True)
+    archived = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["position", "pk"]
+
+
+class Attempt(models.Model):
+    block = models.ForeignKey(Block, on_delete=models.PROTECT, related_name="attempts")
+    request_id = models.CharField(max_length=100)
+    value = models.TextField()
+    correct = models.BooleanField(null=True)
+    assisted = models.BooleanField()
+    created = models.DateTimeField(auto_now_add=True)
+    comment = models.TextField(blank=True)
+    homework = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["block", "request_id"], name="one_attempt_per_request")
+        ]
+
+
+class Snapshot(models.Model):
+    block = models.ForeignKey(Block, on_delete=models.CASCADE, related_name="snapshots")
+    created = models.DateTimeField(auto_now_add=True)
+    payload = models.JSONField()

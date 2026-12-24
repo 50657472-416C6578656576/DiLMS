@@ -1,0 +1,181 @@
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
+
+from .models import Block, Lesson, Plan, Student, Studio
+
+
+def lesson_row(obj, teacher, count):
+    return {
+        "id": obj.pk,
+        "student": obj.student_id,
+        "title": obj.material.title,
+        "start": obj.start.isoformat(),
+        "duration": obj.duration,
+        "link": obj.link if teacher else "",
+        "call_url": obj.link or obj.student.link,
+        "status": obj.status,
+        "published": obj.material.published,
+        "blocks": count,
+    }
+
+
+def student_row(obj, teacher, previous):
+    return {
+        "id": obj.pk,
+        "name": obj.name,
+        "level": obj.level,
+        "goal": obj.goal,
+        "timezone": obj.timezone,
+        "link": obj.link if teacher else "",
+        "notes": obj.notes if teacher else "",
+        "archived": obj.archived,
+        "joined": bool(obj.user_id),
+        "continuation": previous.continuation if previous else "",
+        "revision": previous.revision if previous else "",
+    }
+
+
+def dashboard(user):
+    site = Studio.objects.first()
+    state = {
+        "initialized": bool(site),
+        "studio": site.name if site else "DiLMS",
+        "mascot": site.mascot if site else True,
+        "duration": site.duration if site else 60,
+        "me": None,
+        "students": [],
+        "lessons": [],
+        "plans": [],
+        "tasks": [],
+    }
+    if not user.is_authenticated or not site:
+        return state
+    teacher = site.owner_id == user.pk
+    students = Student.objects.order_by("archived", "name", "id")
+    lessons = Lesson.objects.select_related("material", "student").order_by("start")
+    plans = Plan.objects.all()
+    blocks = Block.objects.filter(archived=False).filter(Q(homework=True) | Q(review=True))
+    if teacher:
+        name, tz = site.teacher, site.timezone
+    else:
+        student = get_object_or_404(Student, user=user, archived=False)
+        name, tz = student.name, student.timezone
+        students = students.filter(pk=student.pk)
+        lessons = lessons.filter(student=student, material__published=True)
+        plans = plans.filter(student=student)
+        blocks = blocks.filter(homework=True, visible=True, material__published=True)
+    state["me"] = {
+        "id": user.pk,
+        "username": user.username,
+        "name": name,
+        "timezone": tz,
+        "teacher": teacher,
+    }
+    cond = Q(material__blocks__archived=False)
+    if not teacher:
+        cond &= Q(material__blocks__visible=True)
+    prior = {}
+    meeting_map = {}
+    for lesson in lessons.annotate(total=Count("material__blocks", filter=cond)):
+        state["lessons"].append(lesson_row(lesson, teacher, lesson.total))
+        meeting_map[lesson.material_id] = lesson
+        if teacher and (lesson.material.continuation or lesson.material.revision):
+            prior[lesson.student_id] = lesson.material
+    state["students"] = [student_row(s, teacher, prior.get(s.pk)) for s in students]
+    state["plans"] = list(plans.values("student", "month", "goal"))
+    for b in (
+        blocks.filter(material_id__in=meeting_map).prefetch_related("attempts").order_by("due", "id")
+    ):
+        lesson = meeting_map[b.material_id]
+        attempts = list(b.attempts.all())
+        state["tasks"].append(
+            {
+                "id": b.id,
+                "homework": b.homework,
+                "first_answer": attempts[0].value if attempts else "",
+                "assisted": any(a.assisted for a in attempts),
+                "lesson": lesson.id,
+                "student": lesson.student_id,
+                "prompt": b.prompt,
+                "due": b.due.isoformat() if b.due else "",
+                "status": b.status,
+                "review": b.review if teacher else False,
+                "comment": b.comment,
+            }
+        )
+    return state
+
+
+def accessible(user, lid, lock=False):
+    teacher = Studio.objects.filter(owner=user).exists()
+    query = Lesson.objects.select_related("material", "student")
+    if lock:
+        query = query.select_for_update()
+    if not teacher:
+        query = query.filter(student__user=user, student__archived=False, material__published=True)
+    return get_object_or_404(query, pk=lid), teacher
+
+
+def block_row(b, teacher):
+    history = [
+        {
+            "id": a.id,
+            "value": a.value,
+            "correct": a.correct,
+            "comment": a.comment,
+            "assisted": a.assisted,
+            "created": a.created.isoformat(),
+            "homework": a.homework,
+        }
+        for a in b.attempts.all()
+    ]
+    value = b.value
+    if teacher and b.homework:
+        value = next((a["value"] for a in reversed(history) if a["homework"]), "")
+    row = {
+        "id": b.id,
+        "class_answer": b.class_answer,
+        "kind": b.kind,
+        "prompt": b.prompt,
+        "visible": b.visible,
+        "choices": b.choices,
+        "has_hint": bool(b.hint),
+        "hint": b.hint if teacher or b.hint_shown else "",
+        "hint_shown": b.hint_shown,
+        "url": b.url,
+        "file": f"/api/file/{b.pk}/" if b.file else "",
+        "filename": b.filename,
+        "homework": b.homework,
+        "due": b.due.isoformat() if b.due else "",
+        "value": value,
+        "version": b.version,
+        "status": b.status,
+        "review": b.review if teacher else False,
+        "comment": b.comment,
+        "attempts": history,
+    }
+    if teacher:
+        row["accepted"] = b.accepted
+    return row
+
+
+def room(lesson, teacher, preview=False):
+    m = lesson.material
+    blocks = m.blocks.filter(archived=False).prefetch_related("attempts")
+    if not teacher:
+        blocks = blocks.filter(visible=True)
+    rows = [block_row(b, teacher) for b in blocks]
+    if preview:
+        for row in rows:
+            if row["homework"]:
+                row["value"] = next((a["value"] for a in reversed(row["attempts"]) if a["homework"]), "")
+    info = {
+        "note_version": m.note_version if teacher else 0,
+        "lesson": lesson_row(lesson, teacher, len(rows)),
+        "student": lesson.student.name,
+        "summary": m.summary,
+        "blocks": rows,
+    }
+    if teacher:
+        info.update(private_note=m.private_note, continuation=m.continuation, revision=m.revision)
+    return info

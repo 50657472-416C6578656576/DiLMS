@@ -1,0 +1,94 @@
+name: Test and build DiLMS
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local-test-only
+      REDIS_URL: redis://127.0.0.1:6379/0
+      SECRET_KEY: ephemeral-test-signing-only-${{ github.run_id }}
+      SETUP_TOKEN: ephemeral-test-install-only-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+      - name: Install locked Python dependencies
+        run: uv sync --locked --python 3.13
+      - name: Check and test backend
+        run: |
+          source .venv/bin/activate
+          ruff check apps/backend
+          ruff format --check apps/backend
+          cd apps/backend
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py test studio.tests --verbosity 2
+          python manage.py migrate --noinput
+      - name: Check and build web app
+        working-directory: apps/frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+      - name: Run multi-user browser test
+        run: |
+          source .venv/bin/activate
+          playwright install --with-deps chromium --only-shell
+          ./infra/test-browser.sh
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Boot the stack and validate recovery
+        run: |
+          ./infra/init-env.sh localhost 8443
+          docker compose config --quiet
+          docker compose up --wait --wait-timeout 150 --build -d
+          docker compose exec -T backend python manage.py shell --verbosity 0 <<'PY'
+          from django.core.files.base import ContentFile
+          from studio.models import Block, Material
+          lesson = Material.objects.create(title="Restore test")
+          Block.objects.create(material=lesson, position=1, kind="file", prompt="Test",
+                               file=ContentFile(b"test attachment", name="fixture.txt"))
+          PY
+          ./infra/restore-drill.sh "$(./infra/backup.sh)" | tee /tmp/recovery.log
+          grep -F '2 studio rows, 1 accessible files.' /tmp/recovery.log
+      - name: Diagnostics
+        if: failure()
+        run: docker compose logs --tail 60 web backend db
+      - if: always()
+        run: docker compose down --volumes

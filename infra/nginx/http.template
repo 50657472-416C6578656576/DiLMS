@@ -1,0 +1,15 @@
+# Do not store invitation URLs or request arguments in access logs.
+access_log off;
+error_log /dev/stderr crit;
+server_tokens off;
+server {
+    listen 80 default_server;
+    server_name _;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    location = /_ready { allow 127.0.0.1; deny all; empty_gif; }
+    location / { ${HTTP_ACTION}; }
+}

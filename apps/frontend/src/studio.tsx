@@ -1,0 +1,400 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type FormEvent,
+} from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Video,
+  ArrowUpRight,
+  Eye,
+  EyeOff,
+} from "lucide-react";
+import type { Lesson, State, Me, Student, WorkStatus } from "./types";
+import { ApiError } from "./api";
+
+export type SignedIn = State & { me: Me };
+export type DialogData =
+  | { kind: "student"; student?: Student }
+  | { kind: "plan"; student?: number; month?: string }
+  | { kind: "lesson"; lesson?: Lesson; date?: string; student?: number }
+  | { kind: "invite"; student: Student; token?: string }
+  | { kind: "archive"; student: Student };
+export type StudioContext = {
+  state: SignedIn;
+  open: (panel: DialogData | null) => void;
+  notify: (message: string) => void;
+  save: (path: string, body: object) => Promise<SignedIn>;
+  refresh: () => Promise<void>;
+  today: string;
+};
+export const Studio = createContext<StudioContext | null>(null);
+export function useStudio() {
+  const value = useContext(Studio);
+  if (!value) throw Error("Missing Studio");
+  return value;
+}
+export const lessonStatuses = {
+  planned: "Запланирован",
+  completed: "Проведён",
+  cancelled: "Отменён",
+  missed: "Пропущен",
+};
+export const workStatuses: Record<WorkStatus, string> = {
+  draft: "В работе",
+  submitted: "На проверке",
+  correct: "Верно",
+  incorrect: "Есть ошибка",
+  returned: "На доработке",
+  accepted: "Принято",
+};
+export const week = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+export const two = (n: number) => String(n).padStart(2, "0");
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+export function dayKey(iso: string | Date, timeZone: string) {
+  if (!dayFormatters.has(timeZone))
+    dayFormatters.set(
+      timeZone,
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      }),
+    );
+  const parts = dayFormatters.get(timeZone)!.formatToParts(new Date(iso));
+  const get = (k: string) => parts.find((p) => p.type === k)?.value;
+  return [get("year"), get("month"), get("day")].join("-");
+}
+export function localTime(iso: string | Date, timeZone: string) {
+  return new Date(iso).toLocaleTimeString("ru-RU", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+export function range(lesson: Lesson, zone: string) {
+  return (
+    localTime(lesson.start, zone) +
+    "–" +
+    localTime(
+      new Date(Date.parse(lesson.start) + lesson.duration * 60000),
+      zone,
+    )
+  );
+}
+export function dateLabel(
+  ymd: string,
+  opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" },
+) {
+  return new Date(ymd + "T12:00:00Z").toLocaleDateString("ru-RU", {
+    ...opts,
+    timeZone: "UTC",
+  });
+}
+export function shortDate(ymd: string, today: string) {
+  if (ymd === today) return "Сегодня";
+  return dateLabel(ymd, {
+    day: "numeric",
+    month: "short",
+    year: ymd.slice(0, 4) !== today.slice(0, 4) ? "numeric" : undefined,
+  });
+}
+export function monthLabel(month: string) {
+  const label = dateLabel(month + "-01", {
+    month: "long",
+    year: "numeric",
+  }).replace(/\s*г\.$/, "");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+export function addMonth(month: string, inc: number) {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + inc, 1)).toISOString().slice(0, 7);
+}
+export function dates(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return Array.from(
+    { length: new Date(Date.UTC(y, m, 0)).getUTCDate() },
+    (_, i) => month + "-" + two(i + 1),
+  );
+}
+export function weekday(day: string) {
+  return (new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7;
+}
+export function studentName(state: State, id: number) {
+  return state.students.find((s) => s.id === id)?.name ?? state.me?.name ?? "";
+}
+export const sortedLessons = (lessons: Lesson[]) =>
+  [...lessons].sort((a, b) => a.start.localeCompare(b.start));
+export const zoneLabel = (zone: string) =>
+  zone.split("/").pop()?.replaceAll("_", " ");
+export function errorText(error: unknown) {
+  return error instanceof ApiError
+    ? error.message
+    : "Нет связи с сервером. Проверьте подключение и повторите попытку.";
+}
+export function useSubmit(handler: (form: FormData) => Promise<void>) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await handler(new FormData(event.currentTarget));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  return { error, busy, submit };
+}
+export function Message({ error }: { error: string }) {
+  return error ? (
+    <p className="ui-error" role="alert">
+      {error}
+    </p>
+  ) : null;
+}
+export function Modal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="ui-modal"
+      aria-labelledby="modal-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="ui-between ui-modal-head">
+        <h2 id="modal-heading">{title}</h2>
+        <button
+          className="ui-icon"
+          type="button"
+          onClick={onClose}
+          aria-label="Закрыть"
+        >
+          <X />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+export function FormActions({
+  error,
+  busy,
+  onCancel,
+  children,
+}: {
+  error: string;
+  busy: boolean;
+  onCancel?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <Message error={error} />
+      <div className="ui-form-foot">
+        {onCancel && (
+          <button
+            type="button"
+            className="ui-btn ui-soft"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Отмена
+          </button>
+        )}
+        <button type="submit" className="ui-btn" disabled={busy}>
+          {busy ? "Сохраняем…" : children}
+        </button>
+      </div>
+    </>
+  );
+}
+export function Timezone({ value }: { value: string }) {
+  const list = useRef(
+    Array.from(
+      new Set([
+        value,
+        "UTC",
+        "Europe/Moscow",
+        "Asia/Almaty",
+        "Asia/Shanghai",
+        "Europe/London",
+        "America/New_York",
+        ...(Intl.supportedValuesOf?.("timeZone") ?? []),
+      ]),
+    ),
+  );
+  return (
+    <label>
+      Часовой пояс
+      <select name="timezone" defaultValue={value} required>
+        {list.current.map((zone) => (
+          <option key={zone} value={zone}>
+            {zone.replaceAll("_", " ")}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+export function Password({ create = false }: { create?: boolean }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label>
+      {create ? "Придумайте пароль" : "Пароль"}
+      <span className="ui-pass">
+        <input
+          name="password"
+          type={visible ? "text" : "password"}
+          required
+          maxLength={128}
+          minLength={create ? 10 : 1}
+          autoComplete={create ? "new-password" : "current-password"}
+        />
+        <button
+          type="button"
+          className="ui-icon"
+          onClick={() => setVisible(!visible)}
+          aria-label={visible ? "Скрыть пароль" : "Показать пароль"}
+        >
+          {visible ? <EyeOff /> : <Eye />}
+        </button>
+      </span>
+      {create && <small>Минимум 10 символов</small>}
+    </label>
+  );
+}
+export function Brand({ title }: { title: string }) {
+  return (
+    <span className="ui-brand">
+      <img src="/book.svg" width="36" height="36" alt="" />
+      <span>{title || "DiLMS"}</span>
+    </span>
+  );
+}
+export function Avatar({ name }: { name: string }) {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((s) => s[0])
+    .join("")
+    .toUpperCase();
+  return (
+    <span
+      aria-hidden
+      className={"ui-avatar ui-hue-" + (name.charCodeAt(0) % 4)}
+    >
+      {initials}
+    </span>
+  );
+}
+export function MonthSwitch({
+  month,
+  change,
+}: {
+  month: string;
+  change: (month: string) => void;
+}) {
+  return (
+    <div className="ui-month-switch">
+      <button
+        className="ui-icon"
+        type="button"
+        aria-label="Предыдущий месяц"
+        onClick={() => change(addMonth(month, -1))}
+      >
+        <ChevronLeft />
+      </button>
+      <strong aria-live="polite">{monthLabel(month)}</strong>
+      <button
+        className="ui-icon"
+        type="button"
+        aria-label="Следующий месяц"
+        onClick={() => change(addMonth(month, 1))}
+      >
+        <ChevronRight />
+      </button>
+    </div>
+  );
+}
+export function Call({ url }: { url: string }) {
+  if (!url.startsWith("https://")) return null;
+  return (
+    <a
+      className="ui-btn ui-soft"
+      href={url}
+      target="_blank"
+      rel="noreferrer noopener"
+    >
+      <Video />К звонку
+      <ArrowUpRight size={14} />
+    </a>
+  );
+}
+export function Heading({
+  title,
+  kicker,
+  children,
+}: {
+  title: string;
+  kicker?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="ui-between ui-heading">
+      <div>
+        {kicker && <div className="ui-kicker">{kicker}</div>}
+        <h1>{title}</h1>
+      </div>
+      {children && <div className="ui-row">{children}</div>}
+    </div>
+  );
+}
+export function Blank({
+  title,
+  body,
+  children,
+}: {
+  title: string;
+  body?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="ui-blank">
+      <strong>{title}</strong>
+      {body && <p>{body}</p>}
+      {children}
+    </div>
+  );
+}
