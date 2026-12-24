@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { ApiError } from "../api";
 import type { Block, Kind } from "../types";
+import { ChatGPTDraft, type ExerciseDraft } from "./ChatGPTDraft";
 import {
   kinds,
   isExercise,
@@ -21,6 +22,11 @@ export function BlockEditor({
 }) {
   const [kind, setKind] = useState<Kind>(block?.kind ?? "text");
   const [options, setOptions] = useState(block?.choices.join("\n") ?? "");
+  const [prompt, setPrompt] = useState(block?.prompt ?? "");
+  const [hint, setHint] = useState(block?.hint ?? "");
+  const [accepted, setAccepted] = useState(block?.accepted?.join("\n") ?? "");
+  const [visible, setVisible] = useState(block?.visible ?? false);
+  const [imported, setImported] = useState(false);
   const choices = options
     .split("\n")
     .map((line) => line.trim())
@@ -30,6 +36,32 @@ export function BlockEditor({
   useEffect(() => {
     top.current?.scrollIntoView({ block: "nearest" });
   }, []);
+  function fill(draft: ExerciseDraft) {
+    if (!top.current || block || busy) return false;
+    const form = new FormData(top.current);
+    const file = form.get("file");
+    if (
+      (prompt ||
+        hint ||
+        accepted ||
+        options ||
+        form.get("url") ||
+        (file instanceof File && file.size)) &&
+      !window.confirm("Заменить текущие поля блока упражнением из ChatGPT?")
+    )
+      return false;
+    setKind(draft.kind);
+    setPrompt(draft.prompt);
+    setOptions(draft.choices.join("\n"));
+    setAccepted(draft.accepted.join("\n"));
+    setHint(draft.hint);
+    setVisible(false);
+    setImported(true);
+    top.current
+      .querySelector<HTMLTextAreaElement>('[name="prompt"]')
+      ?.focus({ preventScroll: true });
+    return true;
+  }
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -64,6 +96,13 @@ export function BlockEditor({
           <X size={17} />
         </button>
       </div>
+      {!block && <ChatGPTDraft fill={fill} disabled={busy} />}
+      {imported && (
+        <p role="status" className="cr-muted">
+          Проверьте задание и ответы перед сохранением. Ученик пока не видит
+          этот блок.
+        </p>
+      )}
       <label>
         Тип блока
         <select
@@ -89,7 +128,8 @@ export function BlockEditor({
         <textarea
           rows={kind === "text" ? 5 : 3}
           name="prompt"
-          defaultValue={block?.prompt}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
           required={kind !== "file"}
           maxLength={16000}
           placeholder={
@@ -154,7 +194,8 @@ export function BlockEditor({
             <select
               name="accepted"
               required
-              defaultValue={block?.accepted?.[0] ?? ""}
+              value={accepted}
+              onChange={(e) => setAccepted(e.target.value)}
             >
               <option value="">Выберите вариант</option>
               {choices.map((v, i) => (
@@ -171,7 +212,8 @@ export function BlockEditor({
           Правильные ответы
           <textarea
             name="accepted"
-            defaultValue={block?.accepted?.join("\n")}
+            value={accepted}
+            onChange={(e) => setAccepted(e.target.value)}
             required
             rows={2}
           />
@@ -186,7 +228,8 @@ export function BlockEditor({
           Подсказка
           <textarea
             name="hint"
-            defaultValue={block?.hint}
+            value={hint}
+            onChange={(e) => setHint(e.target.value)}
             rows={2}
             maxLength={3000}
             placeholder="Необязательно"
@@ -197,7 +240,8 @@ export function BlockEditor({
         <input
           type="checkbox"
           name="visible"
-          defaultChecked={block?.visible ?? false}
+          checked={visible}
+          onChange={(e) => setVisible(e.target.checked)}
         />
         Сразу открыть ученику
       </label>

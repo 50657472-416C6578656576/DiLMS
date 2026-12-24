@@ -65,7 +65,14 @@ jobs:
         run: |
           source .venv/bin/activate
           playwright install --with-deps chromium --only-shell
-          ./infra/test-browser.sh
+          DILMS_SCREENSHOTS=1 ./infra/test-browser.sh
+      - name: Save screenshots from the test studio
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-preview
+          path: test-results/*.png
+          if-no-files-found: error
+          retention-days: 7
   containers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
