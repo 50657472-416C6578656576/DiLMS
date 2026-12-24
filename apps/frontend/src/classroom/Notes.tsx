@@ -17,7 +17,8 @@ export function Notes({
   const [draft, setDraft] = useState<Room>();
   const [saved, setSaved] = useState(false);
   const data = draft ?? room;
-  const conflict = draft && draft.note_version !== room.note_version;
+  const moved = draft && draft.material_id !== room.material_id;
+  const conflict = draft && (moved || draft.note_version !== room.note_version);
   useUnsavedChanges(!!draft);
   function field(
     key: "summary" | "private_note" | "continuation" | "revision",
@@ -48,6 +49,7 @@ export function Notes({
       const { summary, private_note, continuation, revision, note_version } =
         draft;
       await command("notes", {
+        material_id: draft.material_id,
         summary,
         private_note,
         continuation,
@@ -79,7 +81,11 @@ export function Notes({
       </section>
       {conflict && (
         <div className="cr-alert cr-danger cr-stack">
-          <strong>Заметки изменились в другой вкладке</strong>
+          <strong>
+            {moved
+              ? "Тема занятия изменилась. Скопируйте свои записи перед загрузкой новой темы."
+              : "Заметки изменились в другой вкладке"}
+          </strong>
           <details>
             <summary>Посмотреть текущую версию</summary>
             {[
@@ -100,15 +106,17 @@ export function Notes({
           >
             Загрузить с сервера
           </button>
-          <button
-            type="button"
-            className="cr-button"
-            onClick={() =>
-              setDraft({ ...draft, note_version: room.note_version })
-            }
-          >
-            Оставить мой вариант
-          </button>
+          {!moved && (
+            <button
+              type="button"
+              className="cr-button"
+              onClick={() =>
+                setDraft({ ...draft, note_version: room.note_version })
+              }
+            >
+              Оставить мой вариант
+            </button>
+          )}
         </div>
       )}
       <ErrorBox message={error} />

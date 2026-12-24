@@ -165,7 +165,13 @@ class Cycle(TestCase):
         self.show()
         Block.objects.create(material=self.lesson.material, position=1, kind="text", prompt="Next")
         result = self.send(
-            self.client, "block", kind="gap", prompt="They ___", accepted=["go"], visible=True
+            self.client,
+            "block",
+            kind="gap",
+            prompt="They ___",
+            accepted=["go"],
+            visible=True,
+            previous_visible=True,
         )
         current, following = result.json()["blocks"]
         self.assertNotEqual(current["id"], self.bid)
@@ -195,10 +201,22 @@ class Cycle(TestCase):
 
     def test_notes_and_files(self):
         self.send(
-            self.client, "notes", summary="Class summary", private_note="Teacher only", note_version=0
+            self.client,
+            "notes",
+            summary="Class summary",
+            private_note="Teacher only",
+            note_version=0,
+            material_id=self.lesson.material_id,
         )
         self.assertEqual(
-            self.send(self.client, "notes", summary="stale", note_version=0).status_code, 409
+            self.send(
+                self.client,
+                "notes",
+                summary="stale",
+                note_version=0,
+                material_id=self.lesson.material_id,
+            ).status_code,
+            409,
         )
         self.assertContains(self.get_room(self.pupil), "Class summary")
         self.assertNotContains(self.get_room(self.pupil), "Teacher only")
@@ -207,6 +225,7 @@ class Cycle(TestCase):
                 f"/api/{self.path}/block/",
                 {
                     "kind": "file",
+                    "material_id": self.lesson.material_id,
                     "visible": "false",
                     "prompt": "PDF",
                     "file": SimpleUploadedFile("guide.pdf", b"%PDF-1.4 example"),
@@ -219,6 +238,30 @@ class Cycle(TestCase):
             post(self.client, self.path + "/reveal", id=b.pk, visible=True)
             self.assertEqual(self.other.get(route).status_code, 404)
             self.assertIn("attachment", self.pupil.get(route)["Content-Disposition"])
+            post(self.client, self.path + "/reveal", id=b.pk, visible=False)
+            stale = post(
+                self.client,
+                self.path + "/block",
+                id=b.pk,
+                kind="file",
+                visible=True,
+                previous_visible=True,
+            )
+            self.assertEqual(stale.status_code, 409)
+            self.assertEqual(self.pupil.get(route).status_code, 404)
+            edit = post(
+                self.client,
+                self.path + "/block",
+                id=b.pk,
+                kind="file",
+                visible=True,
+                previous_visible=False,
+            )
+            self.assertEqual(edit.status_code, 200)
+            new_url = edit.json()["blocks"][-1]["file"]
+            self.assertNotEqual(new_url, route)
+            self.assertEqual(self.pupil.get(new_url).status_code, 200)
+            self.assertEqual(self.other.get(new_url).status_code, 404)
 
     def test_schedule(self):
         data = {
@@ -272,6 +315,30 @@ class Cycle(TestCase):
         )
         self.assertEqual(post(self.client, "swap", **swap).status_code, 200)
         self.assertEqual(post(self.client, "swap", **swap).status_code, 409)
+        previous = self.lesson.material_id
+        self.assertEqual(
+            post(
+                self.client,
+                self.path + "/notes",
+                material_id=previous,
+                note_version=0,
+                private_note="Wrong assignment",
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            post(
+                self.client,
+                self.path + "/block",
+                material_id=previous,
+                kind="text",
+                prompt="Wrong assignment",
+            ).status_code,
+            409,
+        )
+        self.assertFalse(later.material.blocks.exists())
+        later.material.refresh_from_db()
+        self.assertEqual(later.material.private_note, "")
         self.lesson.refresh_from_db()
         self.assertEqual(self.lesson.material.title, "Dialog")
 

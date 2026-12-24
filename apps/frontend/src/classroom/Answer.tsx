@@ -13,11 +13,16 @@ import {
 } from "./common";
 type DraftStatus =
   "idle" | "pending" | "saving" | "saved" | "conflict" | "failed";
-export type DraftProps = { block: Block; command: Command; load: Load };
+export type DraftProps = {
+  block: Block;
+  command: Command;
+  load: Load;
+  recover: (text: string) => void;
+};
 export const editable = (b: Block) =>
   ["draft", "incorrect", "returned"].includes(b.status);
 
-function useDraft({ block, command, load }: DraftProps) {
+function useDraft({ block, command, load, recover }: DraftProps) {
   const [value, setValue] = useState(block.value);
   const local = useRef(block.value);
   const saved = useRef(block);
@@ -28,6 +33,7 @@ function useDraft({ block, command, load }: DraftProps) {
   const [error, setError] = useState("");
   const timer = useRef<number | undefined>(undefined);
   const saving = useRef<Promise<boolean> | null>(null);
+  const active = useRef(true);
   const firstKeystroke = useRef(0);
   const submission = useRef<string | null>(null);
   const { id } = block;
@@ -62,7 +68,7 @@ function useDraft({ block, command, load }: DraftProps) {
     if (conflict.current) return false;
     if (saving.current) return saving.current;
     const drain = async () => {
-      while (local.current !== saved.current.value) {
+      while (active.current && local.current !== saved.current.value) {
         setPhase("saving");
         const sending = local.current;
         try {
@@ -75,6 +81,7 @@ function useDraft({ block, command, load }: DraftProps) {
           if (!accepted) throw new ApiError(404, "Задание недоступно");
           saved.current = accepted;
         } catch (e) {
+          if (!active.current) return false;
           if (e instanceof ApiError && e.status === 409) {
             const newest = (await load())?.blocks.find((b) => b.id === id);
             if (newest && newest.value === local.current) {
@@ -92,6 +99,7 @@ function useDraft({ block, command, load }: DraftProps) {
           return false;
         }
       }
+      if (!active.current) return false;
       setPhase("saved");
       setError("");
       return true;
@@ -105,21 +113,32 @@ function useDraft({ block, command, load }: DraftProps) {
   }, [id, command, load]);
 
   useEffect(() => {
-    function retry() {
-      if (local.current !== saved.current.value) void flush();
+    active.current = true;
+    async function retry() {
+      // Reconnection may precede the failed response from the old connection.
+      if (saving.current) await saving.current;
+      if (active.current && local.current !== saved.current.value) void flush();
     }
     function hide() {
-      if (document.hidden) retry();
+      if (document.hidden && local.current !== saved.current.value)
+        void flush();
     }
     window.addEventListener("online", retry);
     document.addEventListener("visibilitychange", hide);
     return () => {
+      active.current = false;
       clearTimeout(timer.current);
       window.removeEventListener("online", retry);
       document.removeEventListener("visibilitychange", hide);
-      if (!conflict.current && editable(saved.current)) retry();
+      if (block.kind === "choice") return;
+      function keepUnsavedText() {
+        if (local.current.trim() && local.current !== saved.current.value)
+          recover(local.current);
+      }
+      if (saving.current) void saving.current.then(keepUnsavedText);
+      else keepUnsavedText();
     };
-  }, [flush]);
+  }, [flush, recover, block.kind]);
 
   function change(next: string) {
     local.current = next;
@@ -199,8 +218,8 @@ export function Choices({
     </div>
   );
 }
-export function Answer({ block: b, command, load }: DraftProps) {
-  const draft = useDraft({ block: b, command, load });
+export function Answer({ block: b, command, load, recover }: DraftProps) {
+  const draft = useDraft({ block: b, command, load, recover });
   const { busy, error, run } = useOperation();
   const disabled = busy || !editable(b);
   const status = {

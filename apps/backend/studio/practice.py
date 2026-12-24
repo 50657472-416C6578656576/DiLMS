@@ -61,6 +61,11 @@ def snapshot(b):
 
 def edit(m, b, d, files):
     if b:
+        require(
+            "previous_visible" in d and flag(d["previous_visible"]) == b.visible,
+            "Видимость блока изменилась. Откройте редактор заново.",
+            409,
+        )
         check(
             not b.homework and not b.version and not b.attempts.exists(),
             "Блок уже используется. Добавьте новый.",
@@ -192,6 +197,12 @@ def apply(lesson, teacher, action, data, files):
     blocks = m.blocks.filter(archived=False)
     if not teacher:
         blocks = blocks.filter(visible=True)
+    if action == "notes" or (action == "block" and not data.get("id")):
+        require(
+            "material_id" in data and number(data["material_id"]) == m.pk,
+            "Тема занятия изменилась. Проверьте, к какому уроку относятся материалы.",
+            409,
+        )
     if action == "notes":
         require(
             number(data["note_version"], 0) == m.note_version,

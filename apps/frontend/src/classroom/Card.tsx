@@ -1,4 +1,10 @@
-import { Fragment, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -27,6 +33,7 @@ import {
 } from "./common";
 import { BlockEditor } from "./BlockEditor";
 import { Assign, Deadline, Feedback } from "./Homework";
+import { useUnsavedChanges } from "../navigation";
 import type { Block } from "../types";
 function Material({ block: b }: { block: Block }) {
   if (b.kind === "link" && linked(b.url)) {
@@ -96,10 +103,91 @@ type CardProps = DraftProps & {
   published: boolean;
 };
 
+function LostAnswer({ text, close }: { text: string; close: () => void }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [message, setMessage] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage("Ответ скопирован");
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      setMessage("Текст выделен. Скопируйте его через меню устройства.");
+    }
+  }
+  return (
+    <div role="alert" className="cr-alert cr-stack">
+      <strong>Задание скрыто или изменено</strong>
+      <p>Ваш ответ не сохранился. Скопируйте его перед выходом из урока.</p>
+      <textarea
+        aria-label="Несохранённый ответ"
+        ref={field}
+        readOnly
+        rows={3}
+        value={text}
+      />
+      <div className="cr-row">
+        <button type="button" className="cr-button" onClick={copy}>
+          Скопировать ответ
+        </button>
+        <button type="button" className="cr-button cr-quiet" onClick={close}>
+          Закрыть предупреждение
+        </button>
+      </div>
+      {message && <small role="status">{message}</small>}
+    </div>
+  );
+}
+
+type ListProps = Omit<CardProps, "block" | "recover" | "ids" | "position"> & {
+  blocks: Block[];
+};
+
+export function Cards({ blocks, ...props }: ListProps) {
+  const ids = blocks.map((b) => b.id);
+  const [lost, setLost] = useState<string[]>([]);
+  const active = useRef(false);
+  useUnsavedChanges(lost.length > 0);
+  // Layout cleanup runs before individual answer cleanups on exit or access loss.
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const recover = useCallback((text: string) => {
+    if (active.current)
+      setLost((prev) => (prev.includes(text) ? prev : [...prev, text]));
+  }, []);
+  return (
+    <>
+      {lost.map((text) => (
+        <LostAnswer
+          key={text}
+          text={text}
+          close={() => setLost((prev) => prev.filter((v) => v !== text))}
+        />
+      ))}
+      {blocks.map((b, i) => (
+        <Card
+          key={b.id}
+          block={b}
+          ids={ids}
+          position={i}
+          recover={recover}
+          {...props}
+        />
+      ))}
+    </>
+  );
+}
+
 export function Card({
   block: b,
   command,
   load,
+  recover,
   teacher,
   preview,
   zone,
@@ -245,7 +333,7 @@ export function Card({
               )}
             </>
           ) : (
-            <Answer block={b} command={command} load={load} />
+            <Answer block={b} command={command} load={load} recover={recover} />
           )}
           {b.status !== "draft" && (
             <div className="cr-row" role="status">

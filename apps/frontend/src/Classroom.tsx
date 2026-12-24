@@ -18,7 +18,7 @@ import { useRoom } from "./classroom/useRoom";
 import { linked, ErrorBox } from "./classroom/common";
 import { Notes } from "./classroom/Notes";
 import { BlockEditor } from "./classroom/BlockEditor";
-import { Card } from "./classroom/Card";
+import { Cards } from "./classroom/Card";
 import "./classroom.css";
 
 type Props = {
@@ -56,7 +56,6 @@ export default function Classroom({
   const blocks =
     room?.blocks.filter((b) => !home || (b.id === homeworkId && b.homework)) ??
     [];
-  const ids = blocks.map((b) => b.id);
   if (!room)
     return (
       <div className="classroom cr-loading">
@@ -223,8 +222,22 @@ export default function Classroom({
             </div>
           )}
           {adding && (
-            <BlockEditor command={command} close={() => setAdding(false)} />
+            <BlockEditor
+              materialId={room.material_id}
+              command={command}
+              close={() => setAdding(false)}
+            />
           )}
+          <Cards
+            blocks={blocks}
+            teacher={teacher}
+            preview={preview}
+            zone={zone}
+            command={command}
+            load={load}
+            home={home}
+            published={lesson.published}
+          />
           {!blocks.length && !adding && (
             <div className="cr-panel cr-stack cr-empty">
               <BookOpen size={30} />
@@ -255,21 +268,6 @@ export default function Classroom({
               )}
             </div>
           )}
-          {blocks.map((b, i) => (
-            <Card
-              key={b.id}
-              block={b}
-              teacher={teacher}
-              preview={preview}
-              zone={zone}
-              command={command}
-              load={load}
-              ids={ids}
-              position={i}
-              home={home}
-              published={lesson.published}
-            />
-          ))}
         </div>
         {teacher && !home && (
           <aside

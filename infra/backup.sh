@@ -13,10 +13,11 @@ snapshot="$root/$stamp"
 stage=$(mktemp -d "$root/.pending.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
+# Do not let Compose consume a deployment script piped into the parent shell.
 # Private uploads are immutable. Dump the DB before collecting every referenced file.
 docker compose exec -T db pg_dump --username=dilms --dbname=dilms \
-  --format=custom --no-owner --no-acl > "$stage/database.dump"
-docker compose exec -T backend tar -C /app/media -cf - . > "$stage/media.tar"
+  --format=custom --no-owner --no-acl </dev/null > "$stage/database.dump"
+docker compose exec -T backend tar -C /app/media -cf - . </dev/null > "$stage/media.tar"
 (
     cd "$stage"
     test -s database.dump && test -s media.tar || exit 1

@@ -81,6 +81,38 @@ def check_stale_lesson_form(teacher, lid):
     assert latest["duration"] == 60
 
 
+def check_replaced_question(teacher, pupil, lid):
+    """Keep local text available without saving it against a different question."""
+    room_url = BASE + f"/api/room/{lid}/"
+    material = teacher.request.get(room_url).json()["material_id"]
+    route = f"room/{lid}/block"
+    question = post(
+        teacher, route, kind="open", prompt="Describe your morning.", visible=True, material_id=material
+    )["blocks"][-1]
+    answer = pupil.get_by_label("Ваш ответ", exact=True).last
+    expect(pupil.get_by_text(question["prompt"], exact=True)).to_be_visible()
+    pupil.route(room_url + "save/", lambda request: request.abort())
+    answer.fill("My unsaved example")
+    expect(button(pupil, "Повторить сохранение")).to_be_visible()
+    post(
+        teacher,
+        route,
+        id=question["id"],
+        kind="open",
+        prompt="Describe a weekend.",
+        visible=True,
+        previous_visible=True,
+    )
+    expect(pupil.get_by_text("Describe a weekend.", exact=True)).to_be_visible()
+    recovery = pupil.get_by_label("Несохранённый ответ", exact=True)
+    expect(recovery).to_have_value("My unsaved example")
+    expect(answer).to_have_value("")
+    assert "My unsaved example" not in teacher.request.get(room_url).text()
+    button(pupil, "Закрыть предупреждение").click()
+    expect(recovery).to_have_count(0)
+    pupil.unroute(room_url + "save/")
+
+
 def run(browser):
     teacher = browser.new_page(viewport={"width": 1360, "height": 850}, timezone_id="UTC")
     assert not teacher.request.get(BASE + "/api/state/").json()["initialized"]
@@ -167,6 +199,7 @@ def run(browser):
     assert [a["correct"] for a in item["attempts"]] == [False, True]
     assert pupil.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
     screenshot(pupil, "homework")
+    check_replaced_question(teacher, pupil, lid)
     post(
         teacher,
         "lesson",

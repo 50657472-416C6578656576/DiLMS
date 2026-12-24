@@ -13,10 +13,12 @@ import {
 } from "./common";
 export function BlockEditor({
   block,
+  materialId,
   command,
   close,
 }: {
   block?: Block;
+  materialId?: number;
   command: Command;
   close: () => void;
 }) {
@@ -26,6 +28,7 @@ export function BlockEditor({
   const [hint, setHint] = useState(block?.hint ?? "");
   const [accepted, setAccepted] = useState(block?.accepted?.join("\n") ?? "");
   const [visible, setVisible] = useState(block?.visible ?? false);
+  const [original] = useState({ materialId, visible: block?.visible });
   const [imported, setImported] = useState(false);
   const choices = options
     .split("\n")
@@ -72,7 +75,12 @@ export function BlockEditor({
     form.set("choices", JSON.stringify(kind === "choice" ? choices : []));
     form.set("accepted", JSON.stringify(answers));
     form.set("visible", String(form.has("visible")));
-    if (block) form.set("id", String(block.id));
+    if (block) {
+      form.set("id", String(block.id));
+      form.set("previous_visible", String(original.visible));
+    } else if (original.materialId) {
+      form.set("material_id", String(original.materialId));
+    }
     const file = form.get("file");
     if (file instanceof File && !file.size) form.delete("file");
     void run(async () => {

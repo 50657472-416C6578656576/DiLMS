@@ -95,6 +95,7 @@ export type Block = {
   comment: string;
 };
 export type Room = {
+  material_id?: number;
   note_version: number;
   lesson: Lesson;
   student: string;

@@ -180,5 +180,10 @@ def room(lesson, teacher, preview=False):
         "blocks": rows,
     }
     if teacher:
-        info.update(private_note=m.private_note, continuation=m.continuation, revision=m.revision)
+        info.update(
+            material_id=m.pk,
+            private_note=m.private_note,
+            continuation=m.continuation,
+            revision=m.revision,
+        )
     return info
