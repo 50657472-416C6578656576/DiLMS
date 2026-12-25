@@ -367,7 +367,102 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
   );
 }
 
-export function Attempts({ block: b, zone }: { block: Block; zone: string }) {
+type CommentHandler = (data: {
+  id: number;
+  attempt_id: number;
+  previous_comment: string;
+  comment: string;
+}) => Promise<unknown>;
+function AttemptComment({
+  blockId,
+  attempt,
+  send,
+}: {
+  blockId: number;
+  attempt: Block["attempts"][number];
+  send: CommentHandler;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [previous, setPrevious] = useState(attempt.comment);
+  const [text, setText] = useState(attempt.comment);
+  const { busy, run, error } = useOperation();
+  useUnsavedChanges(editing && previous !== text);
+  if (!editing)
+    return (
+      <button
+        className="cr-button cr-quiet"
+        type="button"
+        onClick={() => {
+          setPrevious(attempt.comment);
+          setText(attempt.comment);
+          setEditing(true);
+        }}
+      >
+        {attempt.comment ? "Изменить комментарий" : "Прокомментировать попытку"}
+      </button>
+    );
+  return (
+    <form
+      className="cr-stack cr-close-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(async () => {
+          await send({
+            id: blockId,
+            attempt_id: attempt.id,
+            previous_comment: previous,
+            comment: text,
+          });
+          setEditing(false);
+        });
+      }}
+    >
+      <label>
+        Комментарий к попытке
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={2}
+          maxLength={5000}
+          disabled={busy}
+        />
+      </label>
+      {previous !== attempt.comment && (
+        <small role="alert">
+          Комментарий уже изменён. Сверьте его с текущим текстом.
+        </small>
+      )}
+      <ErrorBox message={error} />
+      <div className="cr-row">
+        <button
+          type="submit"
+          className="cr-button cr-primary"
+          disabled={busy || previous !== attempt.comment}
+        >
+          Сохранить комментарий
+        </button>
+        <button
+          className="cr-button"
+          type="button"
+          disabled={busy}
+          onClick={() => setEditing(false)}
+        >
+          Отмена
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function Attempts({
+  block: b,
+  zone,
+  onComment,
+}: {
+  block: Block;
+  zone: string;
+  onComment?: CommentHandler;
+}) {
   if (!b.attempts.length) return null;
   return (
     <details>
@@ -405,6 +500,9 @@ export function Attempts({ block: b, zone }: { block: Block; zone: string }) {
               · {a.assisted ? "С подсказкой" : "Без подсказки"}
             </div>
             {a.comment && <p className="cr-copy">Комментарий · {a.comment}</p>}
+            {onComment && (
+              <AttemptComment blockId={b.id} attempt={a} send={onComment} />
+            )}
           </div>
         ))}
       </div>

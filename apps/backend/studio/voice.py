@@ -94,6 +94,7 @@ def submit(request, lid, data):
                 require(name, "История ответов изменилась. Сверьте версии.", 409)
                 Attempt.objects.create(
                     block=block,
+                    skill=block.skill,
                     request_id=key,
                     value=LABEL,
                     audio=name,

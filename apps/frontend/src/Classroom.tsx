@@ -1,4 +1,5 @@
 import "./classroom/materials.css";
+import { Warmup } from "./mistakes";
 import { LibraryButton } from "./library";
 import { lazy, Suspense, useState } from "react";
 import { createPortal } from "react-dom";
@@ -339,6 +340,7 @@ function LessonRoom({
               <LibraryButton room={room} onApplied={() => void load()} />
             </div>
           )}
+          {teacher && !home && <Warmup room={room} load={load} />}
           {teacher && !home && blocks.length > 0 && (
             <div className="cr-between">
               <h2>Материалы · {blocks.length}</h2>
@@ -372,6 +374,13 @@ function LessonRoom({
             home={home}
             published={lesson.published}
           />
+          {home && !teacher && blocks.length > 0 && (
+            <div className="cr-row">
+              <a className="cr-button" href="#work">
+                Вернуться к остальным работам
+              </a>
+            </div>
+          )}
           {!blocks.length && !adding && (
             <div className="cr-panel cr-stack cr-empty">
               <BookOpen size={30} />

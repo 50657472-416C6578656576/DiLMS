@@ -44,18 +44,35 @@ import {
   zoneLabel,
 } from "./studio";
 import { Illustration } from "./Illustration";
+import { Mistakes } from "./mistakes";
 import { StudentField } from "./StudentField";
 import type { Lesson, State, Task } from "./types";
 
 const active = (t: Task) =>
-  ["draft", "incorrect", "returned"].includes(t.status);
+  t.reinforcing || ["draft", "incorrect", "returned"].includes(t.status);
 function toCheck(t: Task) {
   return t.status === "submitted" || t.status === "incorrect";
 }
-export const workItems = (state: State) =>
-  state.tasks.filter(
-    (t) => t.homework && (state.me?.teacher ? toCheck(t) : active(t)),
+function compareTasks(a: Task, b: Task) {
+  return (
+    Number(b.priority && active(b)) - Number(a.priority && active(a)) ||
+    (a.due || "9999").localeCompare(b.due || "9999") ||
+    a.id - b.id
   );
+}
+function ShortSession({ tasks }: { tasks: Task[] }) {
+  const task = tasks.find((t) => t.priority && active(t));
+  if (!task) return null;
+  return (
+    <a className="ui-link ui-short-session" href={"#homework/" + task.id}>
+      У меня пять минут <ArrowRight />
+    </a>
+  );
+}
+export const workItems = (state: State) =>
+  state.tasks
+    .filter((t) => t.homework && (state.me?.teacher ? toCheck(t) : active(t)))
+    .sort(compareTasks);
 export function Missing() {
   return (
     <div className="ui-card">
@@ -228,63 +245,61 @@ function Tasks({ items }: { items: Task[] }) {
   const lessons = new Map(state.lessons.map((l) => [l.id, l]));
   return (
     <div className="ui-list">
-      {[...items]
-        .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))
-        .map((t) => (
-          <a
-            className="ui-task-row"
-            key={t.id}
-            href={t.homework ? "#homework/" + t.id : "#lesson/" + t.lesson}
-          >
-            <div className="ui-row-body">
-              <div className="ui-detail">
-                {state.me.teacher && (
-                  <>
-                    <StudentName
-                      student={t.student}
-                      at={lessons.get(t.lesson)}
-                    />{" "}
-                    ·{" "}
-                  </>
-                )}
-                {lessons.get(t.lesson)?.title}
-              </div>
-              <strong className="ui-clamp">{t.prompt}</strong>
-              {state.me.teacher && t.first_answer && (
-                <p className="ui-detail ui-clamp">
-                  {t.homework ? "Первая попытка дома" : "Первая попытка"} ·{" "}
-                  {t.first_answer}
-                </p>
+      {[...items].sort(compareTasks).map((t) => (
+        <a
+          className="ui-task-row"
+          key={t.id}
+          href={t.homework ? "#homework/" + t.id : "#lesson/" + t.lesson}
+        >
+          <div className="ui-row-body">
+            <div className="ui-detail">
+              {state.me.teacher && (
+                <>
+                  <StudentName student={t.student} at={lessons.get(t.lesson)} />{" "}
+                  ·{" "}
+                </>
               )}
-              {t.comment && (
-                <p className="ui-detail ui-clamp">Комментарий · {t.comment}</p>
-              )}
-              <div className="ui-row ui-detail">
-                <span className={"ui-status is-" + t.status}>
-                  {workStatuses[t.status]}
-                </span>
-                {t.due && (
-                  <span className={t.due < today && active(t) ? "ui-late" : ""}>
-                    {t.due === today
-                      ? active(t)
-                        ? "Сдать сегодня"
-                        : "Срок сегодня"
-                      : (t.due < today && active(t)
-                          ? "Срок прошёл · "
-                          : "До ") + shortDate(t.due, today)}
-                  </span>
-                )}
-                {t.review && state.me.teacher && (
-                  <span className="ui-row">
-                    <Sparkles size={14} />В разминке
-                  </span>
-                )}
-                {t.assisted && state.me.teacher && <span>Была подсказка</span>}
-              </div>
+              {t.priority && (
+                <span className="ui-status is-accepted">Главное</span>
+              )}{" "}
+              {lessons.get(t.lesson)?.title}
+              {t.skill && " · " + t.skill}
             </div>
-            <ChevronRight size={17} />
-          </a>
-        ))}
+            <strong className="ui-clamp">{t.prompt}</strong>
+            {state.me.teacher && t.first_answer && (
+              <p className="ui-detail ui-clamp">
+                {t.homework ? "Первая попытка дома" : "Первая попытка"} ·{" "}
+                {t.first_answer}
+              </p>
+            )}
+            {t.comment && (
+              <p className="ui-detail ui-clamp">Комментарий · {t.comment}</p>
+            )}
+            <div className="ui-row ui-detail">
+              <span className={"ui-status is-" + t.status}>
+                {t.reinforcing ? "Закрепление" : workStatuses[t.status]}
+              </span>
+              {t.due && (
+                <span className={t.due < today && active(t) ? "ui-late" : ""}>
+                  {t.due === today
+                    ? active(t)
+                      ? "Сдать сегодня"
+                      : "Срок сегодня"
+                    : (t.due < today && active(t) ? "Срок прошёл · " : "До ") +
+                      shortDate(t.due, today)}
+                </span>
+              )}
+              {t.review && state.me.teacher && (
+                <span className="ui-row">
+                  <Sparkles size={14} />В разминке
+                </span>
+              )}
+              {t.assisted && state.me.teacher && <span>Была подсказка</span>}
+            </div>
+          </div>
+          <ChevronRight size={17} />
+        </a>
+      ))}
     </div>
   );
 }
@@ -442,6 +457,7 @@ export function Today() {
               <ArrowRight />
             </a>
           </div>
+          {!teacher && <ShortSession tasks={tasks} />}
           {tasks.length ? (
             <Tasks items={tasks.slice(0, 4)} />
           ) : (
@@ -687,6 +703,7 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
               </div>
             )}
           </section>
+          {state.me.teacher && <Mistakes student={student} />}
           <section className="ui-card">
             <h2>Домашние работы</h2>
             {homework.length ? (
@@ -856,7 +873,9 @@ export function Work() {
       : state.tasks.filter((t) => (tab === "all" ? t.homework : t.review));
   return (
     <>
-      <Heading title={teacher ? "Проверка" : "Мои работы"} />
+      <Heading title={teacher ? "Проверка" : "Мои работы"}>
+        {!teacher && <ShortSession tasks={pending} />}
+      </Heading>
       <section className="ui-card">
         <div className="ui-toggle">
           <button

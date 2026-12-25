@@ -1,3 +1,4 @@
+import { Configure, type AdaptiveConfig } from "../adaptive";
 import { useState, type FormEvent } from "react";
 import { CircleCheck, RotateCcw } from "lucide-react";
 import { editable } from "./Answer";
@@ -15,13 +16,23 @@ type Props = {
   close: () => void;
 };
 
-export function Assign({ block: b, command, close }: Props) {
+export function Assign({
+  block: b,
+  command,
+  close,
+  primary,
+}: Props & { primary: number | null }) {
+  const [adaptive, setAdaptive] = useState<AdaptiveConfig | null>(null);
+  const [previousPriority, setPreviousPriority] = useState(primary);
+  const [priority, setPriority] = useState(false);
+  const changedPriority = priority && primary !== previousPriority;
   const { busy, run, error } = useOperation();
   const [version, setVersion] = useState(b.version);
   const finished = !editable(b);
   function assign(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (version !== b.version) {
+    if (version !== b.version || changedPriority) {
+      setPreviousPriority(primary);
       setVersion(b.version);
       return;
     }
@@ -32,6 +43,10 @@ export function Assign({ block: b, command, close }: Props) {
         version,
         fresh: finished || data.get("mode") === "fresh",
         due: data.get("due"),
+        skill: data.get("skill"),
+        priority: data.has("priority"),
+        previous_priority: previousPriority,
+        adaptive,
       });
       close();
     });
@@ -60,10 +75,40 @@ export function Assign({ block: b, command, close }: Props) {
         Сдать до (необязательно)
         <input type="date" name="due" min="2000-01-01" max="2100-12-31" />
       </label>
+      <label>
+        Навык или тема
+        <input
+          name="skill"
+          maxLength={80}
+          defaultValue={b.skill ?? ""}
+          placeholder="Например, Past Simple"
+        />
+      </label>
+      <label className="cr-checkrow">
+        <input
+          type="checkbox"
+          name="priority"
+          checked={priority}
+          onChange={(e) => {
+            setPriority(e.target.checked);
+            setPreviousPriority(primary);
+          }}
+        />
+        {primary
+          ? "Сделать главным вместо предыдущего"
+          : "Главное задание на пять минут"}
+      </label>
+      <Configure block={b} onChange={setAdaptive} />
       <small>
         Предыдущие попытки сохранятся. Ввод дома виден только ученику до
         отправки.
       </small>
+      {changedPriority && (
+        <p role="alert">
+          Главное задание изменилось в другой вкладке. Сверьте приоритет перед
+          назначением.
+        </p>
+      )}
       {version !== b.version ? (
         <div role="alert">
           Ученик успел изменить ответ. Проверьте его перед назначением.
@@ -74,7 +119,11 @@ export function Assign({ block: b, command, close }: Props) {
       <div className="cr-row">
         <BusyButton
           busy={busy}
-          label={version !== b.version ? "Учесть изменения" : "Назначить"}
+          label={
+            version !== b.version || changedPriority
+              ? "Учесть изменения"
+              : "Назначить"
+          }
         />
         <button
           type="button"

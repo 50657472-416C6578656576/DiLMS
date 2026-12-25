@@ -1,3 +1,4 @@
+import { Extension } from "../adaptive";
 import { LibraryButton } from "../library";
 import { VoiceAnswer } from "./VoiceAnswer";
 import { Selection, formatted } from "./Exercises";
@@ -229,6 +230,7 @@ export function Card({
   const [editingDue, setEditingDue] = useState(false);
   const allowEdit = !b.homework && !b.version && !b.attempts.length;
   const exercise = isExercise(b.kind);
+  const primary = room.blocks.find((block) => block.priority)?.id ?? null;
   const reviewable = ["submitted", "correct", "incorrect", "accepted"].includes(
     b.status,
   );
@@ -251,6 +253,8 @@ export function Card({
             {kinds[b.kind]}
             {teacher && !!b.minutes && <> · {b.minutes} мин</>}
           </span>
+          {b.priority && <span className="cr-pill">Главное</span>}
+          {b.skill && <span className="cr-muted">{b.skill}</span>}
           {b.homework && !home && (
             <span className="cr-pill cr-grey">
               <Home size={13} />
@@ -415,7 +419,22 @@ export function Card({
               <p>{b.comment}</p>
             </div>
           )}
-          <Attempts block={b} zone={zone} />
+          <Attempts
+            block={b}
+            zone={zone}
+            onComment={teacher ? (data) => command("comment", data) : undefined}
+          />
+          {
+            <Extension
+              block={b}
+              teacher={teacher}
+              room={room}
+              load={load}
+              zone={zone}
+              preview={preview}
+              recover={recover}
+            />
+          }
           {teacher && (
             <>
               {(!!b.accepted?.length || b.hint) && (
@@ -503,6 +522,29 @@ export function Card({
                     Дать на дом
                   </button>
                 )}
+                {b.homework && (
+                  <button
+                    type="button"
+                    className="cr-button cr-quiet"
+                    aria-pressed={!!b.priority}
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() =>
+                        command("priority", {
+                          id: b.id,
+                          priority: !b.priority,
+                          previous_priority: primary,
+                        }),
+                      )
+                    }
+                  >
+                    {b.priority
+                      ? "Снять приоритет"
+                      : primary
+                        ? "Сделать главным вместо другого"
+                        : "Сделать главным"}
+                  </button>
+                )}
                 {b.homework && !editingDue && (
                   <button
                     className="cr-button"
@@ -548,7 +590,12 @@ export function Card({
             )}
           </div>
           {panel === "assign" && b.visible && !b.homework && (
-            <Assign block={b} command={command} close={close} />
+            <Assign
+              block={b}
+              command={command}
+              close={close}
+              primary={primary}
+            />
           )}
           {b.homework && editingDue && (
             <Deadline

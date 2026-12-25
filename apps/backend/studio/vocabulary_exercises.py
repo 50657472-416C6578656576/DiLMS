@@ -122,6 +122,7 @@ def create(request, student_id, data):
             material=material,
             position=start + len(blocks),
             kind="gap",
+            skill="Лексика",
             prompt=prompt,
             accepted=answers,
             visible=homework,

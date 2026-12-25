@@ -6,6 +6,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from . import adaptive
 from .models import Block, Lesson, Plan, Student, Studio, SupportAdmin
 from .support import setup_status, support_panel
 
@@ -138,7 +139,10 @@ def dashboard(user, session):
         state["students"].append(row)
     state["plans"] = list(plans.values("student", "month", "goal"))
     for b in (
-        blocks.filter(material_id__in=meeting_map).prefetch_related("attempts").order_by("due", "id")
+        blocks.filter(material_id__in=meeting_map)
+        .select_related("adaptation")
+        .prefetch_related("attempts")
+        .order_by("due", "id")
     ):
         lesson = meeting_map[b.material_id]
         # A fresh homework assignment keeps the classroom history in the lesson.
@@ -147,6 +151,9 @@ def dashboard(user, session):
             {
                 "id": b.id,
                 "homework": b.homework,
+                "priority": b.priority,
+                "skill": b.skill,
+                "reinforcing": adaptive.pending(b),
                 "first_answer": display_answer(b.kind, attempts[0].value) if attempts else "",
                 "assisted": any(a.assisted for a in attempts),
                 "lesson": lesson.id,
@@ -171,10 +178,11 @@ def accessible(user, lid, lock=False):
     return get_object_or_404(query, pk=lid), teacher
 
 
-def block_row(b, teacher):
+def block_row(b, teacher, preview=False):
     history = [
         {
             "id": a.id,
+            "skill": a.skill,
             **({"audio": f"/api/voice/{a.pk}/"} if a.audio else {}),
             "value": a.value,
             "correct": a.correct,
@@ -192,11 +200,16 @@ def block_row(b, teacher):
         "id": b.id,
         "class_answer": b.class_answer,
         "kind": b.kind,
+        "skill": b.skill,
+        "priority": b.priority,
+        "adaptive": adaptive.row(b, teacher, preview),
         **({"minutes": b.minutes} if teacher else {}),
         "prompt": b.prompt,
         "visible": b.visible,
         "choices": b.choices,
-        "has_hint": bool(b.hint),
+        "has_hint": bool(
+            b.hint and (teacher or not getattr(b, "adaptation", None) or b.adaptation.failures)
+        ),
         "hint": b.hint if teacher or b.hint_shown else "",
         "hint_shown": b.hint_shown,
         "url": b.url,
@@ -218,10 +231,14 @@ def block_row(b, teacher):
 
 def room(lesson, teacher, preview=False):
     m = lesson.material
-    blocks = m.blocks.filter(archived=False).prefetch_related("attempts")
+    blocks = (
+        m.blocks.filter(archived=False)
+        .select_related("adaptation")
+        .prefetch_related("attempts", "adaptation__attempts")
+    )
     if not teacher:
         blocks = blocks.filter(visible=True)
-    rows = [block_row(b, teacher) for b in blocks]
+    rows = [block_row(b, teacher, preview) for b in blocks]
     if preview:
         for row in rows:
             if row["homework"]:

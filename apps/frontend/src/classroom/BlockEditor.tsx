@@ -330,6 +330,20 @@ export function BlockEditor({
           />
         </label>
       )}
+      {isExercise(kind) && (
+        <label>
+          Навык или тема
+          <input
+            name="skill"
+            maxLength={80}
+            defaultValue={block?.skill ?? ""}
+            placeholder="Past Simple, лексика, письмо…"
+          />
+          <small className="cr-muted">
+            Для журнала ошибок и сравнения работ.
+          </small>
+        </label>
+      )}
       <label>
         Минут на блок
         <input

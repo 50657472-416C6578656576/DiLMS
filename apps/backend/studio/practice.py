@@ -9,8 +9,10 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
+from . import adaptive, mistakes
 from .http import Invalid, check, flag, number, require, string, url
 from .live import notify
+from .mistake_models import MistakeWarmup
 from .models import Attempt, Block, Snapshot
 from .training import normalize_answer
 
@@ -53,6 +55,7 @@ def snapshot(b):
         payload={
             "kind": b.kind,
             "minutes": b.minutes,
+            "skill": b.skill,
             "prompt": b.prompt,
             "choices": b.choices,
             "accepted": b.accepted,
@@ -128,6 +131,7 @@ def _parts(block, value):
 
 
 def edit(m, b, d, files):
+    previous_block = b
     if b:
         require(
             "previous_visible" in d and flag(d["previous_visible"]) == b.visible,
@@ -151,6 +155,8 @@ def edit(m, b, d, files):
     for field, value in clean_block(d).items():
         setattr(b, field, value)
     kind = b.kind
+    if kind in EXERCISES:
+        b.skill = string(d.get("skill", ""), 80)
     if kind not in EXERCISES:
         b.review = False
     b.visible = flag(d.get("visible", False))
@@ -165,6 +171,13 @@ def edit(m, b, d, files):
         b.filename = ""
     try:
         b.save()
+        if previous_block:
+            linked = MistakeWarmup.objects.filter(block=previous_block)
+            if linked.exists():
+                check(
+                    kind in mistakes.CHECKABLE, "Сохраните упражнение с ключом для повторной проверки."
+                )
+                linked.update(block=b)
     except OSError:
         raise Invalid("Не удалось сохранить файл. Повторите отправку.", 503) from None
 
@@ -191,8 +204,43 @@ def assign(b, d):
         raise Invalid("Для завершённой работы выберите новую попытку")
     b.homework = True
     b.due = due_date(d.get("due"))
+    b.skill = string(d.get("skill", b.skill), 80)
+    if d.get("adaptive") is not None:
+        adaptive.configure(b, d["adaptive"])
+    if flag(d.get("priority", False)):
+        prioritize(b, d)
     b.version += 1
     b.status = "draft"
+
+
+def prioritize(b, data):
+    check(b.homework, "Сначала назначьте домашнее задание.")
+    wanted = flag(data["priority"])
+    if b.priority == wanted:
+        return
+    current = Block.objects.filter(material=b.material, archived=False, priority=True)
+    require(
+        current.values_list("pk", flat=True).first() == data.get("previous_priority"),
+        "Главное задание уже изменилось. Сверьте список.",
+        409,
+    )
+    if wanted:
+        current.update(priority=False)
+    b.priority = wanted
+
+
+def comment_attempt(b, data):
+    attempt = get_object_or_404(b.attempts, pk=number(data["attempt_id"]))
+    comment = string(data["comment"], 5000)
+    if comment == attempt.comment:
+        return
+    require(attempt.comment == data["previous_comment"], "Комментарий уже изменён. Сверьте версии.", 409)
+    attempt.comment = comment
+    attempt.save(update_fields=["comment"])
+    if attempt.homework == b.homework and b.attempts.filter(homework=b.homework).last() == attempt:
+        b.comment = comment
+        if b.status not in ("draft", "returned"):
+            b.version += 1
 
 
 def respond(b, action, d):
@@ -230,12 +278,14 @@ def respond(b, action, d):
             correct = normalize_answer(b.value).casefold() in {
                 normalize_answer(v).casefold() for v in b.accepted
             }
+        branch = getattr(b, "adaptation", None) if b.homework else None
         Attempt.objects.create(
             block=b,
+            skill=b.skill,
             request_id=key,
             value=b.value,
             correct=correct,
-            assisted=b.hint_shown,
+            assisted=b.hint_shown or bool(branch and branch.failures >= 2),
             homework=b.homework,
         )
         b.comment = ""
@@ -348,6 +398,10 @@ def apply(lesson, teacher, action, data, files):
         check(b.visible or not b.homework, "Нельзя скрывать назначенную работу")
     elif action == "assign":
         assign(b, data)
+    elif action == "priority":
+        prioritize(b, data)
+    elif action == "comment":
+        comment_attempt(b, data)
     elif action == "deadline":
         check(b.homework, "Сначала назначьте домашнее задание.")
         require(due_date(data["previous_due"]) == b.due, "Срок уже изменён. Сверьте дату.", 409)
@@ -357,6 +411,8 @@ def apply(lesson, teacher, action, data, files):
             return
     elif action == "hint":
         check(b.hint, "Подсказки пока нет")
+        if not teacher and b.homework and getattr(b, "adaptation", None):
+            check(b.adaptation.failures > 0, "Сначала попробуйте ответить самостоятельно.")
         b.hint_shown = True
     elif action == "feedback":
         feedback(b, data)
@@ -366,6 +422,10 @@ def apply(lesson, teacher, action, data, files):
     else:
         raise Invalid("Неизвестная команда")
     b.save()
+    if action == "submit":
+        attempt = b.attempts.get(request_id=data["request_id"].strip())
+        adaptive.after_submit(b, attempt)
+        mistakes.record(b, attempt)
     private_edit = b.homework and action == "save" and previous_status == b.status
     if action != "review" and not private_edit:
         notify(lesson.id)

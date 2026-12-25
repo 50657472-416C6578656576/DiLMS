@@ -585,6 +585,110 @@ def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
 
 
+def check_adaptive(teacher, pupil, sid):
+    def meeting(day):
+        title = f"Past tense practice {day}"
+        state = post(
+            teacher,
+            "lesson",
+            source_timezone="UTC",
+            date=f"2031-02-{day}",
+            time="12:30",
+            duration=45,
+            student=sid,
+            title=title,
+            link="",
+            published=True,
+        )
+        return next(x["id"] for x in state["lessons"] if x["title"] == title)
+
+    lid = meeting(19)
+    repeat = meeting(20)
+    route = f"room/{lid}"
+    mid = teacher.request.get(BASE + f"/api/{route}/").json()["material_id"]
+    post(
+        teacher,
+        route + "/block",
+        material_id=mid,
+        kind="gap",
+        prompt="Last week he ___ chess.",
+        accepted=["played"],
+        visible=True,
+    )
+    teacher.goto(BASE + f"/#lesson/{lid}")
+    button(teacher, "Дать на дом").click()
+    teacher.get_by_label("Навык или тема").fill("Past Simple")
+    teacher.get_by_label("Главное задание на пять минут").check()
+    teacher.get_by_label("Закрепление после ошибки").check()
+    teacher.get_by_label("Подсказка после первой ошибки").fill("When did it happen?")
+    teacher.get_by_label("Объяснение после повторной ошибки").fill("Regular verbs take -ed.")
+    teacher.get_by_label("Подготовить разминку на следующий урок").check()
+    for title, question, key in [
+        ("Пример 1", "Sam ___ a friend.", "called"),
+        ("Пример 2", "Yesterday we ___ in the park.", "walked"),
+        ("Разминка", "They ___ a film last night.", "watched"),
+    ]:
+        group = teacher.get_by_role("group", name=title, exact=True)
+        group.get_by_label("Задание", exact=True).fill(question)
+        group.get_by_label("Правильные ответы").fill(key)
+    # Another teacher tab changes the main task without destroying this form.
+    peer = post(teacher, route + "/block", material_id=mid, kind="open", prompt="Write a story.", visible=True)["blocks"][-1]
+    post(teacher, route + "/assign", id=peer["id"], version=peer["version"], priority=True)
+    button(teacher, "Учесть изменения").click()
+    expect(teacher.get_by_label("Объяснение после повторной ошибки")).to_have_value("Regular verbs take -ed.")
+    button(teacher, "Назначить").click()
+    root = teacher.locator(".cr-block").filter(has_text="Last week he")
+    expect(button(root, "Снять приоритет")).to_be_visible()
+    pupil.goto(BASE + "/#work")
+    pupil.reload()
+    pupil.get_by_role("link", name="У меня пять минут").click()
+    expect(pupil.locator(".cr-block")).to_contain_text("Last week he")
+    field = pupil.get_by_label("Ваш ответ", exact=True)
+    field.fill("play")
+    button(pupil, "Проверить").click()
+    expect(pupil.locator(".cr-hint")).to_contain_text("When did it happen?")
+    field.fill("plays")
+    button(pupil, "Проверить ещё раз").click()
+    expect(pupil.get_by_text("Regular verbs take -ed.", exact=False)).to_be_visible()
+    field.fill("played")
+    button(pupil, "Проверить ещё раз").click()
+    extra = pupil.get_by_role("group", name="Закрепление", exact=True)
+    expect(extra).to_contain_text("Пример 1 из 2")
+    expect(extra).not_to_contain_text("Yesterday we")
+    extra.get_by_label("Ваш ответ", exact=True).fill("called")
+    expect(extra.get_by_text("Сохранено", exact=True)).to_be_visible()
+    pupil.reload()
+    expect(extra.get_by_label("Ваш ответ", exact=True)).to_have_value("called")
+    button(extra, "Проверить").click()
+    expect(extra).to_contain_text("Пример 2 из 2")
+    assert pupil.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+    screenshot(pupil, "reinforce")
+    extra.get_by_label("Ваш ответ", exact=True).last.fill("walked")
+    button(extra, "Проверить").click()
+    expect(extra).to_contain_text("Закрепление завершено")
+    expect(teacher.get_by_text("История ответов · 3", exact=True)).to_be_visible()
+    teacher.get_by_text("История ответов · 3", exact=True).click()
+    button(teacher, "Прокомментировать попытку").first.click()
+    teacher.get_by_label("Комментарий к попытке").fill("Notice the time marker")
+    button(teacher, "Сохранить комментарий").click()
+    pupil.get_by_text("История ответов · 3", exact=True).click()
+    expect(pupil.locator(".cr-history").first).to_contain_text("Notice the time marker")
+    teacher.goto(BASE + f"/#lesson/{repeat}")
+    button(teacher, "Проверить задание").click()
+    button(teacher, "Добавить скрытый блок").click()
+    expect(button(teacher, "Открыть ученику")).to_be_visible()
+    assert not pupil.request.get(BASE + f"/api/room/{repeat}/").json()["blocks"]
+    button(teacher, "Открыть ученику").click()
+    expect(button(teacher, "Скрыть")).to_be_visible()
+    pupil.goto(BASE + f"/#lesson/{repeat}")
+    pupil.get_by_label("Ваш ответ", exact=True).fill("watched")
+    button(pupil, "Проверить").click()
+    expect(pupil.get_by_text("Верно", exact=True).first).to_be_visible()
+    journal = teacher.request.get(BASE + f"/api/mistakes/{sid}/").json()["entries"]
+    entry = next(i for i in journal if i["answer"] == "play" and i["skill"] == "Past Simple")
+    assert entry["resolved"] and len(entry["steps"]) == 2 and len(entry["attempts"]) == 3
+
+
 def check_builder(teacher, pupil, sid):
     """Use a separate lesson so other checks can still assert exact block counts."""
     title = "Practise word order"
@@ -1197,6 +1301,7 @@ def run(browser):
     check_profile_fields(teacher, second, other, pupil, admin)
     check_word_homework(teacher, pupil, sid, lid)
     check_builder(teacher, pupil, sid)
+    check_adaptive(teacher, pupil, sid)
     pupil.goto(BASE + f"/#lesson/{lid}")
     expect(pupil.get_by_role("heading", name="English at work", exact=True)).to_be_visible()
     post(

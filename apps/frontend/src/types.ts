@@ -55,6 +55,9 @@ export type Lesson = {
   blocks: number;
 };
 export type Task = {
+  priority: boolean;
+  skill: string;
+  reinforcing: boolean;
   homework: boolean;
   first_answer: string;
   assisted: boolean;
@@ -103,6 +106,7 @@ export type Kind =
   | "fix"
   | "voice";
 export type Attempt = {
+  skill?: string;
   audio?: string;
   id: number;
   value: string;
@@ -113,6 +117,9 @@ export type Attempt = {
   homework: boolean;
 };
 export type Block = {
+  priority?: boolean;
+  skill?: string;
+  adaptive?: import("./adaptive/types").AdaptiveRow | null;
   minutes?: number;
   class_answer: string;
   has_hint: boolean;

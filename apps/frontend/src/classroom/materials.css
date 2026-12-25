@@ -1,3 +1,13 @@
+.ui-short-session {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0.4rem 0;
+}
+.ui-short-session svg {
+  width: 1rem;
+  height: 1rem;
+}
 .cr-lesson-text {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
