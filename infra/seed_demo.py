@@ -7,6 +7,82 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 
 
+def seed_words(student, teacher, cafe, city):
+    """Local examples for trying all training formats before the first lesson."""
+    if settings.SETTINGS_MODULE != "config.playground":
+        raise RuntimeError("Только для локальной песочницы.")
+    from studio.models import VocabularyEntry
+
+    vocabulary = [
+        (cafe, "to go", "с собой", "For taking away from the café.", "Can I have this coffee to go?"),
+        (
+            cafe,
+            "oat milk",
+            "овсяное молоко",
+            "A plant-based drink made from oats.",
+            "Do you have oat milk?",
+        ),
+        (cafe, "receipt", "чек", "A piece of paper that shows what you paid.", "Could I get a receipt?"),
+        (
+            cafe,
+            "refill",
+            "ещё одна порция напитка",
+            "Another serving in the same cup.",
+            "Is the refill free?",
+        ),
+        (
+            cafe,
+            "decaf",
+            "кофе без кофеина",
+            "Coffee with almost no caffeine.",
+            "I'll have a decaf, please.",
+        ),
+        (
+            city,
+            "turn left",
+            "повернуть налево",
+            "Change direction towards your left side.",
+            "Turn left at the museum.",
+        ),
+        (
+            city,
+            "crossroads",
+            "перекрёсток",
+            "A place where two roads meet and cross.",
+            "Wait for me at the crossroads.",
+        ),
+        (
+            city,
+            "roundabout",
+            "круговая развязка",
+            "A circular junction where traffic moves in one direction.",
+            "Take the second exit at the roundabout.",
+        ),
+        (city, "on foot", "пешком", "By walking to your destination.", "Let's go there on foot."),
+        (
+            city,
+            "around the corner",
+            "за углом",
+            "Very close, just after the next turn.",
+            "The park is just around the corner.",
+        ),
+    ]
+    for lesson, word, translation, definition, example in vocabulary:
+        if not VocabularyEntry.objects.filter(student=student, term_key=word).exists():
+            VocabularyEntry.objects.create(
+                student=student,
+                author=teacher,
+                lesson=lesson,
+                term=word,
+                term_key=word,
+                translation=translation,
+                definition=definition,
+                examples=[example],
+                examples_by_teacher=True,
+                topic="В кафе" if lesson == cafe else "В городе",
+            )
+
+
 def seed_demo(password: str) -> bool:
     """Return True only when this call populated a fresh playground."""
     if getattr(settings, "SETTINGS_MODULE", None) != "config.playground":
@@ -61,13 +137,14 @@ def seed_demo(password: str) -> bool:
             summary="Could I have …? — Можно мне …?\nFor here — здесь. To go — с собой.",
             private_note="После разминки откройте вопрос про овсяное молоко и поменяйтесь ролями.",
         )
-        Lesson.objects.create(student=student, material=cafe, start=start, duration=60)
-        Lesson.objects.create(
+        breakfast = Lesson.objects.create(student=student, material=cafe, start=start, duration=60)
+        directions = Lesson.objects.create(
             student=student,
             material=Material.objects.create(title="Как добраться до парка · Asking for directions"),
             start=(start + timedelta(days=3)).replace(hour=18, minute=0),
             duration=60,
         )
+        seed_words(student, teacher, breakfast, directions)
 
         def block(kind, prompt, **fields):
             return Block.objects.create(

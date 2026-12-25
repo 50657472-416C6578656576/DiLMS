@@ -1,0 +1,32 @@
+.voc-aliases-input {
+  min-width: 0;
+  flex-basis: 100%;
+}
+.voc-aliases-input small {
+  display: block;
+  margin-top: 6px;
+}
+.voc-edit .voc-add-aliases,
+.voc-edit .voc-aliases-input {
+  margin-top: 12px;
+}
+.voc-aliases {
+  margin-top: 4px;
+}
+.voc-example-history {
+  font-size: 14px;
+  color: var(--ink);
+}
+.voc-example-history summary {
+  cursor: pointer;
+  color: var(--pine);
+  font-weight: 550;
+  padding-block: 4px;
+}
+.voc-example-history > div {
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+}
+.voc-example-history .voc-quotes {
+  margin-top: 5px;
+}

@@ -20,7 +20,10 @@ __all__ = [
     "Studio",
     "SupportAdmin",
     "TeachingDraft",
+    "VocabularyAttempt",
+    "VocabularyBatch",
     "VocabularyEntry",
+    "VocabularyExampleVersion",
     "mcp_models",
 ]
 
@@ -105,16 +108,29 @@ class VocabularyEntry(models.Model):
     # Unicode case folding can expand a single character into multiple characters.
     term_key = models.TextField(editable=False)
     translation = models.CharField(max_length=500, blank=True)
+    aliases = models.JSONField(default=list, blank=True)
     topic = models.CharField(max_length=80, blank=True)
     examples = models.JSONField(default=list)
+    examples_by_teacher = models.BooleanField(default=False)
     definition = models.CharField(max_length=2000, blank=True, default="")
     review_count = models.PositiveIntegerField(default=0)
     review_stage = models.PositiveSmallIntegerField(default=0)
     review_due = models.DateField(null=True)
+    training_version = models.PositiveIntegerField(default=0)
 
     class Meta:
         # A newly published lesson may introduce a second copy with separate examples.
         indexes = [models.Index(fields=["student", "term_key"], name="vocabulary_student_term")]
+
+
+class VocabularyExampleVersion(models.Model):
+    """A previous list of examples, fetched only when someone opens its history."""
+
+    entry = models.ForeignKey(VocabularyEntry, on_delete=models.CASCADE, related_name="example_versions")
+    examples = models.JSONField()
+    by_teacher = models.BooleanField()
+    replaced_at = models.DateTimeField(auto_now_add=True)
+    private = models.BooleanField(default=False)
 
 
 class PhraseRequest(models.Model):
@@ -205,6 +221,14 @@ class SupportAdmin(models.Model):
         constraints = [models.CheckConstraint(condition=Q(id=1), name="one_support_admin")]
 
 
+class VocabularyBatch(models.Model):
+    """Receipt for an explicitly confirmed set of exercises, safe to retry."""
+
+    request_id = models.UUIDField(primary_key=True)
+    lesson = models.ForeignKey(Lesson, on_delete=models.CASCADE)
+    selection = models.JSONField()
+
+
 class TeachingDraft(models.Model):
     """The author's proposal. A teacher's final destination and edits stay in the lesson."""
 
@@ -239,3 +263,29 @@ class OpenAITunnel(models.Model):
     enabled = models.BooleanField(default=True)
     revision = models.UUIDField(default=uuid.uuid4, editable=False)
     last_seen = models.DateTimeField(null=True)
+
+
+class VocabularyAttempt(models.Model):
+    """One scheduled decision for this word and meaning on the pupil's local day."""
+
+    entry = models.ForeignKey(
+        VocabularyEntry, on_delete=models.CASCADE, related_name="training_attempts"
+    )
+    training_version = models.PositiveIntegerField()
+    request_id = models.UUIDField()
+    review_revision = models.PositiveIntegerField()
+    reviewed_on = models.DateField()
+    mode = models.CharField(max_length=10)
+    direction = models.CharField(max_length=2)
+    answer = models.CharField(max_length=500, blank=True)
+    assisted = models.BooleanField()
+    correct = models.BooleanField()
+    typo = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["entry", "request_id"], name="one_training_per_request"),
+            models.UniqueConstraint(
+                fields=["entry", "training_version", "reviewed_on"], name="one_training_per_day"
+            ),
+        ]

@@ -5,7 +5,7 @@ from unicodedata import normalize
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.urls import path
 from django.utils import timezone
@@ -20,10 +20,11 @@ from .models import (
     Studio,
     SupportAdmin,
     VocabularyEntry,
+    VocabularyExampleVersion,
 )
+from .training import normalize_answer, statistics, train, update_schedule
 
 TERM_FIELDS = {"term", "translation", "topic"}
-REVIEW_DAYS = (1, 3, 7, 14, 30, 60)
 
 
 def access(user, student_id, *, write=False):
@@ -49,8 +50,19 @@ def _visible(model, student_id, teacher):
     return rows
 
 
+def _versions(teacher):
+    history = VocabularyExampleVersion.objects.all()
+    return history if teacher else history.filter(private=False)
+
+
 def visible_entries(student_id, teacher):
-    return _visible(VocabularyEntry, student_id, teacher).select_related("lesson__material")
+    # Poll the dictionary without loading previous texts for every word.
+    history = _versions(teacher).filter(entry_id=OuterRef("pk"))
+    return (
+        _visible(VocabularyEntry, student_id, teacher)
+        .select_related("lesson__material")
+        .annotate(has_example_history=Exists(history))
+    )
 
 
 def _linked_lesson(data, student, teacher):
@@ -75,12 +87,15 @@ def serialize(entry, student):
         "id": entry.pk,
         "revision": entry.revision,
         "term": entry.term,
+        "aliases": entry.aliases,
         "translation": entry.translation,
         "topic": entry.topic,
         "lesson_id": entry.lesson_id,
         "visible_to_student": entry.lesson_id is None or entry.lesson.material.published,
         "author": "student" if entry.author_id == student.user_id else "teacher",
         "examples": entry.examples,
+        "examples_by_teacher": entry.examples_by_teacher,
+        "has_example_history": getattr(entry, "has_example_history", False),
         "definition": entry.definition,
     }
     if entry.review_due is not None:
@@ -100,24 +115,26 @@ def _review(entry, student, data):
     check_revision(data, entry.review_count, "review_revision")
     check(type(data["remembered"]) is bool)
     check(entry.translation.strip(), "Сначала добавьте перевод.")
-    today = _today(student)
-    require(
-        entry.review_due is None or entry.review_due <= today,
-        "Эту карточку уже повторили. Обновите словарь.",
-        409,
-    )
-    stage = min(entry.review_stage + 1, len(REVIEW_DAYS)) if data["remembered"] else 0
-    entry.review_stage = stage
-    entry.review_due = today + timedelta(days=REVIEW_DAYS[stage - 1] if stage else 1)
-    entry.review_count += 1
-    entry.save(update_fields=["review_count", "review_stage", "review_due"])
+    update_schedule(entry, _today(student), data["remembered"])
 
 
-def set_examples_and_definition(entry, data):
+def set_examples_and_definition(entry, data, teacher):
     if "examples" in data:
         values = data["examples"]
         check(isinstance(values, list) and len(values) <= 20, "Добавьте до 20 примеров.")
-        entry.examples = [string(value, 1000, True) for value in values]
+        examples = [string(value, 1000, True) for value in values]
+        if examples != entry.examples:
+            if entry.examples:
+                # Never surface discarded teacher drafts after the lesson goes live.
+                private = bool(
+                    entry.examples_by_teacher and entry.lesson_id and not entry.lesson.material.published
+                )
+                entry.example_versions.create(
+                    examples=entry.examples, by_teacher=entry.examples_by_teacher, private=private
+                )
+                entry.has_example_history = True
+            entry.examples = examples
+            entry.examples_by_teacher = teacher and bool(examples)
     # Older clients send only examples. An explicit empty definition clears it.
     if "definition" in data:
         entry.definition = string(data["definition"], 2000)
@@ -127,13 +144,31 @@ def _key(text):
     return normalize("NFC", " ".join(text.split()).casefold())
 
 
+def _aliases(term, aliases):
+    check(isinstance(aliases, list) and len(aliases) <= 10, "Добавьте до 10 вариантов ответа.")
+    values = [" ".join(string(alias, 160, True).split()) for alias in aliases]
+    check(
+        len({normalize_answer(v) for v in [term, *values]}) == len(values) + 1,
+        "Варианты ответа должны отличаться друг от друга и от самого слова.",
+    )
+    return values
+
+
 def set_term(entry, data, *, reuse_pair=False):
+    previous = entry.term_key, _key(entry.translation)
     entry.term = " ".join(string(data["term"], 160, True).split())
     entry.translation = string(data.get("translation", ""), 500)
     entry.topic = string(data.get("topic", ""), 80)
     key = _key(entry.term)
+    if "aliases" in data:
+        entry.aliases = _aliases(entry.term, data["aliases"])
+    elif key != entry.term_key:
+        # A legacy edit can promote a former alternative to the main term.
+        main = normalize_answer(entry.term)
+        entry.aliases = [v for v in entry.aliases if normalize_answer(v) != main]
+    translation = _key(entry.translation)
     # Publishing can reveal a second copy. Both retain their author's work and examples.
-    if key == entry.term_key:
+    if previous == (key, translation):
         return entry
     entry.term_key = key
     if entry.lesson_id and not entry.lesson.material.published:
@@ -143,13 +178,13 @@ def set_term(entry, data, *, reuse_pair=False):
     else:
         # An unpublished term must not be discoverable via a conflict on add or rename.
         candidates = visible_entries(entry.student_id, teacher=False)
-    matches = candidates.filter(term_key=key)
+    matches = candidates.filter(term_key=key).exclude(pk=entry.pk)
     if reuse_pair:
         # A manual entry may have answered this question while it was waiting.
         # Never change its author, pupil's work, progress or original lesson.
-        translation = _key(entry.translation)
         for existing in matches:
             if existing.lesson_id == entry.lesson_id and _key(existing.translation) == translation:
+                existing.has_example_history = existing.example_versions.exists()
                 return existing
         require(
             not matches,
@@ -158,7 +193,11 @@ def set_term(entry, data, *, reuse_pair=False):
             409,
         )
     else:
-        require(not matches.exists(), "Это слово или фраза уже есть в словаре.", 409)
+        require(
+            all(_key(value) != translation for value in matches.values_list("translation", flat=True)),
+            "Это слово с таким переводом уже есть в словаре.",
+            409,
+        )
     return entry
 
 
@@ -188,17 +227,33 @@ def vocabulary(request, student_id):
             entries = list(words.all())
     return {
         "entries": [serialize(entry, student) for entry in entries],
+        "stats": statistics(entries),
         "requests": [_question(row) for row in pending],
     }
+
+
+@endpoint()
+def examples_history(request, student_id, entry_id, before):
+    student, teacher = access(request.user, student_id)
+    visible = _visible(VocabularyEntry, student.pk, teacher).filter(pk=number(entry_id))
+    require(visible.exists(), "Слово больше недоступно.", 404)
+    # Recheck visibility in the history query if the teacher just hid the lesson.
+    versions = _versions(teacher).filter(entry__in=visible).order_by("-pk")
+    if before:
+        versions = versions.filter(pk__lt=number(before))
+    rows = list(versions.values("id", "examples", "replaced_at", "by_teacher")[:6])
+    return {"versions": rows[:5], "more": len(rows) > 5}
 
 
 @endpoint("POST")
 def add(request, student_id, data):
     student, teacher = access(request.user, student_id, write=True)
-    check(data.keys() <= TERM_FIELDS | {"lesson_id", "lesson_revision", "examples", "definition"})
+    check(
+        data.keys()
+        <= TERM_FIELDS | {"aliases", "lesson_id", "lesson_revision", "examples", "definition"}
+    )
     entry = VocabularyEntry(student=student, author=request.user)
-    set_examples_and_definition(entry, data)
-    require(not teacher or not entry.examples, "Примеры добавляет ученик.")
+    set_examples_and_definition(entry, data, teacher)
     entry.lesson = _linked_lesson(data, student, teacher)
     set_term(entry, data)
     entry.save()
@@ -288,22 +343,23 @@ def change(request, student_id, action, data):
         return {"entry": serialize(entry, student)}
     if action == "edit":
         require(teacher or own)
-        check(data.keys() == identity | TERM_FIELDS)
+        fields = identity | TERM_FIELDS
+        check(fields <= data.keys() <= fields | {"aliases"})
         check_revision(data, entry.revision)
         original = (entry.term, entry.translation)
         set_term(entry, data)
         if original != (entry.term, entry.translation):
+            entry.training_version += 1
             entry.review_count = entry.review_stage = 0
             entry.review_due = None
     elif action in ("definition", "examples"):
         if action == "definition":
             check(data.keys() == identity | {"definition"})
         else:
-            require(not teacher, "Примеры редактирует ученик.")
             fields = identity | {"examples"}
             check(fields <= data.keys() <= fields | {"definition"})
         check_revision(data, entry.revision)
-        set_examples_and_definition(entry, data)
+        set_examples_and_definition(entry, data, teacher)
     else:
         require(action == "remove", "Действие не найдено", 404)
         require(own, "Удалить запись может только её автор.")
@@ -311,7 +367,7 @@ def change(request, student_id, action, data):
         check_revision(data, entry.revision)
         require(
             not entry.examples and not entry.definition,
-            "Нельзя удалить запись с определением или примерами ученика.",
+            "Нельзя удалить запись с определением или примерами.",
         )
         entry.delete()
         return {"ok": True}
@@ -323,8 +379,10 @@ def change(request, student_id, action, data):
 urlpatterns = [
     path("<int:student_id>/", vocabulary),
     path("<int:student_id>/add/", add),
+    path("<int:student_id>/train/", train),
     path("<int:student_id>/ask/", ask),
     path("<int:student_id>/resolve/", resolve),
     path("<int:student_id>/withdraw/", withdraw),
+    path("<int:student_id>/examples-history/<int:entry_id>/<int:before>/", examples_history),
     path("<int:student_id>/<str:action>/", change),
 ]

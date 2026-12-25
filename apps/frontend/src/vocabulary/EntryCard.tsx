@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { BookOpen, Check, Pencil, Plus, Tag, Trash2 } from "lucide-react";
-import { Message, useSubmit } from "../studio";
+import { api, ApiError } from "../api";
+import { errorText, Message, useSubmit } from "../studio";
 import type { Lesson } from "../types";
 import {
+  AliasField,
   DefinitionField,
   ExampleFields,
   WordFields,
@@ -17,6 +20,7 @@ import type {
 } from "./useVocabulary";
 
 type Props = {
+  studentId: number;
   entry: Entry;
   teacher: boolean;
   lesson?: Lesson;
@@ -59,6 +63,76 @@ export function Definition({ value }: { value: string }) {
   );
 }
 
+type Version = {
+  id: number;
+  replaced_at: string;
+  by_teacher: boolean;
+  examples: string[];
+};
+
+function ExampleHistory({
+  studentId,
+  entry,
+}: Pick<Props, "studentId" | "entry">) {
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [more, setMore] = useState(true);
+  async function load() {
+    if (busy || !more) return;
+    setBusy(true);
+    setError("");
+    try {
+      const before = versions.at(-1)?.id ?? 0;
+      const result = await api<{ versions: Version[]; more: boolean }>(
+        `vocabulary/${studentId}/examples-history/${entry.id}/${before}`,
+      );
+      setVersions([...versions, ...result.versions]);
+      setMore(result.more);
+    } catch (e) {
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status))
+        setVersions([]);
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details
+      className="voc-example-history"
+      onToggle={(e) => {
+        if (e.currentTarget.open && !versions.length) void load();
+      }}
+    >
+      <summary>История примеров</summary>
+      {versions.map((version) => (
+        <div key={version.id}>
+          <div className="ui-sub">
+            {version.by_teacher ? "Преподаватель" : "Ученик"} · до правки{" "}
+            <time dateTime={version.replaced_at}>
+              {new Date(version.replaced_at).toLocaleString("ru-RU", {
+                dateStyle: "short",
+                timeStyle: "short",
+              })}
+            </time>
+          </div>
+          <Examples values={version.examples} all />
+        </div>
+      ))}
+      <Message error={error} />
+      {busy ? (
+        <p role="status">Загружаем историю…</p>
+      ) : (
+        more && (
+          <button type="button" className="ui-link" onClick={() => void load()}>
+            {error ? "Повторить загрузку" : "Показать ещё"}
+          </button>
+        )
+      )}
+    </details>
+  );
+}
+
 function EditForm({
   entry,
   editor,
@@ -72,15 +146,24 @@ function EditForm({
   const { action, original, draft } = editor;
   const stale = entry.revision !== original.revision;
   const examples = examplesData(draft);
+  const aliasesEdited =
+    JSON.stringify(wordData(draft).aliases) !==
+    JSON.stringify(original.aliases ?? []);
+  const examplesEdited =
+    JSON.stringify(examples) !== JSON.stringify(original.examples);
   const definition = draft.definition?.trim() ?? "";
   const definitionEdited = definition !== (original.definition ?? "");
-  const definitionSaved =
-    action === "definition" &&
+  // The write may have succeeded even if its response was lost on the way back.
+  const alreadySaved =
     stale &&
-    definitionEdited &&
-    definition === entry.definition &&
     entry.term === original.term &&
-    entry.translation === original.translation;
+    entry.translation === original.translation &&
+    ((action === "definition" &&
+      definitionEdited &&
+      definition === entry.definition) ||
+      (action === "examples" &&
+        examplesEdited &&
+        JSON.stringify(examples) === JSON.stringify(entry.examples)));
   const examplesChanged =
     action === "examples" &&
     JSON.stringify(entry.examples) !== JSON.stringify(original.examples);
@@ -100,7 +183,7 @@ function EditForm({
     (action === "edit"
       ? !!draft.term.trim()
       : action === "examples"
-        ? examples.length > 0 || original.examples.length > 0
+        ? examplesEdited
         : action === "definition"
           ? definitionEdited
           : !entry.examples.length && !entry.definition);
@@ -129,7 +212,9 @@ function EditForm({
     for (const key of ["term", "translation", "topic"] as const) {
       if (draft[key] === original[key]) next[key] = entry[key];
     }
-    if (canMerge) next.examples = [...examples, ...appended];
+    if (!aliasesEdited) next.aliases = entry.aliases;
+    if (!examplesEdited) next.examples = entry.examples;
+    else if (canMerge) next.examples = [...examples, ...appended];
     if (action === "definition" && !definitionEdited)
       next.definition = entry.definition ?? "";
     form.clearError();
@@ -143,9 +228,18 @@ function EditForm({
     >
       <fieldset disabled={busy}>
         {action === "edit" ? (
-          <WordFields draft={draft} update={update} focus readOnly={archived} />
+          <>
+            <WordFields
+              draft={draft}
+              update={update}
+              focus
+              readOnly={archived}
+            />
+            <AliasField draft={draft} update={update} readOnly={archived} />
+          </>
         ) : action === "examples" ? (
           <ExampleFields
+            teacher={teacher}
             draft={draft}
             update={update}
             focus
@@ -159,15 +253,24 @@ function EditForm({
             readOnly={archived}
           />
         ) : (
-          !missing && <p>Удалить слово «{original.term}» из словаря?</p>
+          !missing && (
+            <p>
+              Удалить слово «{original.term}» из словаря?
+              {entry.has_example_history && " История примеров тоже удалится."}
+            </p>
+          )
         )}
       </fieldset>
       {missing ? (
         <p role="alert" className="ui-error">
           Запись удалили или скрыли. Скопируйте свой текст перед закрытием.
         </p>
-      ) : definitionSaved ? (
-        <p role="status">Это определение уже сохранено.</p>
+      ) : alreadySaved ? (
+        <p role="status">
+          {action === "examples"
+            ? "Примеры уже сохранены."
+            : "Это определение уже сохранено."}
+        </p>
       ) : stale ? (
         <div className="voc-conflict" role="alert">
           <strong>Запись изменилась в другом окне.</strong>
@@ -186,6 +289,18 @@ function EditForm({
                   .filter(Boolean)
                   .join(" · ")}
               </p>
+              {!!entry.aliases?.length && (
+                <p lang="en">{entry.aliases.join(" · ")}</p>
+              )}
+              {action === "edit" &&
+                aliasesEdited &&
+                JSON.stringify(entry.aliases) !==
+                  JSON.stringify(original.aliases) && (
+                  <p>
+                    Варианты ответа изменились. Ваш список заменит их при
+                    сохранении.
+                  </p>
+                )}
               {entry.definition ? (
                 <Definition value={entry.definition} />
               ) : action === "definition" ? (
@@ -207,7 +322,7 @@ function EditForm({
                 ) : (
                   <p>Примеров пока нет.</p>
                 ))}
-              {examplesChanged && (
+              {examplesChanged && examplesEdited && (
                 <p>
                   {canMerge
                     ? "Новые примеры из другого окна добавятся к вашему тексту. Проверьте список перед сохранением."
@@ -223,12 +338,15 @@ function EditForm({
       ) : (
         <Message error={form.error} />
       )}
-      {action === "examples" &&
+      {!alreadySaved &&
+        action === "examples" &&
         !examples.length &&
         original.examples.length > 0 && (
-          <p className="ui-sub">При сохранении все примеры будут удалены.</p>
+          <p className="ui-sub">
+            После сохранения прежние примеры останутся в истории.
+          </p>
         )}
-      {!definitionSaved &&
+      {!alreadySaved &&
         action === "definition" &&
         !definition &&
         original.definition && (
@@ -255,7 +373,7 @@ function EditForm({
           disabled={busy}
           onClick={() => change()}
         >
-          {definitionSaved ? "Закрыть" : "Отмена"}
+          {alreadySaved ? "Закрыть" : "Отмена"}
         </button>
       </div>
     </form>
@@ -318,6 +436,12 @@ export default function EntryCard(props: Props) {
           {entry.translation && (
             <p className="voc-translation">{entry.translation}</p>
           )}
+          {!!entry.aliases?.length && (
+            <p className="ui-sub voc-aliases">
+              Также принимается ·{" "}
+              <span lang="en">{entry.aliases.join(" · ")}</span>
+            </p>
+          )}
           <div className="voc-meta">
             {entry.topic && (
               <span>
@@ -350,30 +474,40 @@ export default function EntryCard(props: Props) {
         <div className="voc-practice">
           {entry.definition && <Definition value={entry.definition} />}
           {entry.examples.length > 0 && (
-            <Examples values={entry.examples} all={searching} />
+            <>
+              {entry.examples_by_teacher && (
+                <span className="ui-detail">
+                  Примеры отредактированы преподавателем
+                </span>
+              )}
+              <Examples values={entry.examples} all={searching} />
+            </>
+          )}
+          {entry.has_example_history && (
+            <ExampleHistory
+              key={entry.revision}
+              studentId={props.studentId}
+              entry={entry}
+            />
           )}
           {teacher && !entry.examples.length && !entry.definition && (
             <span className="ui-sub">Пока без примеров</span>
           )}
           {!props.archived && (
             <div className="ui-row voc-practice-actions">
-              {!teacher && (
-                <button
-                  type="button"
-                  className="ui-link"
-                  disabled={busy}
-                  onClick={() => start("examples")}
-                >
-                  {entry.examples.length ? (
-                    <Pencil aria-hidden />
-                  ) : (
-                    <Plus aria-hidden />
-                  )}
-                  {entry.examples.length
-                    ? "Изменить примеры"
-                    : "Добавить пример"}
-                </button>
-              )}
+              <button
+                type="button"
+                className="ui-link"
+                disabled={busy}
+                onClick={() => start("examples")}
+              >
+                {entry.examples.length ? (
+                  <Pencil aria-hidden />
+                ) : (
+                  <Plus aria-hidden />
+                )}
+                {entry.examples.length ? "Изменить примеры" : "Добавить пример"}
+              </button>
               <button
                 type="button"
                 className="ui-link"

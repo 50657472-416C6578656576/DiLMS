@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, BookPlus, Plus, RefreshCw, Search } from "lucide-react";
 import type { Lesson } from "../types";
 import { ApiError } from "../api";
@@ -13,7 +13,10 @@ import {
 import EntryCard from "./EntryCard";
 import PhraseRequests from "./PhraseRequests";
 import ReviewCards from "./ReviewCards";
+import Progress from "./Progress";
+import AssignWords from "./AssignWords";
 import {
+  AliasField,
   DefinitionField,
   ExampleFields,
   WordFields,
@@ -53,6 +56,7 @@ const hasInput = (draft: Draft) =>
     draft.topic ||
     draft.translation ||
     draft.definition ||
+    draft.aliases?.some(Boolean) ||
     draft.examples.some(Boolean),
   );
 const normalized = (text: string) =>
@@ -85,10 +89,8 @@ function Dictionary({
   onDirtyChange,
 }: Props) {
   const inLesson = lessonId !== undefined || lesson !== undefined;
-  const { entries, requests, error, busy, reload, save } = useVocabulary(
-    studentId,
-    inLesson,
-  );
+  const { entries, requests, stats, error, busy, reload, save, train } =
+    useVocabulary(studentId, inLesson);
   const [draft, setDraft] = useState(empty);
   // undefined until the first input, null only after explicitly detaching the word.
   const [target, setTarget] = useState<LessonVersion | null>();
@@ -97,6 +99,9 @@ function Dictionary({
   const [withoutExamples, setWithoutExamples] = useState(false);
   const [withoutDefinition, setWithoutDefinition] = useState(false);
   const [filter, setFilter] = useState("");
+  const [topic, setTopic] = useState("");
+  const [struggling, setStruggling] = useState(false);
+  const [showNew, setShowNew] = useState(false);
   const [notice, setNotice] = useState("");
   const [requestDirty, setRequestDirty] = useState(false);
   const adding = useRef<HTMLFormElement>(null);
@@ -134,12 +139,25 @@ function Dictionary({
       lesson_id === null ||
       (lesson_id !== hiddenId && (teacher || published(lesson_id))),
   );
-  const all = (entries ?? []).filter(
-    (e) =>
-      e.lesson_id !== hiddenId &&
-      (teacher || e.lesson_id === null || published(e.lesson_id)),
-  );
+  const all = useMemo(() => {
+    const visibleIds = new Set(
+      lessons.filter((l) => l.published).map((l) => l.id),
+    );
+    return (entries ?? []).filter(
+      (e) =>
+        e.lesson_id !== hiddenId &&
+        (teacher || e.lesson_id === null || visibleIds.has(e.lesson_id)),
+    );
+  }, [entries, lessons, hiddenId, teacher]);
   const lessonIds = new Set(all.map((e) => e.lesson_id));
+  const topics = new Map<string, string>();
+  for (const word of all) {
+    if (word.topic) topics.set(normalized(word.topic), word.topic);
+  }
+  if (topic && !topics.has(topic)) topics.set(topic, topic);
+  const misses = new Set(
+    stats.filter((s) => s.last !== "correct").map((s) => s.id),
+  );
   if (current) lessonIds.add(current.id);
   // Keep the selected filter if its last word is removed while the list is open.
   const activeFilter = filter === String(hiddenId) ? "" : filter;
@@ -147,10 +165,17 @@ function Dictionary({
     lessonIds.add(activeFilter === "null" ? null : Number(activeFilter));
   const text = normalized(query);
   const filtered = Boolean(
-    text || withoutExamples || withoutDefinition || activeFilter,
+    text ||
+    withoutExamples ||
+    withoutDefinition ||
+    activeFilter ||
+    topic ||
+    struggling,
   );
   const matches = (entry: Entry) =>
     (!activeFilter || activeFilter === String(entry.lesson_id)) &&
+    (!topic || topic === normalized(entry.topic)) &&
+    (!struggling || misses.has(entry.id)) &&
     (!withoutExamples || !entry.examples.length) &&
     (!withoutDefinition || !entry.definition) &&
     (!text ||
@@ -159,6 +184,7 @@ function Dictionary({
         entry.translation,
         entry.topic,
         entry.definition ?? "",
+        ...(entry.aliases ?? []),
         ...entry.examples,
       ].some((s) => normalized(s).includes(text)));
   const results = all.filter(matches);
@@ -171,6 +197,8 @@ function Dictionary({
     setWithoutExamples(false);
     setWithoutDefinition(false);
     setFilter("");
+    setTopic("");
+    setStruggling(false);
   }
   function change(next?: Editor) {
     if (
@@ -196,7 +224,7 @@ function Dictionary({
         ...(draft.definition?.trim() && {
           definition: draft.definition.trim(),
         }),
-        ...(!teacher && { examples: examplesData(draft) }),
+        examples: examplesData(draft),
       });
     } catch (e) {
       if (target && e instanceof ApiError && [404, 409].includes(e.status))
@@ -205,6 +233,7 @@ function Dictionary({
     }
     setTarget(undefined);
     setDraft(empty);
+    setShowNew(true);
     reset();
     setNotice("Слово добавлено");
     requestAnimationFrame(() =>
@@ -218,7 +247,10 @@ function Dictionary({
     else if (!hasInput(draft) && target === undefined && current)
       setTarget(current);
     setDraft(next);
+    if (!collapsible) setShowNew(true);
   }
+  const collapsible = !compact && !!all.length;
+  const expanded = !collapsible || showNew;
   return (
     <div className={"voc" + (compact ? " voc-compact" : "")}>
       {archived && (
@@ -226,6 +258,38 @@ function Dictionary({
           Ученик в архиве. Словарь доступен только для чтения.
           {dirty && " Скопируйте несохранённый текст перед выходом."}
         </p>
+      )}
+      {!compact && !!entries && !!all.length && (
+        <div className="voc-overview">
+          {filtered && (
+            <div className="ui-sub ui-between">
+              В выборке · {results.length} из {all.length}
+              <button type="button" className="ui-link" onClick={reset}>
+                Все слова
+              </button>
+            </div>
+          )}
+          <ReviewCards
+            entries={results}
+            all={all}
+            teacher={teacher}
+            archived={archived}
+            busy={!!busy}
+            train={train}
+          />
+          <div className="voc-overview-actions">
+            <Progress entries={results} stats={stats} />
+            {teacher && !archived && (
+              <AssignWords
+                studentId={studentId}
+                entries={results}
+                lessons={lessons}
+                misses={misses}
+                busy={!!busy}
+              />
+            )}
+          </div>
+        </div>
       )}
       <PhraseRequests
         teacher={teacher}
@@ -244,7 +308,19 @@ function Dictionary({
           setNotice("Ответ в словаре");
         }}
       />
-      {(!archived || hasInput(draft)) && (
+      {collapsible && (!archived || hasInput(draft)) && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          className="ui-link voc-new-trigger"
+          onClick={() => setShowNew(!showNew)}
+        >
+          <BookPlus aria-hidden />
+          {expanded ? "Свернуть форму" : "Новое слово"}
+          {!expanded && hasInput(draft) && " · Черновик"}
+        </button>
+      )}
+      {expanded && (!archived || hasInput(draft)) && (
         <form
           className="ui-form voc-add"
           aria-label="Новое слово"
@@ -277,19 +353,19 @@ function Dictionary({
               readOnly={archived}
             />
             <div className="ui-row voc-add-extras">
-              {!teacher && (
-                <ExampleFields
-                  draft={draft}
-                  update={update}
-                  readOnly={archived}
-                />
-              )}
+              <ExampleFields
+                teacher={teacher}
+                draft={draft}
+                update={update}
+                readOnly={archived}
+              />
               <DefinitionField
                 draft={draft}
                 update={update}
                 teacher={teacher}
                 readOnly={archived}
               />
+              <AliasField draft={draft} update={update} readOnly={archived} />
             </div>
           </fieldset>
           {changed && !busy ? (
@@ -365,7 +441,12 @@ function Dictionary({
             </button>
           </div>
         </div>
-        <div className="ui-form voc-filters">
+        <div
+          className={
+            "ui-form voc-filters" +
+            (!compact && topics.size ? " voc-with-topics" : "")
+          }
+        >
           <label className="voc-search">
             <Search aria-hidden />
             <input
@@ -399,6 +480,24 @@ function Dictionary({
               })}
             </select>
           </label>
+          {!compact && topics.size > 0 && (
+            <label>
+              <select
+                aria-label="Фильтр по теме"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+              >
+                <option value="">Все темы</option>
+                {[...topics]
+                  .sort((a, b) => a[1].localeCompare(b[1], "ru"))
+                  .map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <div className="voc-toggles">
             <label className="ui-check">
               <input
@@ -416,16 +515,18 @@ function Dictionary({
               />
               Без определения
             </label>
+            {!compact && (struggling || misses.size > 0) && (
+              <label className="ui-check">
+                <input
+                  type="checkbox"
+                  checked={struggling}
+                  onChange={(e) => setStruggling(e.target.checked)}
+                />
+                С ошибкой или подсказкой
+              </label>
+            )}
           </div>
         </div>
-        {!compact && (
-          <ReviewCards
-            entries={results}
-            canPractice={!teacher && !archived}
-            busy={!!busy}
-            save={save}
-          />
-        )}
         <Message error={error} />
         {pinned && open && (
           <p className="ui-sub">
@@ -452,6 +553,7 @@ function Dictionary({
           shown.map((entry) => (
             <EntryCard
               key={entry.id}
+              studentId={studentId}
               entry={entry}
               teacher={teacher}
               archived={archived}

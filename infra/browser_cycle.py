@@ -328,7 +328,7 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     entry = dialog.get_by_role("article", name=term, exact=True)
     expect(entry).to_be_visible()
     expect(button(entry, "Добавить определение")).to_be_visible()
-    expect(button(entry, "Добавить пример")).to_have_count(0)
+    expect(button(entry, "Добавить пример")).to_be_visible()
     for page, status in ((other, 404), (admin, 403)):
         assert page.request.get(BASE + f"/api/vocabulary/{sid}/").status == status
 
@@ -349,7 +349,7 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     button(dialog, "Обновить словарь").click()
     expect(entry.get_by_text(first, exact=True)).to_be_visible()
     expect(entry.get_by_text(definition, exact=True)).to_be_visible()
-    expect(button(entry, "Изменить примеры")).to_have_count(0)
+    expect(button(entry, "Изменить примеры")).to_be_visible()
     expect(button(entry, "Удалить слово")).to_have_count(0)
     button(entry, "Изменить определение").click()
     field = entry.get_by_role("textbox", name="Определение на английском", exact=True)
@@ -357,10 +357,19 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     field.fill(corrected)
     button(entry, "Сохранить определение").click()
     expect(entry.get_by_text(corrected, exact=True)).to_be_visible()
+    button(entry, "Изменить примеры").click()
+    revised = "Let's catch up after the meeting."
+    entry.get_by_role("textbox", name="Пример 1", exact=True).fill(revised)
+    button(entry, "Сохранить примеры").click()
+    expect(entry.get_by_text(revised, exact=True)).to_be_visible()
     button(mobile, "Обновить словарь").click()
     expect(card.get_by_text(corrected, exact=True)).to_be_visible(timeout=10000)
+    expect(card.get_by_text(revised, exact=True)).to_be_visible(timeout=10000)
+    card.get_by_text("История примеров", exact=True).click()
     expect(card.get_by_text(first, exact=True)).to_be_visible()
-    expect(card.get_by_text(second, exact=True)).to_be_visible()
+    card.get_by_text("История примеров", exact=True).click()
+    first = revised
+    expect(card.get_by_text(second, exact=True).first).to_be_visible()
 
     question, answer = "Как перенести встречу?", "Could we reschedule?"
     button(mobile, "Как это сказать?").click()
@@ -396,9 +405,9 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     screenshot(pupil, "vocabulary")
 
     search = pupil.get_by_label("Поиск по словарю", exact=True)
-    repeat = button(pupil, "Повторить карточки")
+    repeat = button(pupil, "Повторить слова")
     practice = button(pupil, "Свободная тренировка")
-    deck = pupil.get_by_role("dialog", name="Повторение слов", exact=True)
+    deck = pupil.get_by_role("dialog", name="Тренировка слов", exact=True)
     endpoint = BASE + f"/api/vocabulary/{sid}/"
 
     def progress():
@@ -409,6 +418,8 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
 
     def reveal(start):
         start.click()
+        deck.get_by_label("Формат", exact=True).select_option("cards")
+        button(deck, "Начать").click()
         expect(deck.get_by_text(question, exact=True)).to_be_visible()
         expect(deck).not_to_contain_text(answer)
         button(deck, "Показать ответ").click()
@@ -417,7 +428,7 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
 
     search.fill("reschedule")
     reveal(repeat)
-    with pupil.expect_response(endpoint + "review/") as saved:
+    with pupil.expect_response(endpoint + "train/") as saved:
         button(deck, "Вспомнил").click()
     assert saved.value.ok
     expect(deck.get_by_text("Тренировка завершена", exact=True)).to_be_visible()
@@ -434,13 +445,58 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     button(deck, "Закрыть").click()
     expect(repeat).to_have_count(0)
     assert progress() == scheduled
+    search.fill("reading")
+    repeat.click()
+    deck.get_by_label("Формат", exact=True).select_option("write")
+    button(deck, "Начать").click()
+    expect(deck).not_to_contain_text(term)
+    deck.get_by_role("textbox", name="Ваш ответ").fill("CaTcH    up")
+    assert deck.evaluate("el => el.scrollWidth <= el.clientWidth")
+    screenshot(pupil, "write")
+    with pupil.expect_response(endpoint + "train/") as saved:
+        button(deck, "Проверить").click()
+    assert saved.value.ok and saved.value.json()["correct"]
+    expect(deck.get_by_text(corrected, exact=True)).to_be_visible()
+    button(deck, "Дальше").click()
+    expect(deck.get_by_text("Тренировка завершена", exact=True)).to_be_visible()
+    button(deck, "Готово").click()
+    button(pupil, "Статистика").click()
+    report = pupil.get_by_role("dialog", name="Статистика слов")
+    expect(report.get_by_text("100%", exact=True)).to_be_visible()
+    button(report, "Закрыть").click()
     search.clear()
     pupil.set_viewport_size({"width": 390, "height": 850})
+    button(pupil, "Новое слово").click()
     add = pupil.get_by_role("form", name="Новое слово")
     add.get_by_label("Слово или фраза").fill("deadline")
+    add.get_by_label("Перевод", exact=True).fill("срок")
+    add.get_by_label("Тема", exact=True).fill("Work")
+    button(add, "Добавить варианты ответа").click()
+    add.get_by_role("textbox", name="Другие верные ответы").fill("due date")
     button(add, "Добавить слово").click()
     own = pupil.get_by_role("article", name="deadline", exact=True)
     expect(own).to_be_visible()
+    topic = pupil.get_by_label("Фильтр по теме")
+    topic.select_option(label="Work")
+    expect(saved_card).to_have_count(0)
+    repeat.click()
+    deck.get_by_label("Формат", exact=True).select_option("choice")
+    button(deck, "Начать").click()
+    expect(button(deck, "deadline")).to_be_visible()
+    expect(button(deck, "due date")).to_have_count(0)
+    screenshot(pupil, "choose")
+    button(deck, "deadline").click()
+    expect(deck.get_by_text("Верно", exact=True)).to_be_visible()
+    button(deck, "Дальше").click()
+    expect(deck.get_by_text("Закрепление", exact=True)).to_be_visible()
+    deck.get_by_role("textbox", name="Ваш ответ").fill("due date")
+    button(deck, "Проверить").click()
+    expect(deck.get_by_text("Верно", exact=True)).to_be_visible()
+    button(deck, "Дальше").click()
+    button(deck, "Готово").click()
+    topic.select_option("")
+    stats = pupil.request.get(endpoint).json()["stats"]
+    assert sum(row["produced"] for row in stats) == sum(row["recognized"] for row in stats) == 1
     pupil.get_by_label("Без примеров").check()
     expect(own).to_be_visible()
     expect(pupil.get_by_text(first, exact=True)).to_have_count(0)
@@ -464,6 +520,16 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
         profile.get_by_label("Поиск по словарю").fill("reading")
         expect(profile.get_by_role("article", name="deadline")).to_have_count(0)
         expect(profile.get_by_text(second, exact=True)).to_be_visible()
+        button(profile, "Предпросмотр тренировки").click()
+        preview = profile.get_by_role("dialog", name="Тренировка слов")
+        preview.get_by_label("Формат", exact=True).select_option("context")
+        button(preview, "Начать").click()
+        expect(preview).to_contain_text("Let's ___ after the meeting.")
+        preview.get_by_role("textbox", name="Ваш ответ").fill("catch up")
+        button(preview, "Проверить").click()
+        expect(preview.get_by_text("Верно", exact=True)).to_be_visible()
+        button(preview, "Закрыть").click()
+        assert profile.request.get(endpoint).json()["stats"] == stats
         profile.goto(BASE + f"/#preview/{lid}")
         expect(profile.get_by_text("Предпросмотр ученика", exact=True)).to_be_visible()
         expect(profile.locator("[data-time-difference]")).to_have_count(0)
@@ -471,6 +537,32 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
         profile.close()
     pupil.goto(BASE + f"/#lesson/{lid}")
     expect(pupil.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+
+
+def check_word_homework(teacher, pupil, sid, lid):
+    profile = teacher.context.new_page()
+    try:
+        profile.set_viewport_size({"width": 320, "height": 740})
+        profile.goto(BASE + f"/#vocabulary/{sid}")
+        profile.get_by_label("Поиск по словарю").fill("reading")
+        button(profile, "Составить задания").click()
+        composer = profile.get_by_role("dialog", name="Задания из словаря")
+        expect(composer).to_be_visible()
+        composer.get_by_role("combobox", name="Урок", exact=True).select_option(str(lid))
+        composer.get_by_label("Вид упражнения").select_option("definition")
+        composer.get_by_label("Сдать до (необязательно)").fill("2031-02-14")
+        button(composer, "Выбрать все").click()
+        button(composer, "Проверить задания").click()
+        expect(composer).to_contain_text("Ответ · catch up")
+        assert composer.evaluate("el => el.scrollWidth <= el.clientWidth")
+        screenshot(profile, "assign")
+        button(composer, "Назначить на дом").click()
+        expect(composer).to_contain_text("Добавлено заданий · 1")
+        state = pupil.request.get(BASE + "/api/state/").json()
+        added = [t for t in state["tasks"] if t["prompt"].startswith("Напишите слово по определению")]
+        assert len(added) == 1 and added[0]["due"] == "2031-02-14" and "accepted" not in added[0]
+    finally:
+        profile.close()
 
 
 def prepare_exercise(teacher):
@@ -982,6 +1074,7 @@ def run(browser):
     check_chat_materials(teacher, pupil, lid)
     check_block_navigation(teacher, pupil, lid)
     check_profile_fields(teacher, second, other, pupil, admin)
+    check_word_homework(teacher, pupil, sid, lid)
     post(
         teacher,
         "lesson",
@@ -1007,7 +1100,7 @@ def run(browser):
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = pw.chromium.launch(headless=True, executable_path=os.getenv("DILMS_TEST_BROWSER"))
         try:
             run(browser)
         finally:

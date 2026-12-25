@@ -1,10 +1,11 @@
 from django.urls import include, path
-from studio import mcp_access, mcp_tools, tunnels, views
+from studio import mcp_access, mcp_tools, tunnels, views, vocabulary_exercises
 
 urlpatterns = [
     path("api/admin/tunnels/", tunnels.tunnels),
     path("internal/tunnels/", tunnels.heartbeat),
     path("", include("studio.mcp_oauth")),
+    path("api/vocabulary/<int:student_id>/exercises/", vocabulary_exercises.create),
     path("api/vocabulary/", include("studio.vocabulary")),
     path("api/drafts/", mcp_access.drafts),
     path("api/drafts/<int:draft_id>/", mcp_access.drafts),

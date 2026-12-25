@@ -61,7 +61,7 @@ jobs:
         run: |
           npm ci
           npm run lint
-          node --experimental-strip-types --test test_time_difference.mjs
+          node --experimental-strip-types --test test_time_difference.mjs test_training.mjs
           npm run build
       - name: Check MCP tool definitions and permission requirements
         run: |

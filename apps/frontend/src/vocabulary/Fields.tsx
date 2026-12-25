@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Plus, X } from "lucide-react";
 import type { Draft } from "./useVocabulary";
+import "./word-details.css";
 
 type Props = {
   draft: Draft;
@@ -95,7 +96,52 @@ export function DefinitionField({
   );
 }
 
-export function ExampleFields({ draft, update, focus, readOnly }: Props) {
+export function AliasField({ draft, update, readOnly }: Props) {
+  if (!draft.aliases?.length)
+    return readOnly ? null : (
+      <button
+        type="button"
+        className="ui-link voc-add-aliases"
+        onClick={() => update({ ...draft, aliases: [""] })}
+      >
+        <Plus aria-hidden />
+        Добавить варианты ответа
+      </button>
+    );
+  return (
+    <div className="voc-aliases-input">
+      <label>
+        Другие верные ответы
+        <textarea
+          autoFocus={
+            !readOnly && draft.aliases.length === 1 && !draft.aliases[0]
+          }
+          name="aliases"
+          lang="en"
+          rows={2}
+          readOnly={readOnly}
+          placeholder={"get in touch\nreach out"}
+          value={draft.aliases.join("\n")}
+          onChange={(e) =>
+            update({ ...draft, aliases: e.target.value.split("\n") })
+          }
+        />
+      </label>
+      <small>
+        Тренировка примет и эти варианты на английском. До 10 вариантов по 160
+        символов, каждый с новой строки.
+      </small>
+    </div>
+  );
+}
+
+export function ExampleFields({
+  draft,
+  update,
+  focus,
+  readOnly,
+  teacher,
+}: Props & { teacher: boolean }) {
   const { examples } = draft;
   const addButton = useRef<HTMLButtonElement>(null);
   const fields = useRef<HTMLFieldSetElement>(null);
@@ -110,7 +156,12 @@ export function ExampleFields({ draft, update, focus, readOnly }: Props) {
     <fieldset className="voc-examples-form" ref={fields}>
       {examples.length > 0 && (
         <legend>
-          Мои примеры <small>Видны преподавателю</small>
+          Примеры{" "}
+          <small>
+            {teacher
+              ? "Ученик видит их вместе со словом"
+              : "Видны преподавателю"}
+          </small>
         </legend>
       )}
       {examples.map((value, i) => (
@@ -167,11 +218,12 @@ export function ExampleFields({ draft, update, focus, readOnly }: Props) {
   );
 }
 
-export function wordData({ term, translation, topic }: Draft) {
+export function wordData({ term, translation, topic, aliases = [] }: Draft) {
   return {
     term: term.trim(),
     translation: translation.trim(),
     topic: topic.trim(),
+    aliases: aliases.map((value) => value.trim()).filter(Boolean),
   };
 }
 

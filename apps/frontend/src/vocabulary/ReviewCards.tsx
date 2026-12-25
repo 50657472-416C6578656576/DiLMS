@@ -1,31 +1,47 @@
-import { useState } from "react";
-import { Check, Layers, RotateCcw } from "lucide-react";
-import { errorText, Message, Modal } from "../studio";
-import { Definition, Examples } from "./EntryCard";
+import { useMemo, useState } from "react";
+import { ArrowRight, BookOpenCheck, Layers, Play } from "lucide-react";
+import { Modal, useStudio } from "../studio";
 import type { Entry, useVocabulary } from "./useVocabulary";
+import {
+  buildDeck,
+  makeIndex,
+  practicePool,
+  planQuestions,
+  type Format,
+  type Question,
+  type Settings,
+} from "./training";
+import TrainingRound from "./TrainingRound";
 import "./review.css";
 
 type Props = {
   entries: Entry[];
-  canPractice: boolean;
+  all: Entry[];
+  teacher: boolean;
+  archived: boolean;
   busy: boolean;
-  save: ReturnType<typeof useVocabulary>["save"];
+  train: ReturnType<typeof useVocabulary>["train"];
 };
 
-function cardVersion(entry: Entry) {
-  return {
-    id: entry.id,
-    revision: entry.revision,
-    review: entry.review?.revision ?? 0,
-  };
-}
+const formats: Record<Format, string> = {
+  mixed: "Смешанная тренировка",
+  choice: "Выбор ответа",
+  write: "Письменный ответ",
+  definition: "По определению",
+  context: "Пропуск в примере",
+  cards: "Карточки",
+};
 
-type Session = {
-  scheduled: boolean;
-  cards: ReturnType<typeof cardVersion>[];
-  position: number;
-  completed: number;
-  recalled: number;
+const description: Record<Format, string> = {
+  mixed:
+    "Чередуем выбор и ввод ответа. Если есть определения и примеры, добавим задания по ним.",
+  choice:
+    "Выберите верный ответ среди слов из словаря. Для выбора нужны разные варианты.",
+  write:
+    "Напишите перевод без подсказки. Регистр букв и лишние пробелы не важны.",
+  definition: "Вспомните английское слово по его определению на английском.",
+  context: "Впишите английское слово или фразу, пропущенную в примере.",
+  cards: "Вспомните перевод, откройте ответ и проверьте себя.",
 };
 
 function dayLabel(day: string) {
@@ -38,237 +54,200 @@ function dayLabel(day: string) {
 
 export default function ReviewCards({
   entries,
-  canPractice,
+  all,
+  teacher,
+  archived,
   busy,
-  save,
+  train,
 }: Props) {
-  const [session, setSession] = useState<Session>();
-  const [revealed, reveal] = useState(false);
-  const [error, setError] = useState("");
-  const translated = entries.filter(
-    (e) => e.visible_to_student && e.translation.trim(),
-  );
-  const reviewed = translated.filter((e) => e.review);
-  const due = reviewed
-    .filter((e) => e.review?.due)
-    .sort((a, b) => a.review!.due_on.localeCompare(b.review!.due_on));
-  const fresh = translated.filter((e) => !e.review);
-  const queue = [...due, ...fresh];
-  const next = reviewed
-    .map((e) => e.review!)
-    .filter((r) => !r.due)
-    .map((r) => r.due_on)
-    .sort()[0];
+  const { state } = useStudio();
+  const index = useMemo(() => makeIndex(all), [all]);
+  const { available, fresh, due, later, queue } = practicePool(index, entries);
+  const [dialog, open] = useState<"scheduled" | "free">();
+  const [settings, configure] = useState<Settings>({
+    format: "mixed",
+    direction: "en",
+    limit: 10,
+  });
+  const [questions, start] = useState<Question[]>();
+  const scheduled = !teacher && dialog === "scheduled";
+  const source = scheduled ? queue : available;
+  const { format, direction, limit } = settings;
+  const fixed = format === "definition" || format === "context";
+  const count =
+    dialog && !questions ? planQuestions(index, source, settings).length : 0;
+  const next = later.map(({ word }) => word.review!.due_on).sort()[0];
+  const preview = teacher || archived;
 
-  function start(scheduled: boolean) {
-    // Freeze the order, never the text. A withdrawal or edit must invalidate a card.
-    const cards = (scheduled ? queue : translated).map(cardVersion);
-    setSession({ scheduled, cards, position: 0, completed: 0, recalled: 0 });
-    reveal(false);
-    setError("");
+  function close() {
+    if (busy) return;
+    start(undefined);
+    open(undefined);
   }
-  const current = session?.cards[session.position];
-  const card =
-    current &&
-    (session.scheduled ? queue : translated).find(
-      (e) =>
-        e.id === current.id &&
-        e.revision === current.revision &&
-        (!session?.scheduled || (e.review?.revision ?? 0) === current.review),
-    );
-
-  async function advance(remembered?: boolean) {
-    if (!session || busy) return;
-    if (card && session.scheduled) {
-      try {
-        await save("review", {
-          id: card.id,
-          revision: card.revision,
-          review_revision: card.review?.revision ?? 0,
-          remembered,
-        });
-      } catch (e) {
-        setError(errorText(e));
-        return;
-      }
-    }
-    setSession({
-      ...session,
-      position: session.position + 1,
-      completed: session.completed + Number(!!card),
-      recalled: session.recalled + Number(!!remembered),
-    });
-    reveal(false);
-    setError("");
+  if (!dialog && !available.length) {
+    return entries.length && !archived ? (
+      <p className="voc-review ui-sub">
+        Для тренировки добавьте перевод, определение или пример со словом.
+        Подойдут записи, доступные ученику.
+      </p>
+    ) : null;
   }
 
-  if (!session && !translated.length) return null;
   return (
-    <section className="voc-review" aria-label="Повторение слов">
+    <section className="voc-review" aria-label="Тренировка слов">
       <div>
         <strong>
-          <Layers aria-hidden size={17} /> Карточки · {translated.length}
+          <Layers aria-hidden size={18} /> Тренировка слов
         </strong>
-        <div className="ui-sub">
-          Новых · {fresh.length}　К повторению · {due.length}　Позже ·{" "}
-          {reviewed.length - due.length}
+        <div className="voc-counts ui-sub">
+          <span>Новых · {fresh.length}</span>
+          <span>К повторению · {due.length}</span>
+          <span>Позже · {later.length}</span>
         </div>
         {!queue.length && next && (
           <div className="ui-sub">Следующее повторение — {dayLabel(next)}</div>
         )}
       </div>
-      {canPractice && (
-        <div className="ui-row">
-          {queue.length > 0 && (
-            <button
-              className="ui-btn"
-              type="button"
-              disabled={busy}
-              onClick={() => start(true)}
-            >
-              Повторить карточки
-            </button>
-          )}
+      <div className="ui-row">
+        {!preview && queue.length > 0 && (
           <button
             type="button"
-            className="ui-link"
+            className="ui-btn"
             disabled={busy}
-            onClick={() => start(false)}
+            onClick={() => open("scheduled")}
           >
-            Свободная тренировка
+            <Play size={16} aria-hidden />
+            Повторить слова
           </button>
-        </div>
-      )}
-      {session && canPractice && (
-        <Modal
-          title="Повторение слов"
-          onClose={() => {
-            if (!busy) setSession(undefined);
-          }}
+        )}
+        <button
+          type="button"
+          className={preview || !queue.length ? "ui-btn" : "ui-link"}
+          disabled={busy}
+          onClick={() => open("free")}
         >
-          <div className="voc-practice ui-form" aria-live="polite">
-            {!current ? (
-              <>
-                <h3>Тренировка завершена</h3>
-                <p>
-                  Пройдено · {session.completed} из {session.cards.length}
-                </p>
-                {session.scheduled ? (
-                  <>
-                    <p>
-                      Вспомнили · {session.recalled}　Пока нет ·{" "}
-                      {session.completed - session.recalled}
-                    </p>
-                    {next && (
-                      <p className="ui-sub">
-                        Следующее повторение — {dayLabel(next)}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="ui-sub">Расписание осталось прежним.</p>
-                )}
-                <button
-                  type="button"
-                  className="ui-btn"
-                  onClick={() => setSession(undefined)}
-                >
-                  Готово
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="ui-between ui-sub">
-                  <span>
-                    {session.scheduled
-                      ? "По расписанию"
-                      : "Без изменения расписания"}
-                  </span>
-                  <span>
-                    {session.position + 1} из {session.cards.length}
-                  </span>
+          {preview ? "Предпросмотр тренировки" : "Свободная тренировка"}
+        </button>
+      </div>
+      {dialog && (
+        <Modal title="Тренировка слов" onClose={close}>
+          {questions ? (
+            <TrainingRound
+              questions={questions}
+              scheduled={scheduled && !archived}
+              preview={preview}
+              mascot={state.mascot}
+              index={index}
+              train={train}
+              busy={busy}
+              onClose={close}
+              again={
+                available.length
+                  ? () => {
+                      start(undefined);
+                      if (!queue.length) open("free");
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <div className="ui-form voc-training">
+              <div className="train-note">
+                <BookOpenCheck aria-hidden size={20} />
+                <div>
+                  <strong>
+                    {preview
+                      ? "Предпросмотр"
+                      : scheduled
+                        ? "По расписанию"
+                        : "Свободная тренировка"}
+                  </strong>
+                  <p>
+                    {preview
+                      ? "Результаты ученика останутся без изменений."
+                      : scheduled
+                        ? "Первый ответ определит дату повтора. В конце письменно закрепим ошибки, ответы с подсказкой и первый верный выбор."
+                        : "Любые слова из выбранных. Ответы не изменят расписание."}
+                  </p>
                 </div>
-                {!card ? (
-                  <>
-                    <p>
-                      Карточка изменилась или больше недоступна. Пропустим её.
-                    </p>
+              </div>
+              <label>
+                Формат
+                <select
+                  aria-label="Формат"
+                  value={format}
+                  onChange={(e) =>
+                    configure({ ...settings, format: e.target.value as Format })
+                  }
+                >
+                  {Object.entries(formats).map(([id, title]) => (
+                    <option value={id} key={id}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+                <small>
+                  {format === "mixed" && direction === "ru"
+                    ? "Чередуем выбор и ввод перевода на русском."
+                    : description[format]}
+                </small>
+              </label>
+              {!fixed && (
+                <fieldset>
+                  <legend>Направление</legend>
+                  <div className="train-toggle">
+                    {(["en", "ru"] as const).map((lang) => (
+                      <button
+                        key={lang}
+                        type="button"
+                        aria-pressed={direction === lang}
+                        onClick={() =>
+                          configure({ ...settings, direction: lang })
+                        }
+                      >
+                        {lang === "en" ? "RU → EN" : "EN → RU"}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              <fieldset>
+                <legend>Слов за тренировку</legend>
+                <div className="train-toggle">
+                  {[5, 10, 20].map((size) => (
                     <button
-                      className="ui-btn"
                       type="button"
-                      disabled={busy}
-                      onClick={() => void advance()}
+                      key={size}
+                      aria-pressed={limit === size}
+                      onClick={() => configure({ ...settings, limit: size })}
                     >
-                      Дальше
+                      {size}
                     </button>
-                  </>
-                ) : (
-                  <>
-                    <div className="voc-face">
-                      <span className="ui-sub">Как сказать по-английски?</span>
-                      <h3>{card.translation}</h3>
-                      {revealed && (
-                        <div lang="en">
-                          <strong>{card.term}</strong>
-                          {card.definition && (
-                            <Definition value={card.definition} />
-                          )}
-                          {!!card.examples.length && (
-                            <Examples key={card.id} values={card.examples} />
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    {!revealed ? (
-                      <button
-                        type="button"
-                        className="ui-btn"
-                        onClick={() => reveal(true)}
-                      >
-                        Показать ответ
-                      </button>
-                    ) : session.scheduled ? (
-                      <>
-                        <div className="voc-rating">
-                          <button
-                            type="button"
-                            className="ui-btn ui-soft"
-                            disabled={busy}
-                            onClick={() => void advance(false)}
-                          >
-                            <RotateCcw />
-                            Пока нет
-                          </button>
-                          <button
-                            type="button"
-                            className="ui-btn"
-                            disabled={busy}
-                            onClick={() => void advance(true)}
-                          >
-                            <Check />
-                            Вспомнил
-                          </button>
-                        </div>
-                        <span className="ui-sub">
-                          Если не вспомнили, карточка вернётся завтра. При
-                          верных ответах интервал постепенно растёт.
-                        </span>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="ui-btn"
-                        onClick={() => void advance()}
-                      >
-                        Дальше
-                      </button>
-                    )}
-                  </>
-                )}
-                <Message error={error} />
-              </>
-            )}
-          </div>
+                  ))}
+                </div>
+              </fieldset>
+              <p className="ui-sub" role="status">
+                {count
+                  ? "Уникальных вопросов · " +
+                    Math.min(limit, count) +
+                    " из " +
+                    count
+                  : !source.length
+                    ? "Всё повторили. Можно запустить свободную тренировку."
+                    : "Для этого формата нет подходящих слов. Смените формат, направление или фильтры."}
+              </p>
+              <button
+                type="button"
+                className="ui-btn"
+                disabled={busy || !count}
+                onClick={() =>
+                  start(buildDeck(index, source, settings, scheduled))
+                }
+              >
+                Начать <ArrowRight size={17} aria-hidden />
+              </button>
+            </div>
+          )}
         </Modal>
       )}
     </section>

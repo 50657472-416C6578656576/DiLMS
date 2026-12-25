@@ -104,6 +104,117 @@
   border: 1px solid var(--line);
   padding: 16px clamp(16px, 2.2vw, 28px) 6px;
 }
+.voc-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.voc-overview-actions {
+  display: flex;
+  gap: 2px 18px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-inline: 8px;
+}
+.voc-overview-actions .ui-link,
+.voc-new-trigger.ui-link,
+.voc-composer .ui-link {
+  min-height: 36px;
+}
+.voc .voc-new-trigger {
+  padding: 3px 8px;
+}
+.voc-new-trigger + .voc-add {
+  margin-top: 6px;
+}
+.voc-stage,
+.voc-pick-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.voc-pick-fields .ui-toggle {
+  justify-self: start;
+}
+.voc-report,
+.voc-composer,
+.voc .voc-pick .ui-check {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.voc-report small,
+.voc-score span,
+.voc-pick .ui-sub {
+  display: block;
+}
+.voc-report small {
+  color: var(--sub);
+}
+.voc-scores,
+.voc-record {
+  display: flex;
+  gap: 8px;
+}
+.voc-score {
+  flex: 1;
+  padding: 12px;
+  background: #edf5ef;
+  border-radius: 14px;
+}
+.voc-score strong {
+  font-size: 24px;
+  color: var(--pine);
+  font-variant-numeric: tabular-nums;
+}
+.voc-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.voc-history li,
+.voc-preview li,
+.voc-pick label {
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+}
+.voc-history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.voc-record {
+  gap: 3px;
+  color: var(--pine);
+}
+.voc-record .lucide-x {
+  color: var(--warn);
+}
+.voc .voc-pick {
+  overflow-y: auto;
+  max-height: min(33dvh, 360px);
+  overscroll-behavior: contain;
+  padding: 2px 6px;
+}
+.voc .voc-composer .ui-check {
+  display: flex;
+  align-items: start;
+  cursor: pointer;
+}
+.voc-composer .ui-check input {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.voc-composer .ui-link {
+  justify-self: start;
+}
+.voc-preview {
+  margin: 0;
+  padding-left: 22px;
+}
 .voc-list h2 {
   font-size: 19px;
   letter-spacing: -0.02em;
@@ -117,7 +228,7 @@
 }
 .voc .voc-filters {
   margin: 10px 0 16px;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
 }
 .voc .voc-filters > label {
@@ -139,9 +250,13 @@
   padding-left: 37px;
 }
 .voc-toggles {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 0 16px;
+}
+.voc .voc-filters:not(.voc-with-topics) {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
 .voc-toggles .ui-check {
   min-height: 34px;
@@ -258,7 +373,8 @@
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: 8px 12px;
   }
-  .voc-toggles {
+  .voc-toggles,
+  .voc-search {
     grid-column: 1 / -1;
   }
 }
@@ -282,7 +398,8 @@
   }
 }
 @container vocabulary (max-width: 460px) {
-  .voc .voc-filters {
+  .voc .voc-filters,
+  .voc .voc-filters:not(.voc-with-topics) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -6,6 +6,7 @@ export type Entry = {
   id: number;
   revision: number;
   term: string;
+  aliases: string[];
   translation: string;
   topic: string;
   lesson_id: number | null;
@@ -13,6 +14,8 @@ export type Entry = {
   author: "teacher" | "student";
   definition: string;
   examples: string[];
+  examples_by_teacher: boolean;
+  has_example_history: boolean;
   review?: {
     due_on: string;
     stage: number;
@@ -33,9 +36,27 @@ export type Draft = Pick<
 > & {
   // An absent definition keeps the optional input collapsed. An empty string clears it.
   definition?: string;
+  aliases?: string[];
 };
 export type Action = "edit" | "examples" | "definition" | "remove";
-type WriteAction = Action | "add" | "ask" | "resolve" | "withdraw" | "review";
+type WriteAction = Action | "add" | "ask" | "resolve" | "withdraw" | "train";
+export type WordStat = {
+  id: number;
+  choices: number;
+  recognized: number;
+  written: number;
+  produced: number;
+  assisted: number;
+  last: "correct" | "wrong" | "assisted";
+  recent: boolean[];
+};
+type TrainingResult = {
+  entry: Entry;
+  correct: boolean;
+  typo: boolean;
+  alternative: boolean;
+  stat?: WordStat | null;
+};
 export type Editor = {
   action: Action;
   original: Entry;
@@ -46,6 +67,7 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
   const path = "vocabulary/" + studentId;
   const [entries, setEntries] = useState<Entry[]>();
   const [requests, setRequests] = useState<PhraseRequest[]>();
+  const [stats, setStats] = useState<WordStat[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<WriteAction>();
   const sequence = useRef(0);
@@ -57,12 +79,15 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
     reading.current = true;
     const request = ++sequence.current;
     try {
-      const result = await api<{ entries: Entry[]; requests: PhraseRequest[] }>(
-        path,
-      );
+      const result = await api<{
+        entries: Entry[];
+        requests: PhraseRequest[];
+        stats?: WordStat[];
+      }>(path);
       if (sequence.current !== request) return;
       setEntries(result.entries);
       setRequests(result.requests);
+      setStats(result.stats ?? []);
       setError("");
     } catch (e) {
       if (sequence.current !== request) return;
@@ -70,6 +95,7 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
         setEntries(undefined);
         setRequests(undefined);
+        setStats([]);
       }
     } finally {
       if (sequence.current === request) reading.current = false;
@@ -90,7 +116,7 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
     };
   }, [inLesson, reload]);
 
-  async function save(action: WriteAction, body: object) {
+  async function write(action: WriteAction, body: object) {
     if (writing.current)
       throw new ApiError(409, "Дождитесь сохранения изменений.");
     // Ignore any list response that predates this write.
@@ -100,10 +126,22 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
     setBusy(action);
     try {
       const result = await api<
-        { entry: Entry } | { request: PhraseRequest } | { ok: true }
+        | TrainingResult
+        | { entry: Entry }
+        | { request: PhraseRequest }
+        | { ok: true }
       >(path + "/" + action, body);
       if ("entry" in result) {
         const { entry } = result;
+        if ("stat" in result && result.stat) {
+          const stat = result.stat;
+          setStats((items) => [
+            ...items.filter((s) => s.id !== entry.id),
+            stat,
+          ]);
+        } else if (action === "edit" && !entry.review) {
+          setStats((items) => items.filter((s) => s.id !== entry.id));
+        }
         setEntries((items) => {
           if (!items) return items;
           // A matching translation may already exist when a question is answered.
@@ -123,6 +161,7 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
       }
       if ((action === "resolve" || action === "withdraw") && "id" in body)
         setRequests((items) => items?.filter((item) => item.id !== body.id));
+      return result;
     } catch (e) {
       if (e instanceof ApiError && [401, 403, 404, 409].includes(e.status)) {
         writing.current = false;
@@ -134,5 +173,14 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
       setBusy(undefined);
     }
   }
-  return { entries, requests, error, busy, reload, save };
+  async function save(action: Exclude<WriteAction, "train">, body: object) {
+    await write(action, body);
+  }
+  async function train(body: object) {
+    const result = await write("train", body);
+    if (!("correct" in result))
+      throw new ApiError(502, "Не удалось получить результат тренировки.");
+    return result;
+  }
+  return { entries, requests, stats, error, busy, reload, save, train };
 }

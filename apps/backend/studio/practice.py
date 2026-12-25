@@ -10,6 +10,7 @@ from PIL import Image, UnidentifiedImageError
 from .http import Invalid, check, flag, number, require, string, url
 from .live import notify
 from .models import Attempt, Block, Snapshot
+from .training import normalize_answer
 
 EXERCISES = ("gap", "choice", "open")
 TYPES = (*EXERCISES, "text", "link", "file")
@@ -163,7 +164,9 @@ def respond(b, action, d):
         if b.kind == "choice":
             correct = b.value in b.accepted
         if b.kind == "gap":
-            correct = b.value.strip().casefold() in {v.casefold() for v in b.accepted}
+            correct = normalize_answer(b.value).casefold() in {
+                normalize_answer(v).casefold() for v in b.accepted
+            }
         Attempt.objects.create(
             block=b,
             request_id=key,
