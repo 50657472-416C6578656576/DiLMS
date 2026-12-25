@@ -11,6 +11,8 @@ import {
   type Entry,
 } from "./useVocabulary";
 import EntryCard from "./EntryCard";
+import PhraseRequests from "./PhraseRequests";
+import ReviewCards from "./ReviewCards";
 import { ExampleFields, WordFields, examplesData, wordData } from "./Fields";
 import "./style.css";
 
@@ -23,6 +25,7 @@ type Props = {
   lessonId?: number;
   lesson?: LessonVersion | null;
   onLessonRefresh?: () => void;
+  onRequestsChange?: () => void;
   lessons: Lesson[];
   compact?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
@@ -67,12 +70,13 @@ function Dictionary({
   lessonId,
   lesson,
   onLessonRefresh,
+  onRequestsChange,
   lessons,
   compact,
   onDirtyChange,
 }: Props) {
   const inLesson = lessonId !== undefined || lesson !== undefined;
-  const { entries, error, busy, reload, save } = useVocabulary(
+  const { entries, requests, error, busy, reload, save } = useVocabulary(
     studentId,
     inLesson,
   );
@@ -84,9 +88,10 @@ function Dictionary({
   const [without, setWithout] = useState(false);
   const [filter, setFilter] = useState("");
   const [notice, setNotice] = useState("");
+  const [requestDirty, setRequestDirty] = useState(false);
   const adding = useRef<HTMLFormElement>(null);
   const cardDirty = !!editor && isChanged(editor);
-  const dirty = Boolean(busy || cardDirty || hasInput(draft));
+  const dirty = Boolean(busy || requestDirty || cardDirty || hasInput(draft));
   useUnsavedChanges(!onDirtyChange && dirty);
   useLayoutEffect(() => {
     onDirtyChange?.(dirty);
@@ -113,7 +118,17 @@ function Dictionary({
   // A socket may report unpublishing before the next dictionary response.
   const hiddenId = unavailable ? (lessonId ?? target?.id) : undefined;
   if (hiddenId !== undefined) titles.delete(hiddenId);
-  const all = (entries ?? []).filter((e) => e.lesson_id !== hiddenId);
+  const published = (id: number) => titles.get(id)?.published === true;
+  const questions = requests?.filter(
+    ({ lesson_id }) =>
+      lesson_id === null ||
+      (lesson_id !== hiddenId && (teacher || published(lesson_id))),
+  );
+  const all = (entries ?? []).filter(
+    (e) =>
+      e.lesson_id !== hiddenId &&
+      (teacher || e.lesson_id === null || published(e.lesson_id)),
+  );
   const lessonIds = new Set(all.map((e) => e.lesson_id));
   if (current) lessonIds.add(current.id);
   // Keep the selected filter if its last word is removed while the list is open.
@@ -191,6 +206,23 @@ function Dictionary({
           {dirty && " Скопируйте несохранённый текст перед выходом."}
         </p>
       )}
+      <PhraseRequests
+        teacher={teacher}
+        archived={archived}
+        lessons={titles}
+        requests={questions}
+        current={current && published(current.id) ? current : undefined}
+        inLesson={inLesson}
+        busy={busy}
+        save={save}
+        onLessonRefresh={onLessonRefresh}
+        onRequestsChange={onRequestsChange}
+        onDirtyChange={setRequestDirty}
+        onResolved={() => {
+          reset();
+          setNotice("Ответ в словаре");
+        }}
+      />
       {(!archived || hasInput(draft)) && (
         <form
           className="ui-form voc-add"
@@ -220,7 +252,7 @@ function Dictionary({
             <WordFields
               draft={draft}
               update={update}
-              focus={compact}
+              focus={compact && teacher}
               readOnly={archived}
             />
             {!teacher && <ExampleFields draft={draft} update={update} />}
@@ -341,6 +373,14 @@ function Dictionary({
             Без примеров
           </label>
         </div>
+        {!compact && (
+          <ReviewCards
+            entries={results}
+            canPractice={!teacher && !archived}
+            busy={!!busy}
+            save={save}
+          />
+        )}
         <Message error={error} />
         {pinned && open && (
           <p className="ui-sub">

@@ -12,16 +12,31 @@ export type Entry = {
   visible_to_student: boolean;
   author: "teacher" | "student";
   examples: string[];
+  review?: {
+    due_on: string;
+    stage: number;
+    due: boolean;
+    revision: number;
+  } | null;
+};
+export type PhraseRequest = {
+  id: number;
+  phrase: string;
+  lesson_id: number | null;
+  lesson_revision: number | null;
+  visible_to_student: boolean;
 };
 export type Draft = Pick<Entry, "term" | "translation" | "topic" | "examples">;
 export type Action = "edit" | "examples" | "remove";
+type WriteAction = Action | "add" | "ask" | "resolve" | "withdraw" | "review";
 export type Editor = { action: Action; original: Entry; draft: Draft };
 
 export function useVocabulary(studentId: number, inLesson: boolean) {
   const path = "vocabulary/" + studentId;
   const [entries, setEntries] = useState<Entry[]>();
+  const [requests, setRequests] = useState<PhraseRequest[]>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<Action | "add">();
+  const [busy, setBusy] = useState<WriteAction>();
   const sequence = useRef(0);
   const reading = useRef(false);
   const writing = useRef(false);
@@ -31,15 +46,20 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
     reading.current = true;
     const request = ++sequence.current;
     try {
-      const result = await api<{ entries: Entry[] }>(path);
+      const result = await api<{ entries: Entry[]; requests: PhraseRequest[] }>(
+        path,
+      );
       if (sequence.current !== request) return;
       setEntries(result.entries);
+      setRequests(result.requests);
       setError("");
     } catch (e) {
       if (sequence.current !== request) return;
       setError(errorText(e));
-      if (e instanceof ApiError && [401, 403, 404].includes(e.status))
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
         setEntries(undefined);
+        setRequests(undefined);
+      }
     } finally {
       if (sequence.current === request) reading.current = false;
     }
@@ -59,7 +79,7 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
     };
   }, [inLesson, reload]);
 
-  async function save(action: Action | "add", body: object) {
+  async function save(action: WriteAction, body: object) {
     if (writing.current)
       throw new ApiError(409, "Дождитесь сохранения изменений.");
     // Ignore any list response that predates this write.
@@ -68,22 +88,32 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
     writing.current = true;
     setBusy(action);
     try {
-      const result = await api<{ entry: Entry } | { ok: true }>(
-        path + "/" + action,
-        body,
-      );
+      const result = await api<
+        { entry: Entry } | { request: PhraseRequest } | { ok: true }
+      >(path + "/" + action, body);
       if ("entry" in result) {
         const { entry } = result;
         setEntries((items) => {
           if (!items) return items;
-          if (action === "add") return [entry, ...items];
+          // A matching translation may already exist when a question is answered.
+          if (!items.some((item) => item.id === entry.id))
+            return [entry, ...items];
+          // A changed term or translation resets the schedule and omits review.
           return items.map((item) => (item.id === entry.id ? entry : item));
         });
-      } else if ("id" in body) {
+      } else if ("request" in result) {
+        setRequests((items) => [result.request, ...(items ?? [])]);
+      } else if (action === "ask") {
+        // The server received our first try. It may already have been answered.
+        writing.current = false;
+        void reload();
+      } else if (action === "remove" && "id" in body) {
         setEntries((items) => items?.filter((item) => item.id !== body.id));
       }
+      if ((action === "resolve" || action === "withdraw") && "id" in body)
+        setRequests((items) => items?.filter((item) => item.id !== body.id));
     } catch (e) {
-      if (e instanceof ApiError && [404, 409].includes(e.status)) {
+      if (e instanceof ApiError && [401, 403, 404, 409].includes(e.status)) {
         writing.current = false;
         void reload();
       }
@@ -93,5 +123,5 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
       setBusy(undefined);
     }
   }
-  return { entries, error, busy, reload, save };
+  return { entries, requests, error, busy, reload, save };
 }

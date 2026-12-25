@@ -1,11 +1,14 @@
 from datetime import timedelta
+from unittest.mock import call, patch
+from uuid import uuid4
 
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from django.utils import timezone
 
 from studio.mcp_access import issue_connection
-from studio.models import Lesson, Material, Student, Studio, SupportAdmin
+from studio.models import Lesson, Material, PhraseRequestReceipt, Student, Studio, SupportAdmin
+from studio.vocabulary import visible_entries
 
 
 def identity(entry):
@@ -14,6 +17,14 @@ def identity(entry):
 
 def link(meeting):
     return {"lesson_id": meeting.pk, "lesson_revision": meeting.revision}
+
+
+def reply(question, term):
+    data = {"id": question["id"], "term": term}
+    if question["lesson_id"] is not None:
+        for field in ("lesson_id", "lesson_revision", "visible_to_student"):
+            data[field] = question[field]
+    return data
 
 
 def lesson(student, published=True, days=1):
@@ -48,8 +59,224 @@ class Vocabulary(TestCase):
         self.assertEqual(response.status_code, status, response.content)
         return response.json()
 
+    def test_phrase_request_becomes_a_lesson_entry_and_only_the_teacher_sees_counts(self):
+        meeting = lesson(self.student)
+        first = self.post(self.pupil, "ask", {"phrase": "Извините", "lesson_id": None})["request"]
+        with patch("studio.live.publish") as publish, self.captureOnCommitCallbacks(execute=True):
+            question = self.post(self.pupil, "ask", {"phrase": "  Я   опоздаю ", **link(meeting)})[
+                "request"
+            ]
+            self.assertEqual(
+                question,
+                {
+                    "id": question["id"],
+                    "phrase": "Я опоздаю",
+                    **link(meeting),
+                    "visible_to_student": True,
+                },
+            )
+            for client in (self.pupil, self.client):
+                self.assertEqual(client.get(self.url).json()["requests"], [question, first])
+            state = self.client.get("/api/state/").json()
+            counts = {row["id"]: row["phrase_requests"] for row in state["students"]}
+            self.assertEqual(counts, {self.student.pk: 2, self.other.pk: 0})
+            self.assertNotIn(question["phrase"], str(state))
+            self.assertNotIn("phrase_requests", self.pupil.get("/api/state/").json()["students"][0])
+            room_url = f"/api/room/{meeting.pk}/"
+            self.assertEqual(self.client.get(room_url).json()["phrase_requests"], 2)
+            self.assertNotIn("phrase_requests", self.pupil.get(room_url).json())
+            self.assertNotIn("phrase_requests", self.client.get(f"/api/preview/{meeting.pk}/").json())
+            answer = reply(question, "  I'll be late.  ")
+            word = self.post(self.client, "resolve", answer)["entry"]
+            self.assertEqual(word["term"], "I'll be late.")
+            self.assertEqual(word["translation"], question["phrase"])
+            self.assertEqual(word["author"], "teacher")
+            self.assertEqual(word["lesson_id"], meeting.pk)
+            self.assertEqual(word["examples"], [])
+            self.post(self.client, "resolve", answer, 404)
+            self.post(self.pupil, "withdraw", {"id": question["id"]}, 404)
+            self.assertEqual(self.post(self.pupil, "withdraw", {"id": first["id"]}), {"ok": True})
+            self.post(self.client, "resolve", {"id": first["id"], "term": "Sorry"}, 404)
+        self.assertEqual(publish.call_args_list, [call(f"room.{meeting.pk}", "changed")] * 2)
+        for client in (self.pupil, self.client):
+            self.assertEqual(client.get(self.url).json(), {"entries": [word], "requests": []})
+        self.assertTrue(
+            all(not row["phrase_requests"] for row in self.client.get("/api/state/").json()["students"])
+        )
+
+    def test_answer_arriving_during_dictionary_read_appears_exactly_once(self):
+        question = self.post(self.pupil, "ask", {"phrase": "Извините"})["request"]
+        response = {}
+
+        def answer_before_word_query(*args, **kwargs):
+            with patch("studio.vocabulary.visible_entries", visible_entries):
+                response.update(self.post(self.client, "resolve", reply(question, "Sorry")))
+            return visible_entries(*args, **kwargs)
+
+        with patch("studio.vocabulary.visible_entries", answer_before_word_query):
+            data = self.pupil.get(self.url).json()
+        self.assertEqual(data, {"entries": [response["entry"]], "requests": []})
+
+    def test_retries_do_not_reopen_answered_or_withdrawn_questions(self):
+        data = {"phrase": "Сколько стоит билет?", "request_id": str(uuid4())}
+        question = self.post(self.pupil, "ask", data)["request"]
+        self.assertNotIn("request_id", question)
+        self.assertEqual(self.post(self.pupil, "ask", data), {"ok": True})
+        again = data | {"request_id": str(uuid4())}
+        self.post(self.pupil, "ask", again, 409)
+        answer = self.post(self.client, "resolve", reply(question, "How much is a ticket?"))["entry"]
+        self.assertEqual(self.post(self.pupil, "ask", data), {"ok": True})
+        # A rejected duplicate must not consume the new submission ID.
+        second = self.post(self.pupil, "ask", again)["request"]
+        self.assertNotEqual(second["id"], question["id"])
+        self.post(self.pupil, "withdraw", {"id": second["id"]})
+        self.assertEqual(self.post(self.pupil, "ask", again), {"ok": True})
+        self.assertEqual(self.client.get(self.url).json(), {"entries": [answer], "requests": []})
+
+    def test_ask_receipts_are_scoped_to_the_pupil_and_cleaned_up(self):
+        data = {"phrase": "Поезд", "request_id": str(uuid4())}
+        for invalid in ("not-a-uuid", None, 1):
+            self.post(self.pupil, "ask", data | {"request_id": invalid}, 400)
+        meeting = lesson(self.student)
+        linked = data | link(meeting)
+        self.post(self.pupil, "ask", linked)
+        meeting.material.published = False
+        meeting.material.save()
+        self.assertEqual(self.post(self.pupil, "ask", linked), {"ok": True})
+        self.assertEqual(self.pupil.get(self.url).json()["requests"], [])
+        self.post(self.client, "ask", linked, 403)
+        self.post(self.pupil, "ask", data, 404, student=self.other)
+        other = Client()
+        other.force_login(self.other.user)
+        self.assertIn("request", self.post(other, "ask", data, student=self.other))
+        PhraseRequestReceipt.objects.filter(student=self.other).update(
+            created=timezone.now() - timedelta(days=8)
+        )
+        self.post(self.pupil, "ask", {"phrase": "Вокзал"})
+        self.assertEqual(PhraseRequestReceipt.objects.get().student_id, self.student.pk)
+
+    def test_phrase_conflicts_keep_the_question_and_existing_work_intact(self):
+        data = {"phrase": "  Дать   знать "}
+        question = self.post(self.pupil, "ask", data)["request"]
+        self.post(self.pupil, "ask", {"phrase": "дать\u00a0ЗНАТЬ", **link(lesson(self.student))}, 409)
+        existing = self.post(
+            self.pupil,
+            "add",
+            {"term": "let me know", "translation": "Дай мне знать", "examples": ["Let me know!"]},
+        )["entry"]
+        answer = {"id": question["id"], "term": "LET   ME KNOW"}
+        self.post(self.client, "resolve", answer, 409)
+        self.assertEqual(
+            self.pupil.get(self.url).json(), {"entries": [existing], "requests": [question]}
+        )
+        corrected = self.post(
+            self.pupil,
+            "edit",
+            identity(existing) | {"term": "let me know", "translation": "дать знать", "topic": "Work"},
+        )["entry"]
+        self.assertEqual(self.post(self.client, "resolve", answer)["entry"], corrected)
+        self.assertEqual(self.pupil.get(self.url).json(), {"entries": [corrected], "requests": []})
+        linked = self.post(self.pupil, "ask", data | link(lesson(self.student)))["request"]
+        self.post(self.client, "resolve", reply(linked, answer["term"]), 409)
+        self.assertEqual(self.client.get(self.url).json()["requests"], [linked])
+
+    def test_questions_follow_swapped_topics_and_hidden_lessons_stay_private(self):
+        first = lesson(self.student)
+        second = lesson(self.student, published=False, days=2)
+        data = {"phrase": "Сколько стоит билет?"}
+        self.post(self.pupil, "ask", data | link(second), 404)
+        self.post(self.pupil, "ask", data | {"lesson_id": first.pk}, 409)
+        self.post(self.pupil, "ask", data | link(first) | {"lesson_revision": 9}, 409)
+        question = self.post(self.pupil, "ask", data | link(first))["request"]
+        first.material.published = False
+        first.material.save()
+        self.assertEqual(self.pupil.get(self.url).json()["requests"], [])
+        self.post(self.pupil, "withdraw", {"id": question["id"]}, 404)
+        other = self.post(self.pupil, "ask", data)["request"]
+        response = self.client.post(
+            "/api/swap/",
+            {"first": first.pk, "second": second.pk, "first_revision": 0, "second_revision": 0},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        moved = question | {"lesson_id": second.pk, "lesson_revision": 1, "visible_to_student": False}
+        self.assertEqual(self.client.get(self.url).json()["requests"], [other, moved])
+        payload = reply(moved, "How much is a ticket?")
+        self.post(self.client, "resolve", payload | {"lesson_id": first.pk}, 409)
+        answer = self.post(self.client, "resolve", payload)["entry"]
+        self.assertEqual(answer["lesson_id"], second.pk)
+        self.assertFalse(answer["visible_to_student"])
+        self.assertEqual(self.pupil.get(self.url).json(), {"entries": [], "requests": [other]})
+        first.material.published = True
+        first.material.save()
+        self.assertEqual(
+            self.pupil.get(self.url).json()["entries"], [answer | {"visible_to_student": True}]
+        )
+
+    def test_answer_requires_confirmation_of_current_lesson_and_visibility(self):
+        meeting = lesson(self.student)
+        question = self.post(self.pupil, "ask", {"phrase": "Багаж", **link(meeting)})["request"]
+        initial = reply(question, "Luggage")
+        self.post(self.client, "resolve", {"id": question["id"], "term": "Luggage"}, 409)
+        previous = initial
+        for revision, published in enumerate((False, True)):
+            response = self.client.post(
+                "/api/lesson/",
+                {
+                    "id": meeting.pk,
+                    "student": self.student.pk,
+                    "date": meeting.start.date().isoformat(),
+                    "time": "10:00",
+                    "duration": meeting.duration,
+                    "source_timezone": "UTC",
+                    "title": meeting.material.title,
+                    "published": published,
+                    "revision": revision,
+                },
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 200)
+            self.post(self.client, "resolve", previous, 409)
+            current = question | {"lesson_revision": revision + 1, "visible_to_student": published}
+            self.assertEqual(self.client.get(self.url).json(), {"entries": [], "requests": [current]})
+            previous = reply(current, "Luggage")
+        # Back to the same visibility, but the original form is still stale.
+        self.post(self.client, "resolve", initial, 409)
+        self.post(self.client, "resolve", previous | {"visible_to_student": False}, 409)
+        self.post(self.client, "resolve", previous | {"visible_to_student": 1}, 409)
+        self.assertEqual(self.pupil.get(self.url).json(), {"entries": [], "requests": [current]})
+        word = self.post(self.client, "resolve", previous)["entry"]
+        self.assertEqual(self.pupil.get(self.url).json(), {"entries": [word], "requests": []})
+
+    def test_requests_check_both_participants_lesson_archive_and_payload(self):
+        admin = Client()
+        admin.force_login(self.support)
+        data = {"phrase": "Понял"}
+        self.post(self.client, "ask", data, 403)
+        self.post(admin, "ask", data, 403)
+        self.post(Client(), "ask", data, 401)
+        self.post(self.pupil, "ask", data, 404, student=self.other)
+        self.post(self.pupil, "ask", data | link(lesson(self.other)), 404)
+        for invalid in ({"phrase": " "}, {"phrase": "я" * 501}, {"phrase": None}, data | {"term": "Hi"}):
+            self.post(self.pupil, "ask", invalid, 400)
+        question = self.post(self.pupil, "ask", {"phrase": "я" * 500})["request"]
+        key = {"id": question["id"]}
+        answer = key | {"term": "I see"}
+        self.post(self.pupil, "resolve", answer, 403)
+        self.post(self.client, "withdraw", key, 403)
+        self.post(admin, "resolve", answer, 403)
+        self.post(self.client, "resolve", answer, 404, student=self.other)
+        for invalid in (key | {"term": " "}, key | {"term": "x" * 161}, answer | {"lesson_id": None}):
+            self.post(self.client, "resolve", invalid, 400)
+        self.student.archived = True
+        self.student.save()
+        self.post(self.pupil, "ask", data, 404)
+        self.post(self.pupil, "withdraw", key, 404)
+        self.post(self.client, "resolve", answer, 403)
+        self.assertEqual(self.client.get(self.url).json()["requests"], [question])
+
     def test_quick_add_and_multiple_pupil_examples_on_a_teacher_entry(self):
-        self.assertEqual(self.pupil.get(self.url).json(), {"entries": []})
+        self.assertEqual(self.pupil.get(self.url).json(), {"entries": [], "requests": []})
         first = self.post(self.client, "add", {"term": "  Check   in ", "examples": []})["entry"]
         self.assertEqual(
             first,
@@ -75,7 +302,9 @@ class Vocabulary(TestCase):
         changed = self.post(self.pupil, "examples", update)["entry"]
         self.assertEqual(changed, first | {"examples": examples, "revision": 1})
         for browser in (self.client, self.pupil):
-            self.assertEqual(browser.get(self.url).json(), {"entries": [second, changed]})
+            self.assertEqual(
+                browser.get(self.url).json(), {"entries": [second, changed], "requests": []}
+            )
 
     def test_owner_edits_preserve_examples_and_protect_against_lost_updates(self):
         meeting = lesson(self.student)
@@ -123,7 +352,7 @@ class Vocabulary(TestCase):
         self.post(self.pupil, "add", data, 404)
         self.post(self.pupil, "add", data | {"lesson_revision": 9}, 404)
         entry = self.post(self.client, "add", data)["entry"]
-        self.assertEqual(self.pupil.get(self.url).json(), {"entries": []})
+        self.assertEqual(self.pupil.get(self.url).json(), {"entries": [], "requests": []})
         self.assertEqual(self.client.get(self.url).json()["entries"], [entry])
         update = identity(entry) | {"examples": ["Airfare is expensive."]}
         self.post(self.pupil, "examples", update, 404)
@@ -135,7 +364,7 @@ class Vocabulary(TestCase):
         changed = self.post(self.pupil, "examples", update)["entry"]
         hidden.material.published = False
         hidden.material.save()
-        self.assertEqual(self.pupil.get(self.url).json(), {"entries": []})
+        self.assertEqual(self.pupil.get(self.url).json(), {"entries": [], "requests": []})
         self.post(self.pupil, "examples", identity(changed) | {"examples": []}, 404)
         self.assertEqual(
             self.client.get(self.url).json()["entries"], [changed | {"visible_to_student": False}]
@@ -273,6 +502,7 @@ class Vocabulary(TestCase):
         self.post(browser, "add", {"term": "travel"}, 403)
         meeting = lesson(self.student)
         self.post(self.pupil, "add", {"term": "compass", **link(meeting), "examples": ["North"]})
+        self.post(self.pupil, "ask", {"phrase": "private-question", **link(meeting)})
         _, token = issue_connection(
             self.teacher, "Test", True, resource="http://testserver/mcp", read_answers=True
         )
@@ -290,3 +520,4 @@ class Vocabulary(TestCase):
             )
             self.assertNotContains(response, "compass", status_code=status)
             self.assertNotContains(response, "North", status_code=status)
+            self.assertNotContains(response, "private-question", status_code=status)

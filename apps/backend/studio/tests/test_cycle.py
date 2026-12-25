@@ -161,6 +161,28 @@ class Cycle(TestCase):
         b = self.get_room(self.pupil).json()["blocks"][0]
         self.assertEqual((b["value"], b["class_answer"]), ("", "started in class"))
 
+    def test_homework_summary_starts_with_first_submission_at_home(self):
+        self.show()
+        self.send(self.pupil, "save", value="opens", version=0)
+        self.send(self.pupil, "submit", request_id="class", version=1)
+        self.send(self.pupil, "save", value="open", version=2)
+        self.send(self.pupil, "submit", request_id="class-with-help", version=3)
+        self.send(self.client, "assign", fresh=True, version=4)
+
+        def summary():
+            task = self.client.get("/api/state/").json()["tasks"][0]
+            return task["first_answer"], task["assisted"]
+
+        self.assertEqual(summary(), ("", False))
+        self.send(self.pupil, "save", value="opening", version=5)
+        self.assertEqual(summary(), ("", False))
+        self.send(self.pupil, "submit", request_id="home", version=6)
+        self.assertEqual(summary(), ("opening", False))
+        self.send(self.pupil, "save", value="open", version=7)
+        self.send(self.pupil, "submit", request_id="home-with-help", version=8)
+        self.assertEqual(summary(), ("opening", True))
+        self.assertEqual(Attempt.objects.count(), 4)
+
     def test_edit_retires_old_answer_target_and_keeps_order(self):
         self.show()
         Block.objects.create(material=self.lesson.material, position=1, kind="text", prompt="Next")

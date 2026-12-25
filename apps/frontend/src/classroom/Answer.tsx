@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lightbulb, Send } from "lucide-react";
-import { ApiError } from "../api";
+import { ApiError, requestId } from "../api";
 import { useUnsavedChanges } from "../navigation";
 import type { Block } from "../types";
 import {
   ErrorBox,
   errorText,
-  requestId,
   useOperation,
   type Load,
   type Command,

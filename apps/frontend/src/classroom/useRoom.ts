@@ -32,7 +32,8 @@ export function useRoom(
       if (preview) return;
       // Saving the first correction changes an incorrect answer back to a draft.
       // Refresh the dashboard on that transition, not on every keystroke.
-      const tasks = JSON.stringify(
+      const tasks = JSON.stringify([
+        result.phrase_requests,
         result.blocks
           .filter((b) => b.homework || b.review)
           .map((b) => [
@@ -43,7 +44,7 @@ export function useRoom(
             b.attempts.length,
             b.comment,
           ]),
-      );
+      ]);
       if (
         refresh ||
         (lastTasks.current !== undefined && lastTasks.current !== tasks)

@@ -117,6 +117,7 @@ function LessonRoom({
               ),
             ]}
             onDirtyChange={setDirty}
+            onRequestsChange={onRefresh}
             onLessonRefresh={() => void load()}
           />
         </Suspense>
@@ -215,6 +216,11 @@ function LessonRoom({
             >
               <BookMarked size={16} />
               Словарь
+              {teacher && !!student.phrase_requests && (
+                <span aria-label="Вопросы без ответа">
+                  · {student.phrase_requests}
+                </span>
+              )}
             </button>
           )}
           {home && !preview && (

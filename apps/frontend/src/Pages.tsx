@@ -244,7 +244,8 @@ function Tasks({ items }: { items: Task[] }) {
               <strong className="ui-clamp">{t.prompt}</strong>
               {state.me.teacher && t.first_answer && (
                 <p className="ui-detail ui-clamp">
-                  Первая попытка · {t.first_answer}
+                  {t.homework ? "Первая попытка дома" : "Первая попытка"} ·{" "}
+                  {t.first_answer}
                 </p>
               )}
               {t.comment && (
@@ -523,6 +524,11 @@ export function Students() {
                     <div className="ui-row">
                       <strong>{s.name}</strong>
                       {s.level && <span className="ui-level">{s.level}</span>}
+                      {!!s.phrase_requests && !archived && (
+                        <span className="ui-level">
+                          Вопросов в словаре · {s.phrase_requests}
+                        </span>
+                      )}
                     </div>
                     <div className="ui-detail">
                       {!s.joined ? "Нет аккаунта · " : ""}
@@ -599,6 +605,11 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
         <a className="ui-btn ui-soft" href={"#vocabulary/" + student.id}>
           <BookMarked />
           Словарь
+          {!!student.phrase_requests && (
+            <span aria-label="Вопросы без ответа">
+              · {student.phrase_requests}
+            </span>
+          )}
         </a>
         <button
           className="ui-btn ui-soft"

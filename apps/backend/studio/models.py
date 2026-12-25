@@ -12,6 +12,8 @@ __all__ = [
     "Lesson",
     "Material",
     "OpenAITunnel",
+    "PhraseRequest",
+    "PhraseRequestReceipt",
     "Plan",
     "Snapshot",
     "Student",
@@ -105,10 +107,35 @@ class VocabularyEntry(models.Model):
     translation = models.CharField(max_length=500, blank=True)
     topic = models.CharField(max_length=80, blank=True)
     examples = models.JSONField(default=list)
+    review_count = models.PositiveIntegerField(default=0)
+    review_stage = models.PositiveSmallIntegerField(default=0)
+    review_due = models.DateField(null=True)
 
     class Meta:
         # A newly published lesson may introduce a second copy with separate examples.
         indexes = [models.Index(fields=["student", "term_key"], name="vocabulary_student_term")]
+
+
+class PhraseRequest(models.Model):
+    """Only unanswered questions. A teacher's answer becomes a vocabulary entry."""
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="pending_phrases")
+    lesson = models.ForeignKey(Lesson, null=True, on_delete=models.PROTECT)
+    phrase = models.CharField(max_length=500)
+    phrase_key = models.TextField(editable=False)
+
+
+class PhraseRequestReceipt(models.Model):
+    """Remember successful submissions briefly, even after the question is gone."""
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="+")
+    request_id = models.UUIDField()
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["student", "request_id"], name="one_ask_per_request")
+        ]
 
 
 def private_path(instance, filename):

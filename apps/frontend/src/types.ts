@@ -23,6 +23,7 @@ export type AdminData = {
   lessons: number;
 };
 export type Student = {
+  phrase_requests?: number;
   id: number;
   profile_version: number;
   name: string;
@@ -122,6 +123,7 @@ export type Block = {
   comment: string;
 };
 export type Room = {
+  phrase_requests?: number;
   material_id?: number;
   note_version: number;
   lesson: Lesson;

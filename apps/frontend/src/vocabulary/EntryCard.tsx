@@ -23,7 +23,7 @@ type Props = {
   save: ReturnType<typeof useVocabulary>["save"];
 };
 
-function Examples({ values, all }: { values: string[]; all?: boolean }) {
+export function Examples({ values, all }: { values: string[]; all?: boolean }) {
   const limit = all ? values.length : 2;
   return (
     <div className="voc-quotes" lang="en">

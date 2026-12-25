@@ -1,15 +1,29 @@
 """A shared dictionary for one pupil and their teacher, accessed in the browser."""
 
+from datetime import timedelta
 from unicodedata import normalize
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.urls import path
+from django.utils import timezone
 
 from .http import check, check_revision, endpoint, number, require, string
-from .models import Lesson, Student, Studio, SupportAdmin, VocabularyEntry
+from .live import notify
+from .models import (
+    Lesson,
+    PhraseRequest,
+    PhraseRequestReceipt,
+    Student,
+    Studio,
+    SupportAdmin,
+    VocabularyEntry,
+)
 
 TERM_FIELDS = {"term", "translation", "topic"}
+REVIEW_DAYS = (1, 3, 7, 14, 30, 60)
 
 
 def access(user, student_id, *, write=False):
@@ -26,17 +40,38 @@ def access(user, student_id, *, write=False):
     return student, teacher
 
 
-def visible_entries(student_id, teacher):
-    entries = VocabularyEntry.objects.filter(student_id=student_id).select_related("lesson__material")
+def _visible(model, student_id, teacher):
+    rows = model.objects.filter(student_id=student_id)
     if not teacher:
-        entries = entries.filter(
+        rows = rows.filter(
             Q(lesson__isnull=True) | Q(lesson__student_id=student_id, lesson__material__published=True)
         )
-    return entries
+    return rows
+
+
+def visible_entries(student_id, teacher):
+    return _visible(VocabularyEntry, student_id, teacher).select_related("lesson__material")
+
+
+def _linked_lesson(data, student, teacher):
+    if data.get("lesson_id") is None:
+        check(data.get("lesson_revision") is None)
+        return None
+    lessons = Lesson.objects.select_related("material").filter(student=student)
+    if not teacher:
+        lessons = lessons.filter(material__published=True)
+    lesson = get_object_or_404(lessons, pk=number(data["lesson_id"]))
+    # A topic may have moved or been published while the form was open.
+    check_revision(data, lesson.revision, "lesson_revision")
+    return lesson
+
+
+def _today(student):
+    return timezone.localdate(timezone=ZoneInfo(student.timezone))
 
 
 def serialize(entry, student):
-    return {
+    result = {
         "id": entry.pk,
         "revision": entry.revision,
         "term": entry.term,
@@ -47,6 +82,34 @@ def serialize(entry, student):
         "author": "student" if entry.author_id == student.user_id else "teacher",
         "examples": entry.examples,
     }
+    if entry.review_due is not None:
+        result["review"] = {
+            "revision": entry.review_count,
+            "stage": entry.review_stage,
+            "due_on": entry.review_due,
+            "due": entry.review_due <= _today(student),
+        }
+    return result
+
+
+def _review(entry, student, data):
+    # Keep self-assessment separate from the teacher's edits and pupil's examples.
+    check(data.keys() == {"id", "revision", "review_revision", "remembered"})
+    check_revision(data, entry.revision)
+    check_revision(data, entry.review_count, "review_revision")
+    check(type(data["remembered"]) is bool)
+    check(entry.translation.strip(), "Сначала добавьте перевод.")
+    today = _today(student)
+    require(
+        entry.review_due is None or entry.review_due <= today,
+        "Эту карточку уже повторили. Обновите словарь.",
+        409,
+    )
+    stage = min(entry.review_stage + 1, len(REVIEW_DAYS)) if data["remembered"] else 0
+    entry.review_stage = stage
+    entry.review_due = today + timedelta(days=REVIEW_DAYS[stage - 1] if stage else 1)
+    entry.review_count += 1
+    entry.save(update_fields=["review_count", "review_stage", "review_due"])
 
 
 def examples(values):
@@ -54,14 +117,18 @@ def examples(values):
     return [string(value, 1000, True) for value in values]
 
 
-def set_term(entry, data):
+def _key(text):
+    return normalize("NFC", " ".join(text.split()).casefold())
+
+
+def set_term(entry, data, *, reuse_pair=False):
     entry.term = " ".join(string(data["term"], 160, True).split())
     entry.translation = string(data.get("translation", ""), 500)
     entry.topic = string(data.get("topic", ""), 80)
-    key = normalize("NFC", entry.term.casefold())
+    key = _key(entry.term)
     # Publishing can reveal a second copy. Both retain their author's work and examples.
     if key == entry.term_key:
-        return
+        return entry
     entry.term_key = key
     if entry.lesson_id and not entry.lesson.material.published:
         candidates = VocabularyEntry.objects.filter(
@@ -70,14 +137,58 @@ def set_term(entry, data):
     else:
         # An unpublished term must not be discoverable via a conflict on add or rename.
         candidates = visible_entries(entry.student_id, teacher=False)
-    require(not candidates.filter(term_key=key).exists(), "Это слово или фраза уже есть в словаре.", 409)
+    matches = candidates.filter(term_key=key)
+    if reuse_pair:
+        # A manual entry may have answered this question while it was waiting.
+        # Never change its author, examples, progress or original lesson.
+        translation = _key(entry.translation)
+        for existing in matches:
+            if existing.lesson_id == entry.lesson_id and _key(existing.translation) == translation:
+                return existing
+        require(
+            not matches,
+            "В словаре уже есть такой вариант с другим переводом или привязкой к уроку. "
+            "Подберите другой английский вариант.",
+            409,
+        )
+    else:
+        require(not matches.exists(), "Это слово или фраза уже есть в словаре.", 409)
+    return entry
+
+
+def _question(row):
+    return {
+        "id": row.pk,
+        "phrase": row.phrase,
+        "lesson_id": row.lesson_id,
+        "lesson_revision": row.lesson.revision if row.lesson_id else None,
+        "visible_to_student": row.lesson_id is None or row.lesson.material.published,
+    }
 
 
 @endpoint()
 def vocabulary(request, student_id):
     student, teacher = access(request.user, student_id)
-    entries = visible_entries(student.pk, teacher).order_by("-pk")
-    return {"entries": [serialize(entry, student) for entry in entries]}
+    # Read questions first so a concurrent resolution can't hide both the
+    # question and its translation. Recheck only overlapping translations.
+    pending = list(
+        _visible(PhraseRequest, student.pk, teacher).select_related("lesson__material").order_by("-pk")
+    )
+    entries = list(visible_entries(student.pk, teacher).order_by("-pk"))
+    if pending:
+        pairs = {(e.lesson_id, _key(e.translation)) for e in entries}
+        overlap = {q.pk for q in pending if (q.lesson_id, q.phrase_key) in pairs}
+        if overlap:
+            remaining = set(
+                _visible(PhraseRequest, student.pk, teacher)
+                .filter(pk__in=overlap)
+                .values_list("pk", flat=True)
+            )
+            pending = [q for q in pending if q.pk not in overlap or q.pk in remaining]
+    return {
+        "entries": [serialize(entry, student) for entry in entries],
+        "requests": [_question(row) for row in pending],
+    }
 
 
 @endpoint("POST")
@@ -87,18 +198,80 @@ def add(request, student_id, data):
     entry = VocabularyEntry(student=student, author=request.user)
     entry.examples = examples(data.get("examples", []))
     require(not teacher or not entry.examples, "Примеры добавляет ученик.")
-    if data.get("lesson_id") is not None:
-        lessons = Lesson.objects.select_related("material").filter(student=student)
-        if not teacher:
-            lessons = lessons.filter(material__published=True)
-        entry.lesson = get_object_or_404(lessons, pk=number(data["lesson_id"]))
-        # A topic may have moved or been published while the form was open.
-        check_revision(data, entry.lesson.revision, "lesson_revision")
-    else:
-        check(data.get("lesson_revision") is None)
+    entry.lesson = _linked_lesson(data, student, teacher)
     set_term(entry, data)
     entry.save()
     return {"entry": serialize(entry, student)}
+
+
+@endpoint("POST")
+def ask(request, student_id, data):
+    student, teacher = access(request.user, student_id, write=True)
+    require(not teacher)
+    check(data.keys() <= {"phrase", "lesson_id", "lesson_revision", "request_id"})
+    phrase = " ".join(string(data["phrase"], 500, True).split())
+    PhraseRequestReceipt.objects.filter(created__lt=timezone.now() - timedelta(days=7)).delete()
+    if "request_id" in data:
+        # A retry may arrive after an answer, withdrawal or change of lesson visibility.
+        # Any validation failure below rolls the receipt back with the question.
+        request_id = UUID(string(data["request_id"], 36, True))
+        _, created = PhraseRequestReceipt.objects.get_or_create(student=student, request_id=request_id)
+        if not created:
+            return {"ok": True}
+    lesson = _linked_lesson(data, student, teacher)
+    key = _key(phrase)
+    pending = _visible(PhraseRequest, student.pk, teacher)
+    require(not pending.filter(phrase_key=key).exists(), "Эта фраза уже ждёт ответа.", 409)
+    row = PhraseRequest.objects.create(student=student, lesson=lesson, phrase=phrase, phrase_key=key)
+    if lesson:
+        notify(lesson.pk)
+    return {"request": _question(row)}
+
+
+@endpoint("POST")
+def resolve(request, student_id, data):
+    student, teacher = access(request.user, student_id, write=True)
+    require(teacher)
+    fields = {"id", "term"}
+    check(fields <= data.keys() <= fields | {"lesson_id", "lesson_revision", "visible_to_student"})
+    pending = _visible(PhraseRequest, student.pk, teacher).select_related("lesson__material")
+    row = get_object_or_404(pending, pk=number(data["id"]))
+    if row.lesson_id is None:
+        check(data.keys() == fields)
+    else:
+        # A draft written for a hidden lesson must not go live after an edit in another tab.
+        require(
+            "lesson_id" in data
+            and number(data["lesson_id"]) == row.lesson_id
+            and "lesson_revision" in data
+            and number(data["lesson_revision"], 0) == row.lesson.revision
+            and data.get("visible_to_student") is row.lesson.material.published,
+            "Урок изменился. Проверьте, когда ученик увидит ответ.",
+            409,
+        )
+    entry = set_term(
+        VocabularyEntry(student=student, lesson=row.lesson, author=request.user),
+        {"term": data["term"], "translation": row.phrase},
+        reuse_pair=True,
+    )
+    if entry.pk is None:
+        entry.save()
+    row.delete()
+    if row.lesson_id:
+        notify(row.lesson_id)
+    return {"entry": serialize(entry, student)}
+
+
+@endpoint("POST")
+def withdraw(request, student_id, data):
+    student, teacher = access(request.user, student_id, write=True)
+    require(not teacher)
+    check(data.keys() == {"id"})
+    row = get_object_or_404(_visible(PhraseRequest, student.pk, teacher), pk=number(data["id"]))
+    row.delete()
+    if row.lesson_id:
+        notify(row.lesson_id)
+    return {"ok": True}
 
 
 @endpoint("POST")
@@ -108,11 +281,19 @@ def change(request, student_id, action, data):
     entry = get_object_or_404(entries, pk=number(data["id"]))
     own = entry.author_id == request.user.pk
     identity = {"id", "revision"}
+    if action == "review":
+        require(not teacher)
+        _review(entry, student, data)
+        return {"entry": serialize(entry, student)}
     if action == "edit":
         require(teacher or own)
         check(data.keys() == identity | TERM_FIELDS)
         check_revision(data, entry.revision)
+        original = (entry.term, entry.translation)
         set_term(entry, data)
+        if original != (entry.term, entry.translation):
+            entry.review_count = entry.review_stage = 0
+            entry.review_due = None
     elif action == "examples":
         require(not teacher, "Примеры редактирует ученик.")
         check(data.keys() == identity | {"examples"})
@@ -134,5 +315,8 @@ def change(request, student_id, action, data):
 urlpatterns = [
     path("<int:student_id>/", vocabulary),
     path("<int:student_id>/add/", add),
+    path("<int:student_id>/ask/", ask),
+    path("<int:student_id>/resolve/", resolve),
+    path("<int:student_id>/withdraw/", withdraw),
     path("<int:student_id>/<str:action>/", change),
 ]

@@ -334,6 +334,25 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     expect(entry.get_by_text(first, exact=True)).to_be_visible()
     expect(button(entry, "Изменить примеры")).to_have_count(0)
     expect(button(entry, "Удалить слово")).to_have_count(0)
+
+    question, answer = "Как перенести встречу?", "Could we reschedule?"
+    button(mobile, "Как это сказать?").click()
+    mobile.get_by_label("Фраза по-русски", exact=True).fill(question)
+    button(mobile, "Спросить преподавателя").click()
+    pending = mobile.get_by_role("listitem", name=question, exact=True)
+    expect(pending).to_contain_text("English at work")
+    button(dialog, "Обновить словарь").click()
+    request = dialog.get_by_role("listitem", name=question, exact=True)
+    expect(request).to_contain_text("English at work", timeout=10000)
+    request.get_by_label("По-английски", exact=True).fill(answer)
+    button(request, "Добавить в словарь").click()
+    expect(dialog.get_by_role("article", name=answer, exact=True)).to_contain_text(question)
+    expect(request).to_have_count(0)
+    button(mobile, "Обновить словарь").click()
+    expect(mobile.get_by_role("article", name=answer, exact=True)).to_contain_text(
+        question, timeout=10000
+    )
+    expect(pending).to_have_count(0)
     button(dialog, "Закрыть").click()
     button(mobile, "Закрыть").click()
 
@@ -345,6 +364,47 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     check_panda(pupil, "student")
     assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
     screenshot(pupil, "vocabulary")
+
+    search = pupil.get_by_label("Поиск по словарю", exact=True)
+    repeat = button(pupil, "Повторить карточки")
+    practice = button(pupil, "Свободная тренировка")
+    deck = pupil.get_by_role("dialog", name="Повторение слов", exact=True)
+    endpoint = BASE + f"/api/vocabulary/{sid}/"
+
+    def progress():
+        words = pupil.request.get(endpoint).json()["entries"]
+        word = next(word for word in words if word["term"] == answer)
+        assert word["translation"] == question and word["lesson_id"] == lid
+        return word["review"]
+
+    def reveal(start):
+        start.click()
+        expect(deck.get_by_text(question, exact=True)).to_be_visible()
+        expect(deck).not_to_contain_text(answer)
+        button(deck, "Показать ответ").click()
+        expect(deck.get_by_text(answer, exact=True)).to_be_visible()
+        assert deck.evaluate("el => el.scrollWidth <= el.clientWidth")
+
+    search.fill("reschedule")
+    reveal(repeat)
+    with pupil.expect_response(endpoint + "review/") as saved:
+        button(deck, "Вспомнил").click()
+    assert saved.value.ok
+    expect(deck.get_by_text("Тренировка завершена", exact=True)).to_be_visible()
+    button(deck, "Закрыть").click()
+    pupil.reload()
+    search.fill("reschedule")
+    expect(pupil.get_by_role("article", name=answer, exact=True)).to_contain_text(question)
+    expect(repeat).to_have_count(0)
+    scheduled = progress()
+    assert scheduled["stage"] == 1 and not scheduled["due"]
+    reveal(practice)
+    button(deck, "Дальше").click()
+    expect(deck.get_by_text("Расписание осталось прежним.", exact=True)).to_be_visible()
+    button(deck, "Закрыть").click()
+    expect(repeat).to_have_count(0)
+    assert progress() == scheduled
+    search.clear()
     pupil.set_viewport_size({"width": 390, "height": 850})
     add = pupil.get_by_role("form", name="Новое слово")
     add.get_by_label("Слово или фраза").fill("deadline")

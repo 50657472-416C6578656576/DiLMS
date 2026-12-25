@@ -413,6 +413,7 @@ function Shell({
           <Suspense fallback={<p role="status">Загружаем словарь…</p>}>
             <Vocabulary
               key={student.id}
+              onRequestsChange={refresh}
               studentId={student.id}
               archived={student.archived}
               teacher={teacher}

@@ -1,0 +1,49 @@
+.voc-review {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  gap: 12px;
+  background: #edf5ef;
+  border-radius: 16px;
+}
+.voc-review > div > strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--pine);
+  margin-bottom: 4px;
+}
+.voc-practice {
+  overflow-wrap: anywhere;
+}
+.voc-practice :is(h3, p) {
+  margin: 0;
+}
+.voc-face {
+  display: grid;
+  padding: clamp(16px, 4vw, 28px);
+  text-align: center;
+  gap: 14px;
+  background: #f0f7ef;
+  border-radius: 15px;
+}
+.voc-face h3,
+.voc-face strong {
+  font-size: clamp(18px, 4vw, 23px);
+  line-height: 1.35;
+}
+.voc-face > div {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--pine);
+}
+.voc-face p {
+  margin-top: 10px;
+}
+.voc-rating {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}

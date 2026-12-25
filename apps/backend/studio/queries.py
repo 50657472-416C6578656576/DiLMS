@@ -33,6 +33,7 @@ def student_row(obj, teacher):
         "link": obj.link if teacher else "",
         "notes": obj.notes if teacher else "",
         "archived": obj.archived,
+        **({"phrase_requests": obj.phrase_requests} if teacher else {}),
         "joined": bool(obj.user_id),
         "continuation": obj.continuation if teacher else "",
         "revision": obj.revision if teacher else "",
@@ -79,6 +80,7 @@ def dashboard(user, session):
     blocks = Block.objects.filter(archived=False).filter(Q(homework=True) | Q(review=True))
     if teacher:
         name, tz = site.teacher, site.timezone
+        students = students.annotate(phrase_requests=Count("pending_phrases"))
         state["default_slogan"] = Studio.DEFAULT_SLOGAN
     else:
         student = get_object_or_404(Student, user=user, archived=False)
@@ -111,7 +113,8 @@ def dashboard(user, session):
         blocks.filter(material_id__in=meeting_map).prefetch_related("attempts").order_by("due", "id")
     ):
         lesson = meeting_map[b.material_id]
-        attempts = list(b.attempts.all())
+        # A fresh homework assignment keeps the classroom history in the lesson.
+        attempts = [a for a in b.attempts.all() if a.homework == b.homework]
         state["tasks"].append(
             {
                 "id": b.id,
@@ -203,6 +206,7 @@ def room(lesson, teacher, preview=False):
     if teacher:
         info.update(
             material_id=m.pk,
+            phrase_requests=lesson.student.pending_phrases.count(),
             private_note=m.private_note,
             continuation=m.continuation,
             revision=m.revision,

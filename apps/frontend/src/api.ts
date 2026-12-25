@@ -1,4 +1,10 @@
 import type { State } from "./types";
+export const requestId = () =>
+  crypto.randomUUID?.() ??
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) =>
+    x.toString(16).padStart(2, "0"),
+  ).join("");
+
 export class ApiError extends Error {
   constructor(
     public status: number,

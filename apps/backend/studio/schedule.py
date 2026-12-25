@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from .http import Invalid, check, check_revision, flag, number, require, string, url
 from .live import notify
-from .models import Lesson, Material, Plan, Student, VocabularyEntry
+from .models import Lesson, Material, PhraseRequest, Plan, Student, VocabularyEntry
 
 
 def instant(day, clock, tz):
@@ -115,11 +115,13 @@ def swap(d):
             "Уже есть домашнее задание",
         )
     a.material_id, b.material_id = b.material_id, a.material_id
-    # The vocabulary belongs to the topic moving between these two time slots.
+    # Words and pending translation questions follow the topic between time slots.
+    destination = Case(When(lesson_id=a.pk, then=Value(b.pk)), default=Value(a.pk))
     VocabularyEntry.objects.filter(lesson_id__in=[a.pk, b.pk]).update(
-        lesson_id=Case(When(lesson_id=a.pk, then=Value(b.pk)), default=Value(a.pk)),
+        lesson_id=destination,
         revision=F("revision") + 1,
     )
+    PhraseRequest.objects.filter(lesson_id__in=[a.pk, b.pk]).update(lesson_id=destination)
     for lsn in (a, b):
         lsn.revision += 1
         lsn.save(update_fields=["material", "revision"])
