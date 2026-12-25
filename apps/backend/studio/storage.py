@@ -113,7 +113,7 @@ class PrivateStorage(Storage):
             with closing(self.client.get_object(Bucket=self.bucket, Key=PROBE)["Body"]) as stream:
                 if stream.read(6) != b"dilms":
                     raise OSError("S3 round-trip failed.")
-            with self._client(UNSIGNED) as anonymous:
+            with closing(self._client(UNSIGNED)) as anonymous:
                 for operation, params in (
                     (anonymous.list_objects_v2, {"MaxKeys": 1}),
                     (anonymous.get_object, {"Key": PROBE}),

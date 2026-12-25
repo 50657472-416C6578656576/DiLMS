@@ -116,8 +116,10 @@ class PrivateObjects(SimpleTestCase):
             self.storage.open(self.key)
 
     def test_globally_public_or_partially_public_bucket_refused(self):
-        anonymous = self.session.client.return_value.__enter__.return_value
+        anonymous = MagicMock(spec=["list_objects_v2", "get_object", "close"])
+        self.session.client.return_value = anonymous
         for public in ("list", "get", None):
+            anonymous.close.reset_mock()
             self.api.get_object.return_value = {"Body": io.BytesIO(b"dilms")}
             anonymous.list_objects_v2.side_effect = None if public == "list" else error(403)
             anonymous.get_object.side_effect = None if public == "get" else error(403)
@@ -126,6 +128,7 @@ class PrivateObjects(SimpleTestCase):
                     self.storage.check_private()
             else:
                 self.storage.check_private()
+            anonymous.close.assert_called_once_with()
 
     def test_paginated_listing_and_unsafe_names(self):
         self.api.get_paginator.return_value.paginate.return_value = [
