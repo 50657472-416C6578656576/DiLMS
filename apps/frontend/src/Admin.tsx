@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { api } from "./api";
+import { Panda } from "./Panda";
 import {
   Brand,
   FormActions,
@@ -256,9 +257,17 @@ export function AdminPanel({
           <span className="ui-logo">
             <Brand title={state.studio} />
           </span>
-          <button type="button" className="ui-link" onClick={logout}>
+          {state.mascot && <Panda role="admin" />}
+          <button
+            type="button"
+            className="ui-link"
+            aria-label="Выйти из аккаунта"
+            onClick={logout}
+          >
             <LogOut />
-            Выйти из аккаунта
+            <span>
+              Выйти<span className="admin-logout-detail"> из аккаунта</span>
+            </span>
           </button>
         </div>
       </header>

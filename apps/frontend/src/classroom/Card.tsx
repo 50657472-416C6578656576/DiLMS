@@ -1,6 +1,7 @@
 import {
   Fragment,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -94,6 +95,7 @@ function Material({ block: b }: { block: Block }) {
   );
 }
 type CardProps = DraftProps & {
+  onCorrect?: () => void;
   teacher: boolean;
   preview: boolean;
   zone: string;
@@ -185,6 +187,7 @@ export function Cards({ blocks, ...props }: ListProps) {
 
 export function Card({
   block: b,
+  onCorrect,
   command,
   load,
   recover,
@@ -196,6 +199,20 @@ export function Card({
   home,
   published,
 }: CardProps) {
+  // Both roles receive the same attempt through POST, WebSocket refresh and polling.
+  // Treat existing history as the baseline, including when a hidden block reappears.
+  const latest = b.attempts.at(-1);
+  const attemptId = latest?.id ?? 0;
+  const seen = useRef(attemptId);
+  const correct =
+    latest?.correct === true &&
+    latest.homework === b.homework &&
+    b.status === "correct";
+  useEffect(() => {
+    if (attemptId <= seen.current) return;
+    seen.current = attemptId;
+    if (correct && b.visible && !document.hidden) onCorrect?.();
+  }, [attemptId, correct, b.visible, onCorrect]);
   const { busy, run, error } = useOperation();
   const [panel, setPanel] = useState<
     "edit" | "delete" | "assign" | "feedback" | null

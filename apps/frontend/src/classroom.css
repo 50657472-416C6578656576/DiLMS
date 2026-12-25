@@ -306,35 +306,6 @@
   color: #65480e;
   font-size: 14px;
 }
-.classroom .cr-mascot {
-  display: flex;
-  justify-content: flex-end;
-  align-items: flex-end;
-  gap: 8px;
-  margin: -8px 0 -21px;
-}
-.classroom .cr-mascot button {
-  width: 74px;
-  display: flex;
-  align-items: flex-end;
-  flex: none;
-  transform: translateY(7px);
-  transition: transform 0.23s ease-in-out;
-}
-.classroom .cr-mascot svg {
-  width: 100%;
-  height: auto;
-}
-.classroom .cr-mascot button:is(:hover, [aria-pressed="true"]) {
-  transform: translateY(0) rotate(-5deg);
-}
-.classroom .cr-mascot span {
-  font:
-    italic 16px Georgia,
-    serif;
-  color: var(--sepia);
-  margin-bottom: 15px;
-}
 .classroom .cr-checkrow {
   display: flex;
   align-items: center;
@@ -407,7 +378,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .classroom .cr-mascot button,
   .classroom .cr-button {
     transition: none;
   }

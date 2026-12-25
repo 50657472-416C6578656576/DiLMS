@@ -25,6 +25,7 @@ import "./style.css";
 import { api, ApiError } from "./api";
 import { watchRoute } from "./navigation";
 import { Illustration } from "./Illustration";
+import { Panda, type PandaHandle } from "./Panda";
 import {
   Brand,
   Message,
@@ -312,6 +313,8 @@ function Shell({
   const [panel, open] = useState<DialogData | null>(null);
   const [clock, tick] = useState(Date.now);
   const teacher = state.me.teacher;
+  const panda = useRef<PandaHandle>(null);
+  const celebrate = useCallback(() => panda.current?.cheer(), []);
   const count = workItems(state).length;
   const entries = [
     { id: "today", label: "Сегодня", Icon: House },
@@ -398,6 +401,9 @@ function Shell({
             homeworkId={hw?.id}
             preview={page === "preview"}
             onRefresh={refresh}
+            onCorrect={
+              state.mascot && page !== "preview" ? celebrate : undefined
+            }
           />
         </Suspense>
       );
@@ -412,7 +418,11 @@ function Shell({
             <a className="ui-logo" href="#today">
               <Brand title={state.studio} />
             </a>
-            <nav className="ui-nav" aria-label="Основное меню">
+            <nav
+              className="ui-nav"
+              aria-label="Основное меню"
+              data-today={current === "today" || undefined}
+            >
               {entries.map(({ id, label, Icon }) => (
                 <a
                   key={id}
@@ -425,6 +435,9 @@ function Shell({
                   {id === "work" && count > 0 && <b>{count}</b>}
                 </a>
               ))}
+              {state.mascot && (
+                <Panda ref={panda} role={teacher ? "teacher" : "student"} />
+              )}
             </nav>
             <a
               className="ui-account"

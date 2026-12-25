@@ -27,6 +27,7 @@ type Props = {
   homeworkId?: number;
   preview: boolean;
   onRefresh: () => Promise<void>;
+  onCorrect?: () => void;
 };
 export default function Classroom({
   state,
@@ -34,6 +35,7 @@ export default function Classroom({
   homeworkId,
   preview,
   onRefresh,
+  onCorrect,
 }: Props) {
   const { room, error, offline, connected, command, load } = useRoom(
     lessonId,
@@ -230,6 +232,7 @@ export default function Classroom({
           )}
           <Cards
             blocks={blocks}
+            onCorrect={onCorrect}
             teacher={teacher}
             preview={preview}
             zone={zone}
@@ -275,7 +278,7 @@ export default function Classroom({
             className={notesOpen ? "cr-notes-open" : ""}
             aria-label="Записи к уроку"
           >
-            <Notes room={room} command={command} mascot={state.mascot} />
+            <Notes room={room} command={command} />
           </aside>
         )}
       </div>

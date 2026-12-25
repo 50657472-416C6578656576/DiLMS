@@ -11,9 +11,65 @@ from playwright.sync_api import expect, sync_playwright
 
 BASE = "http://127.0.0.1:5173"
 
+# Observe even the first render after a reload. A reaction can end between Playwright calls.
+WATCH_PANDA = """
+window.pandaActions = {};
+new MutationObserver(() => {
+    const panda = document.querySelector('button.studio-panda[data-action]');
+    if (panda) {
+        const action = panda.dataset.action;
+        window.pandaActions[action] = Math.max(
+            window.pandaActions[action] ?? 0, panda.getAnimations({subtree: true}).length
+        );
+    }
+}).observe(document, {subtree: true, childList: true, attributeFilter: ['data-action']});
+"""
+
 
 def button(page, label):
     return page.get_by_role("button", name=label, exact=True)
+
+
+def check_panda(page, role):
+    panda = button(page, "Панда")
+    expect(panda).to_be_visible()
+    expect(panda).to_have_attribute("data-role", role)
+    if page.viewport_size["width"] < 560:
+        assert panda.evaluate("""panda => {
+            const p = panda.getBoundingClientRect();
+            if (p.left < 0 || p.right > innerWidth || p.top < 0 || p.bottom > innerHeight) return false;
+            return [...document.querySelectorAll("header a, header button")].every(control => {
+                if (control === panda) return true;
+                const r = control.getBoundingClientRect();
+                return r.right <= p.left || r.left >= p.right || r.bottom <= p.top || r.top >= p.bottom;
+            });
+        }"""), f"Panda overlaps mobile navigation for {role}"
+        assert page.locator("nav a > span").evaluate_all("""labels => labels.every(label => {
+            const text = label.getBoundingClientRect();
+            const box = label.parentElement.getBoundingClientRect();
+            return text.height < 24 && text.left >= box.left && text.right <= box.right;
+        })"""), f"Wrapped or clipped navigation for {role}"
+
+
+def check_panda_settings(teacher, pupil):
+    settings = teacher.context.new_page()
+    try:
+        settings.set_viewport_size({"width": 320, "height": 760})
+        settings.goto(BASE + "/#settings")
+        check_panda(settings, "teacher")
+        settings.set_viewport_size({"width": 390, "height": 850})
+        check_panda(settings, "teacher")
+        toggle = settings.get_by_label("Показывать панду в интерфейсе", exact=True)
+        expect(toggle).to_be_checked()
+        for enabled in (False, True):
+            toggle.set_checked(enabled)
+            button(settings, "Сохранить настройки").click()
+            expect(button(settings, "Панда")).to_have_count(int(enabled))
+            pupil.reload()
+            expect(pupil.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+            expect(button(pupil, "Панда")).to_have_count(int(enabled))
+    finally:
+        settings.close()
 
 
 def post(page, route, **payload):
@@ -24,6 +80,7 @@ def post(page, route, **payload):
 
 
 def signup(page, path, username, is_teacher=False):
+    page.add_init_script(script=WATCH_PANDA)
     page.goto(BASE + path)
     if is_teacher:
         page.locator("[name=name]").fill("Лена")
@@ -263,7 +320,8 @@ def check_replaced_question(teacher, pupil, lid):
 
 
 def setup_support(browser):
-    admin = browser.new_page(viewport={"width": 390, "height": 850})
+    admin = browser.new_page(viewport={"width": 390, "height": 850}, reduced_motion="reduce")
+    admin.add_init_script(script=WATCH_PANDA)
     admin.goto(BASE)
     expect(admin.get_by_role("heading", name="Вход в кабинет")).to_be_visible()
     admin.get_by_role("link", name="Создать аккаунт администратора").click()
@@ -275,6 +333,10 @@ def setup_support(browser):
     admin.locator("[name=password]").fill("test-browser-support!")
     button(admin, "Создать аккаунт администратора").click()
     expect(admin.get_by_role("heading", name="Техническая панель")).to_be_visible()
+    check_panda(admin, "admin")
+    button(admin, "Панда").click()
+    admin.wait_for_function("'wave' in window.pandaActions")
+    assert admin.evaluate("window.pandaActions.wave") == 0
     button(admin, "Получить ссылку для преподавателя").click()
     invite = admin.get_by_label("Ссылка для преподавателя", exact=True).input_value()
     assert invite == BASE + "/#setup/" + os.environ["SETUP_TOKEN"]
@@ -339,9 +401,10 @@ def run(browser):
     )["lessons"][0]
     lid = session["id"]
     assert other.request.get(BASE + f"/api/room/{lid}/").status == 404
-    for page in [teacher, pupil]:
+    for page, role in [(teacher, "teacher"), (pupil, "student")]:
         page.goto(BASE + f"/#lesson/{lid}")
         expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+        check_panda(page, role)
     prepare_exercise(teacher)
     expect(button(teacher, "Открыть ученику")).to_be_visible()
     assert pupil.request.get(BASE + f"/api/room/{lid}/").json()["blocks"] == []
@@ -391,13 +454,25 @@ def run(browser):
     expect(button(teacher, "Обратная связь")).to_have_count(0)
     waiting = teacher.request.get(BASE + f"/api/room/{lid}/").json()["blocks"][0]
     assert waiting["value"] == "edited offline" and waiting["status"] == "draft"
+    for page in [teacher, pupil]:
+        assert page.evaluate("!('cheer' in window.pandaActions)"), "Celebrated an incorrect answer"
     button(pupil, "Проверить ещё раз").click()
     expect(pupil.get_by_text("Верно", exact=True).first).to_be_visible()
     expect(answer).to_be_disabled()
+    for page in [teacher, pupil]:
+        page.wait_for_function("window.pandaActions.cheer > 0", timeout=12000)
+        expect(button(page, "Панда")).not_to_have_attribute("data-action", "cheer")
     item = teacher.request.get(BASE + f"/api/room/{lid}/").json()["blocks"][0]
     assert [a["correct"] for a in item["attempts"]] == [False, True]
     assert pupil.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
     screenshot(pupil, "homework")
+    check_panda_settings(teacher, pupil)
+    teacher.reload()
+    for page in [teacher, pupil]:
+        expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+        page.get_by_text("История ответов · 2", exact=True).click()
+        expect(page.locator(".cr-history").last).to_be_visible()
+        assert page.evaluate("!('cheer' in window.pandaActions)"), "Replayed a previous answer"
     check_replaced_question(teacher, pupil, lid)
     check_chat_materials(teacher, pupil, lid)
     check_profile_fields(teacher, second, other, pupil, admin)

@@ -1,0 +1,175 @@
+/* In compact layouts the panda has its own slot, never a layer over a task. */
+.studio-panda {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  align-self: flex-end;
+  width: 48px;
+  min-height: 44px;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 45% 45% 4px 4px;
+  margin-bottom: -12px;
+  touch-action: manipulation;
+  user-select: none;
+}
+button.studio-panda > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+}
+.studio-panda .panda-head {
+  transform-origin: 56px 66px;
+}
+.studio-panda .panda-paw {
+  transform-origin: 91px 91px;
+}
+.studio-panda .panda-sparkles {
+  transform-origin: 56px 8px;
+}
+.panda-smile,
+.panda-sparkles,
+.panda-pads {
+  opacity: 0;
+}
+.studio-panda[data-action] .panda-eyes {
+  opacity: 0;
+}
+.studio-panda[data-action] :is(.panda-smile, .panda-pads),
+.studio-panda[data-action="cheer"] .panda-sparkles {
+  opacity: 1;
+}
+
+/* The desktop content is at most 1220px wide, with a 4.5% margin on each side. */
+@media (min-width: 721px) {
+  .studio-panda {
+    position: fixed;
+    right: clamp(0px, 25vw - 355px, 20px);
+    bottom: 0;
+    z-index: 2;
+    width: clamp(48px, max(4.5%, 50% - 610px), 98px);
+    margin: 0;
+  }
+}
+@media (min-width: 721px) and (max-width: 1050px) {
+  /* The tablet layout already has 24px of free space on the right. */
+  .ui-header:has(.studio-panda):not(:has([data-today])) + .ui-content {
+    padding-right: 24px;
+  }
+}
+@media (max-width: 720px) {
+  .admin-top:has(.studio-panda) .ui-brand img {
+    display: none;
+  }
+  .admin-top:has(.studio-panda) .ui-logo {
+    margin-right: auto;
+  }
+  .admin-top .studio-panda {
+    order: -1;
+    margin-bottom: 0;
+    align-self: center;
+    width: 43px;
+  }
+  .ui-nav .studio-panda {
+    width: clamp(38px, 11vw, 52px);
+    min-height: 44px;
+    align-self: center;
+    margin: 0 0 0 3px;
+  }
+  .ui-nav:has(.studio-panda[data-role="teacher"]) {
+    padding-inline: 4px;
+    gap: 1px;
+  }
+  .ui-nav:has(.studio-panda[data-role="teacher"]) a {
+    flex: 1 0 auto;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 410px) {
+  .admin-top .admin-logout-detail {
+    display: none;
+  }
+}
+@media (min-width: 561px) {
+  .ui-nav[data-today] .studio-panda {
+    display: none;
+  }
+}
+
+/* No idle loop. The short response uses only opacity and transforms. */
+@media (prefers-reduced-motion: no-preference) {
+  .studio-panda[data-action] .panda-paw {
+    animation: panda-wave 800ms ease-in-out;
+  }
+  .studio-panda[data-action] .panda-head {
+    animation: panda-nod 780ms ease-in-out;
+  }
+  .studio-panda[data-action="cheer"] .panda-body {
+    animation: panda-hop 660ms ease-out;
+  }
+  .studio-panda[data-action="cheer"] .panda-sparkles {
+    animation: panda-twinkle 820ms ease-out both;
+  }
+}
+@keyframes panda-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  31% {
+    transform: translateY(-9px);
+  }
+  62% {
+    transform: translateY(0);
+  }
+  80% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes panda-nod {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-8deg);
+  }
+  64% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes panda-wave {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  23%,
+  62% {
+    transform: translate(-2px, -20px) rotate(-23deg);
+  }
+  43%,
+  79% {
+    transform: translate(3px, -17px) rotate(18deg);
+  }
+}
+@keyframes panda-twinkle {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.5);
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.05);
+  }
+  63% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-15px) scale(0.95);
+  }
+}

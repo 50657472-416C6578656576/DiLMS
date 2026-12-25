@@ -1,21 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Check, LockKeyhole, NotebookPen } from "lucide-react";
 import { ErrorBox, useOperation, type Command } from "./common";
-import { Panda } from "./Panda";
 import { useUnsavedChanges } from "../navigation";
 import type { Room } from "../types";
 type NoteField = "summary" | "private_note" | "continuation" | "revision";
 type Draft = { base: Room; changes: Partial<Record<NoteField, string>> };
 
-export function Notes({
-  room,
-  command,
-  mascot,
-}: {
-  room: Room;
-  command: Command;
-  mascot: boolean;
-}) {
+export function Notes({ room, command }: { room: Room; command: Command }) {
   const { busy, error, run } = useOperation();
   const [draft, setDraft] = useState<Draft>();
   const [saved, setSaved] = useState(false);
@@ -89,7 +80,6 @@ export function Notes({
         {field("private_note", "Личные заметки", "Как прошёл урок?")}
         {field("continuation", "Продолжить с…", "Где остановились?")}
         {field("revision", "Что повторить", "Тема для разминки…")}
-        {mascot && <Panda />}
       </section>
       {conflict && (
         <div className="cr-alert cr-danger cr-stack">
