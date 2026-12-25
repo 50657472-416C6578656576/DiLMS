@@ -1,0 +1,258 @@
+.voc {
+  container: vocabulary / inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:where(.voc) button:is(.ui-icon, .ui-link) {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.voc-compact {
+  padding: 5px clamp(14px, 4vw, 24px) 20px;
+}
+.voc .voc-add,
+.voc .voc-edit {
+  gap: 12px;
+}
+.voc .voc-add {
+  border: 1px solid #d5e6da;
+  border-radius: 18px;
+  padding: clamp(14px, 2.2vw, 24px);
+  background: #e8f4eb;
+}
+.voc-title,
+.voc-head,
+.voc-meta,
+.voc-meta span,
+.voc-example-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.voc-title {
+  color: var(--pine);
+  flex-wrap: wrap;
+}
+.voc-title > svg {
+  width: 20px;
+  height: 20px;
+}
+.voc-title > span {
+  font-size: 13px;
+  color: var(--sub);
+}
+.voc-fields,
+.voc .voc-filters {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr);
+  align-items: end;
+}
+.voc .voc-add-actions {
+  justify-content: space-between;
+}
+.voc .voc-examples-form {
+  margin-top: 10px;
+}
+.voc .voc-examples-form legend small {
+  margin-left: 6px;
+}
+.voc .voc-examples-form .ui-link,
+.voc-practice .ui-link {
+  min-height: 36px;
+}
+.voc-example-input {
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+.voc .voc-example-input textarea {
+  min-height: 64px;
+}
+.voc-list {
+  margin-top: 18px;
+  border-radius: 18px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  padding: 16px clamp(16px, 2.2vw, 28px) 6px;
+}
+.voc-list h2 {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.voc-list h2 > span {
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 500;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.voc .voc-filters {
+  margin: 10px 0 16px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  align-items: center;
+}
+.voc .voc-filters > label {
+  grid-template-columns: minmax(0, 1fr);
+}
+.voc-search {
+  position: relative;
+}
+.voc-search svg {
+  position: absolute;
+  width: 17px;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 12px;
+  color: var(--sub);
+  pointer-events: none;
+}
+.voc .voc-search input[type="search"] {
+  padding-left: 37px;
+}
+.voc-filters .ui-check {
+  min-height: 40px;
+}
+.voc-entry {
+  padding-block: 18px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 65px);
+}
+.voc-head {
+  justify-content: space-between;
+  align-items: start;
+}
+.voc-head h3 {
+  font-size: 19px;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--dark);
+}
+.voc-head .ui-editors {
+  margin-top: -6px;
+  flex-wrap: nowrap;
+}
+.voc-translation,
+.voc-quotes p,
+.voc-conflict p {
+  white-space: pre-wrap;
+}
+.voc-meta {
+  flex-wrap: wrap;
+  color: var(--sub);
+  font-size: 13px;
+  gap: 5px 14px;
+  margin-top: 9px;
+}
+.voc-meta span {
+  gap: 5px;
+}
+.voc-private {
+  color: var(--sepia);
+  background: var(--note);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.voc-meta svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.voc-quotes {
+  border-left: 3px solid #a9d8bd;
+  padding-left: 13px;
+}
+.voc-quotes p + p,
+.voc-quotes summary {
+  margin-top: 7px;
+}
+.voc-quotes summary {
+  cursor: pointer;
+  color: var(--pine);
+  font-weight: 550;
+  font-size: 14px;
+}
+.voc-conflict {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--note);
+  font-size: 14px;
+}
+.voc-conflict .ui-link {
+  justify-self: start;
+}
+.voc .voc-edit {
+  grid-column: 1 / -1;
+}
+.voc-entry:has(.voc-edit) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.voc .voc-danger {
+  background: var(--warn);
+}
+.voc .voc-danger:hover:not(:disabled) {
+  background: #85331f;
+}
+.voc-empty {
+  padding: 32px 0 38px;
+  text-align: center;
+  color: var(--sub);
+  font-size: 14px;
+}
+.voc-empty strong {
+  color: var(--ink);
+  display: block;
+  font-size: 16px;
+  margin-block: 6px;
+}
+.voc-compact .voc-list {
+  padding: 0;
+  border: 0;
+}
+.voc-compact .voc-add {
+  padding: 14px;
+}
+@container vocabulary (max-width: 700px) {
+  .voc-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .voc .voc-filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+  .voc-search {
+    grid-column: 1 / -1;
+  }
+  .voc-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .voc-fields > label:first-child {
+    grid-column: 1 / -1;
+  }
+  .voc .voc-add-actions {
+    gap: 6px 12px;
+  }
+  .voc .voc-add-actions .ui-sub {
+    font-size: 13px;
+  }
+}
+@container vocabulary (max-width: 305px) {
+  .voc-fields,
+  .voc .voc-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container vocabulary (max-width: 390px) {
+  .voc .voc-add-actions > .ui-btn {
+    width: 100%;
+  }
+}

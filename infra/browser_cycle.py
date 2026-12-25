@@ -305,6 +305,73 @@ def check_profile_fields(teacher, sid, student, other, admin):
             assert all(line not in payload for line in text.splitlines())
 
 
+def check_vocabulary(teacher, pupil, other, admin, sid, lid):
+    term = "catch up"
+    first = "Let's catch up after work."
+    second = "I need to catch up on my reading."
+    button(teacher, "Словарь").click()
+    dialog = teacher.get_by_role("dialog", name="Словарь")
+    form = dialog.get_by_role("form", name="Новое слово")
+    form.get_by_label("Слово или фраза").fill(term)
+    form.get_by_label("Перевод").fill("наверстать")
+    button(form, "Добавить слово").click()
+    entry = dialog.get_by_role("article", name=term, exact=True)
+    expect(entry).to_be_visible()
+    expect(button(entry, "Добавить пример")).to_have_count(0)
+    for page, status in ((other, 404), (admin, 403)):
+        assert page.request.get(BASE + f"/api/vocabulary/{sid}/").status == status
+
+    button(pupil, "Словарь").click()
+    mobile = pupil.get_by_role("dialog", name="Словарь")
+    card = mobile.get_by_role("article", name=term, exact=True)
+    button(card, "Добавить пример").click()
+    card.get_by_label("Пример 1", exact=True).fill(first)
+    button(card, "Ещё пример").click()
+    card.get_by_label("Пример 2", exact=True).fill(second)
+    button(card, "Сохранить примеры").click()
+    expect(card.get_by_text(second, exact=True)).to_be_visible()
+    button(dialog, "Обновить словарь").click()
+    expect(entry.get_by_text(first, exact=True)).to_be_visible()
+    expect(button(entry, "Изменить примеры")).to_have_count(0)
+    expect(button(entry, "Удалить слово")).to_have_count(0)
+    button(dialog, "Закрыть").click()
+    button(mobile, "Закрыть").click()
+
+    pupil.get_by_role("link", name="Словарь", exact=True).click()
+    expect(pupil.get_by_role("heading", name="Словарь", exact=True)).to_be_visible()
+    pupil.reload()
+    pupil.set_viewport_size({"width": 320, "height": 740})
+    expect(pupil.get_by_text(second, exact=True)).to_be_visible()
+    check_panda(pupil, "student")
+    assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    screenshot(pupil, "vocabulary")
+    pupil.set_viewport_size({"width": 390, "height": 850})
+    add = pupil.get_by_role("form", name="Новое слово")
+    add.get_by_label("Слово или фраза").fill("deadline")
+    button(add, "Добавить слово").click()
+    own = pupil.get_by_role("article", name="deadline", exact=True)
+    expect(own).to_be_visible()
+    pupil.get_by_label("Без примеров").check()
+    expect(own).to_be_visible()
+    expect(pupil.get_by_text(first, exact=True)).to_have_count(0)
+    pupil.get_by_label("Без примеров").uncheck()
+    pupil.get_by_label("Фильтр по уроку").select_option(str(lid))
+    expect(own).to_have_count(0)
+    expect(pupil.get_by_text(first, exact=True)).to_be_visible()
+    profile = teacher.context.new_page()
+    try:
+        profile.goto(BASE + f"/#student/{sid}")
+        profile.get_by_role("link", name="Словарь", exact=True).click()
+        expect(profile.get_by_role("article", name="deadline")).to_be_visible()
+        profile.get_by_label("Поиск по словарю").fill("reading")
+        expect(profile.get_by_role("article", name="deadline")).to_have_count(0)
+        expect(profile.get_by_text(second, exact=True)).to_be_visible()
+    finally:
+        profile.close()
+    pupil.goto(BASE + f"/#lesson/{lid}")
+    expect(pupil.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+
+
 def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
     check_dropdown_spacing(teacher.locator("select[name=kind]"))
@@ -577,13 +644,25 @@ def stay_in_lesson(page, navigate):
     expect(page).to_have_url(current)
 
 
-def check_stale_lesson_form(teacher, lid):
+def check_stale_lesson_form(teacher, pupil, lid):
+    button(pupil, "Словарь").click()
+    dialog = pupil.get_by_role("dialog", name="Словарь")
+    card = dialog.get_by_role("article", name="catch up", exact=True)
+    button(card, "Изменить примеры").click()
+    draft = "We can catch up tomorrow."
+    card.get_by_label("Пример 1", exact=True).fill(draft)
     button(teacher, "Изменить занятие · English at work").click()
     # A second tab hides the lesson while the original form is still open.
     state = teacher.request.get(BASE + "/api/state/").json()
     old = next(item for item in state["lessons"] if item["id"] == lid)
     newer = {**old, "published": False, "date": "2031-02-11", "time": "12:00", "title": "Private"}
     post(teacher, "lesson", source_timezone="UTC", **newer)
+    expect(dialog.get_by_text("Урок больше недоступен.", exact=False)).to_be_visible(timeout=12000)
+    expect(dialog.get_by_label("Пример 1", exact=True)).to_have_value(draft)
+    expect(button(dialog, "Сохранить примеры")).to_be_disabled()
+    expect(card).to_have_count(0)
+    button(dialog, "Отмена").click()
+    button(dialog, "Закрыть").click()
     teacher.locator("input[name=duration]").fill("75")
     button(teacher, "Сохранить").click()
     expect(teacher.get_by_text("Данные уже изменились.", exact=False)).to_be_visible()
@@ -712,6 +791,7 @@ def run(browser):
         page.goto(BASE + f"/#lesson/{lid}")
         expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
         check_panda(page, role)
+    check_vocabulary(teacher, pupil, other, admin, sid, lid)
     prepare_exercise(teacher)
     expect(button(teacher, "Открыть ученику")).to_be_visible()
     assert pupil.request.get(BASE + f"/api/room/{lid}/").json()["blocks"] == []
@@ -812,7 +892,7 @@ def run(browser):
     teacher.reload()
     expect(teacher.get_by_text("A weekend away", exact=True)).to_be_visible()
     screenshot(teacher, "today")
-    check_stale_lesson_form(teacher, lid)
+    check_stale_lesson_form(teacher, pupil, lid)
     check_support(admin, teacher, pupil, other, lid)
     print(
         "Technical support, three classroom users, live answers, reload, reconnect, homework and retry passed"

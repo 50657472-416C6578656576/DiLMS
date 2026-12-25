@@ -2,12 +2,13 @@ import calendar
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from django.db.models import Case, F, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .http import Invalid, check, check_revision, flag, number, require, string, url
 from .live import notify
-from .models import Lesson, Material, Plan, Student
+from .models import Lesson, Material, Plan, Student, VocabularyEntry
 
 
 def instant(day, clock, tz):
@@ -114,6 +115,11 @@ def swap(d):
             "Уже есть домашнее задание",
         )
     a.material_id, b.material_id = b.material_id, a.material_id
+    # The vocabulary belongs to the topic moving between these two time slots.
+    VocabularyEntry.objects.filter(lesson_id__in=[a.pk, b.pk]).update(
+        lesson_id=Case(When(lesson_id=a.pk, then=Value(b.pk)), default=Value(a.pk)),
+        revision=F("revision") + 1,
+    )
     for lsn in (a, b):
         lsn.revision += 1
         lsn.save(update_fields=["material", "revision"])
@@ -149,7 +155,11 @@ def schedule(site, action, d):
     if status != "cancelled":
         available(start, duration, obj.pk)
     obj.material.title = title
-    obj.material.published = flag(d.get("published", obj.material.published))
+    published = flag(d.get("published", obj.material.published))
+    if obj.pk and obj.material.published != published:
+        # A private draft must not become a public edit without confirmation.
+        VocabularyEntry.objects.filter(lesson=obj).update(revision=F("revision") + 1)
+    obj.material.published = published
     obj.material.save()
     obj.start = start
     obj.duration = duration

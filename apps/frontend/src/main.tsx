@@ -8,7 +8,9 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ArrowLeft,
   ArrowRight,
+  BookMarked,
   CalendarDays,
   House,
   Users,
@@ -30,6 +32,7 @@ import { Slogan } from "./Slogan";
 import { Panda, type PandaHandle } from "./Panda";
 import {
   Brand,
+  Heading,
   Message,
   Password,
   Studio,
@@ -54,6 +57,7 @@ import { AdminAccess, AdminPanel } from "./Admin";
 import type { State } from "./types";
 const Classroom = lazy(() => import("./Classroom"));
 const Drafts = lazy(() => import("./drafts"));
+const Vocabulary = lazy(() => import("./vocabulary"));
 
 function Loading() {
   return (
@@ -332,10 +336,12 @@ function Shell({
       label: teacher ? "Проверка" : "Мои работы",
       Icon: NotebookPen,
     },
-    ...(teacher ? [{ id: "drafts", label: "Материалы", Icon: Files }] : []),
+    teacher
+      ? { id: "drafts", label: "Материалы", Icon: Files }
+      : { id: "vocabulary", label: "Словарь", Icon: BookMarked },
   ];
   const current =
-    page === "student"
+    page === "student" || (page === "vocabulary" && teacher)
       ? "students"
       : page === "homework"
         ? "work"
@@ -369,9 +375,11 @@ function Shell({
     const title =
       page === "settings"
         ? "Настройки"
-        : page === "lesson" || page === "preview"
-          ? "Занятие"
-          : entries.find((e) => e.id === current)?.label;
+        : page === "vocabulary"
+          ? "Словарь"
+          : page === "lesson" || page === "preview"
+            ? "Занятие"
+            : entries.find((e) => e.id === current)?.label;
     document.title = title ? title + " · " + state.studio : state.studio;
   }, [route, state.studio]);
   const today = dayKey(new Date(clock), state.me.timezone);
@@ -384,6 +392,36 @@ function Shell({
         </Suspense>
       );
     if (page === "students" && teacher) return <Students />;
+    if (page === "vocabulary") {
+      const student = teacher
+        ? state.students.find((s) => route === "vocabulary/" + s.id)
+        : route === "vocabulary"
+          ? state.students[0]
+          : undefined;
+      if (!student || (!teacher && student.archived)) return <Missing />;
+      return (
+        <>
+          {teacher && (
+            <a href={"#student/" + student.id} className="ui-link ui-back">
+              <ArrowLeft />К профилю ученика
+            </a>
+          )}
+          <Heading
+            title="Словарь"
+            kicker={teacher ? student.name : undefined}
+          />
+          <Suspense fallback={<p role="status">Загружаем словарь…</p>}>
+            <Vocabulary
+              key={student.id}
+              studentId={student.id}
+              archived={student.archived}
+              teacher={teacher}
+              lessons={state.lessons.filter((l) => l.student === student.id)}
+            />
+          </Suspense>
+        </>
+      );
+    }
     if (page === "student" && teacher)
       return <StudentPage key={route} id={Number(segment)} period={sub} />;
     if (page === "work") return <Work />;
@@ -394,14 +432,13 @@ function Shell({
         page === "homework"
           ? state.tasks.find((t) => t.id === Number(segment))
           : undefined;
-      if (page === "homework" && !hw) return <Missing />;
       return (
         <Suspense fallback={<Loading />}>
           <Classroom
             key={route}
             state={state}
-            lessonId={hw?.lesson ?? Number(segment)}
-            homeworkId={hw?.id}
+            lessonId={page === "homework" ? hw?.lesson : Number(segment)}
+            homeworkId={page === "homework" ? Number(segment) : undefined}
             preview={page === "preview"}
             onRefresh={refresh}
             onCorrect={

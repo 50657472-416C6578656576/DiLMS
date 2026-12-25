@@ -80,11 +80,11 @@ button.studio-panda > svg {
     align-self: center;
     margin: 0 0 0 3px;
   }
-  .ui-nav:has(.studio-panda[data-role="teacher"]) {
+  .ui-nav:has(.studio-panda) {
     padding-inline: 4px;
     gap: 1px;
   }
-  .ui-nav:has(.studio-panda[data-role="teacher"]) a {
+  .ui-nav:has(.studio-panda) a {
     flex: 1 0 auto;
     white-space: nowrap;
   }

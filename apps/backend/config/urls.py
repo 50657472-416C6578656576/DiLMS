@@ -3,6 +3,7 @@ from studio import mcp_access, mcp_tools, views
 
 urlpatterns = [
     path("", include("studio.mcp_oauth")),
+    path("api/vocabulary/", include("studio.vocabulary")),
     path("api/drafts/", mcp_access.drafts),
     path("api/drafts/<int:draft_id>/", mcp_access.drafts),
     path("api/drafts/<str:action>/", mcp_access.change_draft),

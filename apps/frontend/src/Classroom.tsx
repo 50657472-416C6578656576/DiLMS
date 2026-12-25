@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft,
+  BookMarked,
   BookOpen,
   CloudOff,
   Eye,
@@ -13,13 +15,17 @@ import {
   Video,
 } from "lucide-react";
 import type { State } from "./types";
-import { useStudio, range, lessonStatuses, zoneLabel } from "./studio";
+import { Modal, useStudio, range, lessonStatuses, zoneLabel } from "./studio";
+import { useUnsavedChanges } from "./navigation";
+import { Missing } from "./Pages";
 import { useRoom } from "./classroom/useRoom";
 import { linked, ErrorBox } from "./classroom/common";
 import { Notes } from "./classroom/Notes";
 import { BlockEditor } from "./classroom/BlockEditor";
 import { Cards } from "./classroom/Card";
 import "./classroom.css";
+
+const Vocabulary = lazy(() => import("./vocabulary"));
 
 type Props = {
   state: State;
@@ -29,7 +35,18 @@ type Props = {
   onRefresh: () => Promise<void>;
   onCorrect?: () => void;
 };
-export default function Classroom({
+// Keep an open draft mounted when the dashboard drops a withdrawn assignment.
+// Only the room API can supply current lesson data, including its visibility.
+export default function Classroom(
+  props: Omit<Props, "lessonId"> & { lessonId?: number },
+) {
+  const [initialLesson] = useState(props.lessonId);
+  const lessonId = props.lessonId ?? initialLesson;
+  if (!lessonId) return <Missing />;
+  return <LessonRoom {...props} lessonId={lessonId} />;
+}
+
+function LessonRoom({
   state,
   lessonId,
   homeworkId,
@@ -42,6 +59,18 @@ export default function Classroom({
     preview,
     onRefresh,
   );
+  const [dictionaryFor, showDictionary] = useState<number>();
+  const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
+  function closeDictionary() {
+    if (
+      dirty &&
+      !window.confirm("В словаре остались изменения. Закрыть без сохранения?")
+    )
+      return;
+    showDictionary(undefined);
+    setDirty(false);
+  }
   const [adding, setAdding] = useState(false);
   const { open } = useStudio();
   const [notesOpen, setNotesOpen] = useState(false);
@@ -58,9 +87,46 @@ export default function Classroom({
   const blocks =
     room?.blocks.filter((b) => !home || (b.id === homeworkId && b.homework)) ??
     [];
+  const current =
+    room?.lesson.student === dictionaryFor ? room?.lesson : undefined;
+  const dictionary =
+    dictionaryFor !== undefined &&
+    createPortal(
+      <Modal title="Словарь" onClose={closeDictionary}>
+        <Suspense
+          fallback={
+            <p role="status" className="ui-form">
+              Загружаем словарь…
+            </p>
+          }
+        >
+          <Vocabulary
+            compact
+            studentId={dictionaryFor}
+            archived={
+              state.students.find((s) => s.id === dictionaryFor)?.archived
+            }
+            teacher={teacher}
+            lessonId={lessonId}
+            lesson={current ?? null}
+            lessons={[
+              ...(current ? [current] : []),
+              ...state.lessons.filter(
+                (other) =>
+                  other.student === dictionaryFor && other.id !== lessonId,
+              ),
+            ]}
+            onDirtyChange={setDirty}
+            onLessonRefresh={() => void load()}
+          />
+        </Suspense>
+      </Modal>,
+      document.body,
+    );
   if (!room)
     return (
       <div className="classroom cr-loading">
+        {dictionary}
         {error ? (
           <div className="cr-stack">
             <ErrorBox message={error} />
@@ -82,6 +148,7 @@ export default function Classroom({
   const { lesson } = room;
   return (
     <div className={"classroom " + (!teacher || home ? "cr-reading" : "")}>
+      {dictionary}
       <div className="cr-between">
         {preview ? (
           <span className="cr-pill">
@@ -139,6 +206,17 @@ export default function Classroom({
           </div>
         </div>
         <div className="cr-row">
+          {!preview && student && !student.archived && (
+            <button
+              type="button"
+              className="cr-button"
+              aria-haspopup="dialog"
+              onClick={() => showDictionary(lesson.student)}
+            >
+              <BookMarked size={16} />
+              Словарь
+            </button>
+          )}
           {home && !preview && (
             <a className="cr-button" href={"#lesson/" + lesson.id}>
               <BookOpen size={16} />К уроку

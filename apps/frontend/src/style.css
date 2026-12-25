@@ -1270,7 +1270,8 @@ a:hover > .ui-row-body strong {
     min-width: 0;
     font-size: 12px;
   }
-  .ui-nav:has(a[href="#drafts"]) a {
+  .ui-nav:has(a[href="#drafts"]) a,
+  .ui-nav:has(a[href="#vocabulary"]) a {
     font-size: clamp(10px, 2.8vw, 12px);
     padding-inline: 1px;
   }

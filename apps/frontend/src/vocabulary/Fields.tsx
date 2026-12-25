@@ -1,0 +1,134 @@
+import { useLayoutEffect, useRef } from "react";
+import { Plus, X } from "lucide-react";
+import type { Draft } from "./useVocabulary";
+
+type Props = {
+  draft: Draft;
+  update: (next: Draft) => void;
+  focus?: boolean;
+  readOnly?: boolean;
+};
+
+export function WordFields({ draft, update, focus, readOnly }: Props) {
+  return (
+    <div className="voc-fields">
+      <label>
+        Слово или фраза
+        <input
+          required
+          autoFocus={focus}
+          name="term"
+          readOnly={readOnly}
+          lang="en"
+          maxLength={160}
+          placeholder="catch up"
+          value={draft.term}
+          onChange={(e) => update({ ...draft, term: e.target.value })}
+        />
+      </label>
+      <label>
+        Перевод
+        <input
+          name="translation"
+          readOnly={readOnly}
+          maxLength={500}
+          placeholder="наверстать"
+          value={draft.translation}
+          onChange={(e) => update({ ...draft, translation: e.target.value })}
+        />
+      </label>
+      <label>
+        Тема
+        <input
+          name="topic"
+          readOnly={readOnly}
+          maxLength={80}
+          placeholder="Работа"
+          value={draft.topic}
+          onChange={(e) => update({ ...draft, topic: e.target.value })}
+        />
+      </label>
+    </div>
+  );
+}
+
+export function ExampleFields({ draft, update, focus }: Props) {
+  const { examples } = draft;
+  const addButton = useRef<HTMLButtonElement>(null);
+  const fields = useRef<HTMLFieldSetElement>(null);
+  const focusAt = useRef<number | null>(focus ? 0 : null);
+  useLayoutEffect(() => {
+    if (focusAt.current === null) return;
+    const field = fields.current?.querySelectorAll("textarea")[focusAt.current];
+    (field ?? addButton.current)?.focus();
+    focusAt.current = null;
+  }, [examples.length]);
+  return (
+    <fieldset className="voc-examples-form" ref={fields}>
+      {examples.length > 0 && (
+        <legend>
+          Мои примеры <small>Видны преподавателю</small>
+        </legend>
+      )}
+      {examples.map((value, i) => (
+        <div className="voc-example-input" key={i}>
+          <textarea
+            aria-label={`Пример ${i + 1}`}
+            placeholder={`Пример ${i + 1}`}
+            lang="en"
+            rows={2}
+            maxLength={1000}
+            value={value}
+            onChange={(e) => {
+              const next = [...examples];
+              next[i] = e.target.value;
+              update({ ...draft, examples: next });
+            }}
+          />
+          <button
+            className="ui-icon"
+            type="button"
+            aria-label={`Удалить пример ${i + 1}`}
+            onClick={() => {
+              focusAt.current = Math.min(i, examples.length - 2);
+              update({
+                ...draft,
+                examples: examples.filter((_, n) => n !== i),
+              });
+            }}
+          >
+            <X aria-hidden />
+          </button>
+        </div>
+      ))}
+      {examples.length < 20 ? (
+        <button
+          ref={addButton}
+          className="ui-link"
+          type="button"
+          onClick={() => {
+            focusAt.current = examples.length;
+            update({ ...draft, examples: [...examples, ""] });
+          }}
+        >
+          <Plus aria-hidden />
+          {examples.length ? "Ещё пример" : "Добавить пример"}
+        </button>
+      ) : (
+        <small>Можно сохранить до 20 примеров.</small>
+      )}
+    </fieldset>
+  );
+}
+
+export function wordData({ term, translation, topic }: Draft) {
+  return {
+    term: term.trim(),
+    translation: translation.trim(),
+    topic: topic.trim(),
+  };
+}
+
+export function examplesData({ examples }: Draft) {
+  return examples.map((value) => value.trim()).filter(Boolean);
+}

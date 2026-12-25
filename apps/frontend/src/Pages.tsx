@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   Archive,
+  BookMarked,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -595,6 +596,10 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
             Пригласить
           </button>
         )}
+        <a className="ui-btn ui-soft" href={"#vocabulary/" + student.id}>
+          <BookMarked />
+          Словарь
+        </a>
         <button
           className="ui-btn ui-soft"
           onClick={() => open({ kind: "student", student })}

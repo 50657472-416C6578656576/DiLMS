@@ -17,6 +17,7 @@ __all__ = [
     "Studio",
     "SupportAdmin",
     "TeachingDraft",
+    "VocabularyEntry",
     "mcp_models",
 ]
 
@@ -90,6 +91,23 @@ class Lesson(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(duration__range=(1, 120)), name="lesson_duration")
         ]
+
+
+class VocabularyEntry(models.Model):
+    student = models.ForeignKey(Student, on_delete=models.CASCADE)
+    lesson = models.ForeignKey(Lesson, null=True, on_delete=models.PROTECT)
+    author = models.ForeignKey(User, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField(default=0)
+    term = models.CharField(max_length=160)
+    # Unicode case folding can expand a single character into multiple characters.
+    term_key = models.TextField(editable=False)
+    translation = models.CharField(max_length=500, blank=True)
+    topic = models.CharField(max_length=80, blank=True)
+    examples = models.JSONField(default=list)
+
+    class Meta:
+        # A newly published lesson may introduce a second copy with separate examples.
+        indexes = [models.Index(fields=["student", "term_key"], name="vocabulary_student_term")]
 
 
 def private_path(instance, filename):

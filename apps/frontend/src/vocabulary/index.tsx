@@ -1,0 +1,390 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { BookOpen, BookPlus, Plus, RefreshCw, Search } from "lucide-react";
+import type { Lesson } from "../types";
+import { ApiError } from "../api";
+import { Message, useSubmit } from "../studio";
+import { useUnsavedChanges } from "../navigation";
+import {
+  useVocabulary,
+  type Draft,
+  type Editor,
+  type Entry,
+} from "./useVocabulary";
+import EntryCard from "./EntryCard";
+import { ExampleFields, WordFields, examplesData, wordData } from "./Fields";
+import "./style.css";
+
+type LessonVersion = Pick<Lesson, "id" | "title" | "revision">;
+
+type Props = {
+  studentId: number;
+  teacher: boolean;
+  archived?: boolean;
+  lessonId?: number;
+  lesson?: LessonVersion | null;
+  onLessonRefresh?: () => void;
+  lessons: Lesson[];
+  compact?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+};
+
+export default function Vocabulary(props: Props) {
+  return (
+    <Dictionary
+      key={`${props.studentId}/${props.lessonId}/${props.teacher}`}
+      {...props}
+    />
+  );
+}
+
+const empty: Draft = { term: "", translation: "", topic: "", examples: [] };
+const hasInput = (draft: Draft) =>
+  Boolean(
+    draft.term ||
+    draft.topic ||
+    draft.translation ||
+    draft.examples.some(Boolean),
+  );
+const normalized = (text: string) =>
+  text.trim().replace(/\s+/g, " ").toLowerCase();
+
+function isChanged(editor: Editor) {
+  const { action, original, draft } = editor;
+  if (action === "examples")
+    return (
+      JSON.stringify(examplesData(draft)) !== JSON.stringify(original.examples)
+    );
+  return (
+    action === "edit" &&
+    JSON.stringify(wordData(draft)) !== JSON.stringify(wordData(original))
+  );
+}
+
+function Dictionary({
+  studentId,
+  teacher,
+  archived = false,
+  lessonId,
+  lesson,
+  onLessonRefresh,
+  lessons,
+  compact,
+  onDirtyChange,
+}: Props) {
+  const inLesson = lessonId !== undefined || lesson !== undefined;
+  const { entries, error, busy, reload, save } = useVocabulary(
+    studentId,
+    inLesson,
+  );
+  const [draft, setDraft] = useState(empty);
+  // undefined until the first input, null only after explicitly detaching the word.
+  const [target, setTarget] = useState<LessonVersion | null>();
+  const [editor, setEditor] = useState<Editor>();
+  const [query, setQuery] = useState("");
+  const [without, setWithout] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [notice, setNotice] = useState("");
+  const adding = useRef<HTMLFormElement>(null);
+  const cardDirty = !!editor && isChanged(editor);
+  const dirty = Boolean(busy || cardDirty || hasInput(draft));
+  useUnsavedChanges(!onDirtyChange && dirty);
+  useLayoutEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  const titles = new Map(
+    lessons.filter((l) => l.student === studentId).map((l) => [l.id, l]),
+  );
+  const current =
+    lesson === undefined && lessonId !== undefined
+      ? titles.get(lessonId)
+      : lesson;
+  const unavailable = inLesson && !current;
+  const changed =
+    inLesson &&
+    target !== null &&
+    (unavailable ||
+      (hasInput(draft) &&
+        (target?.id !== current?.id ||
+          target?.revision !== current?.revision)));
+  const canAdd =
+    !archived && !!draft.term.trim() && !busy && !!entries && !changed;
+  // A socket may report unpublishing before the next dictionary response.
+  const hiddenId = unavailable ? (lessonId ?? target?.id) : undefined;
+  if (hiddenId !== undefined) titles.delete(hiddenId);
+  const all = (entries ?? []).filter((e) => e.lesson_id !== hiddenId);
+  const lessonIds = new Set(all.map((e) => e.lesson_id));
+  if (current) lessonIds.add(current.id);
+  // Keep the selected filter if its last word is removed while the list is open.
+  const activeFilter = filter === String(hiddenId) ? "" : filter;
+  if (activeFilter)
+    lessonIds.add(activeFilter === "null" ? null : Number(activeFilter));
+  const text = normalized(query);
+  const filtered = Boolean(text || without || activeFilter);
+  const matches = (entry: Entry) =>
+    (!activeFilter || activeFilter === String(entry.lesson_id)) &&
+    (!without || !entry.examples.length) &&
+    (!text ||
+      [entry.term, entry.translation, entry.topic, ...entry.examples].some(
+        (s) => normalized(s).includes(text),
+      ));
+  const results = all.filter(matches);
+  // An active form must survive searching, live edits and remote deletions.
+  const open = editor && all.find((e) => e.id === editor.original.id);
+  const pinned = editor && (!open || !matches(open));
+  const shown = pinned ? [open ?? editor.original, ...results] : results;
+  function reset() {
+    setQuery("");
+    setWithout(false);
+    setFilter("");
+  }
+  function change(next?: Editor) {
+    if (
+      next &&
+      editor &&
+      next.original.id !== editor.original.id &&
+      cardDirty &&
+      !window.confirm(
+        "В другой записи есть несохранённый текст. Отменить правки и открыть эту запись?",
+      )
+    )
+      return;
+    setEditor(next);
+    setNotice("");
+  }
+  const form = useSubmit(async () => {
+    if (!canAdd) return;
+    try {
+      await save("add", {
+        ...wordData(draft),
+        lesson_id: target?.id ?? null,
+        lesson_revision: target?.revision,
+        ...(!teacher && { examples: examplesData(draft) }),
+      });
+    } catch (e) {
+      if (target && e instanceof ApiError && [404, 409].includes(e.status))
+        onLessonRefresh?.();
+      throw e;
+    }
+    setTarget(undefined);
+    setDraft(empty);
+    reset();
+    setNotice("Слово добавлено");
+    requestAnimationFrame(() =>
+      adding.current?.querySelector<HTMLInputElement>("[name=term]")?.focus(),
+    );
+  });
+  function update(next: Draft) {
+    form.clearError();
+    setNotice("");
+    if (!hasInput(next)) setTarget(undefined);
+    else if (!hasInput(draft) && target === undefined && current)
+      setTarget(current);
+    setDraft(next);
+  }
+  return (
+    <div className={"voc" + (compact ? " voc-compact" : "")}>
+      {archived && (
+        <p role="status" className="ui-sub">
+          Ученик в архиве. Словарь доступен только для чтения.
+          {dirty && " Скопируйте несохранённый текст перед выходом."}
+        </p>
+      )}
+      {(!archived || hasInput(draft)) && (
+        <form
+          className="ui-form voc-add"
+          aria-label="Новое слово"
+          autoComplete="off"
+          ref={adding}
+          onSubmit={form.submit}
+        >
+          <div className="voc-title">
+            <BookPlus aria-hidden />
+            <strong>Новое слово</strong>
+            {target === null ? (
+              <span>Вне уроков</span>
+            ) : (
+              current && <span>{current.title}</span>
+            )}
+          </div>
+          {teacher &&
+            current &&
+            titles.get(current.id)?.published === false &&
+            target !== null && (
+              <p className="ui-sub">
+                Ученик увидит слова из этого урока после его публикации.
+              </p>
+            )}
+          <fieldset disabled={!!busy}>
+            <WordFields
+              draft={draft}
+              update={update}
+              focus={compact}
+              readOnly={archived}
+            />
+            {!teacher && <ExampleFields draft={draft} update={update} />}
+          </fieldset>
+          {changed && !busy ? (
+            <div className="voc-conflict" role="alert">
+              {current ? (
+                <>
+                  <strong>Урок изменился во время ввода.</strong>
+                  <p>
+                    {target && target.title !== current.title && (
+                      <>Раньше — «{target.title}». </>
+                    )}
+                    Сейчас — «{current.title}». Проверьте, к какому уроку
+                    добавить слово.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  Урок больше недоступен. Вы можете добавить слово в словарь без
+                  привязки к уроку.
+                </p>
+              )}
+              <button
+                type="button"
+                className="ui-link"
+                onClick={() => {
+                  form.clearError();
+                  setTarget(current ?? null);
+                }}
+              >
+                {current ? "Использовать текущий урок" : "Продолжить без урока"}
+              </button>
+            </div>
+          ) : (
+            <Message error={form.error} />
+          )}
+          <div className="ui-row voc-add-actions">
+            <span className="ui-sub" role="status">
+              {notice || "Можно сохранить только слово."}
+            </span>
+            <button type="submit" className="ui-btn" disabled={!canAdd}>
+              <Plus aria-hidden />
+              {busy === "add" ? "Добавляем…" : "Добавить слово"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="voc-list">
+        <div className="ui-between">
+          <h2>
+            Слова и фразы{" "}
+            {entries && (
+              <span>
+                {filtered ? `${results.length} из ${all.length}` : all.length}
+              </span>
+            )}
+          </h2>
+          <div className="ui-row">
+            {filtered && (
+              <button type="button" className="ui-link" onClick={reset}>
+                Сбросить фильтры
+              </button>
+            )}
+            <button
+              type="button"
+              className="ui-icon"
+              aria-label="Обновить словарь"
+              title="Обновить словарь"
+              disabled={!!busy}
+              onClick={() => void reload()}
+            >
+              <RefreshCw aria-hidden />
+            </button>
+          </div>
+        </div>
+        <div className="ui-form voc-filters">
+          <label className="voc-search">
+            <Search aria-hidden />
+            <input
+              type="search"
+              aria-label="Поиск по словарю"
+              placeholder="Поиск по словарю"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <label>
+            <select
+              aria-label="Фильтр по уроку"
+              value={activeFilter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="">Все уроки</option>
+              {[...lessonIds].map((id) => {
+                if (id === null)
+                  return (
+                    <option value="null" key="null">
+                      Вне уроков
+                    </option>
+                  );
+                const lesson = titles.get(id);
+                return (
+                  <option value={id} key={id}>
+                    {lesson?.title ?? `Урок №${id}`}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <label className="ui-check">
+            <input
+              type="checkbox"
+              checked={without}
+              onChange={(e) => setWithout(e.target.checked)}
+            />
+            Без примеров
+          </label>
+        </div>
+        <Message error={error} />
+        {pinned && open && (
+          <p className="ui-sub">
+            Редактируемая запись остаётся видимой вне результатов поиска.
+          </p>
+        )}
+        {!entries && !editor ? (
+          !error && <p role="status">Загружаем словарь…</p>
+        ) : shown.length === 0 ? (
+          <div className="voc-empty">
+            <BookOpen aria-hidden />
+            <strong>
+              {filtered ? "Ничего не найдено" : "Здесь появятся слова и фразы"}
+            </strong>
+            <p>
+              {filtered
+                ? "Измените запрос или сбросьте фильтры."
+                : teacher
+                  ? "Добавляйте слова вместе с учеником. Здесь вы увидите его примеры."
+                  : "Добавляйте слова и свои примеры. Их увидит преподаватель."}
+            </p>
+          </div>
+        ) : (
+          shown.map((entry) => (
+            <EntryCard
+              key={entry.id}
+              entry={entry}
+              teacher={teacher}
+              archived={archived}
+              lesson={
+                entry.lesson_id === null
+                  ? undefined
+                  : titles.get(entry.lesson_id)
+              }
+              editor={editor?.original.id === entry.id ? editor : undefined}
+              missing={!!editor && editor.original.id === entry.id && !open}
+              searching={!!text}
+              change={change}
+              busy={!!busy}
+              save={save}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
