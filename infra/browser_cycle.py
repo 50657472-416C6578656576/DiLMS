@@ -42,6 +42,18 @@ def check_header_space(item):
     }"""), f"Clipped or overlapping mobile control: {item}"
 
 
+def check_dropdown_spacing(field):
+    expect(field).to_be_visible()
+    assert field.evaluate("""field => {
+        const style = getComputedStyle(field);
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = style.font;
+        const label = ctx.measureText(field.selectedOptions[0].text).width;
+        const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return style.backgroundImage !== "none" && parseFloat(style.paddingRight) >= 32 && room >= label;
+    }"""), f"Insufficient space for dropdown label and arrow: {field}"
+
+
 def check_panda(page, role):
     panda = button(page, "Панда")
     expect(panda).to_be_visible()
@@ -188,7 +200,13 @@ def check_profile_fields(teacher, sid, student, other, admin):
         return mobile.get_by_role("textbox", name=label, exact=True)
 
     try:
-        mobile.set_viewport_size({"width": 390, "height": 850})
+        mobile.goto(BASE + "/#students")
+        button(mobile, "Добавить ученика").click()
+        for width in (320, 390):
+            mobile.set_viewport_size({"width": width, "height": 850})
+            check_dropdown_spacing(mobile.locator("select[name=level]"))
+            check_dropdown_spacing(mobile.locator("select[name=timezone]"))
+        mobile.keyboard.press("Escape")
         mobile.goto(BASE + f"/#student/{sid}")
         edit("Повторить").fill("Unsaved suggestion")
         button(mobile, "Отмена").click()
@@ -246,6 +264,7 @@ def check_profile_fields(teacher, sid, student, other, admin):
 
 def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
+    check_dropdown_spacing(teacher.locator("select[name=kind]"))
     teacher.get_by_text("Подготовить с ChatGPT", exact=True).click()
     teacher.get_by_label("Тема упражнения").fill("Present Simple")
     field = teacher.get_by_label("Ответ ChatGPT в формате JSON")

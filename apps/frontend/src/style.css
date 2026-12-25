@@ -905,6 +905,17 @@ a:hover > .ui-row-body strong {
   line-height: 1.4;
   min-height: 45px;
 }
+/* Form dropdowns share one inset. The compact lesson navigator has its own icon. */
+@media (forced-colors: none) {
+  :is(.ui-form, .classroom) label select:not([multiple], [size]) {
+    appearance: none;
+    background-image: url("./select-chevron.svg");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 38px;
+    text-overflow: ellipsis;
+  }
+}
 .ui-form :is(input, textarea)::placeholder,
 .ui-search input::placeholder {
   color: #77867f;
@@ -960,7 +971,7 @@ a:hover > .ui-row-body strong {
   gap: 14px;
 }
 .ui-name-pair {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(9rem, 1fr);
 }
 .ui-pass {
   display: flex;
@@ -1274,6 +1285,9 @@ a:hover > .ui-row-body strong {
   @media (max-width: 379px) {
     .ui-contact + .ui-account span {
       display: none;
+    }
+    .ui-name-pair {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   .ui-account {
