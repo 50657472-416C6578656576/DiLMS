@@ -302,6 +302,56 @@ def check_chat_materials(teacher, pupil, lid):
     expect(pupil.get_by_text(hidden, exact=True)).to_have_count(0)
 
 
+def check_block_navigation(teacher, pupil, lid):
+    url = BASE + f"/#lesson/{lid}"
+    room = teacher.request.get(BASE + f"/api/room/{lid}/").json()
+    hidden = next(b for b in room["blocks"] if not b["visible"])
+    for index in range(sum(b["visible"] for b in room["blocks"]), 10):
+        room = post(
+            teacher,
+            f"room/{lid}/block",
+            material_id=room["material_id"],
+            kind="text",
+            prompt=f"Reading practice {index + 1}",
+            visible=True,
+        )
+    nav = teacher.get_by_role("navigation", name="Блоки урока")
+    expect(nav.get_by_role("button")).to_have_count(len(room["blocks"]))
+    target = teacher.get_by_role("region", name="Текст 10", exact=True)
+    button(nav, "Блок 10").click()
+    expect(target).to_be_focused()
+    expect(target).to_be_in_viewport(ratio=0.75)
+    expect(button(nav, "Блок 10")).to_have_attribute("aria-current", "location")
+    expect(teacher).to_have_url(url)
+    button(target, "Редактировать блок").click()
+    draft = target.locator("textarea[name=prompt]")
+    draft.fill("Unsaved reading notes")
+    button(nav, "Блок 1").click()
+    expect(teacher.get_by_role("region", name="Пропуск 1", exact=True)).to_be_focused()
+    expect(nav.locator('button[tabindex="0"]')).to_have_count(1)
+    button(nav, "Блок 1").press("End")
+    teacher.keyboard.press("ArrowLeft")
+    expect(button(nav, "Блок 10")).to_be_focused()
+    teacher.keyboard.press("Enter")
+    expect(target).to_be_focused()
+    expect(draft).to_have_value("Unsaved reading notes")
+    button(target, "Закрыть редактор").click()
+
+    # Hidden cards do not take a number in the student's navigation.
+    tenth = [b for b in room["blocks"] if b["visible"]][9]
+    picker = pupil.get_by_role("navigation", name="Блоки урока").get_by_label("Перейти к блоку")
+    picker.select_option(str(tenth["id"]))
+    mobile = pupil.get_by_role("region", name="Текст 10", exact=True)
+    expect(mobile).to_be_focused()
+    expect(mobile).to_be_in_viewport(ratio=0.75)
+    expect(button(pupil, "Блок 10")).to_be_in_viewport(ratio=0.95)
+    assert pupil.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+    expect(mobile).to_contain_text(tenth["prompt"])
+    expect(picker.locator(f'option[value="{hidden["id"]}"]')).to_have_count(0)
+    expect(pupil.locator("body")).not_to_contain_text(hidden["prompt"])
+    expect(pupil).to_have_url(url)
+
+
 def screenshot(page, name):
     if os.getenv("DILMS_SCREENSHOTS"):
         page.screenshot(path=f"test-results/{name}.png", full_page=True, animations="disabled")
@@ -457,6 +507,8 @@ def run(browser):
     button(teacher, "Открыть ученику").click()
     answer = pupil.get_by_label("Ваш ответ")
     answer.fill("opens")
+    for page in [teacher, pupil]:
+        expect(page.get_by_role("navigation", name="Блоки урока")).to_have_count(0)
     expect(teacher.get_by_text("opens", exact=True)).to_be_visible(timeout=5000)
     teacher.get_by_label("Виден ученику").fill("After doesn’t, use the base form of the verb.")
     teacher.get_by_label("Личные заметки").fill("Обсудить разницу между open и start.")
@@ -521,6 +573,7 @@ def run(browser):
         assert page.evaluate("!('cheer' in window.pandaActions)"), "Replayed a previous answer"
     check_replaced_question(teacher, pupil, lid)
     check_chat_materials(teacher, pupil, lid)
+    check_block_navigation(teacher, pupil, lid)
     check_profile_fields(teacher, second, other, pupil, admin)
     post(
         teacher,

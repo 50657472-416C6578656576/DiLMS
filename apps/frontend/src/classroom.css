@@ -114,6 +114,101 @@
   margin: 16px 0 20px;
   gap: 16px;
 }
+.classroom .cr-jump {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 12px 8px;
+  margin-block: -6px;
+  gap: 8px;
+  background: var(--paper);
+}
+.classroom .cr-jump::before {
+  content: "";
+  position: absolute;
+  inset: 6px 0;
+  z-index: -1;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--sheet);
+  box-shadow: var(--cr-shadow);
+}
+.classroom .cr-jump-menu {
+  position: relative;
+  flex: none;
+  border-right: 1px solid var(--line);
+  padding-right: 5px;
+}
+.classroom .cr-jump-menu select {
+  appearance: none;
+  width: 76px;
+  min-height: 34px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0 0 0 7px;
+  border: 0;
+  color: var(--pine);
+  cursor: pointer;
+}
+.classroom .cr-jump-menu svg {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--pine);
+  pointer-events: none;
+}
+.classroom .cr-jump-strip {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.classroom .cr-jump-strip button {
+  flex: none;
+  min-width: 34px;
+  min-height: 34px;
+  padding-inline: 5px;
+  border-radius: 9px;
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.classroom .cr-jump-strip .cr-jump-hidden {
+  border: 1px dashed #a3b8ae;
+}
+.classroom .cr-jump :is(button, select):hover {
+  background: var(--tint);
+}
+.classroom .cr-jump button[aria-current] {
+  background: var(--pine);
+  color: white;
+}
+.classroom .cr-jump button:focus-visible {
+  outline-offset: -3px;
+}
+.classroom .cr-jump button[aria-current]:focus-visible {
+  outline-color: #ffda84;
+}
+.classroom .cr-block {
+  min-width: 0;
+  scroll-margin-top: 70px;
+  border-radius: var(--cr-radius);
+}
+.classroom .cr-block:focus {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+.classroom .cr-block :is(button, input, textarea, select, a, summary) {
+  scroll-margin-top: 70px;
+}
 .classroom .cr-panel {
   background: var(--sheet);
   padding: clamp(16px, 2.4cqw, 25px);
@@ -368,6 +463,14 @@
   }
 }
 @media (pointer: coarse) {
+  .classroom .cr-jump-strip button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .classroom .cr-jump-menu select {
+    min-height: 40px;
+    width: 83px;
+  }
   .classroom
     :is(.cr-button, .cr-checkrow, .cr-button.cr-icon, .cr-button.cr-quiet) {
     min-height: 44px;

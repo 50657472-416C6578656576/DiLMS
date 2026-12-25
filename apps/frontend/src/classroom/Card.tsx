@@ -33,6 +33,7 @@ import {
   useOperation,
 } from "./common";
 import { BlockEditor } from "./BlockEditor";
+import { BlockNavigation, blockAnchor } from "./BlockNavigation";
 import { Assign, Deadline, Feedback } from "./Homework";
 import { useUnsavedChanges } from "../navigation";
 import type { Block } from "../types";
@@ -171,15 +172,17 @@ export function Cards({ blocks, ...props }: ListProps) {
           close={() => setLost((prev) => prev.filter((v) => v !== text))}
         />
       ))}
+      {blocks.length > 1 && <BlockNavigation blocks={blocks} />}
       {blocks.map((b, i) => (
-        <Card
+        <section
           key={b.id}
-          block={b}
-          ids={ids}
-          position={i}
-          recover={recover}
-          {...props}
-        />
+          className="cr-block"
+          id={blockAnchor(b.id)}
+          aria-label={kinds[b.kind] + " " + (i + 1)}
+          tabIndex={blocks.length > 1 ? -1 : undefined}
+        >
+          <Card block={b} ids={ids} position={i} recover={recover} {...props} />
+        </section>
       ))}
     </>
   );
@@ -234,10 +237,7 @@ export function Card({
   if (panel === "edit" && allowEdit)
     return <BlockEditor block={b} command={command} close={close} />;
   return (
-    <section
-      className={"cr-panel cr-stack " + (!b.visible ? "cr-hidden" : "")}
-      aria-label={kinds[b.kind] + " " + (position + 1)}
-    >
+    <div className={"cr-panel cr-stack " + (!b.visible ? "cr-hidden" : "")}>
       <div className="cr-between">
         <div className="cr-row">
           <span className="cr-overline">
@@ -530,6 +530,6 @@ export function Card({
           <ErrorBox message={error} />
         </>
       )}
-    </section>
+    </div>
   );
 }
