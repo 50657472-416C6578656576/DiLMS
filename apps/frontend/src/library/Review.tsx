@@ -1,3 +1,4 @@
+import { useConfirmChange } from "../ClassConfirm";
 import { useState } from "react";
 import { BookPlus, Copy, Pencil, Trash2 } from "lucide-react";
 import { kinds, useOperation } from "../classroom/common";
@@ -93,13 +94,14 @@ export function Review({
     setSelected(next);
     review(false);
   }
-  function remove(entry: Item) {
+  const confirmChange = useConfirmChange();
+  async function remove(entry: Item) {
     if (
-      !window.confirm(
+      !(await confirmChange(
         "Удалить материал «" +
           entry.title +
           "» из библиотеки? Копии в уроках сохранятся.",
-      )
+      ))
     )
       return;
     void run(async () => {

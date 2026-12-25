@@ -1,0 +1,49 @@
+.virtual-class {
+  border: 1px solid var(--line);
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: white;
+  margin-bottom: 16px;
+}
+.virtual-class.is-live {
+  border-color: #a6c5b7;
+}
+.virtual-class > .cr-between,
+.virtual-class > .cr-between > .cr-row {
+  flex-wrap: wrap;
+}
+.virtual-class > .cr-between button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: #82b5a2;
+  color: var(--pine);
+}
+.vc-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--pine);
+  font-weight: 620;
+}
+.vc-unread {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c76336;
+}
+.virtual-class > .cr-muted {
+  margin: 0;
+  font-size: 13px;
+}
+@media (max-width: 520px) {
+  .virtual-class {
+    padding: 12px;
+    gap: 10px;
+  }
+  .vc-live {
+    width: 100%;
+  }
+}

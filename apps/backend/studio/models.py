@@ -7,6 +7,9 @@ from django.db.models import Q
 from . import (
     adaptive_models,
     billing_models,
+    board_models,
+    calls_models,
+    chat_models,
     independent_models,
     library_models,
     mcp_models,
@@ -36,6 +39,9 @@ __all__ = [
     "VocabularyExampleVersion",
     "adaptive_models",
     "billing_models",
+    "board_models",
+    "calls_models",
+    "chat_models",
     "independent_models",
     "library_models",
     "mcp_models",
@@ -113,6 +119,8 @@ class Material(models.Model):
 
 
 class Lesson(models.Model):
+    class_epoch = models.PositiveIntegerField(default=0)
+    class_until = models.DateTimeField(null=True, blank=True)
     creation_id = models.UUIDField(null=True, unique=True, editable=False)
     series = models.UUIDField(null=True, blank=True, db_index=True)
     revision = models.PositiveIntegerField(default=0)

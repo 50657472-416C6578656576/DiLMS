@@ -1,0 +1,88 @@
+.call-panel {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  container-type: inline-size;
+}
+.call-panel .call-warning {
+  color: var(--warn);
+}
+.call-stage {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, min(100%, 340px));
+  align-items: start;
+}
+.call-stage.paired {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+}
+.call-video {
+  position: relative;
+  display: grid;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #102a24;
+  color: var(--sheet);
+  isolation: isolate;
+}
+.call-video video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: contain;
+  max-height: 52vh;
+}
+.call-local:not(.sharing) video {
+  transform: scaleX(-1);
+}
+.call-video span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 6px;
+  background: var(--dark);
+  font-size: 14px;
+}
+.call-local span {
+  inset: auto auto 6px 6px;
+  max-width: calc(100% - 12px);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #102a24dd;
+  font-size: 13px;
+}
+.classroom .call-panel .call-leave {
+  border-color: #e4bbac;
+  color: var(--warn);
+}
+.classroom .call-panel .call-leave:hover:not(:disabled) {
+  background: #fff0e8;
+  border-color: var(--warn);
+}
+.classroom .call-panel .call-play {
+  position: relative;
+  z-index: 1;
+  margin: 6px;
+  color: var(--ink);
+}
+@container (max-width: 580px) {
+  .call-stage.paired {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .call-stage.paired .call-local {
+    width: min(52%, 165px);
+  }
+  .call-panel .call-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .classroom .call-tools .cr-button {
+    height: 100%;
+    gap: 5px;
+    padding: 8px 6px;
+    min-height: 44px;
+  }
+}

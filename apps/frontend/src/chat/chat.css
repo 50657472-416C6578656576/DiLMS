@@ -1,0 +1,71 @@
+.lesson-chat .chat-log {
+  position: relative;
+  min-height: 76px;
+  max-height: clamp(180px, 42dvh, 480px);
+  overflow-y: auto;
+  overflow-anchor: none;
+  padding: 8px;
+  border-block: 1px solid var(--line);
+}
+
+.lesson-chat .chat-log:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 1px;
+}
+
+.lesson-chat .chat-previous {
+  display: flex;
+  margin: 0 auto 12px;
+}
+
+.lesson-chat .chat-latest {
+  justify-self: center;
+}
+
+.lesson-chat ol {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  list-style: none;
+  gap: 8px;
+}
+
+.lesson-chat .chat-message {
+  min-width: 0;
+  max-width: min(94%, 68ch);
+  padding: 9px 13px 10px;
+  border-radius: 14px 14px 14px 3px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.lesson-chat .chat-mine {
+  align-self: flex-end;
+  background: var(--tint);
+  border-radius: 14px 14px 3px 14px;
+}
+
+.lesson-chat .chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  font-size: 13px;
+  margin-bottom: 4px;
+  color: var(--pine);
+}
+
+.lesson-chat .chat-meta time {
+  color: var(--sub);
+  font-size: 12px;
+}
+
+.lesson-chat .chat-meta .cr-button {
+  margin: -7px -8px -7px auto;
+}
+
+.classroom .lesson-chat textarea {
+  min-height: 72px;
+}

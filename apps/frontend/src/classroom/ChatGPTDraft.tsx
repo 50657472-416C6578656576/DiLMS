@@ -76,7 +76,7 @@ export function ChatGPTDraft({
   fill,
   disabled,
 }: {
-  fill: (draft: ExerciseDraft) => boolean;
+  fill: (draft: ExerciseDraft) => Promise<boolean>;
   disabled: boolean;
 }) {
   const [topic, setTopic] = useState("");
@@ -99,11 +99,11 @@ export function ChatGPTDraft({
       setCopy("manual");
     }
   }
-  function apply() {
+  async function apply() {
     try {
       const draft = parseExercise(raw);
       setError("");
-      if (fill(draft) && panel.current) panel.current.open = false;
+      if ((await fill(draft)) && panel.current) panel.current.open = false;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось прочитать ответ.");
     }

@@ -161,6 +161,12 @@ export type Block = {
   comment: string;
 };
 export type Room = {
+  classroom?: {
+    open: boolean;
+    epoch: number;
+    until: string | null;
+    relay: boolean;
+  };
   phrase_requests?: number;
   material_id?: number;
   note_version: number;

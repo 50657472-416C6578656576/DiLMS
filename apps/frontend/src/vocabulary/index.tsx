@@ -1,3 +1,4 @@
+import { useConfirmChange } from "../ClassConfirm";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, BookPlus, Plus, RefreshCw, Search } from "lucide-react";
 import type { Lesson } from "../types";
@@ -200,15 +201,16 @@ function Dictionary({
     setTopic("");
     setStruggling(false);
   }
-  function change(next?: Editor) {
+  const confirmChange = useConfirmChange();
+  async function change(next?: Editor) {
     if (
       next &&
       editor &&
       next.original.id !== editor.original.id &&
       cardDirty &&
-      !window.confirm(
+      !(await confirmChange(
         "В другой записи есть несохранённый текст. Отменить правки и открыть эту запись?",
-      )
+      ))
     )
       return;
     setEditor(next);

@@ -595,6 +595,268 @@ def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
 
 
+# Chromium supplies synthetic media. The display picker is replaced with a second
+# synthetic stream. No real camera, microphone, desktop or external site is used.
+OBSERVE_MEDIA = """
+window.testPeers = [];
+window.testTracks = [];
+window.RTCPeerConnection = class extends window.RTCPeerConnection {
+  constructor(config) { super(config); window.testPeers.push(this); }
+};
+const devices = navigator.mediaDevices;
+if (devices) {
+  const capture = devices.getUserMedia.bind(devices);
+  devices.getUserMedia = async options => {
+    const media = await capture(options);
+    window.testTracks.push(...media.getTracks());
+    return media;
+  };
+  devices.getDisplayMedia = async () => window.testShare = await devices.getUserMedia({video:true, audio:true});
+}
+"""
+
+MEDIA_RECEIVED = """async () => {
+    const pc=window.testPeers.at(-1);
+    if(!pc || pc.connectionState!=='connected') return false;
+    const stats=await pc.getStats();
+    let video=0, audio=0, selected;
+    stats.forEach(r=>{
+        if(r.type==='inbound-rtp' && r.kind==='video') video+=r.framesDecoded||0;
+        if(r.type==='inbound-rtp' && r.kind==='audio') audio+=r.packetsReceived||0;
+        if(r.type==='transport' && r.selectedCandidatePairId) selected=stats.get(r.selectedCandidatePairId);
+    });
+    if(!selected || !video || !audio) return false;
+    const route = stats.get(selected.localCandidateId)?.candidateType;
+    if(pc.getConfiguration().iceTransportPolicy==='relay' && route!=='relay') return false;
+    return {video,audio,route, protocol:stats.get(selected.localCandidateId)?.relayProtocol || "direct"};
+}"""
+
+
+def verify_received_media(page):
+    # getStats() returns a promise. Check the resolved counters on each side.
+    for _ in range(120):
+        metrics = page.evaluate(MEDIA_RECEIVED)
+        if metrics and metrics["video"] >= 3 and metrics["audio"] >= 5:
+            if os.environ.get("DILMS_TEST_ICE") or os.getenv("RTC_RELAY_ONLY") == "1":
+                assert metrics["route"] == "relay", metrics
+            print("Received synthetic tracks", metrics)
+            return
+        page.wait_for_timeout(175)
+    raise AssertionError(("No bidirectional audio/video", metrics))
+
+
+def check_virtual_class(teacher, pupil, sid):
+    state = post(
+        teacher,
+        "lesson",
+        source_timezone="UTC",
+        date="2031-07-04",
+        time="08:30",
+        student=sid,
+        title="Weekend plans",
+        duration=120,
+        published=True,
+    )
+    lid = state["created_id"]
+    route = f"/#lesson/{lid}"
+    previous = pupil.url
+    host = teacher.context.new_page()
+    participants = [host, pupil]
+
+    def panel(page):
+        return page.get_by_role("region", name="Виртуальный класс")
+
+    def svg(page):
+        return page.locator('svg[aria-label="Общая доска"]')
+
+    def send(page, text):
+        page.get_by_label("Сообщение в чат").fill(text)
+        button(page, "Отправить в чат").click()
+
+    mid = teacher.request.get(BASE + f"/api/room/{lid}/").json()["material_id"]
+    post(
+        teacher, f"room/{lid}/block", material_id=mid, kind="voice", prompt="Private draft", visible=True
+    )
+    voice = pupil.locator(".cr-block").filter(has_text="Private draft")
+    preview = button(voice, "Прослушать перед отправкой")
+
+    try:
+        for page in participants:
+            page.add_init_script(script=OBSERVE_MEDIA)
+            page.goto(BASE + route)
+            page.reload()
+            expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+        button(host, "Открыть класс").click()
+        for page in participants:
+            expect(button(page, "Войти в звонок")).to_be_visible(timeout=12000)
+            assert page.evaluate("window.testTracks.length") == 0
+            button(page, "Чат").click()
+        send(host, "How was your weekend?")
+        expect(pupil.get_by_role("log")).to_contain_text("How was your weekend?")
+        send(pupil, "I went hiking.")
+        expect(host.get_by_role("log")).to_contain_text("I went hiking.")
+        button(
+            host.get_by_role("listitem").filter(has_text="I went hiking."), "Удалить сообщение"
+        ).click()
+        button(host.get_by_role("dialog"), "Подтвердить").click()
+        expect(pupil.get_by_role("log")).to_contain_text("Сообщение удалено")
+        for page in participants:
+            button(page, "Доска").click()
+            expect(svg(page)).to_be_visible()
+        svg(host).scroll_into_view_if_needed()
+        box = svg(host).bounding_box()
+        host.mouse.move(box["x"] + 45, box["y"] + 20)
+        host.mouse.down()
+        host.mouse.move(box["x"] + 155, box["y"] + 103, steps=9)
+        host.mouse.up()
+        expect(svg(pupil).locator("polyline[data-board-id]")).to_have_count(1)
+        button(pupil, "Текст").click()
+        svg(pupil).click(position={"x": 45, "y": 66})
+        pupil.get_by_label("Текст на доске").fill("went hiking")
+        button(pupil, "Добавить текст").click()
+        expect(svg(host).locator("text[data-board-id]")).to_have_text("went hiking")
+        host.reload()
+        button(host, "Доска").click()
+        expect(svg(host).locator("text[data-board-id]")).to_have_text("went hiking")
+        button(pupil, "Отменить моё действие").click()
+        expect(svg(host).locator("text[data-board-id]")).to_have_count(0)
+        expect(svg(host).locator("polyline[data-board-id]")).to_have_count(1)
+        # A permission prompt can remain open indefinitely. Cancel and enter without devices.
+        pupil.evaluate("""() => {
+            const d = navigator.mediaDevices;
+            window.capture = d.getUserMedia;
+            d.getUserMedia = o => new Promise(resolve => {
+                window.late = () => resolve(window.capture(o));
+            });
+        }""")
+        button(voice, "Записать ответ").click()
+        pupil.wait_for_function("() => !!window.late")
+        button(voice, "Отмена").click()
+        pupil.evaluate("""() => {
+            navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("Denied","NotAllowedError"));
+        }""")
+        button(pupil, "Войти в звонок").click()
+        expect(panel(pupil)).to_contain_text("Проверьте разрешения браузера")
+        button(pupil, "Войти без камеры и микрофона").click()
+        expect(pupil.get_by_test_id("call-status")).to_contain_text("Ждём", timeout=12000)
+        pupil.evaluate("() => { navigator.mediaDevices.getUserMedia = window.capture; window.late() }")
+        pupil.wait_for_function(
+            "() => window.testTracks.length && window.testTracks.every(t=>t.readyState==='ended')"
+        )
+        button(pupil, "Выйти из звонка").click()
+        button(voice, "Записать ответ").click()
+        expect(button(voice, "Остановить запись")).to_be_enabled()
+        pupil.wait_for_timeout(2250)
+        button(voice, "Остановить запись").click()
+        expect(preview).to_be_visible(timeout=12000)
+        # Another tab may not enter a call while playing a private draft.
+        second_tab = pupil.context.new_page()
+        second_tab.goto(BASE + route)
+        expect(button(second_tab, "Войти без камеры и микрофона")).to_be_visible()
+        preview.click()
+        button(second_tab, "Войти без камеры и микрофона").click()
+        expect(panel(second_tab)).to_contain_text("Завершите запись, прослушивание")
+        second_tab.close()
+        pause = button(voice, "Приостановить прослушивание")
+        if pause.is_visible():
+            pause.click()
+        for page in participants:
+            assert page.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+            button(page, "Войти в звонок").click()
+        for page in participants:
+            expect(page.get_by_test_id("call-status")).to_contain_text("На связи", timeout=25000)
+            verify_received_media(page)
+            expect(page.get_by_test_id("call-remote")).to_be_visible()
+            assert page.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+            assert page.evaluate(
+                "async ()=>(await navigator.locks.query()).held.some(l=>l.name==='dilms-audio')"
+            )
+        preview.click()
+        expect(voice.get_by_role("alert")).to_contain_text("Для приватности записи")
+        button(voice, "Удалить запись").click()
+        button(pupil, "Выключить микрофон").click()
+        expect(panel(host)).to_contain_text("микрофон выключен")
+        button(pupil, "Включить микрофон").click()
+        expect(panel(host)).to_contain_text("микрофон включён")
+        button(host, "Выключить камеру").click()
+        button(host, "Включить камеру").click()
+        host.wait_for_function("""() => {
+            window.testCamera = testPeers.at(-1).getSenders().find(s => s.track?.kind==='video')?.track;
+            return window.testCamera?.readyState === 'live';
+        }""")
+        button(host, "Показать экран").click()
+        expect(button(host, "Остановить показ")).to_be_visible(timeout=12000)
+        expect(pupil.get_by_test_id("call-sound")).to_have_count(1)
+        host.wait_for_function("""() => {
+            const slots = testPeers.at(-1).getTransceivers();
+            return slots[1].sender.track === testShare.getVideoTracks()[0] &&
+                slots[2].sender.track === testShare.getAudioTracks()[0];
+        }""")
+        pupil.wait_for_function(
+            """async () => {
+            const slot = testPeers.at(-1).getTransceivers()[2];
+            const stats = await slot.receiver.getStats();
+            return [...stats.values()].some(s => s.type === 'inbound-rtp' && s.kind === 'audio' &&
+                s.mid === slot.mid && s.packetsReceived > 5);
+        }""",
+            timeout=12000,
+        )
+        button(host, "Остановить показ").click()
+        expect(pupil.get_by_test_id("call-sound")).to_have_count(0)
+        host.wait_for_function("""() => {
+            const slots = testPeers.at(-1).getTransceivers();
+            return slots[1].sender.track === testCamera && !slots[2].sender.track &&
+                testShare.getTracks().every(t => t.readyState === 'ended');
+        }""")
+        screenshot(pupil, "class")
+        button(pupil, "Выйти из звонка").click()
+        pupil.wait_for_function("() => window.testTracks.every(t=>t.readyState==='ended')")
+        expect(host.get_by_test_id("call-status")).to_contain_text("Ждём", timeout=12000)
+        button(pupil, "Войти в звонок").click()
+        for page in participants:
+            verify_received_media(page)
+        pupil.context.set_offline(True)
+        try:
+            expect(panel(pupil)).to_contain_text("Нет связи с интернетом")
+            pupil.wait_for_function("() => window.testTracks.every(t=>t.readyState==='ended')")
+        finally:
+            pupil.context.set_offline(False)
+        expect(host.get_by_test_id("call-status")).to_contain_text("Ждём", timeout=15000)
+        button(pupil, "Переподключиться").click()
+        for page in participants:
+            verify_received_media(page)
+        button(host, "Закрыть класс").click()
+        expect(host.get_by_role("dialog")).to_be_visible()
+        button(host.get_by_role("dialog"), "Отмена").click()
+        button(pupil, "Чат").click()
+        pupil.get_by_label("Сообщение в чат").fill("Unsaved message")
+        current = pupil.url
+        pupil.get_by_role("link", name="Все уроки").click(no_wait_after=True)
+        guard = pupil.get_by_role("dialog", name="Есть несохранённые изменения.", exact=False)
+        expect(guard).to_be_visible()
+        # Leave confirmation open beyond one server heartbeat deadline.
+        pupil.wait_for_timeout(17000)
+        button(guard, "Отмена").click()
+        expect(pupil).to_have_url(current)
+        expect(pupil.get_by_test_id("call-status")).to_contain_text("На связи")
+        expect(pupil.get_by_label("Сообщение в чат")).to_have_value("Unsaved message")
+        pupil.get_by_label("Сообщение в чат").fill("")
+        button(pupil, "Доска").click()
+        expect(host.get_by_test_id("call-status")).to_contain_text("На связи")
+        button(host, "Закрыть класс").click()
+        button(host.get_by_role("dialog"), "Подтвердить").click()
+        for page in participants:
+            expect(button(page, "Войти в звонок")).to_have_count(0)
+            expect(panel(page)).to_contain_text("Только чтение")
+            page.wait_for_function(
+                "() => window.testTracks.every(t=>t.readyState==='ended') && window.testPeers.every(pc=>pc.connectionState==='closed')"
+            )
+            expect(svg(page).locator("polyline[data-board-id]")).to_have_count(1)
+    finally:
+        host.close()
+        pupil.goto(previous)
+
+
 def check_progress(teacher, pupil, other, admin, sid):
     state = post(
         teacher,
@@ -979,6 +1241,18 @@ def check_builder(teacher, pupil, sid):
     modal.get_by_label("Текст проверен", exact=False).check()
     button(modal, "Сохранить в библиотеку").click()
     expect(modal).to_have_count(0)
+    # A pending deletion dialog must not outlive the review that opened it.
+    library_tab = teacher.context.new_page()
+    library_tab.goto(BASE + "/#today")
+    library_tab.get_by_role("link", name="Материалы из чата", exact=True).click()
+    library_tab.get_by_role("link", name="Библиотека", exact=True).click()
+    library_tab.get_by_text("Verb pairs", exact=True).click()
+    button(library_tab, "Удалить материал").click()
+    confirm = library_tab.get_by_role("dialog", name="Удалить материал", exact=False)
+    expect(confirm).to_be_visible()
+    library_tab.evaluate("history.back()")
+    expect(confirm).to_have_count(0)
+    library_tab.close()
     button(teacher, "Библиотека").click()
     modal.get_by_text("Verb pairs", exact=True).click()
     modal.get_by_label("Текст и получатель", exact=False).check()
@@ -996,10 +1270,12 @@ def check_builder(teacher, pupil, sid):
     expect(button(voice, "Остановить запись")).to_be_enabled()
     pupil.wait_for_timeout(1400)
     button(voice, "Остановить запись").click()
-    expect(voice.get_by_label("Прослушать перед отправкой")).to_be_visible(timeout=12000)
+    preview = button(voice, "Прослушать перед отправкой")
+    expect(preview).to_be_visible(timeout=12000)
     expect(teacher_voice.locator("audio")).to_have_count(0)
-    preview = voice.get_by_label("Прослушать перед отправкой")
-    assert preview.evaluate("el=>el.src.startsWith('blob:')")
+    preview.click()
+    expect(button(voice, "Приостановить прослушивание")).to_be_visible()
+    expect(preview).to_be_visible(timeout=12000)
     # A failed upload must leave the local recording playable and ready to resend.
     pupil.route("**/api/room/*/voice/", lambda route: route.abort(), times=1)
     button(voice, "Отправить запись").click()
@@ -1278,11 +1554,9 @@ def screenshot(page, name):
 
 def stay_in_lesson(page, navigate):
     current = page.url
-    page.once("dialog", lambda dialog: dialog.dismiss())
-    with page.expect_event("dialog", timeout=5000) as pending:
-        navigate()
-    dialog = pending.value
-    assert dialog.type == "confirm"
+    navigate()
+    dialog = page.get_by_role("dialog", name="Есть несохранённые изменения.", exact=False)
+    button(dialog, "Отмена").click()
     expect(page).to_have_url(current)
 
 
@@ -1399,7 +1673,7 @@ def run(browser):
     check_login_slogan(browser, teacher)
     users = []
     for name, zone in (("Anna", "Asia/Colombo"), ("Bob", "Atlantic/Cape_Verde")):
-        page = browser.new_page(viewport={"width": 390, "height": 850}, timezone_id=zone)
+        page = browser.new_context(viewport={"width": 390, "height": 850}, timezone_id=zone).new_page()
         state = post(
             teacher,
             "student",
@@ -1539,6 +1813,7 @@ def run(browser):
     check_adaptive(teacher, pupil, sid)
     check_teacher_desk(teacher, pupil, sid)
     check_progress(teacher, pupil, other, admin, sid)
+    check_virtual_class(teacher, pupil, sid)
     pupil.goto(BASE + f"/#lesson/{lid}")
     expect(pupil.get_by_role("heading", name="English at work", exact=True)).to_be_visible()
     post(

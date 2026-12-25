@@ -76,6 +76,15 @@ jobs:
           source .venv/bin/activate
           playwright install --with-deps chromium --only-shell
           python apps/frontend/test_tunnels.py
+          ./infra/init-env.sh 127.0.0.1 8443
+          ./infra/enable-turn.sh
+          ./infra/enable-tunnels.sh
+          grep -qx 'COMPOSE_PROFILES=turn,tunnels' .env
+          export RTC_TURN_SECRET=$(sed -n 's/^RTC_TURN_SECRET=//p' .env)
+          export RTC_TURN_URLS=$(sed -n 's/^RTC_TURN_URLS=//p' .env)
+          export RTC_RELAY_ONLY=1
+          docker compose up -d --wait --wait-timeout 60 turn
+          trap 'docker compose down' EXIT
           DILMS_SCREENSHOTS=1 ./infra/test-browser.sh
       - name: Save screenshots from the test studio
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

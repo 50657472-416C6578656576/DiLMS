@@ -122,3 +122,25 @@ TUNNEL_ENCRYPTION_KEY = os.getenv("TUNNEL_ENCRYPTION_KEY", "")
 TUNNEL_WORKER_TOKEN = os.getenv("TUNNEL_WORKER_TOKEN", "")
 # Exact connector-facing origin for resource indicators, never an outbound proxy target.
 TUNNEL_RESOURCE_ORIGIN = os.getenv("TUNNEL_RESOURCE_ORIGIN", "https://api.openai.com")
+
+# Prefer a private relay when configured. Direct mode is useful on a local network.
+RTC_TURN_URLS = [s.strip() for s in os.getenv("RTC_TURN_URLS", "").split(",") if s.strip()]
+RTC_TURN_SECRET = os.getenv("RTC_TURN_SECRET", "")
+_relay = os.getenv("RTC_RELAY_ONLY", "")
+if _relay not in {"", "0", "1"}:
+    raise ImproperlyConfigured("Set RTC_RELAY_ONLY to 0 or 1")
+RTC_RELAY_ONLY = _relay == "1" if _relay else bool(RTC_TURN_URLS)
+if (RTC_RELAY_ONLY and not RTC_TURN_URLS) or (
+    RTC_TURN_URLS
+    and (
+        len(RTC_TURN_SECRET) < 32
+        or len(RTC_TURN_URLS) > 4
+        or any(
+            not re.fullmatch(
+                r"turns?:(?:[\w.-]+|\[[0-9A-Fa-f:]+\])(?::\d{1,5})?(?:\?transport=(?:udp|tcp))?", url
+            )
+            for url in RTC_TURN_URLS
+        )
+    )
+):
+    raise ImproperlyConfigured("Check RTC_TURN_URLS, RTC_RELAY_ONLY and RTC_TURN_SECRET")

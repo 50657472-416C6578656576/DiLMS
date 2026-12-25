@@ -249,6 +249,7 @@ export function Modal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useId();
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -258,14 +259,14 @@ export function Modal({
     <dialog
       ref={ref}
       className="ui-modal"
-      aria-labelledby="modal-heading"
+      aria-labelledby={heading}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
     >
       <div className="ui-between ui-modal-head">
-        <h2 id="modal-heading">{title}</h2>
+        <h2 id={heading}>{title}</h2>
         <button
           className="ui-icon"
           type="button"

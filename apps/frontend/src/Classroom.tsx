@@ -1,3 +1,4 @@
+import { useConfirmChange } from "./ClassConfirm";
 import "./classroom/materials.css";
 import { Timer } from "./timing";
 import { Warmup } from "./mistakes";
@@ -29,6 +30,7 @@ import {
 } from "./studio";
 import { useUnsavedChanges } from "./navigation";
 import { Missing } from "./Pages";
+import { VirtualClass } from "./VirtualClass";
 import { useRoom } from "./classroom/useRoom";
 import { linked, ErrorBox } from "./classroom/common";
 import { Notes } from "./classroom/Notes";
@@ -65,7 +67,7 @@ function LessonRoom({
   onRefresh,
   onCorrect,
 }: Props) {
-  const { room, error, offline, connected, command, load } = useRoom(
+  const { room, error, offline, connected, command, load, sync } = useRoom(
     lessonId,
     preview,
     onRefresh,
@@ -73,10 +75,13 @@ function LessonRoom({
   const [dictionaryFor, showDictionary] = useState<number>();
   const [dirty, setDirty] = useState(false);
   useUnsavedChanges(dirty);
-  function closeDictionary() {
+  const confirmChange = useConfirmChange();
+  async function closeDictionary() {
     if (
       dirty &&
-      !window.confirm("В словаре остались изменения. Закрыть без сохранения?")
+      !(await confirmChange(
+        "В словаре остались изменения. Закрыть без сохранения?",
+      ))
     )
       return;
     showDictionary(undefined);
@@ -280,12 +285,22 @@ function LessonRoom({
               target="_blank"
               rel="noopener noreferrer"
             >
-              <Video size={16} />К звонку
+              <Video size={16} />
+              Внешний звонок
               <ExternalLink size={14} />
             </a>
           )}
         </div>
       </div>
+      {!home && !preview && (
+        <VirtualClass
+          key={lesson.id}
+          room={room}
+          teacher={teacher}
+          load={load}
+          sync={sync}
+        />
+      )}
       {teacher && !home && (
         <button
           className="cr-button cr-notes-toggle"

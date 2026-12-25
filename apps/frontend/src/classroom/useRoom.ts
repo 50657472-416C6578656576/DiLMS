@@ -10,6 +10,7 @@ export function useRoom(
 ) {
   const [room, setRoom] = useState<Room>();
   const [error, setError] = useState("");
+  const [sync, setSync] = useState({ board: 0, chat: 0, incoming: 0 });
   const [connected, setConnected] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   const readGeneration = useRef(0);
@@ -131,6 +132,9 @@ export function useRoom(
     let reconnect: number | undefined;
     let backoff = 1000;
     let checkNewSession = false;
+    function reconcileClass() {
+      setSync((s) => ({ ...s, board: s.board + 1, chat: s.chat + 1 }));
+    }
     async function refreshDisconnectedRoom() {
       // Another tab may have rotated the session. A save in flight can defer the
       // read, so also try on the next poll. Only reconnect after an authorized read.
@@ -153,11 +157,22 @@ export function useRoom(
         if (active) {
           backoff = 1000;
           setConnected(true);
+          reconcileClass();
           void load();
         }
       };
-      socket.onmessage = () => {
-        if (active) void load();
+      socket.onmessage = (event) => {
+        if (!active) return;
+        const { type } = JSON.parse(event.data);
+        if (type === "chat")
+          setSync((s) => ({
+            ...s,
+            chat: s.chat + 1,
+            incoming: s.incoming + 1,
+          }));
+        else if (type === "board")
+          setSync((s) => ({ ...s, board: s.board + 1 }));
+        else void load();
       };
       socket.onclose = (e) => {
         if (!active) return;
@@ -174,6 +189,7 @@ export function useRoom(
     function resume() {
       if (!document.hidden) {
         connect();
+        reconcileClass();
         void load();
       }
     }
@@ -192,7 +208,10 @@ export function useRoom(
         void refreshDisconnectedRoom();
     }, 2000);
     const reconcile = window.setInterval(() => {
-      if (!document.hidden && navigator.onLine) void load();
+      if (!document.hidden && navigator.onLine) {
+        reconcileClass();
+        void load();
+      }
     }, 20000);
     window.addEventListener("offline", disconnect);
     window.addEventListener("online", resume);
@@ -211,5 +230,5 @@ export function useRoom(
       document.removeEventListener("visibilitychange", resume);
     };
   }, [lessonId, load]);
-  return { room, error, connected, offline, load, command };
+  return { room, error, connected, offline, load, command, sync };
 }

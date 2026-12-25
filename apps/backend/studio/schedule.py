@@ -8,6 +8,7 @@ from django.db.models import Case, F, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from .class_access import close_class
 from .http import Invalid, check, check_revision, flag, number, require, string, url
 from .live import notify
 from .models import Lesson, Material, PhraseRequest, Plan, Student, VocabularyEntry
@@ -213,16 +214,23 @@ def move_series(site, student, d):
         return result
     for obj, start in changes:
         record_change(obj, "series")
+        close_class(obj)
         obj.start = start
         obj.duration = duration
         obj.revision += 1
-        obj.save(update_fields=["start", "duration", "revision", "changes"])
+        obj.save(
+            update_fields=["start", "duration", "revision", "changes", "class_epoch", "class_until"]
+        )
         notify(obj.pk)
 
 
 def cancel_upcoming(student):
     from .billing import lesson_status_changed
 
+    for active in Lesson.objects.select_for_update().filter(student=student, class_until__isnull=False):
+        close_class(active)
+        active.save(update_fields=["class_epoch", "class_until"])
+        notify(active.pk)
     upcoming = Lesson.objects.select_for_update().filter(
         student=student, start__gt=timezone.now(), status="planned"
     )
@@ -245,6 +253,7 @@ def swap(d):
     check_revision(d, a.revision, "first_revision")
     check_revision(d, b.revision, "second_revision")
     for lsn in (a, b):
+        check(not lsn.class_epoch, "У этой встречи есть история виртуального класса.")
         check(not lsn.material.published, "Переставлять можно только неопубликованные темы.")
         check(
             lsn.status == "planned" and lsn.start > timezone.now(),
@@ -324,6 +333,10 @@ def schedule(site, action, d):
     if obj.pk and obj.material.published != published:
         # A private draft must not become a public edit without confirmation.
         VocabularyEntry.objects.filter(lesson=obj).update(revision=F("revision") + 1)
+    if obj.pk and (
+        not published or status != "planned" or obj.start != start or obj.duration != duration
+    ):
+        close_class(obj)
     obj.material.published = published
     obj.material.save()
     obj.start = start

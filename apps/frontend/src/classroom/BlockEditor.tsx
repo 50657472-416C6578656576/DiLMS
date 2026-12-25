@@ -1,3 +1,4 @@
+import { useConfirmChange } from "../ClassConfirm";
 import { LessonText, TextTools } from "./LessonText";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
@@ -41,7 +42,8 @@ export function BlockEditor({
   useEffect(() => {
     top.current?.scrollIntoView({ block: "nearest" });
   }, []);
-  function fill(draft: ExerciseDraft) {
+  const confirmChange = useConfirmChange();
+  async function fill(draft: ExerciseDraft) {
     if (!top.current || block || busy) return false;
     const form = new FormData(top.current);
     const file = form.get("file");
@@ -52,7 +54,9 @@ export function BlockEditor({
         options ||
         form.get("url") ||
         (file instanceof File && file.size)) &&
-      !window.confirm("Заменить текущие поля блока упражнением из ChatGPT?")
+      !(await confirmChange(
+        "Заменить текущие поля блока упражнением из ChatGPT?",
+      ))
     )
       return false;
     setKind(draft.kind);

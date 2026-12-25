@@ -273,6 +273,10 @@ def room(lesson, teacher, preview=False):
         "summary": m.summary,
         "blocks": rows,
     }
+    if not preview and m.published and not lesson.student.archived:
+        from .class_access import class_info
+
+        info["classroom"] = class_info(lesson)
     if teacher:
         info.update(
             material_id=m.pk,

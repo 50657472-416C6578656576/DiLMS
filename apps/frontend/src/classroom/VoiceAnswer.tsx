@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Lightbulb, Mic, Send, Square, Trash2 } from "lucide-react";
+import { AudioBusy, claimAudio } from "../audioLease";
 import { requestId } from "../api";
 import { useUnsavedChanges } from "../navigation";
 import type { Block } from "../types";
@@ -11,19 +12,67 @@ type Phase = "idle" | "asking" | "recording" | "processing" | "sending";
 type Clip = { audio: Blob; version: number; requestId: string };
 
 function Preview({ audio }: { audio: Blob }) {
-  const player = useRef<HTMLAudioElement>(null);
+  const playback = useRef<AbortController | null>(null);
+  const position = useRef(0);
+  const [playing, setPlaying] = useState(false);
+  const [error, setError] = useState("");
   useEffect(() => {
-    const element = player.current!;
-    const url = URL.createObjectURL(audio);
-    element.src = url;
+    const stop = () => playback.current?.abort();
+    window.addEventListener("pagehide", stop);
     return () => {
-      element.pause();
-      element.removeAttribute("src");
-      URL.revokeObjectURL(url);
+      window.removeEventListener("pagehide", stop);
+      stop();
     };
   }, [audio]);
+
+  async function toggle() {
+    if (playback.current) return playback.current.abort();
+    const controller = new AbortController();
+    playback.current = controller;
+    setError("");
+    setPlaying(true);
+    let release: (() => void) | undefined;
+    let player: HTMLAudioElement | undefined;
+    controller.signal.addEventListener(
+      "abort",
+      () => {
+        if (player) {
+          position.current = player.ended ? 0 : player.currentTime;
+          player.pause();
+          URL.revokeObjectURL(player.src);
+          player.removeAttribute("src");
+          player.load();
+        }
+        release?.();
+        playback.current = null;
+        setPlaying(false);
+      },
+      { once: true },
+    );
+    try {
+      release = await claimAudio("voice");
+      if (controller.signal.aborted) return release();
+      // Attach playable media only while this tab owns the audio lease.
+      player = new Audio(URL.createObjectURL(audio));
+      player.currentTime = position.current;
+      player.onpause = player.onended = () => controller.abort();
+      await player.play();
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setError(
+        e instanceof AudioBusy ? e.message : "Не удалось воспроизвести запись.",
+      );
+      controller.abort();
+    }
+  }
   return (
-    <audio controls ref={player} aria-label="Прослушать перед отправкой" />
+    <>
+      <button type="button" className="cr-button" onClick={() => void toggle()}>
+        <AudioLines size={16} />
+        {playing ? "Приостановить прослушивание" : "Прослушать перед отправкой"}
+      </button>
+      <ErrorBox message={error} />
+    </>
   );
 }
 
@@ -87,10 +136,14 @@ export function VoiceAnswer({
     operation.current = controller;
     setError("");
     let input: Blob | undefined = file;
+    let release: (() => void) | undefined;
     try {
       if (!input) {
         setPhase("asking");
         stop.current = cancel;
+        release = await claimAudio("voice");
+        if (controller.signal.aborted) return;
+        controller.signal.addEventListener("abort", release, { once: true });
         input = await recordVoice(controller.signal, (finish) => {
           stop.current = finish;
           setSeconds(0);
@@ -106,11 +159,13 @@ export function VoiceAnswer({
     } catch (e) {
       if (controller.signal.aborted) return;
       setError(
-        input && e instanceof Error
+        e instanceof AudioBusy || (input && e instanceof Error)
           ? e.message
           : "Не удалось включить микрофон. Разрешите доступ в браузере или выберите аудиофайл.",
       );
     } finally {
+      if (release) controller.signal.removeEventListener("abort", release);
+      release?.();
       if (operation.current === controller) {
         stop.current = null;
         operation.current = null;
@@ -175,7 +230,7 @@ export function VoiceAnswer({
       {phase === "processing" && <span role="status">Готовим запись…</span>}
       {(idle || phase === "sending") && (
         <>
-          {clip && <Preview audio={clip.audio} />}
+          {clip && <Preview key={clip.requestId} audio={clip.audio} />}
           {changed && (
             <p className="cr-alert cr-danger" role="alert">
               Задание изменилось. Эту запись нельзя отправить. Сверьте историю

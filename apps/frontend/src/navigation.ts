@@ -1,3 +1,4 @@
+import { confirmChange } from "./ClassConfirm";
 import { useLayoutEffect } from "react";
 
 // Several exercises and the notes editor can have pending changes at once.
@@ -25,14 +26,22 @@ export function watchRoute(onChange: () => void) {
   let index = history.state?.routeIndex ?? 0;
   history.replaceState({ routeIndex: index }, "");
 
-  function change() {
+  let guard: AbortController | undefined;
+  async function change() {
+    guard?.abort();
+    const request = (guard = new AbortController());
     if (location.hash === activeHash) return;
     // A new hash has no state. Back/Forward restores the previous entry's index.
     const target = history.state?.routeIndex ?? index + 1;
-    if (
-      dirtyEditors &&
-      !window.confirm("Есть несохранённые изменения. Выйти без сохранения?")
-    ) {
+    const requestedHash = location.hash;
+    const proceed =
+      !dirtyEditors ||
+      (await confirmChange(
+        "Есть несохранённые изменения. Выйти без сохранения?",
+        request.signal,
+      ));
+    if (request.signal.aborted || requestedHash !== location.hash) return;
+    if (!proceed) {
       // Rewind the attempted navigation without overwriting the destination.
       if (target !== index) history.go(index - target);
       else
@@ -49,5 +58,8 @@ export function watchRoute(onChange: () => void) {
     onChange();
   }
   window.addEventListener("hashchange", change);
-  return () => window.removeEventListener("hashchange", change);
+  return () => {
+    guard?.abort();
+    window.removeEventListener("hashchange", change);
+  };
 }

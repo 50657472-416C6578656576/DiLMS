@@ -1,3 +1,4 @@
+import { useConfirmChange } from "../ClassConfirm";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useUnsavedChanges } from "../navigation";
@@ -188,10 +189,11 @@ export function Editor({ item, selection, close, saved }: Props) {
     });
     saved();
   });
-  const cancel = () => {
+  const confirmChange = useConfirmChange();
+  const cancel = async () => {
     if (
       !busy &&
-      (!dirty || window.confirm("Закрыть без сохранения изменений?"))
+      (!dirty || (await confirmChange("Закрыть без сохранения изменений?")))
     )
       close();
   };

@@ -1,5 +1,5 @@
 from django.urls import include, path
-from studio import mcp_access, mcp_tools, tunnels, views, vocabulary_exercises, voice
+from studio import class_access, mcp_access, mcp_tools, tunnels, views, vocabulary_exercises, voice
 
 urlpatterns = [
     path("api/admin/tunnels/", tunnels.tunnels),
@@ -25,6 +25,10 @@ urlpatterns = [
     path("api/<str:action>/", views.command),
     path("api/room/<int:lid>/", views.lesson_state),
     path("api/preview/<int:lid>/", views.lesson_state, {"preview": True}),
+    path("api/room/<int:lid>/board/", include("studio.board")),
+    path("api/room/<int:lid>/chat/", include("studio.chat")),
+    path("api/room/<int:lid>/call/", include("studio.calls")),
+    path("api/room/<int:lid>/class/", class_access.change_class),
     path("api/room/<int:lid>/voice/", voice.submit),
     path("api/voice/<int:aid>/", voice.play),
     path("api/room/<int:lid>/<str:action>/", views.change),

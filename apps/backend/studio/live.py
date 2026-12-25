@@ -69,7 +69,8 @@ class LessonEvents(AsyncJsonWebsocketConsumer):
         if not await self.permitted(self.scope["user"]):
             await self.close(code=4403)
             return
-        await self.send_json({"type": "changed"})
+        kind = event["kind"]
+        await self.send_json({"type": kind if kind in ("chat", "board") else "changed"})
 
     async def receive(self, text_data=None, bytes_data=None):
         await self.close(code=4400)
