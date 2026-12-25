@@ -80,7 +80,7 @@ export function DefinitionField({
           rows={3}
           maxLength={2000}
           readOnly={readOnly}
-          placeholder="To reach the same level as someone else."
+          placeholder="Explain the meaning in English…"
           value={draft.definition}
           onChange={(e) => update({ ...draft, definition: e.target.value })}
         />
