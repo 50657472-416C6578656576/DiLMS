@@ -229,22 +229,6 @@
   font-size: 13px;
   user-select: all;
 }
-.tunnel-status {
-  border-radius: 20px;
-  background: var(--paper);
-  color: var(--sub);
-  padding: 3px 10px;
-  font-size: 13px;
-  font-weight: 570;
-}
-.tunnel-status[data-status="online"] {
-  background: var(--tint);
-  color: var(--pine);
-}
-.tunnel-status:is([data-status="offline"], [data-status="error"]) {
-  background: var(--note);
-  color: var(--warn);
-}
 @media (max-width: 600px) {
   .admin-tunnels .ui-row {
     gap: 6px 12px;

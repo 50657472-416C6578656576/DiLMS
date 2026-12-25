@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from .http import check, endpoint, number, require, string
 from .mcp_models import McpConnection
-from .tunnels import enabled_resource
+from .tunnels import connection_tunnels, enabled_resource
 
 READ_OPTIONS = (
     ("read_lessons", "lessons:read", "Уроки", "Заголовки, уровень, тексты и статусы уроков."),
@@ -129,6 +129,7 @@ def connections(request):
             for row in rows.order_by("-pk")
         ],
         "can_read_lessons": role == "teacher",
+        "tunnels": connection_tunnels(),
     }
 
 

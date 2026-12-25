@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, KeyRound, Plug, Terminal } from "lucide-react";
+import {
+  ExternalLink,
+  Globe,
+  KeyRound,
+  Plug,
+  RadioTower,
+  Terminal,
+} from "lucide-react";
+import { TunnelStatus, type TunnelInfo } from "../TunnelStatus";
 import { api, ApiError } from "../api";
 import { FormActions, Message, Modal, useSubmit } from "../studio";
 import {
@@ -24,6 +32,7 @@ type Connection = {
 };
 type ConnectionsState = {
   connections: Connection[];
+  tunnels: TunnelInfo[];
   can_read_lessons: boolean;
 };
 
@@ -343,9 +352,8 @@ function OAuthSettings({ teacher }: { teacher: boolean }) {
   return (
     <>
       <p className="draft-advice">
-        Для прямого подключения проверьте адрес MCP по HTTPS, для туннеля — его
-        статус и привязку к рабочему пространству. В обоих случаях ChatGPT
-        должен иметь доступ к серверу OAuth.
+        Убедитесь, что адрес MCP открывается из интернета по HTTPS. Если ChatGPT
+        не может связаться с сервером, ручной ввод адресов не поможет.
       </p>
       <p className="ui-sub">
         Сначала попробуйте автоматическую настройку OAuth в ChatGPT (CIMD). Если
@@ -410,7 +418,133 @@ function OAuthSettings({ teacher }: { teacher: boolean }) {
   );
 }
 
-function ChatGPTSetup({ teacher }: { teacher: boolean }) {
+function AddPluginStep() {
+  return (
+    <li>
+      Откройте{" "}
+      <a
+        href="https://chatgpt.com/plugins"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Плагины ChatGPT
+      </a>{" "}
+      → «Добавить» → «Добавить пользовательский сервер MCP».
+    </li>
+  );
+}
+
+function ConnectStep({ teacher }: { teacher: boolean }) {
+  return (
+    <li>
+      Прочитайте предупреждение. Если согласны, нажмите «Создать в виде плагина»
+      → «Подключить». Проверьте аккаунт и подтвердите доступ в DiLMS.
+      {teacher
+        ? " Если плагин запросил уроки, ответы или заметки, выберите, чем поделиться."
+        : " Администратору доступны только его черновики."}
+    </li>
+  );
+}
+
+type SetupProps = {
+  teacher: boolean;
+  tunnels?: TunnelInfo[];
+  loading: boolean;
+  reload: () => void;
+};
+
+function TunnelSetup({ teacher, tunnels, loading, reload }: SetupProps) {
+  const online = tunnels?.some((t) => t.status === "online");
+  return (
+    <section className="draft-method" aria-labelledby="setup-tunnel">
+      <div className="draft-method-info">
+        <h3 id="setup-tunnel" className="ui-row">
+          <RadioTower aria-hidden="true" />
+          Через туннель OpenAI
+        </h3>
+        {tunnels === undefined ? (
+          <p className="ui-sub" role="status">
+            {loading
+              ? "Загружаем туннели…"
+              : "Не удалось получить список туннелей."}
+          </p>
+        ) : !tunnels.length ? (
+          <p className="ui-sub">
+            В студии пока нет туннелей.{" "}
+            {teacher ? (
+              "Попросите администратора добавить туннель для вашего рабочего пространства ChatGPT."
+            ) : (
+              <>
+                Добавьте туннель в{" "}
+                <a className="ui-link" href="#today">
+                  технической панели
+                </a>
+                .
+              </>
+            )}
+          </p>
+        ) : (
+          <>
+            <ul className="draft-tunnels">
+              {tunnels.map((tunnel) => (
+                <li key={tunnel.tunnel_id} aria-label={tunnel.name}>
+                  <div className="ui-between">
+                    <strong>{tunnel.name}</strong>
+                    <TunnelStatus value={tunnel.status} />
+                  </div>
+                  <code dir="ltr">{tunnel.tunnel_id}</code>
+                  <CopyButton
+                    text={tunnel.tunnel_id}
+                    label="Скопировать ID"
+                    soft
+                  />
+                </li>
+              ))}
+            </ul>
+            {!online && (
+              <p className="ui-sub">
+                {tunnels.some((t) => t.status === "pending") ? (
+                  "Дождитесь статуса «На связи» и обновите список."
+                ) : teacher ? (
+                  "Попросите администратора проверить подключение туннеля."
+                ) : (
+                  <>
+                    Проверьте туннель в{" "}
+                    <a className="ui-link" href="#today">
+                      технической панели
+                    </a>
+                    .
+                  </>
+                )}
+              </p>
+            )}
+          </>
+        )}
+        <Refresh loading={loading} reload={reload} label="Обновить статус" />
+      </div>
+      <ol className="draft-steps">
+        <AddPluginStep />
+        <li>
+          Назовите плагин, например <strong>DiLMS Tunnel</strong>. Выберите{" "}
+          <strong>«Туннель»</strong> и вставьте ID туннеля со статусом «На
+          связи». Ключ API в ChatGPT вводить не нужно.
+        </li>
+        <li>
+          Выберите <strong>OAuth</strong>. Дождитесь автоматической настройки
+          CIMD. Для доступа только к черновикам оставьте <code>drafts</code> в
+          Default scopes и укажите его в Base scopes.
+        </li>
+        <ConnectStep teacher={teacher} />
+      </ol>
+      <p className="ui-detail draft-method-note">
+        Если ChatGPT не находит ID, проверьте привязку туннеля к вашему рабочему
+        пространству и права Tunnels Read и Use.
+      </p>
+    </section>
+  );
+}
+
+function DirectSetup({ teacher }: { teacher: boolean }) {
   const advanced = useRef<HTMLDetailsElement>(null);
   const showAddress =
     location.protocol === "https:" &&
@@ -422,44 +556,73 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
     advanced.current.scrollIntoView({ block: "start" });
   }
   return (
-    <div className="draft-pair">
-      <div className="ui-form">
-        <h3>Прямое подключение по URL</h3>
+    <section className="draft-method" aria-labelledby="setup-direct">
+      <div className="draft-method-info ui-form">
+        <h3 id="setup-direct" className="ui-row">
+          <Globe aria-hidden="true" />
+          По IP или домену
+        </h3>
         {showAddress ? (
           <>
             <p className="ui-sub">
-              Скопируйте адрес, если ChatGPT может открыть его по HTTPS.
+              Для прямого подключения ChatGPT должен иметь доступ к студии по
+              HTTPS.
             </p>
             <ServerAddress />
           </>
         ) : (
           <p className="draft-advice">
-            Для подключения по ссылке откройте студию в этом браузере по
-            публичному адресу HTTPS. Здесь появится адрес для ChatGPT.
+            Откройте студию по публичному адресу HTTPS. Здесь появится адрес MCP
+            для ChatGPT.
           </p>
         )}
-        <div>
-          <h3>Через туннель OpenAI</h3>
-          <p className="ui-sub">
-            {teacher ? (
-              "Уточните у администратора студии, какой туннель доступен в вашем рабочем пространстве ChatGPT."
-            ) : (
-              <>
-                Настройте туннель в{" "}
-                <a className="ui-link" href="#today">
-                  технической панели
-                </a>{" "}
-                и передайте преподавателю только Tunnel ID.
-              </>
-            )}{" "}
-            Для выбора туннеля нужны права Tunnels Read и Use. Ключ в ChatGPT
-            вводить не нужно.
-          </p>
-        </div>
+      </div>
+      <ol className="draft-steps">
+        <AddPluginStep />
+        <li>
+          Введите имя <strong>DiLMS</strong>. Выберите{" "}
+          <strong>«URL-адрес сервера»</strong> и вставьте полный адрес MCP
+          вместе с <code>/mcp</code>.
+        </li>
+        <li>
+          Выберите <strong>OAuth</strong> и дождитесь автоматической настройки.
+          {showAddress && (
+            <>
+              {" "}
+              Если ChatGPT не нашёл параметры, откройте{" "}
+              <button
+                type="button"
+                aria-controls="draft-oauth"
+                onClick={showSettings}
+              >
+                Расширенные настройки OAuth
+              </button>
+              .
+            </>
+          )}
+        </li>
+        <ConnectStep teacher={teacher} />
+      </ol>
+      {showAddress && (
+        <details ref={advanced} id="draft-oauth" className="draft-oauth">
+          <summary>Если ChatGPT не нашёл настройки OAuth</summary>
+          <OAuthSettings teacher={teacher} />
+        </details>
+      )}
+    </section>
+  );
+}
+
+function ChatGPTSetup(props: SetupProps) {
+  return (
+    <div className="draft-methods">
+      <TunnelSetup {...props} />
+      <DirectSetup teacher={props.teacher} />
+      <div className="ui-between draft-check">
         <p className="ui-sub">
-          Доступность и стоимость зависят от условий OpenAI. Без подключения
-          скопируйте промпт выше, вставьте ответ в поле «JSON из чата» и нажмите
-          «Создать черновик».
+          Для проверки выберите свой плагин в новом чате, например{" "}
+          <strong>@DiLMS Tunnel</strong> или <strong>@DiLMS</strong>, и
+          попросите «Вызови get_workspace и покажи поля role и permissions».
         </p>
         <a
           className="ui-link"
@@ -470,79 +633,6 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
           Справка OpenAI <ExternalLink aria-hidden="true" />
         </a>
       </div>
-      <div className="ui-form">
-        <h3>Как подключить в браузере</h3>
-        <ol className="draft-steps">
-          <li>
-            В ChatGPT откройте{" "}
-            <a
-              href="https://chatgpt.com/plugins"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Плагины
-            </a>{" "}
-            → <strong>Добавить</strong> →{" "}
-            <strong>Добавить пользовательский сервер MCP</strong>.
-          </li>
-          <li>
-            Введите имя <strong>DiLMS</strong>. В разделе{" "}
-            <strong>Connection</strong> укажите URL сервера или выберите{" "}
-            <strong>Tunnel</strong> и найдите туннель в списке либо вставьте его
-            ID.
-          </li>
-          <li>
-            Выберите <strong>OAuth</strong>. В расширенных настройках дождитесь
-            автоматического выбора <strong>CIMD</strong>. Если ChatGPT отметил
-            все права, для первой проверки оставьте только <code>drafts</code> и
-            укажите его же в <strong>Base scopes</strong>.
-            {teacher && " Позже можно запросить доступ к урокам."}
-            {showAddress && (
-              <>
-                {" "}
-                При ошибке откройте{" "}
-                <button
-                  type="button"
-                  aria-controls="draft-oauth"
-                  onClick={showSettings}
-                >
-                  Расширенные настройки OAuth
-                </button>
-                .
-              </>
-            )}
-          </li>
-          <li>
-            Прочитайте предупреждение. Если согласны, поставьте галочку и
-            нажмите <strong>«Создать в виде плагина»</strong>.
-          </li>
-          <li>
-            Установите плагин и нажмите <strong>«Подключить»</strong>. В DiLMS
-            проверьте аккаунт и подтвердите нужные разрешения. Туннель не меняет
-            права вашей роли.
-            {teacher
-              ? " Чтение уроков, ответов и заметок разрешается отдельно."
-              : " Администратору доступны только его черновики."}
-          </li>
-          <li>
-            Проверьте раздел «Активные подключения» ниже. Доступ действует до 30
-            дней. Если вы разрешили <code>offline_access</code>, ChatGPT сможет
-            автоматически обновлять токен в течение этого срока.
-          </li>
-          <li>
-            В новом чате введите <strong>@</strong>, выберите свой плагин
-            (например, <strong>@DiLMS Tunnel</strong>) и попросите «Вызови
-            get_workspace и покажи поля role и permissions». Если вы разрешили
-            только черновики, увидите <code>drafts</code>.
-          </li>
-        </ol>
-      </div>
-      {showAddress && (
-        <details ref={advanced} id="draft-oauth" className="draft-oauth">
-          <summary>Если ChatGPT не нашёл настройки OAuth</summary>
-          <OAuthSettings teacher={teacher} />
-        </details>
-      )}
     </div>
   );
 }
@@ -666,7 +756,12 @@ function ConnectionBody({ kind, teacher }: SectionProps) {
       {local ? (
         <LocalSetup canRead={canRead} ready={!!data} reload={reload} />
       ) : (
-        <ChatGPTSetup teacher={teacher} />
+        <ChatGPTSetup
+          teacher={teacher}
+          tunnels={data ? (data.tunnels ?? []) : undefined}
+          loading={loading}
+          reload={reload}
+        />
       )}
       <div className="ui-between">
         <h3>{local ? "Локальные ключи" : "Активные подключения"}</h3>

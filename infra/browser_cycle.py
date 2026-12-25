@@ -484,7 +484,10 @@ def check_connection_sections(page):
     check_local_closed()
     chat.locator("summary").click()
     expect(chat.locator("ol > li").nth(1)).to_be_visible()
-    expect(chat.locator('a[href="https://chatgpt.com/plugins"]')).to_be_visible()
+    for method in ("Через туннель OpenAI", "По IP или домену"):
+        guide = chat.get_by_role("region", name=method, exact=True)
+        expect(guide.locator('a[href="https://chatgpt.com/plugins"]')).to_be_visible()
+        expect(guide).to_contain_text("OAuth")
     for text in ("OAuth", "@DiLMS", "HTTPS"):
         expect(chat).to_contain_text(text, use_inner_text=True)
     check_local_closed()

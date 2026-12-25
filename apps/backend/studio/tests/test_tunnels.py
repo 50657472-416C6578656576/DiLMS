@@ -14,6 +14,7 @@ from django.utils import timezone
 from studio.models import OpenAITunnel, Student, Studio, SupportAdmin
 
 API = "/api/admin/tunnels/"
+CONNECTIONS = "/api/connections/"
 WORKER = "/internal/tunnels/"
 TOKEN = "test-worker-" + secrets.token_urlsafe(48)
 KEY = "sk-proj-" + "x" * 36
@@ -116,6 +117,46 @@ class TunnelTests(TestCase):
         self.admin.save()
         self.check_response(self.client.get(API), 401)
         self.assertTrue(OpenAITunnel.objects.filter(pk=row.pk).exists())
+
+    def test_connections_only_share_tunnel_selection_fields_with_teacher_and_admin(self):
+        teacher = Client()
+        teacher.force_login(self.teacher)
+        self.assertEqual(teacher.get(CONNECTIONS).json()["tunnels"], [])
+        disabled = self.create()
+        self.change({"action": "disable", "id": disabled.pk})
+        for n, name in enumerate(("Starting", "Failed", "Active")):
+            self.change(CREATE | {"name": name, "tunnel_id": "tunnel_" + str(n) * 32})
+        _, failed, active = OpenAITunnel.objects.filter(enabled=True).order_by("pk")
+        self.heartbeat({str(failed.revision): "error", str(active.revision): "online"})
+        expected = [
+            {"name": "Active", "tunnel_id": active.tunnel_id, "status": "online"},
+            {"name": "DiLMS", "tunnel_id": TUNNEL, "status": "disabled"},
+            {"name": "Starting", "tunnel_id": "tunnel_" + "0" * 32, "status": "pending"},
+            {"name": "Failed", "tunnel_id": failed.tunnel_id, "status": "error"},
+        ]
+        for browser in (self.client, teacher):
+            response = browser.get(CONNECTIONS)
+            self.check_response(response, 200)
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            self.assertEqual(response.json()["tunnels"], expected)
+            self.assertNotIn(active.sealed_key.encode(), response.content)
+            self.assertNotIn(str(active.revision).encode(), response.content)
+        cache.clear()
+        statuses = {row["name"]: row["status"] for row in teacher.get(CONNECTIONS).json()["tunnels"]}
+        self.assertEqual(
+            statuses,
+            {"DiLMS": "disabled", "Starting": "offline", "Failed": "offline", "Active": "offline"},
+        )
+
+    def test_tunnel_selection_requires_an_authenticated_teacher_or_admin(self):
+        self.create()
+        for user in (None, self.pupil, User.objects.create_superuser(username="other")):
+            client = Client()
+            if user:
+                client.force_login(user)
+            response = client.get(CONNECTIONS, HTTP_AUTHORIZATION=f"Bearer {TOKEN}")
+            self.check_response(response, 403 if user else 401)
+            self.assertNotIn(TUNNEL.encode(), response.content)
 
     def test_admin_session_requires_csrf_even_with_worker_header(self):
         self.heartbeat({})

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { TunnelStatus, type TunnelInfo } from "./TunnelStatus";
 import { Plus } from "lucide-react";
 import { api, ApiError } from "./api";
 import {
@@ -13,20 +14,9 @@ import { errorText, FormActions, Message, Modal, useSubmit } from "./studio";
 const endpoint = "admin/tunnels";
 const platform = "https://platform.openai.com/settings/organization/tunnels";
 const keys = "https://platform.openai.com/settings/organization/api-keys";
-const status = {
-  pending: "Ожидает подключения",
-  online: "На связи",
-  offline: "Нет связи",
-  disabled: "Выключен",
-  error: "Ошибка подключения",
-};
-
-type Tunnel = {
+type Tunnel = TunnelInfo & {
   id: number;
-  name: string;
-  tunnel_id: string;
   enabled: boolean;
-  status: keyof typeof status;
   last_seen: string | null;
 };
 type Snapshot = { tunnels: Tunnel[]; available: boolean; limit?: number };
@@ -60,11 +50,9 @@ function Setup() {
           и ключ. Адрес MCP уже задан на сервере.
         </li>
         <li>
-          Обновите статус. Когда туннель выйдет на связь, передайте
-          преподавателю только ID. В разделе{" "}
-          <a href="#drafts">«Материалы из чата»</a> каждый пользователь отдельно
-          подключает ChatGPT через OAuth. Туннель сам по себе не даёт прав на
-          данные.
+          Обновите статус. В разделе <a href="#drafts">«Материалы из чата»</a>{" "}
+          преподаватель увидит ID и сможет подключить свой ChatGPT через OAuth.
+          Каждый пользователь отдельно подтверждает доступ к данным.
         </li>
       </ol>
       <a
@@ -301,13 +289,7 @@ export function Tunnels({ notify }: { notify: (message: string) => void }) {
                   <div className="tunnel-info">
                     <div className="ui-row">
                       <h3>{tunnel.name}</h3>
-                      <span
-                        className="tunnel-status"
-                        data-status={tunnel.status}
-                        role="status"
-                      >
-                        {status[tunnel.status]}
-                      </span>
+                      <TunnelStatus value={tunnel.status} />
                     </div>
                     <code>{tunnel.tunnel_id}</code>
                     <p className="ui-detail">

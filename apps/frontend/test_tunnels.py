@@ -15,6 +15,35 @@ def button(scope, name):
     return scope.get_by_role("button", name=name, exact=True)
 
 
+def check_guide(page, role):
+    page.goto(ORIGIN + "/?" + role + "#drafts")
+    page.get_by_text("Подключить ChatGPT", exact=True).click()
+    tunnel = page.get_by_role("region", name="Через туннель OpenAI", exact=True)
+    direct = page.get_by_role("region", name="По IP или домену", exact=True)
+    expect(direct.get_by_label("Адрес MCP", exact=True)).to_have_value(ORIGIN + "/mcp")
+    expect(button(direct, "Расширенные настройки OAuth")).to_be_visible()
+    expect(button(tunnel, "Расширенные настройки OAuth")).to_have_count(0)
+    expect(tunnel.get_by_label("Адрес MCP", exact=True)).to_have_count(0)
+    expect(button(direct, "Скопировать ID")).to_have_count(0)
+    expect(page.get_by_label("Runtime API key")).to_have_count(0)
+    expect(button(page, "Сменить ключ")).to_have_count(0)
+    for name, status, value in [
+        ("Основной", "На связи", "tunnel_" + "0" * 32),
+        ("Резервный", "Выключен", ID),
+    ]:
+        row = tunnel.get_by_role("listitem", name=name, exact=True)
+        expect(row.get_by_role("status")).to_have_text(status)
+        expect(row.locator("code")).to_have_text(value)
+        button(row, "Скопировать ID").click()
+        expect(button(row, "Скопировано")).to_be_visible()
+        assert page.evaluate("window.copied") == value
+    button(direct, "Скопировать адрес").click()
+    expect(button(direct, "Скопировано")).to_be_visible()
+    assert page.evaluate("window.copied") == ORIGIN + "/mcp"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    return tunnel
+
+
 def check_tunnels(page):
     state = {
         "initialized": True,
@@ -51,7 +80,19 @@ def check_tunnels(page):
         if url.path == "/api/drafts/":
             return route.fulfill(json={"drafts": []})
         if url.path == "/api/connections/":
-            return route.fulfill(json={"connections": [], "can_read_lessons": True})
+            if not (state["me"]["teacher"] or state["me"]["admin"]):
+                unexpected.append(url.path)
+                return route.fulfill(status=403, json={"error": "Нет доступа"})
+            return route.fulfill(
+                json={
+                    "connections": [],
+                    "can_read_lessons": state["me"]["teacher"],
+                    "tunnels": [
+                        {field: row[field] for field in ("name", "tunnel_id", "status")}
+                        for row in tunnels
+                    ],
+                }
+            )
         if url.path == "/api/admin/tunnels/":
             if not state["me"]["admin"]:
                 unexpected.append(url.path)
@@ -154,13 +195,22 @@ def check_tunnels(page):
         {"action": "delete", "id": 2},
     ]
 
+    # Capture clipboard writes in the test document only.
+    page.add_init_script("""Object.defineProperty(navigator, "clipboard", {
+        value: {writeText: async value => { window.copied = value; }}
+    })""")
+    tunnels.append({"name": "Резервный", "tunnel_id": ID, "status": "disabled"})
+    check_guide(page, "admin")
     state["me"].update(id=2, admin=False, teacher=True, name="Преподаватель")
     state.pop("admin")
-    page.goto(ORIGIN + "/?teacher#drafts")
-    page.get_by_text("Подключить ChatGPT", exact=True).click()
-    expect(page.get_by_text("Через туннель OpenAI", exact=True)).to_be_visible()
+    guide = check_guide(page, "teacher")
     expect(panel).to_have_count(0)
-    expect(page.get_by_label("Runtime API key")).to_have_count(0)
+    tunnels.clear()
+    button(guide, "Обновить статус").click()
+    expect(guide).to_contain_text("В студии пока нет туннелей")
+    expect(guide.get_by_role("listitem", name="Основной")).to_have_count(0)
+    expect(button(guide, "Скопировать ID")).to_have_count(0)
+    expect(guide).not_to_contain_text(ID)
     state["me"].update(id=3, teacher=False, name="Ученик")
     page.goto(ORIGIN + "/?student#drafts")
     expect(page.get_by_role("link", name="Словарь")).to_be_visible()

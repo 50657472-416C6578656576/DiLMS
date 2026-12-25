@@ -57,22 +57,34 @@ def _available():
     return _configured() and bool(cache.get(HEARTBEAT))
 
 
+def _summary(row, available):
+    if not row.enabled:
+        status = "disabled"
+    elif not available:
+        status = "offline"
+    else:
+        status = cache.get(f"tunnel:{row.revision}", "pending")
+    return {"name": row.name, "tunnel_id": row.tunnel_id, "status": status}
+
+
+def connection_tunnels():
+    """Only the fields needed to select a tunnel in the ChatGPT setup screen."""
+    available = _available()
+    rows = OpenAITunnel.objects.only("name", "tunnel_id", "enabled", "revision").order_by("pk")
+    return sorted(
+        (_summary(row, available) for row in rows), key=lambda item: item["status"] != "online"
+    )
+
+
 def _snapshot():
     available = _available()
     tunnels = []
-    for row in OpenAITunnel.objects.order_by("pk"):
-        status = cache.get(f"tunnel:{row.revision}", "pending")
-        if not available:
-            status = "offline"
-        if not row.enabled:
-            status = "disabled"
+    for row in OpenAITunnel.objects.defer("sealed_key").order_by("pk"):
         tunnels.append(
             {
+                **_summary(row, available),
                 "id": row.pk,
-                "name": row.name,
-                "tunnel_id": row.tunnel_id,
                 "enabled": row.enabled,
-                "status": status,
                 "last_seen": row.last_seen,
             }
         )
