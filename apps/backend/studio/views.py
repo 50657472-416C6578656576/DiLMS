@@ -16,15 +16,15 @@ def health(request):
 
 @endpoint(public=True)
 def state(request):
-    return dashboard(request.user)
+    return dashboard(request.user, request.session)
 
 
 @endpoint("POST", public=True)
 def command(request, action, data):
     result = account_action(request, action, data)
-    if action == "invite":
+    if action in ("invite", "teacher-invite"):
         return result
-    return dashboard(request.user) | (result or {})
+    return dashboard(request.user, request.session) | (result or {})
 
 
 @endpoint()

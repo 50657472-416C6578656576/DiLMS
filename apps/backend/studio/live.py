@@ -31,7 +31,7 @@ def notify(lid):
     transaction.on_commit(lambda: publish(f"room.{lid}", "changed"))
 
 
-def disconnect_student(uid):
+def disconnect_account(uid):
     transaction.on_commit(lambda: publish(f"account.{uid}", "revoke"))
 
 

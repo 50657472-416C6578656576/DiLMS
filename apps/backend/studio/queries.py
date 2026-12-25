@@ -1,7 +1,8 @@
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 
-from .models import Block, Lesson, Plan, Student, Studio
+from .models import Block, Lesson, Plan, Student, Studio, SupportAdmin
+from .support import setup_status, support_panel
 
 
 def lesson_row(obj, teacher, count):
@@ -37,7 +38,8 @@ def student_row(obj, teacher, previous):
     }
 
 
-def dashboard(user):
+def dashboard(user, session):
+    grant = SupportAdmin.objects.first()
     site = Studio.objects.first()
     state = {
         "initialized": bool(site),
@@ -45,12 +47,28 @@ def dashboard(user):
         "mascot": site.mascot if site else True,
         "duration": site.duration if site else 60,
         "me": None,
+        "admin_initialized": bool(grant and grant.user_id),
+        "admin_setup": None if user.is_authenticated else setup_status(grant, session),
         "students": [],
         "lessons": [],
         "plans": [],
         "tasks": [],
     }
-    if not user.is_authenticated or not site:
+    if not user.is_authenticated:
+        return state
+    if grant and grant.user_id == user.pk:
+        state["me"] = {
+            "id": user.pk,
+            "settings_version": 0,
+            "username": user.username,
+            "name": user.username,
+            "timezone": "UTC",
+            "teacher": False,
+            "admin": True,
+        }
+        state["admin"] = support_panel(site.owner_id if site else None)
+        return state
+    if not site:
         return state
     teacher = site.owner_id == user.pk
     students = Student.objects.order_by("archived", "name", "id")
@@ -73,6 +91,7 @@ def dashboard(user):
         "name": name,
         "timezone": tz,
         "teacher": teacher,
+        "admin": False,
     }
     cond = Q(material__blocks__archived=False)
     if not teacher:

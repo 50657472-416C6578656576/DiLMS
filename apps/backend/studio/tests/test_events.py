@@ -7,8 +7,8 @@ from django.contrib.sessions.models import Session
 from django.test import Client, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from studio.live import disconnect_student, notify
-from studio.models import Lesson, Material, Student, Studio
+from studio.live import disconnect_account, notify
+from studio.models import Lesson, Material, Student, Studio, SupportAdmin
 
 
 @override_settings(ALLOWED_HOSTS=["127.0.0.1", "testserver"])
@@ -24,8 +24,10 @@ class RoomEvents(TransactionTestCase):
             start=timezone.now(),
             duration=60,
         )
+        support = User.objects.create_user(username="help")
+        SupportAdmin.objects.create(user=support)
         self.tokens = []
-        for user in (teacher, alice, bob):
+        for user in (teacher, alice, bob, support):
             c = Client()
             c.force_login(user)
             self.tokens.append(c.cookies[settings.SESSION_COOKIE_NAME].value)
@@ -44,7 +46,7 @@ class RoomEvents(TransactionTestCase):
     async def check_sockets(self):
         from channels.db import database_sync_to_async
 
-        for rejected in (self.ws(2), self.ws(0, b"https://untrusted.invalid")):
+        for rejected in (self.ws(2), self.ws(3), self.ws(0, b"https://untrusted.invalid")):
             self.assertFalse((await rejected.connect())[0])
             await rejected.disconnect()
         teacher = self.ws(0)
@@ -55,7 +57,7 @@ class RoomEvents(TransactionTestCase):
         await database_sync_to_async(notify)(self.lesson.pk)
         for socket in (teacher, pupil):
             self.assertEqual(await socket.receive_json_from(), {"type": "changed"})
-        await database_sync_to_async(disconnect_student)(self.alice.user_id)
+        await database_sync_to_async(disconnect_account)(self.alice.user_id)
         self.assertEqual((await pupil.receive_output())["code"], 4403)
         await Session.objects.filter(session_key=self.tokens[0]).aupdate(expire_date=timezone.now())
         await database_sync_to_async(notify)(self.lesson.pk)

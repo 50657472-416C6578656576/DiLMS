@@ -4,7 +4,23 @@ export type Me = {
   username: string;
   name: string;
   teacher: boolean;
+  admin: boolean;
   timezone: string;
+};
+export type AdminAccount = {
+  id: number;
+  username: string;
+  role: "teacher" | "student";
+  active: boolean;
+  last_login: string | null;
+  sessions: number;
+};
+export type AdminData = {
+  database: boolean;
+  redis: "ok" | "unavailable" | "local";
+  accounts: AdminAccount[];
+  students: number;
+  lessons: number;
 };
 export type Student = {
   id: number;
@@ -50,6 +66,13 @@ export type Task = {
 export type State = {
   created_id?: number;
   initialized: boolean;
+  admin_initialized: boolean;
+  admin_setup: {
+    code: string;
+    approved: boolean;
+    expires_at: string | null;
+  } | null;
+  admin?: AdminData | null;
   studio: string;
   mascot: boolean;
   duration: number;

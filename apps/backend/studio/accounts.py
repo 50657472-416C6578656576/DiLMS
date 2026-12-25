@@ -11,8 +11,8 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .http import Invalid, check, check_revision, flag, number, require, string, throttle, url, zone
-from .live import disconnect_student
 from .models import Student, Studio
+from .support import REQUEST_KEY, approved_request, request_access, revoke_sessions, support_action
 
 
 def digest(token):
@@ -39,11 +39,22 @@ def create_user(d):
 
 
 def sign_in(request, action, d):
+    require(not request.user.is_authenticated, "Сначала выйдите из текущего аккаунта.")
     throttle(request)
+    if action == "admin-request":
+        request_access(request.session)
+        return
     if action == "login":
         string(d["password"], 128, True)
         user = authenticate(request, username=normalized_login(d["username"]), password=d["password"])
         require(user, "Неверный логин или пароль", 401)
+    elif action == "admin-setup":
+        grant = approved_request(request.session)
+        user = create_user(d)
+        grant.user = user
+        grant.approved_digest = ""
+        grant.approved_until = None
+        grant.save()
     elif action == "setup":
         token = string(d["token"], 256)
         require(
@@ -78,6 +89,7 @@ def sign_in(request, action, d):
         student.timezone = zone(d["timezone"])
         student.profile_version += 1
         student.save()
+    request.session.pop(REQUEST_KEY, None)
     login(request, user)
 
 
@@ -117,28 +129,20 @@ def archive_student(d):
             u.is_active = not archived
             u.save(update_fields=["is_active"])
             if archived:
-                # Delete this student's active sessions, including those on other devices.
-                from django.contrib.sessions.models import Session
-
-                sessions = Session.objects.filter(expire_date__gt=timezone.now())
-                ids = [
-                    session.pk
-                    for session in sessions
-                    if session.get_decoded().get("_auth_user_id") == str(u.pk)
-                ]
-                Session.objects.filter(pk__in=ids).delete()
-                disconnect_student(u.pk)
+                revoke_sessions(u.pk)
         s.save(update_fields=["archived", "profile_version", "invite_digest", "expires"])
 
 
 def account_action(request, action, d):
-    if action in ("login", "setup", "join"):
+    if action in ("login", "setup", "join", "admin-request", "admin-setup"):
         sign_in(request, action, d)
         return
     if action == "logout":
         logout(request)
         return
     require(request.user.is_authenticated, "Нужен вход", 401)
+    if action in ("teacher-invite", "admin-revoke"):
+        return support_action(request.user, action, d)
     site = get_object_or_404(Studio.objects.select_for_update(), pk=1)
     if action == "settings":
         if request.user.pk == site.owner_id:

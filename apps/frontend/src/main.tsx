@@ -17,6 +17,8 @@ import {
   CheckCircle,
   RefreshCw,
   LockKeyhole,
+  ShieldCheck,
+  School,
 } from "lucide-react";
 import "./style.css";
 import { api, ApiError } from "./api";
@@ -44,6 +46,7 @@ import {
   workItems,
 } from "./Pages";
 import { Panel, Settings as Preferences } from "./Forms";
+import { AdminAccess, AdminPanel } from "./Admin";
 import type { State } from "./types";
 const Classroom = lazy(() => import("./Classroom"));
 
@@ -59,28 +62,70 @@ function enterStudio() {
   history.replaceState(null, "", location.pathname + "#today");
   window.dispatchEvent(new Event("hashchange"));
 }
+const signInCopy = {
+  setup: {
+    title: "Настройка студии",
+    hint: "Создайте аккаунт преподавателя.",
+    submit: "Создать студию",
+  },
+  join: {
+    title: "Ваше приглашение",
+    hint: "Задайте данные для входа в свой кабинет.",
+    submit: "Создать аккаунт",
+  },
+  "admin-setup": {
+    title: "Аккаунт администратора",
+    hint: "Доступ подтверждён. Задайте логин и пароль для технической панели.",
+    submit: "Создать аккаунт администратора",
+  },
+  login: {
+    title: "Вход в кабинет",
+    hint: "Введите логин и пароль от своей студии.",
+    submit: "Войти",
+  },
+};
+
+function readToken(token: string) {
+  try {
+    return decodeURIComponent(token);
+  } catch {
+    return token;
+  }
+}
+
 function SignIn({
   state,
   page,
   token,
   apply,
+  refresh,
   logout,
 }: {
   state: State;
   page: string;
   token?: string;
   apply: (s: State) => void;
+  refresh: () => Promise<boolean>;
   logout: () => void;
 }) {
-  const setup = !state.initialized && page === "setup" && !!token;
+  const setup = !state.initialized && page === "setup";
   const invite = page === "invite" && !!token && state.initialized;
-  const create = setup || invite;
+  const admin = !state.admin_initialized && page === "admin-setup";
+  const create = setup || invite || admin;
+  const action = setup
+    ? "setup"
+    : invite
+      ? "join"
+      : admin
+        ? "admin-setup"
+        : "login";
+  const copy = signInCopy[action];
   const { submit, error, busy } = useSubmit(async (form) => {
-    const result = await api(setup ? "setup" : invite ? "join" : "login", {
+    const result = await api(action, {
       ...Object.fromEntries(form),
-      ...(create ? { token } : {}),
+      ...((setup || invite) && token ? { token: readToken(token) } : {}),
     });
-    if (create) enterStudio();
+    if (create || page === "admin-setup" || page === "setup") enterStudio();
     apply(result);
   });
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -102,16 +147,13 @@ function SignIn({
         <div className="ui-entry-form">
           <div className="ui-entry-mobile">
             <Brand title={state.studio} />
+            {state.mascot && <Illustration />}
           </div>
-          {!state.initialized && !setup ? (
+          {state.me && (invite || admin) ? (
             <div className="ui-stack">
-              <LockKeyhole />
-              <h2>Студия готовится к открытию</h2>
-              <p>Для первичной настройки откройте личную ссылку владельца.</p>
-            </div>
-          ) : state.me && invite ? (
-            <div className="ui-stack">
-              <h2>Приглашение ученика</h2>
+              <h2>
+                {admin ? "Аккаунт администратора" : "Приглашение ученика"}
+              </h2>
               <p>
                 Вы вошли как <strong>{state.me.name}</strong>. Для создания
                 нового аккаунта выйдите или откройте приглашение в другом
@@ -124,27 +166,55 @@ function SignIn({
                 Вернуться в кабинет
               </a>
             </div>
+          ) : admin && !state.admin_setup?.approved ? (
+            <AdminAccess
+              request={state.admin_setup}
+              apply={apply}
+              refresh={refresh}
+            />
           ) : (
             <>
               <div className="ui-entry-head">
-                <h2>
-                  {setup
-                    ? "Настройка студии"
-                    : invite
-                      ? "Ваше приглашение"
-                      : "Вход в кабинет"}
-                </h2>
-                <p>
-                  {setup
-                    ? "Создайте аккаунт преподавателя."
-                    : invite
-                      ? "Задайте данные для входа в свой кабинет."
-                      : "Введите логин и пароль от своей студии."}
-                </p>
+                <h2>{copy.title}</h2>
+                <p>{copy.hint}</p>
+                {admin && state.admin_setup?.expires_at && (
+                  <p className="ui-sub">
+                    Завершите регистрацию до{" "}
+                    {new Date(state.admin_setup.expires_at).toLocaleString(
+                      "ru-RU",
+                      {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      },
+                    )}
+                    .
+                  </p>
+                )}
               </div>
-              <form className="ui-form" onSubmit={submit}>
+              <form
+                className="ui-form"
+                onSubmit={submit}
+                key={create ? page : "login"}
+              >
                 {setup && (
                   <>
+                    {!token && (
+                      <label>
+                        Код настройки
+                        <input
+                          name="token"
+                          type="password"
+                          required
+                          maxLength={256}
+                          autoComplete="off"
+                          spellCheck={false}
+                        />
+                        <small>
+                          Введите код владельца сервера или откройте личную
+                          ссылку для преподавателя.
+                        </small>
+                      </label>
+                    )}
                     <label>
                       Название студии
                       <input
@@ -180,25 +250,35 @@ function SignIn({
                   {create && <small>От 3 символов, без пробелов</small>}
                 </label>
                 <Password create={create} />
-                {create && <Timezone value={zone} />}
+                {(setup || invite) && <Timezone value={zone} />}
                 <Message error={error} />
                 <button className="ui-btn" disabled={busy} type="submit">
-                  {busy
-                    ? "Пожалуйста, подождите…"
-                    : setup
-                      ? "Создать студию"
-                      : invite
-                        ? "Создать аккаунт"
-                        : "Войти"}
+                  {busy ? "Пожалуйста, подождите…" : copy.submit}
                   <ArrowRight />
                 </button>
-                {invite && (
+                {create && (
                   <a href="#today" className="ui-link">
-                    Уже есть аккаунт? Войти
+                    {invite ? "Уже есть аккаунт? Войти" : "Вернуться ко входу"}
                   </a>
                 )}
               </form>
-              {!create && (
+              {!create && (!state.initialized || !state.admin_initialized) && (
+                <div className="ui-invite-note admin-setup-links">
+                  {!state.initialized && (
+                    <a className="ui-link" href="#setup">
+                      <School />
+                      Настроить студию
+                    </a>
+                  )}
+                  {!state.admin_initialized && (
+                    <a className="ui-link" href="#admin-setup">
+                      <ShieldCheck />
+                      Создать аккаунт администратора
+                    </a>
+                  )}
+                </div>
+              )}
+              {!create && state.initialized && (
                 <div className="ui-invite-note">
                   <LockKeyhole size={17} />
                   <span>Впервые здесь? Откройте ссылку от преподавателя.</span>
@@ -363,15 +443,21 @@ function App() {
     setState(data);
     setError("");
   }, []);
-  const refresh = useCallback(async () => {
+  const checkState = useCallback(async () => {
     const request = ++generation.current;
     try {
       const data = await api("state");
-      if (request === generation.current) apply(data);
+      if (request !== generation.current) return false;
+      apply(data);
+      return true;
     } catch (e) {
       if (request === generation.current) setError(errorText(e));
+      return false;
     }
   }, [apply]);
+  const refresh = useCallback(async () => {
+    await checkState();
+  }, [checkState]);
   useEffect(() => {
     refresh();
     const stopWatching = watchRoute(() => {
@@ -399,7 +485,7 @@ function App() {
   async function logout() {
     try {
       const fresh = await api("logout", {});
-      if (!route.startsWith("invite/")) enterStudio();
+      if (!["invite", "setup", "admin-setup"].includes(page)) enterStudio();
       apply(fresh);
       document.title = fresh.studio;
       notify("");
@@ -412,11 +498,26 @@ function App() {
     error ? null : (
       <Loading />
     )
-  ) : !state.me || page === "invite" ? (
+  ) : state.me?.admin ? (
+    <AdminPanel
+      key={state.me.id}
+      state={state as SignedIn}
+      accessLink={
+        (page === "setup" && !state.initialized) ||
+        (page === "invite" && !!token && state.initialized)
+      }
+      apply={apply}
+      logout={logout}
+      notify={notify}
+    />
+  ) : !state.me ||
+    (page === "invite" && !!token && state.initialized) ||
+    (page === "admin-setup" && !state.admin_initialized) ? (
     <SignIn
       key={route}
       state={state}
       apply={apply}
+      refresh={checkState}
       page={page}
       token={token}
       logout={logout}

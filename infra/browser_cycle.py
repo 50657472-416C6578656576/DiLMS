@@ -1,8 +1,10 @@
-"""Exercise the actual UI in independent teacher, student, and outsider browser contexts."""
+"""Exercise the actual UI in independent support, teacher and two student browser contexts."""
 
 import json
 import os
 import re
+import subprocess
+import sys
 from datetime import UTC, datetime
 
 from playwright.sync_api import expect, sync_playwright
@@ -113,10 +115,47 @@ def check_replaced_question(teacher, pupil, lid):
     pupil.unroute(room_url + "save/")
 
 
+def setup_support(browser):
+    admin = browser.new_page(viewport={"width": 390, "height": 850})
+    admin.goto(BASE)
+    expect(admin.get_by_role("heading", name="Вход в кабинет")).to_be_visible()
+    admin.get_by_role("link", name="Создать аккаунт администратора").click()
+    button(admin, "Запросить доступ").click()
+    code = admin.locator(".admin-request strong").inner_text()
+    subprocess.run([sys.executable, "apps/backend/manage.py", "approve_admin", code], check=True)
+    button(admin, "Проверить доступ").click()
+    admin.locator("[name=username]").fill("support")
+    admin.locator("[name=password]").fill("test-browser-support!")
+    button(admin, "Создать аккаунт администратора").click()
+    expect(admin.get_by_role("heading", name="Техническая панель")).to_be_visible()
+    button(admin, "Получить ссылку для преподавателя").click()
+    invite = admin.get_by_label("Ссылка для преподавателя", exact=True).input_value()
+    assert invite == BASE + "/#setup/" + os.environ["SETUP_TOKEN"]
+    return admin, invite.removeprefix(BASE)
+
+
+def check_support(admin, teacher, pupil, other, lid):
+    admin.reload()
+    expect(button(admin, "Получить ссылку для преподавателя")).to_have_count(0)
+    rows = admin.locator(".admin-accounts li")
+    expect(rows).to_have_count(3)
+    assert admin.request.get(BASE + f"/api/room/{lid}/").status == 404
+    assert admin.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+    expect(admin.get_by_text("English at work", exact=True)).to_have_count(0)
+    button(rows.filter(has_text="bob"), "Завершить сеансы").click()
+    button(admin.get_by_role("dialog"), "Завершить сеансы").click()
+    expect(admin.get_by_text("Сеансы завершены", exact=True)).to_be_visible()
+    assert other.request.get(BASE + "/api/state/").json()["me"] is None
+    for page in [admin, teacher, pupil]:
+        assert page.request.get(BASE + "/api/state/").json()["me"]
+
+
 def run(browser):
     teacher = browser.new_page(viewport={"width": 1360, "height": 850}, timezone_id="UTC")
-    assert not teacher.request.get(BASE + "/api/state/").json()["initialized"]
-    signup(teacher, "/#setup/" + os.environ["SETUP_TOKEN"], "teacher", True)
+    initial = teacher.request.get(BASE + "/api/state/").json()
+    assert not initial["initialized"] and not initial["admin_initialized"]
+    admin, teacher_path = setup_support(browser)
+    signup(teacher, teacher_path, "teacher", True)
     users = []
     for name in ("Anna", "Bob"):
         page = browser.new_page(viewport={"width": 390, "height": 850})
@@ -217,7 +256,10 @@ def run(browser):
     expect(teacher.get_by_text("A weekend away", exact=True)).to_be_visible()
     screenshot(teacher, "today")
     check_stale_lesson_form(teacher, lid)
-    print("Three roles, live answers, reload, reconnect, homework and retry passed")
+    check_support(admin, teacher, pupil, other, lid)
+    print(
+        "Technical support, three classroom users, live answers, reload, reconnect, homework and retry passed"
+    )
 
 
 if __name__ == "__main__":

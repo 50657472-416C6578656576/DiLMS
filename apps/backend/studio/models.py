@@ -120,3 +120,15 @@ class Snapshot(models.Model):
     block = models.ForeignKey(Block, on_delete=models.CASCADE, related_name="snapshots")
     created = models.DateTimeField(auto_now_add=True)
     payload = models.JSONField()
+
+
+class SupportAdmin(models.Model):
+    """The one technical account, independent of the teacher and the studio."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    user = models.OneToOneField(User, null=True, on_delete=models.PROTECT)
+    approved_digest = models.CharField(max_length=64, blank=True)
+    approved_until = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="one_support_admin")]
