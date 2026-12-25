@@ -36,7 +36,7 @@ import {
   range,
   shortDate,
   sortedLessons,
-  studentName,
+  StudentName,
   useStudio,
   week,
   weekday,
@@ -168,7 +168,7 @@ function Lessons({
                 <strong>{lesson.title}</strong>
                 <div className="ui-row ui-detail">
                   {teacher && showStudent && (
-                    <span>{studentName(state, lesson.student)}</span>
+                    <StudentName student={lesson.student} at={lesson.start} />
                   )}
                   <span className={"ui-status is-" + lesson.status}>
                     {lessonStatuses[lesson.status]}
@@ -225,7 +225,7 @@ function Lessons({
 }
 function Tasks({ items }: { items: Task[] }) {
   const { state, today } = useStudio();
-  const lessons = new Map(state.lessons.map((l) => [l.id, l.title]));
+  const lessons = new Map(state.lessons.map((l) => [l.id, l]));
   return (
     <div className="ui-list">
       {[...items]
@@ -238,8 +238,16 @@ function Tasks({ items }: { items: Task[] }) {
           >
             <div className="ui-row-body">
               <div className="ui-detail">
-                {state.me.teacher ? studentName(state, t.student) + " · " : ""}
-                {lessons.get(t.lesson)}
+                {state.me.teacher && (
+                  <>
+                    <StudentName
+                      student={t.student}
+                      at={lessons.get(t.lesson)?.start}
+                    />{" "}
+                    ·{" "}
+                  </>
+                )}
+                {lessons.get(t.lesson)?.title}
               </div>
               <strong className="ui-clamp">{t.prompt}</strong>
               {state.me.teacher && t.first_answer && (
@@ -297,7 +305,11 @@ function Hero({ lesson }: { lesson?: Lesson }) {
             </div>
             <h2>{lesson.title}</h2>
             <div className="ui-row ui-hero-details">
-              {teacher && <strong>{studentName(state, lesson.student)}</strong>}
+              {teacher && (
+                <strong>
+                  <StudentName student={lesson.student} at={lesson.start} />
+                </strong>
+              )}
               <span className="ui-row">
                 <Clock3 />
                 {shortDate(day, today)}, {range(lesson, timezone)}
@@ -522,7 +534,9 @@ export function Students() {
                   <Avatar name={s.name} />
                   <div className="ui-row-body">
                     <div className="ui-row">
-                      <strong>{s.name}</strong>
+                      <strong>
+                        <StudentName student={s} />
+                      </strong>
                       {s.level && <span className="ui-level">{s.level}</span>}
                       {!!s.phrase_requests && !archived && (
                         <span className="ui-level">
@@ -584,7 +598,7 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
         Ученики
       </a>
       <Heading
-        title={student.name}
+        title={<StudentName student={student} />}
         kicker={[
           student.archived ? "В архиве" : "",
           student.level,

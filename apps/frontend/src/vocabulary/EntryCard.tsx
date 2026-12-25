@@ -1,7 +1,13 @@
 import { BookOpen, Check, Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import { Message, useSubmit } from "../studio";
 import type { Lesson } from "../types";
-import { ExampleFields, WordFields, examplesData, wordData } from "./Fields";
+import {
+  DefinitionField,
+  ExampleFields,
+  WordFields,
+  examplesData,
+  wordData,
+} from "./Fields";
 import type {
   Action,
   Draft,
@@ -42,6 +48,17 @@ export function Examples({ values, all }: { values: string[]; all?: boolean }) {
   );
 }
 
+export function Definition({ value }: { value: string }) {
+  return (
+    <div className="voc-definition">
+      <span className="ui-detail" lang="ru">
+        Определение
+      </span>
+      <p lang="en">{value}</p>
+    </div>
+  );
+}
+
 function EditForm({
   entry,
   editor,
@@ -50,10 +67,20 @@ function EditForm({
   save,
   missing,
   archived,
+  teacher,
 }: Props & { editor: Editor }) {
   const { action, original, draft } = editor;
   const stale = entry.revision !== original.revision;
   const examples = examplesData(draft);
+  const definition = draft.definition?.trim() ?? "";
+  const definitionEdited = definition !== (original.definition ?? "");
+  const definitionSaved =
+    action === "definition" &&
+    stale &&
+    definitionEdited &&
+    definition === entry.definition &&
+    entry.term === original.term &&
+    entry.translation === original.translation;
   const examplesChanged =
     action === "examples" &&
     JSON.stringify(entry.examples) !== JSON.stringify(original.examples);
@@ -74,7 +101,9 @@ function EditForm({
       ? !!draft.term.trim()
       : action === "examples"
         ? examples.length > 0 || original.examples.length > 0
-        : true);
+        : action === "definition"
+          ? definitionEdited
+          : !entry.examples.length && !entry.definition);
   const form = useSubmit(async () => {
     if (!canSave) return;
     await save(action, {
@@ -84,7 +113,9 @@ function EditForm({
         ? wordData(draft)
         : action === "examples"
           ? { examples }
-          : {}),
+          : action === "definition"
+            ? { definition }
+            : {}),
     });
     change();
   });
@@ -99,6 +130,8 @@ function EditForm({
       if (draft[key] === original[key]) next[key] = entry[key];
     }
     if (canMerge) next.examples = [...examples, ...appended];
+    if (action === "definition" && !definitionEdited)
+      next.definition = entry.definition ?? "";
     form.clearError();
     change({ ...editor, original: entry, draft: next });
   }
@@ -112,7 +145,19 @@ function EditForm({
         {action === "edit" ? (
           <WordFields draft={draft} update={update} focus readOnly={archived} />
         ) : action === "examples" ? (
-          <ExampleFields draft={draft} update={update} focus />
+          <ExampleFields
+            draft={draft}
+            update={update}
+            focus
+            readOnly={archived}
+          />
+        ) : action === "definition" ? (
+          <DefinitionField
+            draft={draft}
+            update={update}
+            teacher={teacher}
+            readOnly={archived}
+          />
         ) : (
           !missing && <p>Удалить слово «{original.term}» из словаря?</p>
         )}
@@ -121,6 +166,8 @@ function EditForm({
         <p role="alert" className="ui-error">
           Запись удалили или скрыли. Скопируйте свой текст перед закрытием.
         </p>
+      ) : definitionSaved ? (
+        <p role="status">Это определение уже сохранено.</p>
       ) : stale ? (
         <div className="voc-conflict" role="alert">
           <strong>Запись изменилась в другом окне.</strong>
@@ -139,6 +186,21 @@ function EditForm({
                   .filter(Boolean)
                   .join(" · ")}
               </p>
+              {entry.definition ? (
+                <Definition value={entry.definition} />
+              ) : action === "definition" ? (
+                <p>Определения пока нет.</p>
+              ) : null}
+              {action === "definition" &&
+                definitionEdited &&
+                (entry.definition ?? "") !== (original.definition ?? "") &&
+                (entry.definition ?? "") !== definition && (
+                  <p>
+                    Определение изменилось в другом окне. При сохранении ваш
+                    текст заменит его. Перенесите в форму всё, что хотите
+                    оставить.
+                  </p>
+                )}
               {(action === "examples" || entry.examples.length > 0) &&
                 (entry.examples.length ? (
                   <Examples values={entry.examples} all />
@@ -166,6 +228,12 @@ function EditForm({
         original.examples.length > 0 && (
           <p className="ui-sub">При сохранении все примеры будут удалены.</p>
         )}
+      {!definitionSaved &&
+        action === "definition" &&
+        !definition &&
+        original.definition && (
+          <p className="ui-sub">При сохранении определение будет удалено.</p>
+        )}
       <div className="ui-row">
         <button
           type="submit"
@@ -177,7 +245,9 @@ function EditForm({
             ? "Удалить"
             : action === "examples"
               ? "Сохранить примеры"
-              : "Сохранить изменения"}
+              : action === "definition"
+                ? "Сохранить определение"
+                : "Сохранить изменения"}
         </button>
         <button
           type="button"
@@ -185,7 +255,7 @@ function EditForm({
           disabled={busy}
           onClick={() => change()}
         >
-          Отмена
+          {definitionSaved ? "Закрыть" : "Отмена"}
         </button>
       </div>
     </form>
@@ -201,6 +271,7 @@ export default function EntryCard(props: Props) {
       original: entry,
       draft: {
         ...wordData(entry),
+        definition: entry.definition ?? "",
         examples:
           action === "examples" && !entry.examples.length
             ? [""]
@@ -229,7 +300,7 @@ export default function EntryCard(props: Props) {
                 >
                   <Pencil aria-hidden />
                 </button>
-                {mine && !entry.examples.length && (
+                {mine && !entry.examples.length && !entry.definition && (
                   <button
                     type="button"
                     className="ui-icon"
@@ -277,27 +348,48 @@ export default function EntryCard(props: Props) {
         <EditForm {...props} editor={editor} />
       ) : (
         <div className="voc-practice">
+          {entry.definition && <Definition value={entry.definition} />}
           {entry.examples.length > 0 && (
             <Examples values={entry.examples} all={searching} />
           )}
-          {teacher ? (
-            !entry.examples.length && (
-              <span className="ui-sub">Пока без примеров</span>
-            )
-          ) : (
-            <button
-              type="button"
-              className="ui-link"
-              disabled={busy}
-              onClick={() => start("examples")}
-            >
-              {entry.examples.length ? (
-                <Pencil aria-hidden />
-              ) : (
-                <Plus aria-hidden />
+          {teacher && !entry.examples.length && !entry.definition && (
+            <span className="ui-sub">Пока без примеров</span>
+          )}
+          {!props.archived && (
+            <div className="ui-row voc-practice-actions">
+              {!teacher && (
+                <button
+                  type="button"
+                  className="ui-link"
+                  disabled={busy}
+                  onClick={() => start("examples")}
+                >
+                  {entry.examples.length ? (
+                    <Pencil aria-hidden />
+                  ) : (
+                    <Plus aria-hidden />
+                  )}
+                  {entry.examples.length
+                    ? "Изменить примеры"
+                    : "Добавить пример"}
+                </button>
               )}
-              {entry.examples.length ? "Изменить примеры" : "Добавить пример"}
-            </button>
+              <button
+                type="button"
+                className="ui-link"
+                disabled={busy}
+                onClick={() => start("definition")}
+              >
+                {entry.definition ? (
+                  <Pencil aria-hidden />
+                ) : (
+                  <Plus aria-hidden />
+                )}
+                {entry.definition
+                  ? "Изменить определение"
+                  : "Добавить определение"}
+              </button>
+            </div>
           )}
         </div>
       )}

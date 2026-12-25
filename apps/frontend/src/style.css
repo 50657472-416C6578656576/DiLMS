@@ -432,6 +432,34 @@ a.ui-link {
 .ui-hero-details strong {
   color: #fff;
 }
+.ui-person {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ui-time-difference {
+  display: inline-block;
+  vertical-align: middle;
+  white-space: nowrap;
+  margin-inline-start: 2px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: #516960;
+  background: #edf2ef;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.ui-heading h1 .ui-time-difference {
+  font-size: 14px;
+  vertical-align: 0.18em;
+}
+.ui-hero .ui-time-difference {
+  background: #ffffff19;
+  color: #d3ecdf;
+}
 .ui-hero .studio-art {
   flex: none;
   width: min(36%, 330px);

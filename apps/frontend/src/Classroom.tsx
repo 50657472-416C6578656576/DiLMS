@@ -15,7 +15,14 @@ import {
   Video,
 } from "lucide-react";
 import type { State } from "./types";
-import { Modal, useStudio, range, lessonStatuses, zoneLabel } from "./studio";
+import {
+  Modal,
+  StudentName,
+  useStudio,
+  range,
+  lessonStatuses,
+  zoneLabel,
+} from "./studio";
 import { useUnsavedChanges } from "./navigation";
 import { Missing } from "./Pages";
 import { useRoom } from "./classroom/useRoom";
@@ -147,6 +154,11 @@ function LessonRoom({
       </div>
     );
   const { lesson } = room;
+  const pupilName = student ? (
+    <StudentName student={student} at={lesson.start} />
+  ) : (
+    room.student
+  );
   return (
     <div className={"classroom " + (!teacher || home ? "cr-reading" : "")}>
       {dictionary}
@@ -159,7 +171,7 @@ function LessonRoom({
         ) : (
           <a className="cr-muted cr-row" href={back}>
             <ArrowLeft size={16} />
-            {home ? "К работам" : teacher ? room.student : "Все уроки"}
+            {home ? "К работам" : teacher ? pupilName : "Все уроки"}
           </a>
         )}
         <div className="cr-row cr-muted" role="status">
@@ -185,7 +197,7 @@ function LessonRoom({
         <div>
           {home && (
             <div className="cr-overline">
-              Домашняя работа{teacher && " · " + room.student}
+              Домашняя работа{teacher && <> · {pupilName}</>}
             </div>
           )}
           <h1>{lesson.title}</h1>

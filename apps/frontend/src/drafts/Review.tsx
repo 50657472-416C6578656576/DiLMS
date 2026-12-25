@@ -8,7 +8,7 @@ import {
   localTime,
   Message,
   sortedLessons,
-  studentName,
+  studentOption,
   useSubmit,
   type SignedIn,
 } from "../studio";
@@ -243,7 +243,7 @@ function Destination({
       year: "numeric",
     });
     return [
-      studentName(state, l.student),
+      studentOption(state, l.student, l.start),
       date + " " + localTime(l.start, zone),
       l.title,
     ].join(" · ");

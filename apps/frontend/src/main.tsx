@@ -36,6 +36,7 @@ import {
   Message,
   Password,
   Studio,
+  StudentName,
   Timezone,
   dayKey,
   errorText,
@@ -408,7 +409,7 @@ function Shell({
           )}
           <Heading
             title="Словарь"
-            kicker={teacher ? student.name : undefined}
+            kicker={teacher ? <StudentName student={student} /> : undefined}
           />
           <Suspense fallback={<p role="status">Загружаем словарь…</p>}>
             <Vocabulary

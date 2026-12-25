@@ -304,11 +304,17 @@ class Vocabulary(TestCase):
                 "lesson_id": None,
                 "visible_to_student": True,
                 "examples": [],
+                "definition": "",
             },
         )
-        second = self.post(self.pupil, "add", {"term": "gate", "examples": [" Gate 15. "]})["entry"]
+        second = self.post(
+            self.pupil,
+            "add",
+            {"term": "gate", "examples": [" Gate 15. "], "definition": "  A place to board a plane.  "},
+        )["entry"]
         self.assertEqual(second["author"], "student")
         self.assertEqual(second["examples"], ["Gate 15."])
+        self.assertEqual(second["definition"], "A place to board a plane.")
         examples = ["When do I check in?", "We checked in late."]
         update = identity(first) | {"examples": examples}
         self.post(self.client, "add", {"term": "room", "examples": examples}, 403)
@@ -319,6 +325,39 @@ class Vocabulary(TestCase):
             self.assertEqual(
                 browser.get(self.url).json(), {"entries": [second, changed], "requests": []}
             )
+
+    def test_pupil_can_update_teacher_definition_and_older_clients_preserve_it(self):
+        fields = {"term": "flight", "translation": "рейс", "topic": "Travel"}
+        word = self.post(self.client, "add", fields | {"definition": "  A trip by air.  "})["entry"]
+        self.assertEqual(word["definition"], "A trip by air.")
+        update = identity(word) | {"definition": "  A journey by plane.  "}
+        self.post(self.client, "examples", update | {"examples": []}, 403)
+        defined = self.post(self.pupil, "definition", update)["entry"]
+        self.assertEqual(defined, word | {"definition": "A journey by plane.", "revision": 1})
+        self.assertEqual(self.client.get(self.url).json()["entries"], [defined])
+        self.post(self.pupil, "examples", update | {"examples": [], "definition": ""}, 409)
+        self.post(self.client, "edit", identity(defined) | fields | {"definition": ""}, 400)
+        edited = self.post(self.client, "edit", identity(defined) | fields | {"topic": "Trips"})["entry"]
+        self.assertEqual(edited["definition"], defined["definition"])
+        legacy = self.post(self.pupil, "examples", identity(edited) | {"examples": ["My flight."]})[
+            "entry"
+        ]
+        self.assertEqual(legacy["definition"], defined["definition"])
+        self.assertEqual(self.client.get(self.url).json()["entries"], [legacy])
+
+    def test_teacher_can_edit_and_clear_pupil_definition_but_never_the_examples(self):
+        data = {"term": "go", "definition": "To move.", "examples": ["We go by train."]}
+        word = self.post(self.pupil, "add", data)["entry"]
+        update = identity(word) | {"definition": "To travel to a place."}
+        self.post(self.client, "definition", update | {"examples": []}, 400)
+        self.post(self.client, "examples", update | {"examples": []}, 403)
+        changed = self.post(self.client, "definition", update)["entry"]
+        self.assertEqual(changed, word | {"definition": update["definition"], "revision": 1})
+        self.post(self.pupil, "definition", update, 409)
+        self.post(self.client, "definition", update, 409)
+        cleared = self.post(self.client, "definition", identity(changed) | {"definition": "  "})["entry"]
+        self.assertEqual(cleared, word | {"definition": "", "revision": 2})
+        self.assertEqual(self.pupil.get(self.url).json()["entries"], [cleared])
 
     def test_owner_edits_preserve_examples_and_protect_against_lost_updates(self):
         meeting = lesson(self.student)
@@ -340,13 +379,20 @@ class Vocabulary(TestCase):
         teacher_entry = self.post(self.client, "add", {"term": "land"})["entry"]
         self.post(self.pupil, "edit", identity(teacher_entry) | fields, 403)
 
-    def test_removal_requires_authorship_and_no_examples(self):
+    def test_removal_requires_authorship_and_no_definition_or_examples(self):
         for author, other, term in ((self.client, self.pupil, "go"), (self.pupil, self.client, "walk")):
             row = self.post(author, "add", {"term": term})["entry"]
             self.post(other, "remove", identity(row), 403)
             row = self.post(self.pupil, "examples", identity(row) | {"examples": ["Let's go."]})["entry"]
             self.post(author, "remove", identity(row), 403)
-            row = self.post(self.pupil, "examples", identity(row) | {"examples": []})["entry"]
+            row = self.post(
+                self.pupil, "examples", identity(row) | {"examples": [], "definition": "To move."}
+            )["entry"]
+            self.post(author, "remove", identity(row), 403)
+            row = self.post(
+                self.pupil, "examples", identity(row) | {"examples": [], "definition": "  "}
+            )["entry"]
+            self.assertEqual(row["definition"], "")
             self.assertEqual(self.post(author, "remove", identity(row)), {"ok": True})
         self.assertEqual(self.client.get(self.url).json()["entries"], [])
 
@@ -368,8 +414,12 @@ class Vocabulary(TestCase):
         entry = self.post(self.client, "add", data)["entry"]
         self.assertEqual(self.pupil.get(self.url).json(), {"entries": [], "requests": []})
         self.assertEqual(self.client.get(self.url).json()["entries"], [entry])
-        update = identity(entry) | {"examples": ["Airfare is expensive."]}
+        update = identity(entry) | {
+            "examples": ["Airfare is expensive."],
+            "definition": "A flight price.",
+        }
         self.post(self.pupil, "examples", update, 404)
+        self.post(self.pupil, "definition", identity(entry) | {"definition": "Hidden edit"}, 404)
         hidden.material.published = True
         hidden.material.save()
         self.assertEqual(
@@ -466,7 +516,10 @@ class Vocabulary(TestCase):
         entry = self.post(self.client, "add", data, student=self.other)["entry"]
         self.assertEqual(self.pupil.get(f"/api/vocabulary/{self.other.pk}/").status_code, 404)
         self.post(self.pupil, "add", {"term": "seat"}, 404, student=self.other)
-        self.post(self.pupil, "examples", identity(entry) | {"examples": ["Private"]}, 404)
+        self.post(
+            self.pupil, "examples", identity(entry) | {"examples": [], "definition": "Private"}, 404
+        )
+        self.post(self.pupil, "definition", identity(entry) | {"definition": "Private"}, 404)
         self.post(self.client, "remove", identity(entry), 404)
 
     def test_archive_is_read_only_for_teacher_and_inaccessible_to_pupil(self):
@@ -476,6 +529,7 @@ class Vocabulary(TestCase):
         self.assertEqual(self.client.get(self.url).json()["entries"], [entry])
         self.assertEqual(self.pupil.get(self.url).status_code, 404)
         self.post(self.pupil, "examples", identity(entry) | {"examples": ["A ticket."]}, 404)
+        self.post(self.client, "definition", identity(entry) | {"definition": "Archived edit"}, 403)
         self.post(self.client, "remove", identity(entry), 403)
         self.post(self.client, "add", {"term": "flight"}, 403)
 
@@ -485,6 +539,7 @@ class Vocabulary(TestCase):
             "translation": "b" * 500,
             "topic": "c" * 80,
             "examples": ["d" * 1000] * 20,
+            "definition": "e" * 2000,
         }
         for field, value in (
             ("term", "  "),
@@ -498,10 +553,21 @@ class Vocabulary(TestCase):
             ("examples", "single"),
             ("examples", ["d"] * 21),
             ("examples", ["d" * 1001]),
+            ("definition", "e" * 2001),
+            ("definition", None),
+            ("definition", "bad\x00text"),
         ):
             with self.subTest(field=field):
                 self.post(self.pupil, "add", full | {field: value}, 400)
         entry = self.post(self.pupil, "add", full)["entry"]
+        self.assertEqual(entry["definition"], full["definition"])
+        self.post(self.client, "definition", identity(entry), 400)
+        for invalid in ("e" * 2001, None, "bad\x00text"):
+            self.post(self.client, "definition", identity(entry) | {"definition": invalid}, 400)
+        self.post(self.pupil, "examples", identity(entry) | {"definition": ""}, 400)
+        self.post(
+            self.pupil, "examples", identity(entry) | {"examples": [], "definition": "e" * 2001}, 400
+        )
         self.post(self.pupil, "examples", identity(entry) | {"examples": ["ok", ""]}, 400)
         self.assertEqual(self.client.get(self.url).json()["entries"], [entry])
 
@@ -515,7 +581,16 @@ class Vocabulary(TestCase):
         browser.force_login(self.teacher)
         self.post(browser, "add", {"term": "travel"}, 403)
         meeting = lesson(self.student)
-        self.post(self.pupil, "add", {"term": "compass", **link(meeting), "examples": ["North"]})
+        self.post(
+            self.pupil,
+            "add",
+            {
+                "term": "compass",
+                **link(meeting),
+                "examples": ["North"],
+                "definition": "Private definition",
+            },
+        )
         self.post(self.pupil, "ask", {"phrase": "private-question", **link(meeting)})
         _, token = issue_connection(
             self.teacher, "Test", True, resource="http://testserver/mcp", read_answers=True
@@ -534,4 +609,5 @@ class Vocabulary(TestCase):
             )
             self.assertNotContains(response, "compass", status_code=status)
             self.assertNotContains(response, "North", status_code=status)
+            self.assertNotContains(response, "Private definition", status_code=status)
             self.assertNotContains(response, "private-question", status_code=status)

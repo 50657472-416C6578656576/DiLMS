@@ -13,7 +13,13 @@ import {
 import EntryCard from "./EntryCard";
 import PhraseRequests from "./PhraseRequests";
 import ReviewCards from "./ReviewCards";
-import { ExampleFields, WordFields, examplesData, wordData } from "./Fields";
+import {
+  DefinitionField,
+  ExampleFields,
+  WordFields,
+  examplesData,
+  wordData,
+} from "./Fields";
 import "./style.css";
 
 type LessonVersion = Pick<Lesson, "id" | "title" | "revision">;
@@ -46,6 +52,7 @@ const hasInput = (draft: Draft) =>
     draft.term ||
     draft.topic ||
     draft.translation ||
+    draft.definition ||
     draft.examples.some(Boolean),
   );
 const normalized = (text: string) =>
@@ -53,6 +60,8 @@ const normalized = (text: string) =>
 
 function isChanged(editor: Editor) {
   const { action, original, draft } = editor;
+  if (action === "definition")
+    return (draft.definition?.trim() ?? "") !== (original.definition ?? "");
   if (action === "examples")
     return (
       JSON.stringify(examplesData(draft)) !== JSON.stringify(original.examples)
@@ -85,7 +94,8 @@ function Dictionary({
   const [target, setTarget] = useState<LessonVersion | null>();
   const [editor, setEditor] = useState<Editor>();
   const [query, setQuery] = useState("");
-  const [without, setWithout] = useState(false);
+  const [withoutExamples, setWithoutExamples] = useState(false);
+  const [withoutDefinition, setWithoutDefinition] = useState(false);
   const [filter, setFilter] = useState("");
   const [notice, setNotice] = useState("");
   const [requestDirty, setRequestDirty] = useState(false);
@@ -136,14 +146,21 @@ function Dictionary({
   if (activeFilter)
     lessonIds.add(activeFilter === "null" ? null : Number(activeFilter));
   const text = normalized(query);
-  const filtered = Boolean(text || without || activeFilter);
+  const filtered = Boolean(
+    text || withoutExamples || withoutDefinition || activeFilter,
+  );
   const matches = (entry: Entry) =>
     (!activeFilter || activeFilter === String(entry.lesson_id)) &&
-    (!without || !entry.examples.length) &&
+    (!withoutExamples || !entry.examples.length) &&
+    (!withoutDefinition || !entry.definition) &&
     (!text ||
-      [entry.term, entry.translation, entry.topic, ...entry.examples].some(
-        (s) => normalized(s).includes(text),
-      ));
+      [
+        entry.term,
+        entry.translation,
+        entry.topic,
+        entry.definition ?? "",
+        ...entry.examples,
+      ].some((s) => normalized(s).includes(text)));
   const results = all.filter(matches);
   // An active form must survive searching, live edits and remote deletions.
   const open = editor && all.find((e) => e.id === editor.original.id);
@@ -151,7 +168,8 @@ function Dictionary({
   const shown = pinned ? [open ?? editor.original, ...results] : results;
   function reset() {
     setQuery("");
-    setWithout(false);
+    setWithoutExamples(false);
+    setWithoutDefinition(false);
     setFilter("");
   }
   function change(next?: Editor) {
@@ -175,6 +193,9 @@ function Dictionary({
         ...wordData(draft),
         lesson_id: target?.id ?? null,
         lesson_revision: target?.revision,
+        ...(draft.definition?.trim() && {
+          definition: draft.definition.trim(),
+        }),
         ...(!teacher && { examples: examplesData(draft) }),
       });
     } catch (e) {
@@ -255,7 +276,21 @@ function Dictionary({
               focus={compact && teacher}
               readOnly={archived}
             />
-            {!teacher && <ExampleFields draft={draft} update={update} />}
+            <div className="ui-row voc-add-extras">
+              {!teacher && (
+                <ExampleFields
+                  draft={draft}
+                  update={update}
+                  readOnly={archived}
+                />
+              )}
+              <DefinitionField
+                draft={draft}
+                update={update}
+                teacher={teacher}
+                readOnly={archived}
+              />
+            </div>
           </fieldset>
           {changed && !busy ? (
             <div className="voc-conflict" role="alert">
@@ -364,14 +399,24 @@ function Dictionary({
               })}
             </select>
           </label>
-          <label className="ui-check">
-            <input
-              type="checkbox"
-              checked={without}
-              onChange={(e) => setWithout(e.target.checked)}
-            />
-            Без примеров
-          </label>
+          <div className="voc-toggles">
+            <label className="ui-check">
+              <input
+                type="checkbox"
+                checked={withoutExamples}
+                onChange={(e) => setWithoutExamples(e.target.checked)}
+              />
+              Без примеров
+            </label>
+            <label className="ui-check">
+              <input
+                type="checkbox"
+                checked={withoutDefinition}
+                onChange={(e) => setWithoutDefinition(e.target.checked)}
+              />
+              Без определения
+            </label>
+          </div>
         </div>
         {!compact && (
           <ReviewCards
@@ -400,7 +445,7 @@ function Dictionary({
                 ? "Измените запрос или сбросьте фильтры."
                 : teacher
                   ? "Добавляйте слова вместе с учеником. Здесь вы увидите его примеры."
-                  : "Добавляйте слова и свои примеры. Их увидит преподаватель."}
+                  : "Добавляйте слова, определения и примеры. Их увидит преподаватель."}
             </p>
           </div>
         ) : (

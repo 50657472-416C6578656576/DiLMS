@@ -11,6 +11,7 @@ export type Entry = {
   lesson_id: number | null;
   visible_to_student: boolean;
   author: "teacher" | "student";
+  definition: string;
   examples: string[];
   review?: {
     due_on: string;
@@ -26,10 +27,20 @@ export type PhraseRequest = {
   lesson_revision: number | null;
   visible_to_student: boolean;
 };
-export type Draft = Pick<Entry, "term" | "translation" | "topic" | "examples">;
-export type Action = "edit" | "examples" | "remove";
+export type Draft = Pick<
+  Entry,
+  "term" | "translation" | "topic" | "examples"
+> & {
+  // An absent definition keeps the optional input collapsed. An empty string clears it.
+  definition?: string;
+};
+export type Action = "edit" | "examples" | "definition" | "remove";
 type WriteAction = Action | "add" | "ask" | "resolve" | "withdraw" | "review";
-export type Editor = { action: Action; original: Entry; draft: Draft };
+export type Editor = {
+  action: Action;
+  original: Entry;
+  draft: Draft;
+};
 
 export function useVocabulary(studentId: number, inLesson: boolean) {
   const path = "vocabulary/" + studentId;

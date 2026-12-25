@@ -11,11 +11,14 @@ import {
 import { api } from "./api";
 import { ChangePassword } from "./ChangePassword";
 import { SloganField } from "./Slogan";
+import { lessonInstant, timeDifference } from "./timeDifference";
 import {
   FormActions,
   Heading,
   Message,
   Modal,
+  StudentName,
+  studentOption,
   Timezone,
   dateLabel,
   dates,
@@ -74,9 +77,13 @@ function Duration({ value }: { value: number }) {
 }
 function StudentSelect({
   student,
+  at,
+  zone,
   onChange,
 }: {
   student: number;
+  at?: number;
+  zone: string;
   onChange?: (id: number) => void;
 }) {
   const { state } = useStudio();
@@ -99,7 +106,7 @@ function StudentSelect({
         )}
         {active.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.name}
+            {studentOption(state, s, at, zone)}
           </option>
         ))}
       </select>
@@ -222,7 +229,10 @@ function Invite({ student, token }: { student: Student; token?: string }) {
     <Modal title="Приглашение ученика" onClose={cancel}>
       <div className="ui-form">
         <p>
-          Профиль <strong>{student.name}</strong>
+          Профиль{" "}
+          <strong>
+            <StudentName student={student} />
+          </strong>
         </p>
         {url ? (
           <>
@@ -307,10 +317,13 @@ function Archive({ student }: { student: Student }) {
       onClose={cancel}
     >
       <form className="ui-form" onSubmit={submit}>
+        <strong>
+          <StudentName student={student} />
+        </strong>
         <p>
           {student.archived
-            ? `Профиль «${student.name}» снова станет активным. Отменённые занятия нужно будет запланировать заново.`
-            : `Ученик «${student.name}» потеряет доступ к кабинету. Все будущие запланированные занятия будут отменены и не восстановятся автоматически. История, работы и заметки сохранятся.`}
+            ? "Профиль снова станет активным. Отменённые занятия нужно будет запланировать заново."
+            : "Ученик потеряет доступ к кабинету. Все будущие запланированные занятия будут отменены и не восстановятся автоматически. История, работы и заметки сохранятся."}
         </p>
         <FormActions busy={busy} error={error} onCancel={cancel}>
           {student.archived ? "Восстановить" : "В архив"}
@@ -330,7 +343,12 @@ function LessonForm({
 }) {
   const { state, open, save, notify, today } = useStudio();
   const [zone] = useState(state.me.timezone);
-  const [defaultDay] = useState(date || today);
+  const [day, setDay] = useState(() =>
+    lesson ? dayKey(lesson.start, zone) : date || today,
+  );
+  const [time, setTime] = useState(() =>
+    lesson ? localTime(lesson.start, zone) : "12:00",
+  );
   const [studentId, setStudent] = useState(
     () =>
       lesson?.student ?? student ?? state.students.find((s) => !s.archived)!.id,
@@ -361,6 +379,8 @@ function LessonForm({
       <form className="ui-form" onSubmit={submit}>
         <StudentSelect
           student={studentId}
+          zone={zone}
+          at={lessonInstant(day, time, zone)}
           onChange={lesson ? undefined : setStudent}
         />
         <label>
@@ -381,7 +401,8 @@ function LessonForm({
             max="2100-12-31"
             name="date"
             required
-            defaultValue={lesson ? dayKey(lesson.start, zone) : defaultDay}
+            value={day}
+            onChange={(event) => setDay(event.target.value)}
           />
         </label>
         <div className="ui-pair">
@@ -391,7 +412,8 @@ function LessonForm({
               type="time"
               required
               name="time"
-              defaultValue={lesson ? localTime(lesson.start, zone) : "12:00"}
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
             />
           </label>
           <Duration value={lesson?.duration ?? state.duration} />
@@ -431,6 +453,7 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
     student ?? state.students.find((s) => !s.archived)!.id,
   );
   const [period, setPeriod] = useState(month || today.slice(0, 7));
+  const [time, setTime] = useState("12:00");
   const [weekdays, select] = useState<number[]>([]);
   const [topics, setTopics] = useState<Record<string, string>>({});
   const topicKey = (date: string) => studentId + "/" + date;
@@ -440,6 +463,15 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
   const planned = /^(20[0-9]{2}|2100)-(0[1-9]|1[0-2])$/.test(period)
     ? dates(period).filter((day) => weekdays.includes(weekday(day)))
     : [];
+  const pupil = state.students.find((s) => s.id === studentId);
+  const meetings = planned.map((day) => lessonInstant(day, time, zone));
+  const differences = pupil
+    ? meetings.map((at) => timeDifference(pupil.timezone, zone, at)?.label)
+    : [];
+  const showDifferences = new Set(differences.filter(Boolean)).size > 1;
+  const invalidDate =
+    time && planned.find((_, i) => !Number.isFinite(meetings[i]));
+
   const { submit, error, busy } = useSubmit(async (form) => {
     await save("plan", {
       student: studentId,
@@ -468,7 +500,12 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
   return (
     <Modal title="План на месяц" onClose={cancel}>
       <form className="ui-form" onSubmit={submit}>
-        <StudentSelect student={studentId} onChange={setStudent} />
+        <StudentSelect
+          student={studentId}
+          onChange={setStudent}
+          zone={zone}
+          at={meetings[0]}
+        />
         <label>
           Месяц
           <input
@@ -515,11 +552,34 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
             <div className="ui-pair">
               <label>
                 Начало
-                <input type="time" required name="time" defaultValue="12:00" />
+                <input
+                  type="time"
+                  required
+                  name="time"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
               </label>
               <Duration value={state.duration} />
             </div>
-            <p className="ui-sub ui-help">Ваш часовой пояс · {zone}</p>
+            <p className="ui-sub ui-help">
+              Ваш часовой пояс · {zone}
+              {invalidDate ? (
+                <>
+                  <br />
+                  Проверьте время на {dateLabel(invalidDate)}. При переводе
+                  часов выберите другое время начала.
+                </>
+              ) : (
+                showDifferences && (
+                  <>
+                    <br />
+                    Разница во времени меняется в течение месяца. У имени
+                    показана разница на первое занятие, у дат — на каждое.
+                  </>
+                )
+              )}
+            </p>
             <div className="ui-between">
               <strong>{monthLabel(period)}</strong>
               <span>Занятий · {planned.length}</span>
@@ -533,6 +593,11 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
                 <label key={date}>
                   <span>
                     {dateLabel(date, { day: "2-digit", weekday: "short" })}
+                    {showDifferences && differences[i] && (
+                      <small className="ui-time-difference">
+                        {differences[i]}
+                      </small>
+                    )}
                   </span>
                   <input
                     value={topics[topicKey(date)] || ""}

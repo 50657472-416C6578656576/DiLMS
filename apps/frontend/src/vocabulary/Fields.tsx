@@ -52,7 +52,50 @@ export function WordFields({ draft, update, focus, readOnly }: Props) {
   );
 }
 
-export function ExampleFields({ draft, update, focus }: Props) {
+export function DefinitionField({
+  draft,
+  update,
+  readOnly,
+  teacher,
+}: Props & { teacher: boolean }) {
+  if (draft.definition === undefined)
+    return readOnly ? null : (
+      <button
+        type="button"
+        className="ui-link"
+        onClick={() => update({ ...draft, definition: "" })}
+      >
+        <Plus aria-hidden />
+        Добавить определение
+      </button>
+    );
+  return (
+    <div className="voc-definition-input">
+      <label>
+        Определение на английском
+        <textarea
+          autoFocus={!readOnly}
+          name="definition"
+          lang="en"
+          rows={3}
+          maxLength={2000}
+          readOnly={readOnly}
+          placeholder="To reach the same level as someone else."
+          value={draft.definition}
+          onChange={(e) => update({ ...draft, definition: e.target.value })}
+        />
+      </label>
+      {!teacher && (
+        <small>
+          Попробуйте объяснить значение своими словами. Преподаватель тоже
+          сможет изменить определение.
+        </small>
+      )}
+    </div>
+  );
+}
+
+export function ExampleFields({ draft, update, focus, readOnly }: Props) {
   const { examples } = draft;
   const addButton = useRef<HTMLButtonElement>(null);
   const fields = useRef<HTMLFieldSetElement>(null);
@@ -78,6 +121,7 @@ export function ExampleFields({ draft, update, focus }: Props) {
             lang="en"
             rows={2}
             maxLength={1000}
+            readOnly={readOnly}
             value={value}
             onChange={(e) => {
               const next = [...examples];
@@ -88,6 +132,7 @@ export function ExampleFields({ draft, update, focus }: Props) {
           <button
             className="ui-icon"
             type="button"
+            disabled={readOnly}
             aria-label={`Удалить пример ${i + 1}`}
             onClick={() => {
               focusAt.current = Math.min(i, examples.length - 2);
@@ -104,6 +149,7 @@ export function ExampleFields({ draft, update, focus }: Props) {
       {examples.length < 20 ? (
         <button
           ref={addButton}
+          disabled={readOnly}
           className="ui-link"
           type="button"
           onClick={() => {

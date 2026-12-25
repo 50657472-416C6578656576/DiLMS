@@ -244,6 +244,14 @@ def check_profile_fields(teacher, sid, student, other, admin):
 
     try:
         mobile.goto(BASE + "/#students")
+        mobile.set_viewport_size({"width": 320, "height": 850})
+        for name, minutes, label in (("Anna", 330, "+5:30 ч"), ("Bob", -60, "−1 ч")):
+            row = mobile.locator('a[href^="#student/"]').filter(has_text=name)
+            badge = row.locator("[data-time-difference]")
+            expect(badge).to_be_visible()
+            expect(badge).to_have_attribute("data-time-difference", str(minutes))
+            expect(badge).to_have_text(label)
+        assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth")
         button(mobile, "Добавить ученика").click()
         for width in (320, 390):
             mobile.set_viewport_size({"width": width, "height": 850})
@@ -307,6 +315,8 @@ def check_profile_fields(teacher, sid, student, other, admin):
 
 def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     term = "catch up"
+    definition = "To reach the same level as someone who is ahead."
+    corrected = "To do work that you did not have time to do earlier."
     first = "Let's catch up after work."
     second = "I need to catch up on my reading."
     button(teacher, "Словарь").click()
@@ -317,6 +327,7 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     button(form, "Добавить слово").click()
     entry = dialog.get_by_role("article", name=term, exact=True)
     expect(entry).to_be_visible()
+    expect(button(entry, "Добавить определение")).to_be_visible()
     expect(button(entry, "Добавить пример")).to_have_count(0)
     for page, status in ((other, 404), (admin, 403)):
         assert page.request.get(BASE + f"/api/vocabulary/{sid}/").status == status
@@ -324,6 +335,11 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     button(pupil, "Словарь").click()
     mobile = pupil.get_by_role("dialog", name="Словарь")
     card = mobile.get_by_role("article", name=term, exact=True)
+    button(card, "Добавить определение").click()
+    card.get_by_label("Определение на английском", exact=True).fill(definition)
+    button(card, "Сохранить определение").click()
+    expect(card.get_by_text(definition, exact=True)).to_be_visible()
+    expect(button(card, "Изменить определение")).to_be_visible()
     button(card, "Добавить пример").click()
     card.get_by_label("Пример 1", exact=True).fill(first)
     button(card, "Ещё пример").click()
@@ -332,8 +348,19 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     expect(card.get_by_text(second, exact=True)).to_be_visible()
     button(dialog, "Обновить словарь").click()
     expect(entry.get_by_text(first, exact=True)).to_be_visible()
+    expect(entry.get_by_text(definition, exact=True)).to_be_visible()
     expect(button(entry, "Изменить примеры")).to_have_count(0)
     expect(button(entry, "Удалить слово")).to_have_count(0)
+    button(entry, "Изменить определение").click()
+    field = entry.get_by_label("Определение на английском", exact=True)
+    expect(field).to_have_value(definition)
+    field.fill(corrected)
+    button(entry, "Сохранить определение").click()
+    expect(entry.get_by_text(corrected, exact=True)).to_be_visible()
+    button(mobile, "Обновить словарь").click()
+    expect(card.get_by_text(corrected, exact=True)).to_be_visible(timeout=10000)
+    expect(card.get_by_text(first, exact=True)).to_be_visible()
+    expect(card.get_by_text(second, exact=True)).to_be_visible()
 
     question, answer = "Как перенести встречу?", "Could we reschedule?"
     button(mobile, "Как это сказать?").click()
@@ -360,7 +387,10 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     expect(pupil.get_by_role("heading", name="Словарь", exact=True)).to_be_visible()
     pupil.reload()
     pupil.set_viewport_size({"width": 320, "height": 740})
-    expect(pupil.get_by_text(second, exact=True)).to_be_visible()
+    saved_card = pupil.get_by_role("article", name=term, exact=True)
+    for text in (corrected, first, second):
+        expect(saved_card.get_by_text(text, exact=True)).to_be_visible()
+    expect(pupil.locator("[data-time-difference]")).to_have_count(0)
     check_panda(pupil, "student")
     assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
     screenshot(pupil, "vocabulary")
@@ -415,6 +445,14 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     expect(own).to_be_visible()
     expect(pupil.get_by_text(first, exact=True)).to_have_count(0)
     pupil.get_by_label("Без примеров").uncheck()
+    pupil.get_by_label("Без определения").check()
+    expect(own).to_be_visible()
+    expect(saved_card).to_have_count(0)
+    pupil.get_by_label("Без определения").uncheck()
+    search.fill("do earlier")
+    expect(saved_card).to_be_visible()
+    expect(own).to_have_count(0)
+    search.clear()
     pupil.get_by_label("Фильтр по уроку").select_option(str(lid))
     expect(own).to_have_count(0)
     expect(pupil.get_by_text(first, exact=True)).to_be_visible()
@@ -426,6 +464,9 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
         profile.get_by_label("Поиск по словарю").fill("reading")
         expect(profile.get_by_role("article", name="deadline")).to_have_count(0)
         expect(profile.get_by_text(second, exact=True)).to_be_visible()
+        profile.goto(BASE + f"/#preview/{lid}")
+        expect(profile.get_by_text("Предпросмотр ученика", exact=True)).to_be_visible()
+        expect(profile.locator("[data-time-difference]")).to_have_count(0)
     finally:
         profile.close()
     pupil.goto(BASE + f"/#lesson/{lid}")
@@ -819,15 +860,15 @@ def run(browser):
     signup(teacher, teacher_path, "teacher", True)
     check_login_slogan(browser, teacher)
     users = []
-    for name in ("Anna", "Bob"):
-        page = browser.new_page(viewport={"width": 390, "height": 850})
+    for name, zone in (("Anna", "Asia/Colombo"), ("Bob", "Atlantic/Cape_Verde")):
+        page = browser.new_page(viewport={"width": 390, "height": 850}, timezone_id=zone)
         state = post(
             teacher,
             "student",
             name=name,
             level="A2",
             notes="private" if name == "Anna" else "",
-            timezone="UTC",
+            timezone=zone,
         )
         sid = next(s["id"] for s in state["students"] if s["name"] == name)
         invite = post(teacher, "invite", student=sid)
@@ -854,6 +895,8 @@ def run(browser):
         page.goto(BASE + f"/#lesson/{lid}")
         expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
         check_panda(page, role)
+    expect(teacher.locator('[data-time-difference="330"]')).to_have_text("+5:30 ч")
+    expect(pupil.locator("[data-time-difference]")).to_have_count(0)
     check_vocabulary(teacher, pupil, other, admin, sid, lid)
     prepare_exercise(teacher)
     expect(button(teacher, "Открыть ученику")).to_be_visible()

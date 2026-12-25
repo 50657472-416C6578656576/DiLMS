@@ -53,12 +53,39 @@
 .voc .voc-add-actions {
   justify-content: space-between;
 }
-.voc .voc-examples-form {
+.voc-add-extras {
   margin-top: 10px;
+}
+.voc-add-extras,
+.voc-practice-actions {
+  gap: 4px 18px;
+}
+.voc-add-extras .voc-examples-form:has(.voc-example-input),
+.voc-definition-input {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.voc-definition-input small {
+  display: block;
+  margin-top: 6px;
+}
+.voc-entry > .voc-practice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.voc-definition p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.voc-face .voc-definition {
+  margin-top: 12px;
 }
 .voc .voc-examples-form legend small {
   margin-left: 6px;
 }
+.voc .voc-add-extras .ui-link,
 .voc .voc-examples-form .ui-link,
 .voc-practice .ui-link {
   min-height: 36px;
@@ -111,8 +138,15 @@
 .voc .voc-search input[type="search"] {
   padding-left: 37px;
 }
-.voc-filters .ui-check {
-  min-height: 40px;
+.voc-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.voc-toggles .ui-check {
+  min-height: 34px;
+  font-size: 13px;
+  gap: 7px;
 }
 .voc-entry {
   padding-block: 18px;
@@ -219,17 +253,19 @@
 .voc-compact .voc-add {
   padding: 14px;
 }
+@container vocabulary (max-width: 780px) {
+  .voc .voc-filters {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 8px 12px;
+  }
+  .voc-toggles {
+    grid-column: 1 / -1;
+  }
+}
 @container vocabulary (max-width: 700px) {
   .voc-entry {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-  }
-  .voc .voc-filters {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 12px;
-  }
-  .voc-search {
-    grid-column: 1 / -1;
   }
   .voc-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -245,9 +281,13 @@
     font-size: 13px;
   }
 }
-@container vocabulary (max-width: 305px) {
-  .voc-fields,
+@container vocabulary (max-width: 460px) {
   .voc .voc-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container vocabulary (max-width: 305px) {
+  .voc-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Layers, RotateCcw } from "lucide-react";
 import { errorText, Message, Modal } from "../studio";
-import { Examples } from "./EntryCard";
+import { Definition, Examples } from "./EntryCard";
 import type { Entry, useVocabulary } from "./useVocabulary";
 import "./review.css";
 
@@ -210,6 +210,9 @@ export default function ReviewCards({
                       {revealed && (
                         <div lang="en">
                           <strong>{card.term}</strong>
+                          {card.definition && (
+                            <Definition value={card.definition} />
+                          )}
                           {!!card.examples.length && (
                             <Examples key={card.id} values={card.examples} />
                           )}

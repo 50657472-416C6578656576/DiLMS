@@ -107,6 +107,7 @@ class VocabularyEntry(models.Model):
     translation = models.CharField(max_length=500, blank=True)
     topic = models.CharField(max_length=80, blank=True)
     examples = models.JSONField(default=list)
+    definition = models.CharField(max_length=2000, blank=True, default="")
     review_count = models.PositiveIntegerField(default=0)
     review_stage = models.PositiveSmallIntegerField(default=0)
     review_due = models.DateField(null=True)

@@ -115,7 +115,20 @@ class Repetition(TestCase):
         self.assertEqual(word["review"], review)
         word = self.post("examples", identity(word) | {"examples": ["We took a train."]})["entry"]
         self.assertEqual(word["review"], review)
+        definition = "A series of carriages pulled by an engine."
+        word = self.post("definition", identity(word) | {"definition": definition}, client=self.tutor)[
+            "entry"
+        ]
+        self.assertEqual(word["definition"], definition)
+        self.assertEqual(word["examples"], ["We took a train."])
+        self.assertEqual(word["review"], review)
         question = self.post("ask", {"phrase": word["translation"]})["request"]
+        self.post(
+            "resolve",
+            {"id": question["id"], "term": word["term"], "definition": ""},
+            400,
+            client=self.tutor,
+        )
         answer = self.post("resolve", {"id": question["id"], "term": word["term"]}, client=self.tutor)
         self.assertEqual(answer["entry"], word)
         for field, value in (("term", "express train"), ("translation", "экспресс")):

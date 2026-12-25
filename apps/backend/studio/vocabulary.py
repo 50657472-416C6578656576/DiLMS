@@ -81,6 +81,7 @@ def serialize(entry, student):
         "visible_to_student": entry.lesson_id is None or entry.lesson.material.published,
         "author": "student" if entry.author_id == student.user_id else "teacher",
         "examples": entry.examples,
+        "definition": entry.definition,
     }
     if entry.review_due is not None:
         result["review"] = {
@@ -112,9 +113,14 @@ def _review(entry, student, data):
     entry.save(update_fields=["review_count", "review_stage", "review_due"])
 
 
-def examples(values):
-    check(isinstance(values, list) and len(values) <= 20, "Добавьте до 20 примеров.")
-    return [string(value, 1000, True) for value in values]
+def set_examples_and_definition(entry, data):
+    if "examples" in data:
+        values = data["examples"]
+        check(isinstance(values, list) and len(values) <= 20, "Добавьте до 20 примеров.")
+        entry.examples = [string(value, 1000, True) for value in values]
+    # Older clients send only examples. An explicit empty definition clears it.
+    if "definition" in data:
+        entry.definition = string(data["definition"], 2000)
 
 
 def _key(text):
@@ -140,7 +146,7 @@ def set_term(entry, data, *, reuse_pair=False):
     matches = candidates.filter(term_key=key)
     if reuse_pair:
         # A manual entry may have answered this question while it was waiting.
-        # Never change its author, examples, progress or original lesson.
+        # Never change its author, pupil's work, progress or original lesson.
         translation = _key(entry.translation)
         for existing in matches:
             if existing.lesson_id == entry.lesson_id and _key(existing.translation) == translation:
@@ -189,9 +195,9 @@ def vocabulary(request, student_id):
 @endpoint("POST")
 def add(request, student_id, data):
     student, teacher = access(request.user, student_id, write=True)
-    check(data.keys() <= TERM_FIELDS | {"lesson_id", "lesson_revision", "examples"})
+    check(data.keys() <= TERM_FIELDS | {"lesson_id", "lesson_revision", "examples", "definition"})
     entry = VocabularyEntry(student=student, author=request.user)
-    entry.examples = examples(data.get("examples", []))
+    set_examples_and_definition(entry, data)
     require(not teacher or not entry.examples, "Примеры добавляет ученик.")
     entry.lesson = _linked_lesson(data, student, teacher)
     set_term(entry, data)
@@ -289,17 +295,24 @@ def change(request, student_id, action, data):
         if original != (entry.term, entry.translation):
             entry.review_count = entry.review_stage = 0
             entry.review_due = None
-    elif action == "examples":
-        require(not teacher, "Примеры редактирует ученик.")
-        check(data.keys() == identity | {"examples"})
+    elif action in ("definition", "examples"):
+        if action == "definition":
+            check(data.keys() == identity | {"definition"})
+        else:
+            require(not teacher, "Примеры редактирует ученик.")
+            fields = identity | {"examples"}
+            check(fields <= data.keys() <= fields | {"definition"})
         check_revision(data, entry.revision)
-        entry.examples = examples(data["examples"])
+        set_examples_and_definition(entry, data)
     else:
         require(action == "remove", "Действие не найдено", 404)
         require(own, "Удалить запись может только её автор.")
         check(data.keys() == identity)
         check_revision(data, entry.revision)
-        require(not entry.examples, "Нельзя удалить запись с примерами ученика.")
+        require(
+            not entry.examples and not entry.definition,
+            "Нельзя удалить запись с определением или примерами ученика.",
+        )
         entry.delete()
         return {"ok": True}
     entry.revision += 1

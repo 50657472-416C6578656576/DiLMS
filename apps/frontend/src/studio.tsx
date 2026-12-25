@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { Lesson, State, Me, Student, WorkStatus } from "./types";
 import { ApiError } from "./api";
+import { timeDifference } from "./timeDifference";
 
 export type SignedIn = State & { me: Me };
 export type DialogData =
@@ -128,8 +129,66 @@ export function dates(month: string) {
 export function weekday(day: string) {
   return (new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7;
 }
-export function studentName(state: State, id: number) {
-  return state.students.find((s) => s.id === id)?.name ?? state.me?.name ?? "";
+function studentLabel(
+  state: SignedIn,
+  student: Student | number,
+  at?: string | number,
+  teacherZone = state.me.timezone,
+) {
+  const person =
+    typeof student === "number"
+      ? state.students.find((s) => s.id === student)
+      : student;
+  const difference =
+    person && state.me.teacher
+      ? timeDifference(person.timezone, teacherZone, at)
+      : undefined;
+  return { name: person?.name ?? "", difference };
+}
+
+// Native option elements only support plain text.
+export function studentOption(
+  state: SignedIn,
+  student: Student | number,
+  at?: string | number,
+  teacherZone = state.me.timezone,
+) {
+  const { name, difference } = studentLabel(state, student, at, teacherZone);
+  return difference
+    ? name + (at === undefined ? " · сейчас " : " · ") + difference.label
+    : name;
+}
+
+export function StudentName({
+  student,
+  at,
+}: {
+  student: Student | number;
+  at?: string;
+}) {
+  const { state } = useStudio();
+  const { name, difference } = studentLabel(state, student, at);
+  if (!difference) return <>{name}</>;
+  const hint =
+    (at
+      ? "Разница с вашим временем в начале занятия"
+      : "Разница с вашим временем сейчас") +
+    " · " +
+    difference.label;
+  return (
+    <span className="ui-person">
+      <span>{name}</span>{" "}
+      <span
+        className="ui-time-difference"
+        data-time-difference={difference.minutes}
+        title={hint}
+        role="img"
+        aria-label={hint}
+      >
+        {difference.label}
+      </span>
+    </span>
+  );
 }
 export const sortedLessons = (lessons: Lesson[]) =>
   [...lessons].sort((a, b) => a.start.localeCompare(b.start));
@@ -387,8 +446,8 @@ export function Heading({
   kicker,
   children,
 }: {
-  title: string;
-  kicker?: string;
+  title: ReactNode;
+  kicker?: ReactNode;
   children?: ReactNode;
 }) {
   return (
