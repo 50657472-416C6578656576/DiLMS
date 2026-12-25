@@ -282,9 +282,42 @@ def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
 
 
+def check_connection_sections(page):
+    chat = page.locator("details").filter(has=page.get_by_text("Подключить ChatGPT", exact=True))
+    local = page.locator("details").filter(has=page.get_by_text("Локальный клиент MCP", exact=True))
+    name = page.get_by_label("Название ключа", exact=True)
+    create = button(page, "Создать ключ для локального клиента")
+
+    def check_local_closed():
+        expect(local).to_have_js_property("open", False)
+        expect(name).to_be_hidden()
+        expect(create).to_be_hidden()
+        expect(button(page, "Скопировать адрес")).to_be_hidden()
+
+    expect(chat).to_have_js_property("open", False)
+    check_local_closed()
+    chat.locator("summary").click()
+    expect(chat.locator("ol > li").nth(1)).to_be_visible()
+    expect(chat.locator('a[href="https://chatgpt.com/plugins"]')).to_be_visible()
+    for text in ("OAuth", "@DiLMS", "HTTPS"):
+        expect(chat).to_contain_text(text, use_inner_text=True)
+    check_local_closed()
+
+    local.locator("summary").click()
+    expect(name).to_be_visible()
+    expect(create).to_be_enabled()
+    expect(chat).to_have_js_property("open", True)
+    address = local.get_by_label("Адрес MCP", exact=True)
+    expect(address).to_be_visible()
+    expect(address).to_have_value(BASE + "/mcp")
+    expect(button(local, "Скопировать адрес")).to_be_visible()
+    assert page.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+    return chat, local
+
+
 def check_connection_permissions(teacher):
     profile = "Читать личные заметки из профилей учеников"
-    teacher.get_by_text("Подключение MCP", exact=True).click()
+    chat, local = check_connection_sections(teacher)
     access = teacher.get_by_label("Читать материалы и статусы уроков", exact=True)
     expect(access).to_be_visible()
     expect(access).not_to_be_checked()
@@ -298,7 +331,12 @@ def check_connection_permissions(teacher):
     dialog = teacher.get_by_role("dialog")
     button(dialog, "Готово").click()
 
-    row = teacher.get_by_role("listitem").filter(has_text="Codex CI")
+    row = local.get_by_role("listitem").filter(has_text="Codex CI")
+    expect(row).to_be_visible()
+    with teacher.expect_response(BASE + "/api/connections/"):
+        teacher.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(button(chat, "Обновить подключения")).to_be_enabled()
+    expect(chat).not_to_contain_text("Codex CI")
     button(row, "Изменить доступ").click()
     expect(dialog.get_by_label(profile)).to_be_checked()
     expect(dialog.get_by_label("Читать личные заметки к урокам")).not_to_be_checked()
@@ -506,8 +544,7 @@ def check_support(admin, teacher, pupil, other, lid):
     for page in [admin, teacher, pupil]:
         assert page.request.get(BASE + "/api/state/").json()["me"]
     admin.get_by_role("link", name="Материалы из чата").click()
-    admin.get_by_text("Подключение MCP", exact=True).click()
-    expect(button(admin, "Создать ключ для локального клиента")).to_be_enabled()
+    check_connection_sections(admin)
     expect(admin.locator('input[name^="read_"]')).to_have_count(0)
     expect(button(admin, "Изменить доступ")).to_have_count(0)
 

@@ -201,6 +201,9 @@ class McpOAuth(TestCase):
         self.assertEqual(connection.client_id, self.client_id)
         self.assertEqual(connection.resource, RESOURCE)
         self.assertEqual(connection.user, self.teacher)
+        listing = self.browser.get("/api/connections/", secure=True)
+        self.assertEqual(listing.json()["connections"][0]["kind"], "oauth")
+        self.assertNotContains(listing, self.client_id)
         self.assertFalse(
             connection.read_lessons
             or connection.read_answers

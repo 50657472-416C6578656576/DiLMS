@@ -344,6 +344,13 @@ class McpToolsTests(TestCase):
                 self.lesson.pk, [row["lesson_id"] for row in self.call(key, "list_lessons")["lessons"]]
             )
 
+    def test_local_connections_are_identified_independently_of_name_and_edit_access(self):
+        for browser in (self.teacher_browser, self.admin_browser):
+            self.issue(browser, name="ChatGPT")
+            row = browser.get("/api/connections/").json()["connections"][0]
+            self.assertEqual(row["kind"], "local")
+            self.assertEqual(row["editable"], browser is self.teacher_browser)
+
     def test_revoke_expiry_and_account_deactivation(self):
         key = self.issue(read_lessons=True)
         connection = McpConnection.objects.get(user=self.teacher)

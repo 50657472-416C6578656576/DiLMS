@@ -123,6 +123,52 @@
 .draft-access-actions .ui-link {
   min-height: 40px;
 }
+.draft-mcp details + details {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.draft-mcp summary {
+  min-height: 40px;
+  padding-right: 4px;
+  border-radius: 6px;
+}
+.draft-mcp summary:focus-visible {
+  outline: 3px solid #469380;
+  outline-offset: 3px;
+}
+.draft-mcp details + details summary {
+  color: var(--sub);
+  font-size: 14px;
+}
+.draft-mcp summary svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.draft-steps {
+  margin: 0;
+  padding-left: 1.4em;
+  font-size: 14px;
+}
+.draft-steps li {
+  padding-left: 5px;
+}
+.draft-steps li + li {
+  margin-top: 10px;
+}
+.draft-steps li::marker,
+.draft-steps a {
+  color: var(--pine);
+  font-weight: 650;
+}
+.draft-steps a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.draft-mcp .ui-form > .ui-link {
+  align-self: flex-start;
+}
 .draft-mcp summary,
 .draft-prompt summary {
   display: flex;
@@ -146,7 +192,7 @@
   border-bottom: 2px solid;
   transform: rotate(45deg);
 }
-.draft-mcp[open] summary::after,
+.draft-mcp details[open] summary::after,
 .draft-prompt details[open] summary::after {
   transform: rotate(225deg);
 }

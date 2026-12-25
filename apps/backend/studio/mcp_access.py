@@ -77,6 +77,7 @@ def connections(request):
             {
                 "id": row.pk,
                 "name": row.name,
+                "kind": "oauth" if row.client_id else "local",
                 "created_at": row.created_at,
                 "expires_at": row.expires_at,
                 **{field: getattr(row, field) for field in READ_FLAGS},

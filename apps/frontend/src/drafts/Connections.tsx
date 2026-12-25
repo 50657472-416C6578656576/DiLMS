@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { KeyRound, Plug } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ExternalLink, KeyRound, Plug, Terminal } from "lucide-react";
 import { api } from "../api";
 import { FormActions, Message, Modal, useSubmit } from "../studio";
 import {
@@ -11,6 +11,7 @@ import {
 } from "./shared";
 
 type Connection = {
+  kind: "oauth" | "local";
   id: number;
   name: string;
   editable: boolean;
@@ -27,17 +28,27 @@ type ConnectionsState = {
 };
 
 export function Connections({ teacher }: { teacher: boolean }) {
-  const [open, setOpen] = useState(false);
   return (
-    <details
-      className="ui-card draft-mcp"
-      onToggle={(e) => setOpen(e.currentTarget.open)}
-    >
+    <section className="ui-card draft-mcp" aria-label="Подключения">
+      <ConnectionSection kind="oauth" teacher={teacher} />
+      <ConnectionSection kind="local" teacher={teacher} />
+    </section>
+  );
+}
+
+type SectionProps = { teacher: boolean; kind: Connection["kind"] };
+
+function ConnectionSection({ kind, teacher }: SectionProps) {
+  const [open, setOpen] = useState(false);
+  const local = kind === "local";
+  const Icon = local ? Terminal : Plug;
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <Plug />
-        Подключение MCP
+        <Icon aria-hidden="true" />
+        {local ? "Локальный клиент MCP" : "Подключить ChatGPT"}
       </summary>
-      {open && <ConnectionBody teacher={teacher} />}
+      {open && <ConnectionBody kind={kind} teacher={teacher} />}
     </details>
   );
 }
@@ -171,15 +182,114 @@ function EditAccess({
   );
 }
 
-function ConnectionBody({ teacher }: { teacher: boolean }) {
+function ServerAddress() {
   const url = location.origin + "/mcp";
-  const { data, error, loading, reload } =
-    useResource<ConnectionsState>("connections");
-  const [target, setTarget] = useState<Connection | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <label>
+        Адрес MCP
+        <input
+          ref={input}
+          readOnly
+          value={url}
+          onFocus={(e) => e.target.select()}
+        />
+      </label>
+      <CopyButton
+        text={url}
+        label="Скопировать адрес"
+        soft
+        selectOnFailure={() => input.current?.select()}
+      />
+    </>
+  );
+}
+
+function ChatGPTSetup() {
+  const showAddress =
+    location.protocol === "https:" &&
+    !/(^|\.)localhost\.?$|^127\.|^\[::1\]$/.test(location.hostname);
+  return (
+    <div className="draft-pair">
+      <div className="ui-form">
+        <h3>Перед подключением</h3>
+        {showAddress ? (
+          <>
+            <p className="ui-sub">
+              Скопируйте адрес для ChatGPT. Сервер должен быть доступен из
+              интернета по HTTPS.
+            </p>
+            <ServerAddress />
+          </>
+        ) : (
+          <p className="draft-advice">
+            Для подключения по ссылке откройте студию в этом браузере по
+            публичному адресу HTTPS. Здесь появится адрес для ChatGPT.
+          </p>
+        )}
+        <p className="ui-sub">
+          Нет доступа к плагинам или публичного адреса? Скопируйте промпт выше,
+          отправьте его в чат и импортируйте ответ в формате JSON.
+        </p>
+        <a
+          className="ui-link"
+          href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Справка OpenAI <ExternalLink aria-hidden="true" />
+        </a>
+      </div>
+      <div className="ui-form">
+        <h3>Как подключить в браузере</h3>
+        <ol className="draft-steps">
+          <li>
+            Откройте{" "}
+            <a
+              href="https://chatgpt.com/plugins"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              плагины ChatGPT
+            </a>{" "}
+            и нажмите <strong>+ → Add custom MCP server</strong>.
+          </li>
+          <li>
+            Введите имя <strong>DiLMS</strong>, вставьте адрес MCP в поле{" "}
+            <strong>Connection</strong> и выберите <strong>OAuth</strong>.
+          </li>
+          <li>
+            Прочитайте предупреждение. Если согласны, поставьте галочку и
+            нажмите <strong>Create as a plugin</strong>.
+          </li>
+          <li>
+            Проверьте инструменты и установите плагин. Когда откроется DiLMS,
+            проверьте аккаунт и разрешения, затем нажмите{" "}
+            <strong>«Подключить»</strong>.
+          </li>
+          <li>
+            В новом чате введите <strong>@</strong>, выберите{" "}
+            <strong>@DiLMS</strong> и спросите «Какие действия мне доступны в
+            студии?»
+          </li>
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+function LocalSetup({
+  canRead,
+  ready,
+  reload,
+}: {
+  canRead: boolean;
+  ready: boolean;
+  reload: () => Promise<void>;
+}) {
   const [token, setToken] = useState("");
   const tokenInput = useRef<HTMLInputElement>(null);
-  const [editing, setEditing] = useState<Connection | null>(null);
-  const canRead = teacher && data?.can_read_lessons === true;
   const form = useSubmit(async (values) => {
     const { token } = await api<{ token: string }>("connections/create", {
       name: String(values.get("name")).trim(),
@@ -189,33 +299,23 @@ function ConnectionBody({ teacher }: { teacher: boolean }) {
     void reload();
   });
   return (
-    <div className="ui-stack">
+    <>
       <div className="draft-pair">
         <div className="ui-form">
-          <h3>Приложение в ChatGPT</h3>
+          <h3>Настройки клиента</h3>
           <p className="ui-sub">
-            Подключите DiLMS как приложение MCP. Укажите адрес сервера, выберите
-            OAuth и подтвердите доступ в DiLMS. Вставлять ключ в чат не нужно.
+            В настройках Codex или другого MCP-клиента укажите адрес и добавьте
+            ключ как Bearer-токен. Не отправляйте ключ в чат.
           </p>
-          <label>
-            Адрес MCP
-            <input readOnly value={url} onFocus={(e) => e.target.select()} />
-          </label>
-          <CopyButton text={url} label="Скопировать адрес" soft />
-          <small>
-            На локальном стенде используйте Codex с ключом для локального
-            клиента. Для веб-версии ChatGPT нужен доступный из интернета адрес
-            HTTPS.
-          </small>
+          <ServerAddress />
         </div>
         <form
           className="ui-form"
           onSubmit={form.submit}
           key={token ? "issued" : "create"}
         >
-          <h3>Локальный клиент</h3>
+          <h3>Новый ключ</h3>
           <p className="ui-sub">
-            Укажите этот же адрес и используйте ключ в качестве Bearer-токена.
             По умолчанию клиент может читать доступные вам черновики и создавать
             новые.
           </p>
@@ -234,75 +334,13 @@ function ConnectionBody({ teacher }: { teacher: boolean }) {
           <button
             className="ui-btn"
             type="submit"
-            disabled={!data || form.busy}
+            disabled={!ready || form.busy}
           >
             <KeyRound />
             Создать ключ для локального клиента
           </button>
         </form>
       </div>
-      <div className="ui-between">
-        <h3>Активные подключения</h3>
-        <Refresh
-          loading={loading}
-          reload={reload}
-          label="Обновить подключения"
-        />
-      </div>
-      <Message error={error} />
-      {data &&
-        (data.connections.length ? (
-          <ul className="draft-list">
-            {data.connections.map((c) => (
-              <li key={c.id} className="ui-between">
-                <div>
-                  <strong>{c.name}</strong>
-                  <p className="ui-sub">
-                    Создан {stamp(c.created_at)} · до {stamp(c.expires_at)}
-                  </p>
-                  <p className="ui-detail">
-                    {[
-                      "Чтение и создание черновиков",
-                      c.read_lessons && "материалы и статусы уроков",
-                      c.read_answers && "отправленные ответы",
-                      c.read_notes && "личные заметки к урокам",
-                      c.read_profile_notes &&
-                        "личные заметки из профилей учеников",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  {canRead && c.editable === false && (
-                    <p className="ui-detail">
-                      Для изменения прав OAuth отзовите доступ и подтвердите
-                      подключение заново.
-                    </p>
-                  )}
-                </div>
-                <div className="ui-row draft-access-actions">
-                  {canRead && c.editable === true && (
-                    <button
-                      className="ui-btn ui-soft"
-                      type="button"
-                      onClick={() => setEditing(c)}
-                    >
-                      Изменить доступ
-                    </button>
-                  )}
-                  <button
-                    className="ui-link"
-                    type="button"
-                    onClick={() => setTarget(c)}
-                  >
-                    Отозвать
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="ui-sub">Пока нет подключений.</p>
-        ))}
       {token && (
         <Modal title="Ключ создан" onClose={() => setToken("")}>
           <div className="ui-form">
@@ -336,6 +374,95 @@ function ConnectionBody({ teacher }: { teacher: boolean }) {
           </div>
         </Modal>
       )}
+    </>
+  );
+}
+
+function ConnectionBody({ kind, teacher }: SectionProps) {
+  const { data, error, loading, reload } =
+    useResource<ConnectionsState>("connections");
+  const connections = data?.connections.filter((item) => item.kind === kind);
+  const local = kind === "local";
+  const [target, setTarget] = useState<Connection | null>(null);
+  const [editing, setEditing] = useState<Connection | null>(null);
+  const canRead = teacher && data?.can_read_lessons === true;
+  useEffect(() => {
+    // ChatGPT completes authorization in a separate tab.
+    if (local) return;
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [local, reload]);
+  return (
+    <div className="ui-stack">
+      {local ? (
+        <LocalSetup canRead={canRead} ready={!!data} reload={reload} />
+      ) : (
+        <ChatGPTSetup />
+      )}
+      <div className="ui-between">
+        <h3>{local ? "Локальные ключи" : "Активные подключения"}</h3>
+        <Refresh
+          loading={loading}
+          reload={reload}
+          label={local ? "Обновить ключи" : "Обновить подключения"}
+        />
+      </div>
+      <Message error={error} />
+      {connections &&
+        (connections.length ? (
+          <ul className="draft-list">
+            {connections.map((c) => (
+              <li key={c.id} className="ui-between">
+                <div>
+                  <strong>{c.name}</strong>
+                  <p className="ui-sub">
+                    {stamp(c.created_at)} — {stamp(c.expires_at)}
+                  </p>
+                  <p className="ui-detail">
+                    {[
+                      "Чтение и создание черновиков",
+                      c.read_lessons && "материалы и статусы уроков",
+                      c.read_answers && "отправленные ответы",
+                      c.read_notes && "личные заметки к урокам",
+                      c.read_profile_notes &&
+                        "личные заметки из профилей учеников",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  {canRead && c.editable === false && (
+                    <p className="ui-detail">
+                      Чтобы изменить разрешения, отзовите доступ и подключите
+                      ChatGPT заново.
+                    </p>
+                  )}
+                </div>
+                <div className="ui-row draft-access-actions">
+                  {canRead && c.editable === true && (
+                    <button
+                      className="ui-btn ui-soft"
+                      type="button"
+                      onClick={() => setEditing(c)}
+                    >
+                      Изменить доступ
+                    </button>
+                  )}
+                  <button
+                    className="ui-link"
+                    type="button"
+                    onClick={() => setTarget(c)}
+                  >
+                    Отозвать
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="ui-sub">
+            {local ? "Пока нет ключей." : "ChatGPT пока не подключён."}
+          </p>
+        ))}
       {canRead && editing?.editable === true && (
         <EditAccess
           connection={editing}
@@ -346,7 +473,7 @@ function ConnectionBody({ teacher }: { teacher: boolean }) {
       {target && (
         <Confirmation
           title="Отозвать доступ?"
-          actionLabel="Отозвать ключ"
+          actionLabel={local ? "Отозвать ключ" : "Отозвать доступ"}
           onClose={() => setTarget(null)}
           onConfirm={async () => {
             await api("connections/revoke", { id: target.id });
