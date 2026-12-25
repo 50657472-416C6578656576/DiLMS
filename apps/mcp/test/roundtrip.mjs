@@ -167,19 +167,24 @@ function assertChallenge(response, status, scope, error) {
   assert.equal(response.status, status);
   assertOAuthFields(response, scope, error);
 }
-function assertOAuthFields(response, scope, error) {
+function assertOAuthFields(
+  response,
+  scope,
+  error,
+  expectedUrl = resourceMetadataUrl,
+) {
   const parsed = extractWWWAuthenticateParams(response);
   assert.equal(parsed.scope, scope);
   assert.equal(parsed.error, error);
-  assert.equal(parsed.resourceMetadataUrl?.href, resourceMetadataUrl.href);
+  assert.equal(parsed.resourceMetadataUrl?.href, expectedUrl.href);
 }
-function assertToolChallenge(result, scope, error) {
+function assertToolChallenge(result, scope, error, expectedUrl) {
   assert.ok(result.isError);
   const [header] = result._meta["mcp/www_authenticate"];
   const response = new Response(null, {
     headers: { "WWW-Authenticate": header },
   });
-  assertOAuthFields(response, scope, error);
+  assertOAuthFields(response, scope, error, expectedUrl);
 }
 async function raw(bearer, name, args = { lesson_id: 1 }) {
   return localFetch(resource, {
@@ -295,10 +300,13 @@ for (const role of ["teacher", "admin"]) {
         name: "get_profile_notes",
         arguments: { lesson_id: 1 },
       });
+      const teacherMetadata = new URL(resourceMetadataUrl);
+      teacherMetadata.hostname = "teacher.localhost";
       assertToolChallenge(
         denied,
         "drafts lessons:read profile_notes:read",
         "insufficient_scope",
+        teacherMetadata,
       );
     }
   } finally {
