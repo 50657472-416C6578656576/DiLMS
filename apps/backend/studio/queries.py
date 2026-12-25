@@ -6,7 +6,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from . import adaptive
+from . import adaptive, billing, notices
 from .models import Block, Lesson, Plan, Student, Studio, SupportAdmin
 from .support import setup_status, support_panel
 
@@ -22,7 +22,15 @@ def lesson_row(obj, teacher, count):
     return {
         "id": obj.pk,
         "student": obj.student_id,
-        **({"material_id": obj.material_id} if teacher else {}),
+        **(
+            {
+                "material_id": obj.material_id,
+                "series": str(obj.series) if obj.series else None,
+                "changes": obj.changes,
+            }
+            if teacher
+            else {}
+        ),
         "title": obj.material.title,
         "start": obj.start.isoformat(),
         "duration": obj.duration,
@@ -46,7 +54,16 @@ def student_row(obj, teacher):
         "link": obj.link if teacher else "",
         "notes": obj.notes if teacher else "",
         "archived": obj.archived,
-        **({"phrase_requests": obj.phrase_requests} if teacher else {}),
+        **(
+            {
+                "phrase_requests": obj.phrase_requests,
+                "profession": obj.profession,
+                "interests": obj.interests,
+                "preferences": obj.preferences,
+            }
+            if teacher
+            else {}
+        ),
         "joined": bool(obj.user_id),
         "continuation": obj.continuation if teacher else "",
         "revision": obj.revision if teacher else "",
@@ -138,6 +155,7 @@ def dashboard(user, session):
             row["time_difference"] = _time_difference(student.timezone, tz, now)
         state["students"].append(row)
     state["plans"] = list(plans.values("student", "month", "goal"))
+    latest_attempts = {}
     for b in (
         blocks.filter(material_id__in=meeting_map)
         .select_related("adaptation")
@@ -147,6 +165,8 @@ def dashboard(user, session):
         lesson = meeting_map[b.material_id]
         # A fresh homework assignment keeps the classroom history in the lesson.
         attempts = [a for a in b.attempts.all() if a.homework == b.homework]
+        if attempts:
+            latest_attempts[b.pk] = attempts[-1].pk
         state["tasks"].append(
             {
                 "id": b.id,
@@ -165,6 +185,9 @@ def dashboard(user, session):
                 "comment": b.comment,
             }
         )
+    if teacher:
+        state["billing_reminders"] = billing.reminders()
+    state["notices"] = notices.inbox(state, now, latest_attempts)
     return state
 
 

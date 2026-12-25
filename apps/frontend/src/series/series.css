@@ -1,0 +1,34 @@
+.series-settings {
+  border-top: 1px solid var(--line);
+}
+.series-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--pine);
+  padding-block: 8px;
+}
+.series-settings summary:focus-visible,
+.series-slots:focus-visible {
+  outline: 3px solid #469380;
+  outline-offset: 3px;
+}
+.series-settings details[open] summary {
+  margin-bottom: 10px;
+}
+.series-slots {
+  max-height: min(36dvh, 300px);
+  overflow: auto;
+  padding: 0 12px;
+  margin: 10px 0 0;
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: 14px;
+}
+.series-slots li {
+  display: grid;
+  gap: 3px;
+  padding-block: 10px;
+}
+.series-slots li + li {
+  border-top: 1px solid var(--line);
+}

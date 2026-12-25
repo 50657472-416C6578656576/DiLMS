@@ -1,4 +1,5 @@
 import "./classroom/materials.css";
+import { Timer } from "./timing";
 import { Warmup } from "./mistakes";
 import { LibraryButton } from "./library";
 import { lazy, Suspense, useState } from "react";
@@ -418,6 +419,7 @@ function LessonRoom({
             className={notesOpen ? "cr-notes-open" : ""}
             aria-label="Записи к уроку"
           >
+            <Timer room={room} />
             <Notes room={room} command={command} />
           </aside>
         )}

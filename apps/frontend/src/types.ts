@@ -23,6 +23,9 @@ export type AdminData = {
   lessons: number;
 };
 export type Student = {
+  profession: string;
+  interests: string;
+  preferences: string;
   time_difference?: number;
   phrase_requests?: number;
   id: number;
@@ -40,6 +43,8 @@ export type Student = {
 };
 export type Plan = { student: number; month: string; goal: string };
 export type Lesson = {
+  series?: string | null;
+  changes?: Record<string, unknown>[];
   time_difference?: number;
   id: number;
   material_id?: number;
@@ -70,7 +75,18 @@ export type Task = {
   review: boolean;
   comment: string;
 };
+export type Notice = {
+  key: string;
+  kind: string;
+  student: number;
+  lesson?: number;
+  task?: number;
+  read: boolean;
+  balance?: number;
+};
 export type State = {
+  notices?: Notice[];
+  billing_reminders?: { student: number; balance: number }[];
   created_id?: number;
   initialized: boolean;
   admin_initialized: boolean;

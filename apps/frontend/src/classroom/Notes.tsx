@@ -1,70 +1,48 @@
-import { useState, type FormEvent } from "react";
+import { useMemo } from "react";
 import { Check, LockKeyhole, NotebookPen } from "lucide-react";
-import { ErrorBox, useOperation, type Command } from "./common";
-import { useUnsavedChanges } from "../navigation";
+import { ErrorBox, type Command } from "./common";
+import { useAutosave } from "../timing/useAutosave";
+import { roomSnapshot } from "../timing/notes";
 import type { Room } from "../types";
 type NoteField = "summary" | "private_note" | "continuation" | "revision";
-type Draft = { base: Room; changes: Partial<Record<NoteField, string>> };
 
 export function Notes({ room, command }: { room: Room; command: Command }) {
-  const { busy, error, run } = useOperation();
-  const [draft, setDraft] = useState<Draft>();
-  const [saved, setSaved] = useState(false);
-  const moved = draft && draft.base.material_id !== room.material_id;
-  const progressConflict =
-    draft &&
-    (["continuation", "revision"] as const).some(
-      (key) =>
-        key in draft.changes &&
-        draft.changes[key]?.trim() !== room[key] &&
-        draft.changes[key]?.trim() !== room.profile_progress?.[key] &&
-        draft.base.profile_progress?.[key] !== room.profile_progress?.[key],
-    );
-  const conflict =
-    draft &&
-    (moved ||
-      draft.base.note_version !== room.note_version ||
-      progressConflict);
-  useUnsavedChanges(!!draft);
+  const snapshot = useMemo(() => roomSnapshot(room), [room]);
+  const draft = useAutosave(snapshot, async ({ base, patch }) => {
+    const result = await command("notes", {
+      material_id: base.material,
+      note_version: base.version,
+      previous_progress: base.progress,
+      ...patch,
+    });
+    return roomSnapshot(result);
+  });
+  const moved = draft.conflict === "material";
+  const progressConflict = draft.conflict === "progress";
   function field(key: NoteField, label: string, placeholder: string) {
     return (
       <label>
         {label}
         <textarea
           maxLength={16000}
-          disabled={busy}
           rows={key === "summary" ? 4 : 2}
-          value={draft?.changes[key] ?? room[key] ?? ""}
+          value={draft.value(key)}
           placeholder={placeholder}
-          onChange={(e) => {
-            const base = draft?.base ?? room;
-            const changes = { ...draft?.changes, [key]: e.target.value };
-            if (changes[key] === base[key]) delete changes[key];
-            setDraft(
-              Object.keys(changes).length ? { base, changes } : undefined,
-            );
-            setSaved(false);
-          }}
+          onCompositionStart={draft.onCompositionStart}
+          onCompositionEnd={draft.onCompositionEnd}
+          onChange={(e) => draft.change(key, e.target.value)}
         />
       </label>
     );
   }
-  function save(e: FormEvent) {
-    e.preventDefault();
-    if (!draft || conflict) return;
-    void run(async () => {
-      await command("notes", {
-        material_id: draft.base.material_id,
-        note_version: draft.base.note_version,
-        previous_progress: draft.base.profile_progress,
-        ...draft.changes,
-      });
-      setDraft(undefined);
-      setSaved(true);
-    });
-  }
   return (
-    <form className="cr-stack" onSubmit={save}>
+    <form
+      className="cr-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        draft.submit();
+      }}
+    >
       <section className="cr-panel cr-stack">
         <h2 className="cr-row">
           <NotebookPen size={19} />
@@ -81,8 +59,8 @@ export function Notes({ room, command }: { room: Room; command: Command }) {
         {field("continuation", "Продолжить с…", "Где остановились?")}
         {field("revision", "Что повторить", "Тема для разминки…")}
       </section>
-      {conflict && (
-        <div className="cr-alert cr-danger cr-stack">
+      {draft.conflict && (
+        <div className="cr-alert cr-danger cr-stack" role="alert">
           <strong>
             {moved
               ? "Тема занятия изменилась. Скопируйте свои записи перед загрузкой новой темы."
@@ -96,53 +74,56 @@ export function Notes({ room, command }: { room: Room; command: Command }) {
               <>
                 <strong>В карточке ученика</strong>
                 <p className="cr-copy">
-                  Остановились на… {room.profile_progress?.continuation || "—"}
+                  Остановились на… {draft.remote.progress?.continuation || "—"}
                 </p>
                 <p className="cr-copy">
-                  Повторить — {room.profile_progress?.revision || "—"}
+                  Повторить — {draft.remote.progress?.revision || "—"}
                 </p>
                 <strong>В записях урока</strong>
               </>
             )}
             {[
-              room.summary,
-              room.private_note,
-              room.continuation,
-              room.revision,
+              draft.remote.values.summary,
+              draft.remote.values.private_note,
+              draft.remote.values.continuation,
+              draft.remote.values.revision,
             ].map((s, i) => (
               <p key={i} className="cr-copy">
                 {s || "—"}
               </p>
             ))}
           </details>
-          <button
-            type="button"
-            className="cr-button"
-            onClick={() => setDraft(undefined)}
-          >
+          <button type="button" className="cr-button" onClick={draft.discard}>
             Загрузить с сервера
           </button>
           {!moved && (
             <button
               type="button"
               className="cr-button"
-              onClick={() => setDraft({ ...draft, base: room })}
+              onClick={draft.keepLocal}
             >
               Оставить мой вариант
             </button>
           )}
         </div>
       )}
-      <ErrorBox message={error} />
+      {!draft.conflict && <ErrorBox message={draft.error ?? ""} />}
       <button
         type="submit"
         className="cr-button cr-primary"
-        disabled={busy || !draft || !!conflict}
+        disabled={draft.busy || !draft.dirty || !!draft.conflict}
       >
         <Check size={16} />
-        {busy ? "Сохраняем…" : "Сохранить записи"}
+        {draft.busy ? "Сохраняем…" : "Сохранить записи"}
       </button>
-      {saved && (
+      {draft.dirty && !draft.busy && !draft.error && !draft.conflict && (
+        <span className="cr-muted" role="status">
+          {draft.manual
+            ? "Подтвердите сохранение записей"
+            : "Скоро сохраним автоматически"}
+        </span>
+      )}
+      {draft.saved && (
         <span role="status" className="cr-muted">
           Записи сохранены
         </span>

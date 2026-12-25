@@ -231,6 +231,9 @@ def check_profile_fields(teacher, sid, student, other, admin):
         "Остановились на…": "Hotel check-in\nAsk for a late checkout",
         "Повторить": "Review polite questions",
         "Личные заметки": "Prefers short dialogues",
+        "Профессия": "Designer\nIllustrator",
+        "Интересы": "Short hikes",
+        "Пожелания к занятиям": "Small groups",
     }
     goal = "Travel independently"
     mobile = teacher.context.new_page()
@@ -282,6 +285,12 @@ def check_profile_fields(teacher, sid, student, other, admin):
         mobile.reload()
         for label, text in fields.items():
             expect(value(label)).to_contain_text(text)
+        button(mobile, "Профиль").click()
+        dialog = mobile.get_by_role("dialog", name="Профиль ученика")
+        expect(dialog.locator("[name=profession]")).to_have_value(private["Профессия"])
+        button(dialog, "Сохранить").click()
+        expect(dialog).to_have_count(0)
+        expect(value("Профессия")).to_contain_text(private["Профессия"])
         field = edit("Остановились на…")
         expect(field).to_have_value(private["Остановились на…"])
         field.fill("Discard this change")
@@ -585,6 +594,82 @@ def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
 
 
+def check_teacher_desk(teacher, pupil, sid):
+    profile = teacher.context.new_page()
+    profile.set_viewport_size({"width": 390, "height": 850})
+    try:
+        profile.goto(BASE + f"/#student/{sid}/2031-04")
+        button(profile, "Серия занятий").click()
+        dialog = profile.get_by_role("dialog", name="Новая серия занятий")
+        dialog.locator("input[name=title]").fill("Coffee break")
+        dialog.locator("input[name=count]").fill("3")
+        dialog.locator("input[name=date]").fill("2031-04-04")
+        dialog.locator("input[name=time]").fill("11:30")
+        dialog.locator("input[name=published]").check()
+        button(dialog, "Проверить даты").click()
+        button(dialog, "Создать серию").click()
+        edits = button(profile, "Изменить занятие · Coffee break")
+        expect(edits).to_have_count(3)
+        edits.first.click()
+        profile.get_by_text("Изменить это и следующие занятия", exact=True).click()
+        profile.get_by_label("Новое начало", exact=True).fill("12:30")
+        button(profile, "Проверить даты").click()
+        expect(button(profile, "Применить к серии")).to_be_enabled()
+        delayed = []
+        profile.route("**/api/lesson/", lambda route: delayed.append(route), times=1)
+        with profile.expect_request("**/api/lesson/"):
+            button(profile, "Применить к серии").click()
+        modal = profile.get_by_role("dialog")
+        expect(modal.locator("form[inert]")).to_have_count(1)
+        profile.keyboard.press("Escape")
+        button(modal, "Закрыть").click()
+        expect(modal).to_be_visible()
+        delayed[0].continue_()
+        expect(profile.get_by_role("dialog")).to_have_count(0)
+        meetings = [
+            row
+            for row in pupil.request.get(BASE + "/api/state/").json()["lessons"]
+            if row["title"] == "Coffee break"
+        ]
+        assert len(meetings) == 3 and all(
+            "T12:30:" in m["start"] and "series" not in m for m in meetings
+        )
+        edits.first.click()
+        profile.get_by_text("История переносов · 1", exact=True).click()
+        expect(profile.get_by_role("dialog")).to_contain_text("Вместе с серией")
+        button(profile.get_by_role("dialog"), "Закрыть").click()
+        button(profile, "Настроить тариф").click()
+        profile.get_by_label("Цена занятия", exact=True).fill("1200")
+        button(profile, "Сохранить тариф").click()
+        button(profile, "Внести оплату").click()
+        profile.get_by_label("Количество занятий", exact=True).fill("2")
+        profile.get_by_label("Полученная сумма, RUB", exact=True).fill("2300")
+        button(profile, "Записать оплату").click()
+        expect(profile.get_by_text("Остаток · 2", exact=False).first).to_be_visible()
+        edits.first.click()
+        profile.locator("select[name=status]").select_option("completed")
+        button(profile.get_by_role("dialog"), "Сохранить").click()
+        expect(profile.get_by_role("dialog")).to_have_count(0)
+        profile.reload()
+        expect(profile.get_by_text("Остаток · 1", exact=False).first).to_be_visible()
+        expect(profile.get_by_text("Оплачено всего · 2")).to_be_visible()
+        check_header_space(button(profile, "Уведомления"))
+        button(profile, "Уведомления").click()
+        alerts = profile.get_by_role("dialog", name="Уведомления")
+        expect(alerts).to_contain_text("Пора пополнить баланс")
+        button(alerts, "Прочитать все").click()
+        expect(alerts).to_contain_text("Непрочитанные · 0")
+        button(alerts, "Закрыть").click()
+        assert profile.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+        profile.goto(BASE + "/#billing")
+        expect(profile.get_by_text("RUB", exact=False).first).to_be_visible()
+        assert profile.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+        screenshot(profile, "billing")
+        assert "billing_reminders" not in pupil.request.get(BASE + "/api/state/").json()
+    finally:
+        profile.close()
+
+
 def check_adaptive(teacher, pupil, sid):
     def meeting(day):
         title = f"Past tense practice {day}"
@@ -632,10 +717,14 @@ def check_adaptive(teacher, pupil, sid):
         group.get_by_label("Задание", exact=True).fill(question)
         group.get_by_label("Правильные ответы").fill(key)
     # Another teacher tab changes the main task without destroying this form.
-    peer = post(teacher, route + "/block", material_id=mid, kind="open", prompt="Write a story.", visible=True)["blocks"][-1]
+    peer = post(
+        teacher, route + "/block", material_id=mid, kind="open", prompt="Write a story.", visible=True
+    )["blocks"][-1]
     post(teacher, route + "/assign", id=peer["id"], version=peer["version"], priority=True)
     button(teacher, "Учесть изменения").click()
-    expect(teacher.get_by_label("Объяснение после повторной ошибки")).to_have_value("Regular verbs take -ed.")
+    expect(teacher.get_by_label("Объяснение после повторной ошибки")).to_have_value(
+        "Regular verbs take -ed."
+    )
     button(teacher, "Назначить").click()
     root = teacher.locator(".cr-block").filter(has_text="Last week he")
     expect(button(root, "Снять приоритет")).to_be_visible()
@@ -1236,10 +1325,24 @@ def run(browser):
         )
     finally:
         settings.close()
-    stay_in_lesson(teacher, lambda: teacher.evaluate("history.back()"))
-    expect(teacher.get_by_label("Личные заметки")).to_have_value("Обсудить разницу между open и start.")
-    button(teacher, "Сохранить записи").click()
     expect(teacher.get_by_text("Записи сохранены")).to_be_visible()
+    saved = teacher.request.get(BASE + f"/api/room/{lid}/").json()
+    assert saved["private_note"] == "Обсудить разницу между open и start."
+    button(teacher, "Запустить таймер").click()
+    expect(teacher.get_by_role("timer")).to_contain_text("00:01")
+    button(teacher, "Приостановить таймер").click()
+    expect(button(teacher, "Продолжить таймер")).to_be_visible()
+    expect(pupil.get_by_role("timer")).to_have_count(0)
+    # While the network is down the unsaved draft must still guard navigation.
+    teacher.context.set_offline(True)
+    teacher.get_by_label("Личные заметки").fill("Следующий урок без подсказки.")
+    expect(teacher.locator("#lesson-notes")).to_contain_text("Нет связи с сервером")
+    stay_in_lesson(teacher, lambda: teacher.evaluate("history.back()"))
+    expect(teacher.get_by_label("Личные заметки")).to_have_value("Следующий урок без подсказки.")
+    teacher.context.set_offline(False)
+    expect(teacher.get_by_text("Записи сохранены")).to_be_visible(timeout=12000)
+    saved = teacher.request.get(BASE + f"/api/room/{lid}/").json()
+    assert saved["private_note"] == "Следующий урок без подсказки."
     expect(pupil.get_by_text("After doesn’t, use the base form of the verb.")).to_be_visible()
     public = pupil.request.get(BASE + f"/api/room/{lid}/").json()
     assert "private_note" not in public and "accepted" not in public["blocks"][0]
@@ -1302,6 +1405,7 @@ def run(browser):
     check_word_homework(teacher, pupil, sid, lid)
     check_builder(teacher, pupil, sid)
     check_adaptive(teacher, pupil, sid)
+    check_teacher_desk(teacher, pupil, sid)
     pupil.goto(BASE + f"/#lesson/{lid}")
     expect(pupil.get_by_role("heading", name="English at work", exact=True)).to_be_visible()
     post(

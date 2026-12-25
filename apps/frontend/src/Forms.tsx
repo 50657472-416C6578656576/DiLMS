@@ -8,8 +8,9 @@ import {
   Plus,
   UserPlus,
 } from "lucide-react";
-import { api } from "./api";
+import { api, requestId } from "./api";
 import { ChangePassword } from "./ChangePassword";
+import { Series } from "./series";
 import { SloganField } from "./Slogan";
 import { lessonInstant, timeDifference } from "./timeDifference";
 import {
@@ -180,6 +181,36 @@ function Enrollment({ student }: { student?: Student }) {
             maxLength={5000}
           />
         </label>
+        <details className="ui-stack">
+          <summary>Профессия, интересы и пожелания · только мне</summary>
+          <label>
+            Профессия
+            <textarea
+              rows={2}
+              name="profession"
+              defaultValue={student?.profession}
+              maxLength={200}
+            />
+          </label>
+          <label>
+            Интересы
+            <textarea
+              name="interests"
+              rows={2}
+              defaultValue={student?.interests}
+              maxLength={3000}
+            />
+          </label>
+          <label>
+            Пожелания к занятиям
+            <textarea
+              name="preferences"
+              rows={2}
+              defaultValue={student?.preferences}
+              maxLength={3000}
+            />
+          </label>
+        </details>
         <LinkField value={student?.link} />
         <label className="ui-private">
           <span className="ui-row">
@@ -343,6 +374,8 @@ function LessonForm({
 }) {
   const { state, open, save, notify, today } = useStudio();
   const [zone] = useState(state.me.timezone);
+  const [creationId] = useState(requestId);
+  const [moving, setMoving] = useState(false);
   const [day, setDay] = useState(() =>
     lesson ? dayKey(lesson.start, zone) : date || today,
   );
@@ -367,6 +400,7 @@ function LessonForm({
     const result = await save("lesson", {
       ...Object.fromEntries(form),
       id: lesson?.id,
+      request_id: lesson ? undefined : creationId,
       revision: lesson?.revision,
       student: studentId,
       source_timezone: zone,
@@ -379,14 +413,14 @@ function LessonForm({
       location.hash = "lesson/" + result.created_id;
   });
   const cancel = () => {
-    if (!busy) open(null);
+    if (!busy && !moving) open(null);
   };
   return (
     <Modal
       title={lesson ? "Настройки занятия" : "Новое занятие"}
       onClose={cancel}
     >
-      <form className="ui-form" onSubmit={submit}>
+      <form className="ui-form" onSubmit={submit} inert={moving}>
         <StudentSelect
           student={studentId}
           zone={zone}
@@ -448,10 +482,13 @@ function LessonForm({
           />
           Показывать занятие ученику
         </label>
-        <FormActions error={error} busy={busy} onCancel={cancel}>
+        <FormActions error={error} busy={busy || moving} onCancel={cancel}>
           {lesson ? "Сохранить" : "Создать и открыть"}
         </FormActions>
       </form>
+      {lesson && (
+        <Series lesson={lesson} pending={busy} setMoving={setMoving} />
+      )}
     </Modal>
   );
 }

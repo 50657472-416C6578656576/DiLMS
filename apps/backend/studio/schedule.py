@@ -1,5 +1,7 @@
 import calendar
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from django.db.models import Case, F, Value, When
@@ -17,23 +19,48 @@ def instant(day, clock, tz):
     z = ZoneInfo(tz)
     aware = local.replace(tzinfo=z)
     check(
-        aware.utcoffset() == aware.replace(fold=1).utcoffset(), "Переход часов. Выберите другое время."
+        aware.utcoffset() == aware.replace(fold=1).utcoffset(),
+        f"Переход часов {local:%d.%m.%Y}. Выберите другое время.",
     )
     return aware.astimezone(UTC)
 
 
-def available(start, duration, exclude=None):
+def available(starts, duration, tz, exclude=()):
     # All writers hold the singleton Studio row lock for the entire transaction.
+    # A shift may reuse any of the slots vacated by this same operation.
+    starts = sorted(starts)
+    span = timedelta(minutes=duration)
+    for first, second in pairwise(starts):
+        require(first + span <= second, "Новые встречи пересекаются друг с другом.", 409)
     candidates = (
-        Lesson.objects.filter(
-            start__gt=start - timedelta(minutes=120), start__lt=start + timedelta(minutes=duration)
-        )
+        Lesson.objects.filter(start__gt=starts[0] - timedelta(minutes=120), start__lt=starts[-1] + span)
         .exclude(status="cancelled")
-        .exclude(pk=exclude)
+        .exclude(pk__in=exclude)
+        .order_by("start")
+        .values_list("start", "duration")
     )
-    for existing in candidates:
-        if existing.start + timedelta(minutes=existing.duration) > start:
-            raise Invalid("Время занято. Выберите свободное окно в календаре.", 409)
+    i = 0
+    for existing, minutes in candidates:
+        while starts[i] + span <= existing:
+            i += 1
+        if existing + timedelta(minutes=minutes) > starts[i]:
+            local = starts[i].astimezone(ZoneInfo(tz))
+            raise Invalid(
+                f"{local:%d.%m.%Y %H:%M} · Время занято. Выберите свободное окно в календаре.", 409
+            )
+
+
+def add_meeting(student, series, start, duration, title, published):
+    from .billing import lesson_status_changed
+
+    lesson = Lesson.objects.create(
+        student=student,
+        series=series,
+        start=start,
+        duration=duration,
+        material=Material.objects.create(title=title, published=published),
+    )
+    lesson_status_changed(lesson, None)
 
 
 def plan_month(site, student, d):
@@ -60,26 +87,142 @@ def plan_month(site, student, d):
         for day in calendar.Calendar().itermonthdates(base.year, base.month)
         if day.month == base.month and day.weekday() in selected
     ]
-    for i, day in enumerate(dates):
-        start = instant(day.isoformat(), d["time"], site.timezone)
-        available(start, duration)
+    starts = [instant(day.isoformat(), d["time"], site.timezone) for day in dates]
+    available(starts, duration, site.timezone)
+    series = uuid4()
+    for i, start in enumerate(starts):
         title = string(topics[i], 240) if i < len(topics) else ""
-        material = Material.objects.create(title=title or f"Урок {i + 1}", published=False)
-        Lesson.objects.create(student=student, material=material, start=start, duration=duration)
+        add_meeting(student, series, start, duration, title or f"Урок {i + 1}", False)
 
 
-def record_change(lesson):
+def record_change(lesson, scope=None):
     lesson.changes.append(
         {
             "at": timezone.now().isoformat(),
             "start": lesson.start.isoformat(),
             "duration": lesson.duration,
             "status": lesson.status,
+            **({"scope": scope} if scope else {}),
         }
     )
 
 
+def preview_or_confirm(d, preview):
+    if "confirm" not in d:
+        return {"series_preview": preview}
+    require(
+        d["confirm"] == preview,
+        "Список занятий изменился. Проверьте даты ещё раз.",
+        409,
+    )
+
+
+def create_series(site, student, d):
+    # A stable request id prevents replay even after these slots have been freed.
+    series = UUID(string(d["request_id"], 36, True))
+    require(
+        not Lesson.objects.filter(series=series).exists(),
+        "Эта серия уже создана. Проверьте календарь.",
+        409,
+    )
+    count = number(d["count"], 2, 52)
+    title = string(d["title"], 240, True)
+    published = flag(d.get("published", False))
+    duration = number(d["duration"], 1, 120)
+    first = datetime.strptime(string(d["date"], 10), "%Y-%m-%d").date()
+    starts = [
+        instant((first + timedelta(weeks=i)).isoformat(), d["time"], site.timezone) for i in range(count)
+    ]
+    check(starts[0] > timezone.now(), "Выберите первую встречу в будущем.")
+    available(starts, duration, site.timezone)
+    preview = [
+        {
+            "student": student.pk,
+            "start": start.isoformat(),
+            "duration": duration,
+            "title": title,
+            "published": published,
+        }
+        for start in starts
+    ]
+    if result := preview_or_confirm(d, preview):
+        return result
+    for start in starts:
+        add_meeting(student, series, start, duration, title, published)
+
+
+def individual_time(lesson):
+    # A later status-only edit must not erase a manually rescheduled slot.
+    return next((c["scope"] for c in reversed(lesson.changes) if "scope" in c), None) == "single"
+
+
+def move_series(site, student, d):
+    anchor = get_object_or_404(
+        Lesson.objects.select_for_update(), pk=number(d["id"]), student=student, series__isnull=False
+    )
+    meetings = list(
+        Lesson.objects.select_for_update()
+        .filter(series=anchor.series, student=student)
+        .select_related("material")
+        .order_by("start", "pk")
+    )
+    require(
+        d.get("revisions") == {str(obj.pk): obj.revision for obj in meetings},
+        "Серия уже изменилась. Закройте форму и откройте её заново.",
+        409,
+    )
+    now = timezone.now()
+    check(anchor.status == "planned" and anchor.start > now, "Выберите будущую запланированную встречу.")
+    zone = ZoneInfo(site.timezone)
+    date = datetime.strptime(string(d["date"], 10), "%Y-%m-%d").date()
+    shift = date - anchor.start.astimezone(zone).date()
+    duration = number(d["duration"], 1, 120)
+    include_exceptions = flag(d.get("include_exceptions", False))
+    preview = []
+    changes = []
+    for obj in meetings:
+        if obj.start < anchor.start:
+            continue
+        row = {
+            "id": obj.pk,
+            "title": obj.material.title,
+            "start": obj.start.isoformat(),
+            "duration": obj.duration,
+        }
+        preview.append(row)
+        if obj.status != "planned":
+            row["skip"] = obj.status
+            continue
+        if obj.pk != anchor.pk and individual_time(obj) and not include_exceptions:
+            row["skip"] = "individual"
+            continue
+        # Shift calendar dates in the studio zone, never elapsed UTC hours.
+        day = obj.start.astimezone(zone).date() + shift
+        start = instant(day.isoformat(), d["time"], site.timezone)
+        check(start > now, "Укажите новое время в будущем.")
+        if (obj.start, obj.duration) == (start, duration):
+            row["skip"] = "unchanged"
+            continue
+        row.update(previous_start=row["start"], previous_duration=obj.duration)
+        row.update(start=start.isoformat(), duration=duration)
+        changes.append((obj, start))
+
+    check(changes, "Укажите новую дату, время или длительность.")
+    available([start for _, start in changes], duration, site.timezone, [obj.pk for obj, _ in changes])
+    if result := preview_or_confirm(d, preview):
+        return result
+    for obj, start in changes:
+        record_change(obj, "series")
+        obj.start = start
+        obj.duration = duration
+        obj.revision += 1
+        obj.save(update_fields=["start", "duration", "revision", "changes"])
+        notify(obj.pk)
+
+
 def cancel_upcoming(student):
+    from .billing import lesson_status_changed
+
     upcoming = Lesson.objects.select_for_update().filter(
         student=student, start__gt=timezone.now(), status="planned"
     )
@@ -88,6 +231,7 @@ def cancel_upcoming(student):
         lesson.status = "cancelled"
         lesson.revision += 1
         lesson.save(update_fields=["status", "revision", "changes"])
+        lesson_status_changed(lesson, "planned")
         notify(lesson.pk)
 
 
@@ -141,6 +285,11 @@ def schedule(site, action, d):
     student = get_object_or_404(Student, pk=number(d["student"]), archived=False)
     if action == "plan":
         return plan_month(site, student, d)
+    if "series_action" in d:
+        if d["series_action"] == "create":
+            return create_series(site, student, d)
+        check(d["series_action"] == "move")
+        return move_series(site, student, d)
     title = string(d["title"], 240, True)
     start = instant(d["date"], d["time"], site.timezone)
     duration = number(d["duration"], 1, 120)
@@ -150,12 +299,26 @@ def schedule(site, action, d):
         obj = get_object_or_404(Lesson.objects.select_for_update(), pk=number(d["id"]), student=student)
         check_revision(d, obj.revision)
         obj.revision += 1
-        if (obj.start, obj.duration, obj.status) != (start, duration, status):
+        previous_status = obj.status
+        if (obj.start, obj.duration) != (start, duration):
+            record_change(obj, "single")
+        elif obj.status != status:
             record_change(obj)
     else:
-        obj = Lesson(student=student, material=Material())
+        previous_status = None
+        # A retry cannot use slot availability as a receipt. The original meeting
+        # may already have moved or been cancelled in a second tab.
+        creation_id = None
+        if status == "completed" or "request_id" in d:
+            creation_id = UUID(string(d.get("request_id"), 36, True))
+            require(
+                not Lesson.objects.filter(creation_id=creation_id).exists(),
+                "Занятие уже создано. Проверьте календарь.",
+                409,
+            )
+        obj = Lesson(student=student, material=Material(), creation_id=creation_id)
     if status != "cancelled":
-        available(start, duration, obj.pk)
+        available([start], duration, site.timezone, [obj.pk] if obj.pk else [])
     obj.material.title = title
     published = flag(d.get("published", obj.material.published))
     if obj.pk and obj.material.published != published:
@@ -168,6 +331,10 @@ def schedule(site, action, d):
     obj.status = status
     obj.link = url(d.get("link", ""))
     obj.save()
+    if previous_status != status:
+        from .billing import lesson_status_changed
+
+        lesson_status_changed(obj, previous_status)
     notify(obj.pk)
     if not d.get("id"):
         return {"created_id": obj.pk}

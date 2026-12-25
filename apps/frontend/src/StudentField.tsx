@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, Pencil, Plus } from "lucide-react";
-import { useUnsavedChanges } from "./navigation";
-import { Message, useStudio, useSubmit } from "./studio";
+import { useAutosave } from "./timing/useAutosave";
+import { Message, useStudio } from "./studio";
 import type { Student } from "./types";
 
 const fields = {
@@ -20,6 +20,13 @@ const fields = {
     empty: "Добавить заметку",
     limit: 12000,
   },
+  profession: { label: "Профессия", empty: "Указать профессию", limit: 200 },
+  interests: { label: "Интересы", empty: "Добавить интересы", limit: 3000 },
+  preferences: {
+    label: "Пожелания к занятиям",
+    empty: "Добавить пожелания",
+    limit: 3000,
+  },
   goal: { label: "Цель обучения", empty: "Добавить цель", limit: 5000 },
 };
 
@@ -33,15 +40,43 @@ export function StudentField({
   const { save, notify } = useStudio();
   const { label, empty, limit } = fields[field];
   const value = student[field];
-  const [draft, setDraft] = useState<{ previous: string; text: string }>();
+  const [editing, setEditing] = useState(false);
+  const remote = useMemo(
+    () => ({
+      version: student.profile_version,
+      values: { [field]: value },
+    }),
+    [student.profile_version, field, value],
+  );
+  const automatic = ["continuation", "revision", "notes"].includes(field);
+  const draft = useAutosave(
+    remote,
+    async ({ base, patch }) => {
+      const state = await save("student-field", {
+        id: student.id,
+        field,
+        previous: base.values[field],
+        value: patch[field],
+      });
+      const updated = state.students.find(
+        (current) => current.id === student.id,
+      );
+      if (!updated) throw Error("Missing student");
+      return {
+        version: updated.profile_version,
+        values: { [field]: updated[field] },
+      };
+    },
+    automatic,
+  );
+  const { busy, conflict, saved } = draft;
+  function close() {
+    draft.discard();
+    setEditing(false);
+  }
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const restoreFocus = useRef(false);
-  const editing = !!draft;
-  const changed = !!draft && draft.text.trim() !== draft.previous;
-  const matches = changed && value === draft.text.trim();
-  const conflict = draft && value !== draft.previous && !matches;
-  useUnsavedChanges(changed && !matches);
   useLayoutEffect(() => {
     const area = input.current;
     if (area) {
@@ -56,20 +91,8 @@ export function StudentField({
     }
   }, [editing]);
 
-  const { submit, error, busy, clearError } = useSubmit(async () => {
-    if (!draft || conflict || !changed) return;
-    if (!matches)
-      await save("student-field", {
-        id: student.id,
-        field,
-        previous: draft.previous,
-        value: draft.text,
-      });
-    setDraft(undefined);
-    notify("Изменения сохранены");
-  });
   const titleStyle = field === "goal" ? "ui-kicker" : "ui-field-label";
-  if (!draft) {
+  if (!editing) {
     return (
       <button
         ref={button}
@@ -78,8 +101,8 @@ export function StudentField({
         aria-label={`Изменить поле «${label}»`}
         aria-describedby={`student-${field}-value`}
         onClick={() => {
-          clearError();
-          setDraft({ previous: value, text: value });
+          draft.discard();
+          setEditing(true);
         }}
       >
         <span className={titleStyle}>{label}</span>
@@ -94,7 +117,18 @@ export function StudentField({
     );
   }
   return (
-    <form className="ui-form ui-field-edit" onSubmit={submit}>
+    <form
+      className="ui-form ui-field-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (saved) close();
+        else
+          draft.submit(() => {
+            setEditing(false);
+            notify("Изменения сохранены");
+          });
+      }}
+    >
       <label className={titleStyle} htmlFor={`student-${field}`}>
         {label}
       </label>
@@ -102,20 +136,18 @@ export function StudentField({
         ref={input}
         id={`student-${field}`}
         aria-label={label}
-        value={draft.text}
-        readOnly={busy}
+        value={draft.value(field)}
         rows={3}
         maxLength={limit}
         placeholder={empty}
-        onChange={(e) => {
-          clearError();
-          setDraft({ ...draft, text: e.target.value });
-        }}
+        onCompositionStart={draft.onCompositionStart}
+        onCompositionEnd={draft.onCompositionEnd}
+        onChange={(e) => draft.change(field, e.target.value)}
         onKeyDown={(e) => {
           if (busy || e.nativeEvent.isComposing) return;
           if (e.key === "Escape") {
             e.preventDefault();
-            setDraft(undefined);
+            close();
           } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             e.currentTarget.form?.requestSubmit();
@@ -131,34 +163,37 @@ export function StudentField({
             type="button"
             className="ui-link"
             onClick={() => {
-              clearError();
-              setDraft({ ...draft, previous: value });
+              draft.keepLocal();
               input.current?.focus();
             }}
           >
             Продолжить с моим текстом
           </button>
         </div>
-      ) : matches ? (
-        <small role="status">Этот текст уже сохранён.</small>
-      ) : (
-        <Message error={error} />
-      )}
+      ) : draft.error ? (
+        <Message error={draft.error} />
+      ) : saved ? (
+        <small role="status">Сохранено</small>
+      ) : automatic && !busy ? (
+        <small>
+          {draft.manual ? "Подтвердите сохранение" : "Сохраняем автоматически"}
+        </small>
+      ) : null}
       <div className="ui-row">
         <button
           className="ui-btn"
           type="submit"
           title="Сохранить (Ctrl или ⌘ + Enter)"
-          disabled={!changed || busy || conflict}
+          disabled={(!draft.dirty && !saved) || busy || !!conflict}
         >
           <Check />
-          {busy ? "Сохраняем…" : matches ? "Готово" : "Сохранить"}
+          {busy ? "Сохраняем…" : saved ? "Готово" : "Сохранить"}
         </button>
         <button
           className="ui-link"
           type="button"
           disabled={busy}
-          onClick={() => setDraft(undefined)}
+          onClick={close}
         >
           Отмена
         </button>

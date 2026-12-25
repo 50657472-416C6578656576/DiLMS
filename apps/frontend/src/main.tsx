@@ -6,6 +6,8 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { Billing } from "./billing";
+import { Notices } from "./Notices";
 import { createRoot } from "react-dom/client";
 import {
   ArrowLeft,
@@ -422,6 +424,7 @@ function Shell({
           </Suspense>
         </div>
       );
+    if (page === "billing" && teacher) return <Billing />;
     if (page === "students" && teacher) return <Students />;
     if (page === "vocabulary") {
       const student = teacher
@@ -512,6 +515,7 @@ function Shell({
               )}
             </nav>
             <div className="ui-account-actions">
+              <Notices />
               {!teacher &&
                 state.messenger_url &&
                 /^https:\/\//i.test(state.messenger_url) && (

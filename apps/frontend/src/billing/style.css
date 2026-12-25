@@ -1,0 +1,39 @@
+.billing-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.billing-income {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  font-size: clamp(22px, 3vw, 32px);
+  color: var(--pine);
+  font-variant-numeric: tabular-nums;
+}
+.billing-balance {
+  display: inline-block;
+  color: var(--pine);
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.billing-balance.low {
+  color: var(--sepia);
+  background: var(--note);
+}
+.billing-entry {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-block: 12px 4px;
+}
+.billing-quantity {
+  font-variant-numeric: tabular-nums;
+  color: var(--pine);
+  font-weight: 600;
+}

@@ -1,0 +1,56 @@
+.notice-bell {
+  position: relative;
+  flex: none;
+}
+.notice-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  right: 5px;
+  top: 5px;
+  border-radius: 50%;
+  background: #c76336;
+  box-shadow: 0 0 0 2px white;
+}
+.notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.notice-row:before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.notice-row[data-unread]:before {
+  background: var(--pine);
+}
+.notice-row span {
+  flex: 1;
+}
+.notice-row small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.notice-row svg {
+  flex: none;
+}
+.notice-row:hover {
+  background: var(--tint);
+}
+@media (max-width: 500px) {
+  .ui-top .ui-account span {
+    display: none;
+  }
+  .ui-account-actions {
+    flex-shrink: 0;
+  }
+}

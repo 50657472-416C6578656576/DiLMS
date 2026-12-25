@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Q
 
-from . import adaptive_models, library_models, mcp_models, mistake_models
+from . import adaptive_models, billing_models, library_models, mcp_models, mistake_models
 
 __all__ = [
     "Attempt",
@@ -15,6 +15,7 @@ __all__ = [
     "PhraseRequest",
     "PhraseRequestReceipt",
     "Plan",
+    "ReadNotice",
     "Snapshot",
     "Student",
     "Studio",
@@ -25,6 +26,7 @@ __all__ = [
     "VocabularyEntry",
     "VocabularyExampleVersion",
     "adaptive_models",
+    "billing_models",
     "library_models",
     "mcp_models",
     "mistake_models",
@@ -50,7 +52,19 @@ class Studio(models.Model):
         constraints = [models.CheckConstraint(condition=Q(id=1), name="one_studio")]
 
 
+class ReadNotice(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    key = models.CharField(max_length=64)
+    when = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="one_read_notice")]
+
+
 class Student(models.Model):
+    profession = models.CharField(max_length=200, blank=True)
+    interests = models.TextField(blank=True)
+    preferences = models.TextField(blank=True)
     profile_version = models.PositiveIntegerField(default=0)
     user = models.OneToOneField(User, null=True, on_delete=models.PROTECT)
     name = models.CharField(max_length=80)
@@ -87,6 +101,8 @@ class Material(models.Model):
 
 
 class Lesson(models.Model):
+    creation_id = models.UUIDField(null=True, unique=True, editable=False)
+    series = models.UUIDField(null=True, blank=True, db_index=True)
     revision = models.PositiveIntegerField(default=0)
     student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="lessons")
     material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name="meetings")

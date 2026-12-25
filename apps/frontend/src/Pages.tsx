@@ -44,6 +44,8 @@ import {
   zoneLabel,
 } from "./studio";
 import { Illustration } from "./Illustration";
+import { NewSeries, wasMoved } from "./series";
+import { StudentBilling } from "./billing";
 import { Mistakes } from "./mistakes";
 import { StudentField } from "./StudentField";
 import type { Lesson, State, Task } from "./types";
@@ -190,6 +192,9 @@ function Lessons({
                   <span className={"ui-status is-" + lesson.status}>
                     {lessonStatuses[lesson.status]}
                   </span>
+                  {teacher && wasMoved(lesson) && (
+                    <span className="ui-status">Перенесено</span>
+                  )}
                   {!lesson.published && (
                     <span className="ui-row">
                       <EyeOff size={13} />
@@ -425,7 +430,14 @@ export function Today() {
           zoneLabel(timezone)
         }
       >
-        {teacher && <AddLesson />}
+        {teacher && (
+          <div className="ui-row">
+            <a href="#billing" className="ui-link">
+              Оплаты
+            </a>
+            <AddLesson />
+          </div>
+        )}
       </Heading>
       <Hero lesson={upcoming[0]} />
       <div className="ui-split">
@@ -695,6 +707,7 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
             )}
             {!student.archived && (
               <div className="ui-row ui-actions">
+                <NewSeries student={student} />
                 <AddLesson
                   student={id}
                   date={month === today.slice(0, 7) ? today : month + "-01"}
@@ -703,6 +716,7 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
               </div>
             )}
           </section>
+          {state.me.teacher && <StudentBilling student={student} />}
           {state.me.teacher && <Mistakes student={student} />}
           <section className="ui-card">
             <h2>Домашние работы</h2>
@@ -731,6 +745,9 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
               </div>
             )}
             <StudentField student={student} field="notes" />
+            <StudentField student={student} field="profession" />
+            <StudentField student={student} field="interests" />
+            <StudentField student={student} field="preferences" />
           </section>
           <section className="ui-card ui-stack">
             <StudentField student={student} field="goal" />

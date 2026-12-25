@@ -116,6 +116,15 @@ def sign_in(request, action, d):
     login(request, user)
 
 
+PROFILE_FIELDS = {
+    "goal": 5000,
+    "notes": 12000,
+    "profession": 200,
+    "interests": 3000,
+    "preferences": 3000,
+}
+
+
 def update_student(d):
     s = (
         get_object_or_404(Student.objects.select_for_update(), pk=number(d["id"]))
@@ -128,7 +137,7 @@ def update_student(d):
     check("archived" not in d, "Для изменения статуса используйте действие в профиле.")
     s.name = string(d["name"], 80, True)
     s.timezone = zone(d["timezone"])
-    for key, limit in (("level", 32), ("goal", 5000), ("notes", 12000)):
+    for key, limit in (PROFILE_FIELDS | {"level": 32}).items():
         setattr(s, key, string(d.get(key, getattr(s, key)), limit))
     s.link = url(d.get("link", s.link))
     s.save()
@@ -136,7 +145,7 @@ def update_student(d):
 
 
 def update_student_field(d):
-    limits = {"goal": 5000, "notes": 12000, "continuation": 16000, "revision": 16000}
+    limits = PROFILE_FIELDS | {"continuation": 16000, "revision": 16000}
     check(d.keys() == {"id", "field", "previous", "value"})
     field = d["field"]
     check(isinstance(field, str) and field in limits)
@@ -186,6 +195,10 @@ def account_action(request, action, d):
         logout(request)
         return
     require(request.user.is_authenticated, "Нужен вход", 401)
+    if action == "read-notices":
+        from .notices import acknowledge
+
+        return acknowledge(request, d)
     if action == "change-password":
         return change_password(request, d)
     if action in ("teacher-invite", "admin-revoke"):
