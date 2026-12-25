@@ -25,6 +25,7 @@ import "./style.css";
 import { api, ApiError } from "./api";
 import { watchRoute } from "./navigation";
 import { Illustration } from "./Illustration";
+import { Slogan } from "./Slogan";
 import { Panda, type PandaHandle } from "./Panda";
 import {
   Brand,
@@ -137,19 +138,20 @@ function SignIn({
       <section className="ui-entry-shell">
         <aside className="ui-entry-visual">
           <Brand title={state.studio} />
-          <div className="ui-welcome">
-            <span lang="en">English studio</span>
-            <h1 lang="en">
-              One lesson
-              <br />
-              at a time<span>.</span>
-            </h1>
-          </div>
+          {state.slogan && (
+            <div className="ui-welcome">
+              <span lang="en">English studio</span>
+              <Slogan text={state.slogan} />
+            </div>
+          )}
           <Illustration mascot={state.mascot} />
         </aside>
         <div className="ui-entry-form">
           <div className="ui-entry-mobile">
-            <Brand title={state.studio} />
+            <div>
+              <Brand title={state.studio} />
+              <Slogan text={state.slogan} />
+            </div>
             {state.mascot && <Illustration />}
           </div>
           {state.me && (invite || admin) ? (

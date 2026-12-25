@@ -22,10 +22,14 @@ __all__ = [
 
 
 class Studio(models.Model):
+    DEFAULT_SLOGAN = "One lesson\nat a time."
+    SLOGAN_LIMIT = 80
+
     id = models.PositiveSmallIntegerField(primary_key=True, default=1)
     settings_version = models.PositiveIntegerField(default=0)
     owner = models.OneToOneField(User, on_delete=models.PROTECT)
     name = models.CharField(max_length=80)
+    slogan = models.CharField(max_length=SLOGAN_LIMIT, blank=True, default=DEFAULT_SLOGAN)
     teacher = models.CharField(max_length=80)
     timezone = models.CharField(max_length=64)
     duration = models.PositiveSmallIntegerField(default=60)

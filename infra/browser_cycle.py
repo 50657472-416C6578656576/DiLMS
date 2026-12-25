@@ -91,6 +91,51 @@ def signup(page, path, username, is_teacher=False):
     expect(page.locator("header")).to_be_visible()
 
 
+def check_login_slogan(browser, teacher):
+    settings = teacher.context.new_page()
+    guest = browser.new_page()
+    field = settings.get_by_role("textbox", name="Слоган на странице входа", exact=True)
+
+    def save(text):
+        field.fill(text)
+        with settings.expect_response(BASE + "/api/settings/") as response:
+            button(settings, "Сохранить настройки").click()
+        assert response.value.ok
+        expect(field).to_have_value(text)
+
+    try:
+        settings.goto(BASE + "/#settings")
+        original = field.input_value()
+        assert original == "One lesson\nat a time."
+        button(settings, "Предпросмотр").click()
+        field.fill("Hello!")
+        expect(settings.locator("#slogan-preview .ui-slogan")).to_have_text("Hello!")
+        button(settings, "Вернуть исходный слоган").click()
+        expect(field).to_have_value(original)
+        try:
+            for slogan in ("Говорим\nсмелее!", "Ш" * 80, ""):
+                save(slogan)
+                guest.goto(BASE)
+                expect(guest.get_by_role("heading", name="Вход в кабинет")).to_be_visible()
+                for width, selector in [
+                    (1360, ".ui-entry-visual h1"),
+                    (390, ".ui-entry-mobile .ui-slogan"),
+                ]:
+                    guest.set_viewport_size({"width": width, "height": 850})
+                    heading = guest.locator(selector)
+                    if slogan:
+                        expect(heading).to_be_visible()
+                        assert heading.inner_text() == slogan
+                        assert heading.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+                    else:
+                        expect(heading).to_be_hidden()
+        finally:
+            save(original)
+    finally:
+        guest.close()
+        settings.close()
+
+
 def check_profile_fields(teacher, sid, student, other, admin):
     """Edit a new student's empty profile without changing the main tab's history."""
     private = {
@@ -371,6 +416,7 @@ def run(browser):
     assert not initial["initialized"] and not initial["admin_initialized"]
     admin, teacher_path = setup_support(browser)
     signup(teacher, teacher_path, "teacher", True)
+    check_login_slogan(browser, teacher)
     users = []
     for name in ("Anna", "Bob"):
         page = browser.new_page(viewport={"width": 390, "height": 850})

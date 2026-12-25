@@ -63,6 +63,39 @@ class SupportAccess(TestCase):
             user=user, name="Private student", notes="Private profile", timezone="UTC"
         )
 
+    def test_only_teacher_can_customize_or_hide_public_login_slogan(self):
+        guest = Client()
+        self.assertEqual(self.state(guest)["slogan"], "One lesson\nat a time.")
+        self.create_admin()
+        self.create_class()
+        original = self.state(self.teacher)
+        self.assertEqual(original["slogan"], original["default_slogan"])
+        settings = {
+            "name": "Tutor",
+            "studio": "Studio",
+            "timezone": "UTC",
+            "duration": 60,
+            "mascot": True,
+            "settings_version": 0,
+        }
+        for actor in (guest, self.pupil, self.client):
+            self.denied(post(actor, "settings", **settings, slogan="Changed"))
+        for invalid in (None, 42, "a" * 81):
+            self.assertEqual(post(self.teacher, "settings", **settings, slogan=invalid).status_code, 400)
+        self.assertEqual(self.state(guest)["slogan"], original["slogan"])
+
+        slogan = "Говорим\nсмелее!"
+        self.success(post(self.teacher, "settings", **settings, slogan=f"  {slogan}  "))
+        self.assertEqual(post(self.teacher, "settings", **settings, slogan="Stale").status_code, 409)
+        # Older clients omit the slogan when saving unrelated preferences.
+        settings.update(settings_version=1, duration=45)
+        self.success(post(self.teacher, "settings", **settings))
+        self.assertEqual(self.state(guest)["slogan"], slogan)
+        settings.update(settings_version=2)
+        self.success(post(self.teacher, "settings", **settings, slogan="  "))
+        self.assertEqual(self.state(guest)["slogan"], "")
+        self.assertEqual(self.state(self.teacher)["default_slogan"], original["slogan"])
+
     def test_approval_is_browser_bound_and_single_use(self):
         other = Client()
         initial = self.state(self.client)

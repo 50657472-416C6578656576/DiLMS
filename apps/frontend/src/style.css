@@ -1068,16 +1068,47 @@ a:hover > .ui-row-body strong {
   font-weight: 670;
   color: #b9ddc9;
 }
-.ui-entry-visual h1 {
+.ui-welcome {
+  width: 100%;
+}
+.ui-slogan {
   font-family: Georgia, serif;
   font-size: clamp(43px, 5vw, 66px);
   letter-spacing: -0.035em;
   font-weight: 500;
   line-height: 1.03;
   margin-top: 15px;
+  white-space: pre-line;
+  text-wrap: balance;
 }
-.ui-entry-visual h1 span {
+.ui-slogan[data-long] {
+  font-size: clamp(30px, 3.5vw, 46px);
+  line-height: 1.1;
+}
+.ui-welcome .ui-slogan span {
   color: #ffdc88;
+}
+.ui-slogan-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.ui-slogan-field .ui-link {
+  font-size: 13px;
+  min-height: 28px;
+}
+.ui-slogan-field .ui-welcome {
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: var(--dark);
+  color: #fafbf5;
+}
+.ui-slogan-field .ui-slogan {
+  margin-top: 8px;
+  font-size: 32px;
+}
+.ui-slogan-field .ui-slogan[data-long] {
+  font-size: 24px;
 }
 .ui-entry-visual .studio-art {
   align-self: center;
@@ -1283,6 +1314,16 @@ a:hover > .ui-row-body strong {
     align-items: center;
     border-bottom: 1px solid var(--line);
     padding-bottom: 20px;
+  }
+  .ui-entry-mobile > div {
+    min-width: 0;
+  }
+  .ui-entry-mobile .ui-slogan {
+    color: var(--sub);
+    font-size: 19px;
+    line-height: 1.16;
+    letter-spacing: -0.02em;
+    margin-top: 6px;
   }
   .ui-entry-form {
     padding: 25px;

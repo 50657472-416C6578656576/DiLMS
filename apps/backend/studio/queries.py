@@ -45,6 +45,7 @@ def dashboard(user, session):
     state = {
         "initialized": bool(site),
         "studio": site.name if site else "DiLMS",
+        "slogan": site.slogan if site else Studio.DEFAULT_SLOGAN,
         "mascot": site.mascot if site else True,
         "duration": site.duration if site else 60,
         "me": None,
@@ -78,6 +79,7 @@ def dashboard(user, session):
     blocks = Block.objects.filter(archived=False).filter(Q(homework=True) | Q(review=True))
     if teacher:
         name, tz = site.teacher, site.timezone
+        state["default_slogan"] = Studio.DEFAULT_SLOGAN
     else:
         student = get_object_or_404(Student, user=user, archived=False)
         name, tz = student.name, student.timezone

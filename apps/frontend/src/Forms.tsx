@@ -9,6 +9,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { api } from "./api";
+import { SloganField } from "./Slogan";
 import {
   FormActions,
   Heading,
@@ -632,6 +633,7 @@ export function Settings({ logout }: { logout: () => void }) {
     if (me.teacher)
       Object.assign(body, {
         studio: form.get("studio"),
+        slogan: form.get("slogan"),
         mascot: form.has("mascot"),
         duration: Number(form.get("duration")),
       });
@@ -649,15 +651,21 @@ export function Settings({ logout }: { logout: () => void }) {
         >
           <h2>{me.teacher ? "Моя студия" : "Мой профиль"}</h2>
           {me.teacher && (
-            <label>
-              Название студии
-              <input
-                name="studio"
-                required
-                defaultValue={state.studio}
-                maxLength={80}
+            <>
+              <label>
+                Название студии
+                <input
+                  name="studio"
+                  required
+                  defaultValue={state.studio}
+                  maxLength={80}
+                />
+              </label>
+              <SloganField
+                value={state.slogan}
+                original={state.default_slogan}
               />
-            </label>
+            </>
           )}
           <label>
             Ваше имя

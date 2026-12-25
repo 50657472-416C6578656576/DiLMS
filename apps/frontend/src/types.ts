@@ -75,6 +75,8 @@ export type State = {
   } | null;
   admin?: AdminData | null;
   studio: string;
+  slogan: string;
+  default_slogan?: string;
   mascot: boolean;
   duration: number;
   me: Me | null;

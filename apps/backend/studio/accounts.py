@@ -171,12 +171,15 @@ def account_action(request, action, d):
             check_revision(d, site.settings_version, "settings_version")
             site.settings_version += 1
             site.name = string(d["studio"], 80, True)
+            if "slogan" in d:
+                site.slogan = string(d["slogan"], Studio.SLOGAN_LIMIT)
             site.teacher = string(d["name"], 80, True)
             site.duration = number(d["duration"], 1, 120)
             site.mascot = flag(d["mascot"])
             site.timezone = zone(d["timezone"])
             site.save()
         else:
+            require("slogan" not in d)
             s = get_object_or_404(Student.objects.select_for_update(), user=request.user, archived=False)
             check_revision(d, s.profile_version, "settings_version")
             s.name = string(d.get("name", s.name), 80, True)
