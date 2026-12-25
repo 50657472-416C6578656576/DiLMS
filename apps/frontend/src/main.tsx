@@ -13,6 +13,7 @@ import {
   House,
   Users,
   NotebookPen,
+  MessageCircleMore,
   Files,
   Settings,
   CheckCircle,
@@ -441,15 +442,31 @@ function Shell({
                 <Panda ref={panda} role={teacher ? "teacher" : "student"} />
               )}
             </nav>
-            <a
-              className="ui-account"
-              aria-label="Настройки"
-              aria-current={page === "settings" ? "page" : undefined}
-              href="#settings"
-            >
-              <span>{state.me.name}</span>
-              <Settings />
-            </a>
+            <div className="ui-account-actions">
+              {!teacher &&
+                state.messenger_url &&
+                /^https:\/\//i.test(state.messenger_url) && (
+                  <a
+                    className="ui-icon ui-contact"
+                    href={state.messenger_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Написать преподавателю"
+                    title="Написать преподавателю"
+                  >
+                    <MessageCircleMore aria-hidden="true" />
+                  </a>
+                )}
+              <a
+                className="ui-account"
+                aria-label="Настройки"
+                aria-current={page === "settings" ? "page" : undefined}
+                href="#settings"
+              >
+                <span>{state.me.name}</span>
+                <Settings />
+              </a>
+            </div>
           </div>
         </header>
       )}

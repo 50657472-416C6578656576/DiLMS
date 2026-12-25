@@ -30,20 +30,24 @@ def button(page, label):
     return page.get_by_role("button", name=label, exact=True)
 
 
+def check_header_space(item):
+    assert item.evaluate("""item => {
+        const p = item.getBoundingClientRect();
+        if (p.left < 0 || p.right > innerWidth || p.top < 0 || p.bottom > innerHeight) return false;
+        return [...document.querySelectorAll("header a, header button")].every(control => {
+            if (control === item) return true;
+            const r = control.getBoundingClientRect();
+            return r.right <= p.left || r.left >= p.right || r.bottom <= p.top || r.top >= p.bottom;
+        });
+    }"""), f"Clipped or overlapping mobile control: {item}"
+
+
 def check_panda(page, role):
     panda = button(page, "Панда")
     expect(panda).to_be_visible()
     expect(panda).to_have_attribute("data-role", role)
     if page.viewport_size["width"] < 560:
-        assert panda.evaluate("""panda => {
-            const p = panda.getBoundingClientRect();
-            if (p.left < 0 || p.right > innerWidth || p.top < 0 || p.bottom > innerHeight) return false;
-            return [...document.querySelectorAll("header a, header button")].every(control => {
-                if (control === panda) return true;
-                const r = control.getBoundingClientRect();
-                return r.right <= p.left || r.left >= p.right || r.bottom <= p.top || r.top >= p.bottom;
-            });
-        }"""), f"Panda overlaps mobile navigation for {role}"
+        check_header_space(panda)
         assert page.locator("nav a > span").evaluate_all("""labels => labels.every(label => {
             const text = label.getBoundingClientRect();
             const box = label.parentElement.getBoundingClientRect();
@@ -51,12 +55,42 @@ def check_panda(page, role):
         })"""), f"Wrapped or clipped navigation for {role}"
 
 
-def check_panda_settings(teacher, pupil):
+def check_messenger(settings, pupil):
+    label = "Написать преподавателю"
+    link = pupil.locator("header").get_by_role("link", name=label, exact=True)
+    field = settings.get_by_role("textbox", name="Ссылка на мессенджер", exact=True)
+    expect(field).to_have_value("")
+    expect(link).to_have_count(0)
+    for url in ("https://example.org/chat/english", ""):
+        field.fill(url)
+        with settings.expect_response(BASE + "/api/settings/") as response:
+            button(settings, "Сохранить настройки").click()
+        assert response.value.ok
+        pupil.reload()
+        expect(pupil.locator("header")).to_be_visible()
+        expect(settings.locator("header").get_by_role("link", name=label, exact=True)).to_have_count(0)
+        if url:
+            expect(link).to_be_visible()
+            expect(link).to_have_attribute("href", url)
+            expect(link).to_have_attribute("target", "_blank")
+            assert {"noopener", "noreferrer"} <= set((link.get_attribute("rel") or "").split())
+            assert label not in link.inner_text()
+            link.scroll_into_view_if_needed()
+            check_header_space(link)
+        else:
+            expect(link).to_have_count(0)
+
+
+def check_header_settings(teacher, pupil):
     settings = teacher.context.new_page()
+    viewport = pupil.viewport_size
     try:
         settings.set_viewport_size({"width": 320, "height": 760})
         settings.goto(BASE + "/#settings")
         check_panda(settings, "teacher")
+        pupil.set_viewport_size({"width": 320, "height": 760})
+        check_messenger(settings, pupil)
+        pupil.set_viewport_size(viewport)
         settings.set_viewport_size({"width": 390, "height": 850})
         check_panda(settings, "teacher")
         toggle = settings.get_by_label("Показывать панду в интерфейсе", exact=True)
@@ -564,7 +598,7 @@ def run(browser):
     assert [a["correct"] for a in item["attempts"]] == [False, True]
     assert pupil.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
     screenshot(pupil, "homework")
-    check_panda_settings(teacher, pupil)
+    check_header_settings(teacher, pupil)
     teacher.reload()
     for page in [teacher, pupil]:
         expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)

@@ -77,6 +77,7 @@ export type State = {
   studio: string;
   slogan: string;
   default_slogan?: string;
+  messenger_url?: string;
   mascot: boolean;
   duration: number;
   me: Me | null;

@@ -240,6 +240,24 @@ a.ui-link {
 .ui-brand img {
   flex: none;
 }
+.ui-account-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.ui-account-actions .ui-contact {
+  color: var(--pine);
+  background: #eef6f1;
+  border-radius: 50%;
+}
+.ui-account-actions .ui-contact:hover {
+  background: var(--tint);
+}
+.ui-contact svg {
+  width: 20px;
+  height: 20px;
+}
 .ui-account {
   gap: 11px;
   color: var(--sub);
@@ -1252,6 +1270,11 @@ a:hover > .ui-row-body strong {
   }
   .ui-account span {
     display: block;
+  }
+  @media (max-width: 379px) {
+    .ui-contact + .ui-account span {
+      display: none;
+    }
   }
   .ui-account {
     font-size: 13px;

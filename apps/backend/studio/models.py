@@ -30,6 +30,7 @@ class Studio(models.Model):
     owner = models.OneToOneField(User, on_delete=models.PROTECT)
     name = models.CharField(max_length=80)
     slogan = models.CharField(max_length=SLOGAN_LIMIT, blank=True, default=DEFAULT_SLOGAN)
+    messenger_url = models.URLField(max_length=2048, blank=True, default="")
     teacher = models.CharField(max_length=80)
     timezone = models.CharField(max_length=64)
     duration = models.PositiveSmallIntegerField(default=60)

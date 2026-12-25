@@ -634,6 +634,7 @@ export function Settings({ logout }: { logout: () => void }) {
       Object.assign(body, {
         studio: form.get("studio"),
         slogan: form.get("slogan"),
+        messenger_url: form.get("messenger_url"),
         mascot: form.has("mascot"),
         duration: Number(form.get("duration")),
       });
@@ -665,6 +666,23 @@ export function Settings({ logout }: { logout: () => void }) {
                 value={state.slogan}
                 original={state.default_slogan}
               />
+              <label>
+                Ссылка на мессенджер
+                <input
+                  type="url"
+                  name="messenger_url"
+                  defaultValue={state.messenger_url}
+                  placeholder="https://"
+                  maxLength={2048}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-describedby="messenger-help"
+                />
+              </label>
+              <small className="ui-help" id="messenger-help">
+                Ученики увидят кнопку «Написать преподавателю», если указать
+                HTTPS-ссылку на чат.
+              </small>
             </>
           )}
           <label>

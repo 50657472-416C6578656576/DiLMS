@@ -96,6 +96,38 @@ class SupportAccess(TestCase):
         self.assertEqual(self.state(guest)["slogan"], "")
         self.assertEqual(self.state(self.teacher)["default_slogan"], original["slogan"])
 
+    def test_messenger_is_optional_and_only_shared_with_signed_in_pupils(self):
+        guest = Client()
+        self.create_admin()
+        self.create_class()
+        link = "https://example.org/chat/tutor"
+        data = {
+            "name": "Tutor",
+            "studio": "Studio",
+            "timezone": "UTC",
+            "duration": 60,
+            "mascot": True,
+            "settings_version": 0,
+        }
+        self.assertEqual(self.state(self.pupil)["messenger_url"], "")
+        for actor in (guest, self.pupil, self.client):
+            self.denied(post(actor, "settings", **data, messenger_url=link))
+        for invalid in (None, "http://example.org", "javascript:void(0)", "https://", link + "a" * 2048):
+            response = post(self.teacher, "settings", **data, messenger_url=invalid)
+            self.assertEqual(response.status_code, 400)
+
+        updated = self.success(post(self.teacher, "settings", **data, messenger_url=f" {link} "))
+        self.assertEqual(updated["messenger_url"], link)
+        for viewer in (guest, self.client):
+            self.assertNotIn("messenger_url", self.state(viewer))
+        self.assertEqual(post(self.teacher, "settings", **data, messenger_url="").status_code, 409)
+        data.update(settings_version=1, duration=45)
+        self.success(post(self.teacher, "settings", **data))
+        self.assertEqual(self.state(self.pupil)["messenger_url"], link)
+        data.update(settings_version=2)
+        self.success(post(self.teacher, "settings", **data, messenger_url="   "))
+        self.assertEqual(self.state(self.pupil)["messenger_url"], "")
+
     def test_approval_is_browser_bound_and_single_use(self):
         other = Client()
         initial = self.state(self.client)

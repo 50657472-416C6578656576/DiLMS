@@ -87,6 +87,8 @@ def dashboard(user, session):
         lessons = lessons.filter(student=student, material__published=True)
         plans = plans.filter(student=student)
         blocks = blocks.filter(homework=True, visible=True, material__published=True)
+    # Share the contact only with the teacher and signed-in pupils.
+    state["messenger_url"] = site.messenger_url
     state["me"] = {
         "id": user.pk,
         "settings_version": site.settings_version if teacher else student.profile_version,
