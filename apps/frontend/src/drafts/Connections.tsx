@@ -530,9 +530,10 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
             автоматически обновлять токен в течение этого срока.
           </li>
           <li>
-            В новом чате введите <strong>@</strong>, выберите нужный плагин и
-            попросите «Вызови get_workspace и покажи поля role и permissions».
-            Если вы разрешили только черновики, увидите <code>drafts</code>.
+            В новом чате введите <strong>@</strong>, выберите свой плагин
+            (например, <strong>@DiLMS Tunnel</strong>) и попросите «Вызови
+            get_workspace и покажи поля role и permissions». Если вы разрешили
+            только черновики, увидите <code>drafts</code>.
           </li>
         </ol>
       </div>
