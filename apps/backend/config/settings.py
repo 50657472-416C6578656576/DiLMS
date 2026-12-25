@@ -1,5 +1,7 @@
 import os
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -44,6 +46,46 @@ USE_TZ = True
 TIME_ZONE = "UTC"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 MEDIA_ROOT = os.getenv("MEDIA_ROOT", str(BASE_DIR / "media"))
+MEDIA_STORAGE = os.getenv("MEDIA_STORAGE", "filesystem")
+if MEDIA_STORAGE == "s3":
+    if os.getenv("DILMS_PLAYGROUND") == "1":
+        raise ImproperlyConfigured("Playground requires local media.")
+    endpoint = os.getenv("S3_ENDPOINT", "")
+    try:
+        remote = urlsplit(endpoint)
+        secure = (
+            remote.scheme == "https"
+            and remote.hostname
+            and remote.port != 0
+            and remote.username is None
+            and not remote.path.strip("/")
+            and not remote.query
+            and not remote.fragment
+        )
+    except ValueError:
+        secure = False
+    if endpoint != "http://objects:8333" and not secure:
+        raise ImproperlyConfigured("S3 requires an HTTPS origin or the internal objects service.")
+    bucket = os.getenv("S3_BUCKET", "")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket) or ".." in bucket:
+        raise ImproperlyConfigured("Set a valid S3_BUCKET.")
+    if any(not os.getenv(key, "").strip() for key in ("S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_REGION")):
+        raise ImproperlyConfigured("S3 requires explicit access keys and region.")
+    STORAGES = {
+        "default": {
+            "BACKEND": "studio.storage.PrivateStorage",
+            "OPTIONS": {
+                "endpoint": endpoint,
+                "bucket": bucket,
+                "region": os.environ["S3_REGION"],
+                "access_key": os.environ["S3_ACCESS_KEY"],
+                "secret_key": os.environ["S3_SECRET_KEY"],
+            },
+        },
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+elif MEDIA_STORAGE != "filesystem" or ENABLE_HTTPS:
+    raise ImproperlyConfigured("Use MEDIA_STORAGE=s3 in production or filesystem for local development.")
 DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 FILE_UPLOAD_PERMISSIONS = 0o600
 if os.getenv("POSTGRES_HOST"):

@@ -1,3 +1,4 @@
+import { LessonText, TextTools } from "./LessonText";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { ApiError } from "../api";
@@ -29,6 +30,7 @@ export function BlockEditor({
   const [accepted, setAccepted] = useState(block?.accepted?.join("\n") ?? "");
   const [visible, setVisible] = useState(block?.visible ?? false);
   const [original] = useState({ materialId, visible: block?.visible });
+  const [minutes, setMinutes] = useState(String(block?.minutes || ""));
   const [imported, setImported] = useState(false);
   const choices = options
     .split("\n")
@@ -72,7 +74,15 @@ export function BlockEditor({
       .split("\n")
       .map((answer) => answer.trim())
       .filter(Boolean);
-    form.set("choices", JSON.stringify(kind === "choice" ? choices : []));
+    form.set(
+      "choices",
+      JSON.stringify(kind === "choice" || kind === "multi" ? choices : []),
+    );
+    form.set("minutes", minutes || "0");
+    if (kind === "multi") {
+      answers.splice(0, answers.length, ...form.getAll("correct").map(String));
+      form.delete("correct");
+    }
     form.set("accepted", JSON.stringify(answers));
     form.set("visible", String(form.has("visible")));
     if (block) {
@@ -116,7 +126,14 @@ export function BlockEditor({
         <select
           name="kind"
           value={kind}
-          onChange={(e) => setKind(e.target.value as Kind)}
+          onChange={(e) => {
+            const next = e.target.value as Kind;
+            setKind(next);
+            if (next !== kind) {
+              setAccepted("");
+              setOptions("");
+            }
+          }}
         >
           {Object.entries(kinds).map(([k, label]) => (
             <option key={k} value={k}>
@@ -125,6 +142,14 @@ export function BlockEditor({
           ))}
         </select>
       </label>
+      {kind === "text" && (
+        <TextTools
+          area={() =>
+            top.current?.querySelector<HTMLTextAreaElement>('[name="prompt"]')
+          }
+          onChange={setPrompt}
+        />
+      )}
       <label>
         {kind === "text"
           ? "Текст"
@@ -154,6 +179,18 @@ export function BlockEditor({
           </small>
         )}
       </label>
+      {kind === "text" && prompt.trim() && (
+        <details>
+          <summary>Как увидит ученик</summary>
+          <LessonText text={prompt} />
+        </details>
+      )}
+      {kind === "voice" && (
+        <small className="cr-muted">
+          Ученик сможет записать и прослушать ответ до двух минут. Оценку и
+          комментарий оставляете вы.
+        </small>
+      )}
       {kind === "link" && (
         <label>
           Ссылка
@@ -182,7 +219,7 @@ export function BlockEditor({
           </small>
         </label>
       )}
-      {kind === "choice" && (
+      {(kind === "choice" || kind === "multi") && (
         <>
           <label>
             Варианты ответа
@@ -197,25 +234,74 @@ export function BlockEditor({
               Каждый вариант с новой строки, от 2 до 20 разных вариантов.
             </small>
           </label>
-          <label>
-            Правильный ответ
-            <select
-              name="accepted"
-              required
-              value={accepted}
-              onChange={(e) => setAccepted(e.target.value)}
-            >
-              <option value="">Выберите вариант</option>
-              {choices.map((v, i) => (
-                <option key={i} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
+          {kind === "multi" ? (
+            <fieldset className="cr-selections">
+              <legend>Верные варианты</legend>
+              {choices.length === 0 ? (
+                <small>Введите варианты выше, затем отметьте правильные.</small>
+              ) : (
+                choices.map((value, i) => (
+                  <label className="cr-checkrow" key={i}>
+                    <input
+                      type="checkbox"
+                      name="correct"
+                      checked={accepted.split("\n").includes(value)}
+                      value={value}
+                      onChange={(e) =>
+                        setAccepted(
+                          choices
+                            .filter((v) =>
+                              v === value
+                                ? e.target.checked
+                                : accepted.split("\n").includes(v),
+                            )
+                            .join("\n"),
+                        )
+                      }
+                    />
+                    {value}
+                  </label>
+                ))
+              )}
+            </fieldset>
+          ) : (
+            <label>
+              Правильный ответ
+              <select
+                name="accepted"
+                required
+                value={accepted}
+                onChange={(e) => setAccepted(e.target.value)}
+              >
+                <option value="">Выберите вариант</option>
+                {choices.map((v, i) => (
+                  <option key={i} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </>
       )}
-      {kind === "gap" && (
+      {kind === "order" && (
+        <label>
+          Части в правильном порядке
+          <textarea
+            name="accepted"
+            required
+            rows={5}
+            value={accepted}
+            onChange={(e) => setAccepted(e.target.value)}
+            placeholder={"I\nwould like\na cup of tea."}
+          />
+          <small className="cr-muted">
+            По одной части на строку. Ученик увидит их в случайном порядке.
+            Подойдут и целые предложения.
+          </small>
+        </label>
+      )}
+      {(kind === "gap" || kind === "fix") && (
         <label>
           Правильные ответы
           <textarea
@@ -226,8 +312,8 @@ export function BlockEditor({
             rows={2}
           />
           <small className="cr-muted">
-            Каждый допустимый ответ с новой строки. Регистр и пробелы по краям
-            не учитываются.
+            Каждый допустимый ответ с новой строки. Регистр и лишние пробелы не
+            учитываются.
           </small>
         </label>
       )}
@@ -244,6 +330,17 @@ export function BlockEditor({
           />
         </label>
       )}
+      <label>
+        Минут на блок
+        <input
+          type="number"
+          min={0}
+          max={120}
+          value={minutes}
+          onChange={(e) => setMinutes(e.target.value)}
+          placeholder="Без оценки времени"
+        />
+      </label>
       <label className="cr-checkrow">
         <input
           type="checkbox"

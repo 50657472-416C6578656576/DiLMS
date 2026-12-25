@@ -1,0 +1,11 @@
+# Docker Compose 2.24.4+. Run only against an external private HTTPS bucket.
+services:
+  objects:
+    profiles: [unused-local-store]
+    environment: !reset {}
+  backend:
+    depends_on: !override
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

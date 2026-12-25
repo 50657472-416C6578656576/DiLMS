@@ -26,3 +26,4 @@ POSTGRES_ADMIN_PASSWORD=$admin
 POSTGRES_PASSWORD=$app
 WEB_DOCKERFILE=infra/web.Dockerfile
 EOF_ENV
+./infra/enable-objects.sh

@@ -1,14 +1,20 @@
 """Run under manage.py shell against an isolated, restored database."""
 
+import hashlib
+
 from django.apps import apps
 from django.db.models import FileField
-from studio.models import Block, Snapshot
+from studio.models import Attempt, Block, Snapshot
 
 
-def verify_file(storage, name):
+def verify_file(storage, name, digest=None):
     with storage.open(name, "rb") as stream:
         if not stream.read(1):
             raise RuntimeError("Empty file in restored media")
+        if digest is not None:
+            stream.seek(0)
+            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                raise RuntimeError("Restored voice recording does not match the database")
 
 
 files = 0
@@ -19,10 +25,12 @@ for model in apps.get_app_config("studio").get_models():
     for field in model._meta.fields:
         if not isinstance(field, FileField):
             continue
-        for instance in model.objects.only(field.name).iterator():
+        voice = model is Attempt and field.name == "audio"
+        fields = [field.name, "audio_sha256"] if voice else [field.name]
+        for instance in model.objects.only(*fields).iterator():
             asset = getattr(instance, field.name)
             if asset:
-                verify_file(asset.storage, asset.name)
+                verify_file(asset.storage, asset.name, instance.audio_sha256 if voice else None)
                 files += 1
 
 # Replacing an upload moves the previous storage path into a JSON snapshot.

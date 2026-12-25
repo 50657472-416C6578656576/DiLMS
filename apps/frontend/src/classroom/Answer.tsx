@@ -1,3 +1,4 @@
+import { Selection, formatted, parts } from "./Exercises";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lightbulb, Send } from "lucide-react";
 import { ApiError, requestId } from "../api";
@@ -132,7 +133,7 @@ function useDraft({ block, command, load, recover }: DraftProps) {
       if (block.kind === "choice") return;
       function keepUnsavedText() {
         if (local.current.trim() && local.current !== saved.current.value)
-          recover(local.current);
+          recover(formatted(block.kind, local.current));
       }
       if (saving.current) void saving.current.then(keepUnsavedText);
       else keepUnsavedText();
@@ -232,7 +233,11 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
   const field = {
     value: draft.value,
     placeholder:
-      b.kind === "open" ? "Напишите ответ…" : "Введите пропущенное слово…",
+      b.kind === "open"
+        ? "Напишите ответ…"
+        : b.kind === "fix"
+          ? "Напишите исправленное предложение…"
+          : "Введите пропущенное слово…",
     "aria-label": "Ваш ответ",
     disabled,
     maxLength: 16000,
@@ -250,7 +255,13 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
         if (!disabled) void run(draft.submit);
       }}
     >
-      {b.kind === "choice" ? (
+      {b.kind === "order" || b.kind === "multi" ? (
+        <Selection
+          block={b}
+          value={draft.value}
+          onChange={disabled ? undefined : draft.change}
+        />
+      ) : b.kind === "choice" ? (
         <Choices
           block={b}
           value={draft.value}
@@ -287,7 +298,7 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
         <div className="cr-alert cr-danger cr-stack" role="alert">
           <strong>Есть более свежий ответ</strong>
           <span className="cr-copy">
-            {draft.remote.value || "Пустой ответ"}
+            {formatted(b.kind, draft.remote.value) || "Пустой ответ"}
           </span>
           <div className="cr-row">
             <button
@@ -319,7 +330,13 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
         <div className="cr-row">
           <button
             className="cr-button cr-primary"
-            disabled={disabled || !draft.value.trim() || !!draft.remote}
+            disabled={
+              disabled ||
+              !draft.value.trim() ||
+              !!draft.remote ||
+              (b.kind === "order" &&
+                parts(draft.value).length !== b.choices.length)
+            }
           >
             <Send size={15} />
             {busy
@@ -369,7 +386,16 @@ export function Attempts({ block: b, zone }: { block: Block; zone: string }) {
                 minute: "2-digit",
               })}
             </div>
-            <p className="cr-copy">{a.value}</p>
+            {a.audio ? (
+              <audio
+                controls
+                preload="none"
+                src={a.audio}
+                aria-label={"Аудиозапись попытки " + (i + 1)}
+              />
+            ) : (
+              <p className="cr-copy">{formatted(b.kind, a.value)}</p>
+            )}
             <div className="cr-muted">
               {a.correct === null
                 ? "Свободный ответ"

@@ -2,7 +2,7 @@ from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 
 from .accounts import account_action
-from .http import endpoint, require
+from .http import Invalid, active_session, endpoint, require
 from .models import Block, Studio
 from .practice import apply
 from .queries import accessible, dashboard, room
@@ -42,8 +42,7 @@ def change(request, lid, action, data):
     return room(lesson, teacher)
 
 
-@endpoint()
-def resource(request, bid):
+def _attachments(request):
     blocks = Block.objects.filter(archived=False, kind="file")
     if not Studio.objects.filter(owner=request.user).exists():
         blocks = blocks.filter(
@@ -52,8 +51,24 @@ def resource(request, bid):
             material__meetings__student__user=request.user,
             material__meetings__student__archived=False,
         )
-    b = get_object_or_404(blocks, pk=bid)
+    return blocks.distinct()
+
+
+@endpoint()
+def resource(request, bid):
+    b = get_object_or_404(_attachments(request), pk=bid)
     pdf = b.filename.lower().endswith(".pdf")
-    response = FileResponse(b.file.open("rb"), as_attachment=pdf, filename=b.filename)
+    try:
+        stream = b.file.open("rb")
+    except OSError:
+        raise Invalid("Файл временно недоступен. Попробуйте ещё раз.", 503) from None
+    try:
+        # Remote storage may take seconds to read. Recheck the session and this exact file.
+        active_session(request)
+        get_object_or_404(_attachments(request), pk=bid, file=b.file.name)
+        response = FileResponse(stream, as_attachment=pdf, filename=b.filename)
+    except Exception:
+        stream.close()
+        raise
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response

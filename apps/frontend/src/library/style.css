@@ -1,0 +1,73 @@
+.ui-modal:has(.lib-dialog) {
+  max-width: min(720px, calc(100% - 24px));
+}
+.lib-filter {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+}
+.lib-catalog {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.lib-catalog li + li {
+  border-top: 1px solid var(--line);
+}
+.lib-catalog button {
+  width: 100%;
+  display: flex;
+  gap: 16px;
+  text-align: left;
+  align-items: center;
+  padding: 16px 4px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.lib-catalog button:hover strong,
+.lib-key {
+  color: var(--pine);
+}
+.lib-catalog button:hover strong {
+  text-decoration: underline;
+}
+.lib-catalog svg {
+  color: var(--sub);
+  flex: none;
+}
+.lib-catalog .ui-row-body {
+  flex: 1;
+  gap: 5px;
+}
+.lib-block {
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 14px;
+}
+.lib-preview {
+  display: grid;
+  gap: 9px;
+  font-weight: normal;
+}
+.lib-preview p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lib-preview:has(:checked) {
+  background: #f3faf6;
+  border-color: #b7d6c6;
+}
+.lib-dialog .lib-delete {
+  color: var(--warn);
+}
+@media (max-width: 520px) {
+  .lib-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lib-filter label:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+  .lib-block {
+    padding: 12px;
+  }
+}

@@ -12,6 +12,7 @@ from .http import Invalid, check, require, string
 from .live import notify
 from .models import Block, Lesson, Studio, SupportAdmin, TeachingDraft
 
+DRAFT_EXERCISES = ("gap", "choice", "open")
 MAX_BYTES = 256 * 1024
 CREATE_FIELDS = {"request_id", "title", "blocks", "lesson_id", "mode", "due"}
 APPLY_FIELDS = {"id", "lesson_id", "material_id", "mode", "due", "indices"}
@@ -48,8 +49,8 @@ def _variants(values):
 def _block(data, mode):
     check(isinstance(data, dict) and data.keys() <= BLOCK_FIELDS, "Проверьте поля блока.")
     kind = data.get("kind")
-    check(kind in (*practice.EXERCISES, "text"), "Неизвестный тип блока.")
-    check(mode != "homework" or kind in practice.EXERCISES, "На дом можно дать только упражнения.")
+    check(kind in (*DRAFT_EXERCISES, "text"), "Неизвестный тип блока.")
+    check(mode != "homework" or kind in DRAFT_EXERCISES, "На дом можно дать только упражнения.")
     prompt = _text(data.get("prompt"), 16000)
     hint = _text(data.get("hint", ""), 3000, False)
     choices = _variants(data.get("choices", []))

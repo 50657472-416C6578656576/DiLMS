@@ -10,7 +10,7 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN groupadd -g 10001 dilms && useradd --no-create-home --uid 10001 --gid 10001 dilms \
  && install -d -m 0700 -o dilms -g dilms /app/media
 COPY --from=dependencies /app/.venv /app/.venv
-COPY apps/backend/ /app/apps/backend/
+COPY --chown=10001:10001 apps/backend/ /app/apps/backend/
 WORKDIR /app/apps/backend
 USER 10001:10001
 EXPOSE 8000

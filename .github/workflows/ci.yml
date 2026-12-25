@@ -61,7 +61,7 @@ jobs:
         run: |
           npm ci
           npm run lint
-          node --experimental-strip-types --test test_time_difference.mjs test_training.mjs
+          node --experimental-strip-types --test test_*.mjs
           npm run build
       - name: Check MCP tool definitions and permission requirements
         run: |
@@ -145,7 +145,7 @@ jobs:
         run: |
           snapshot=$(./infra/backup.sh)
           ./infra/restore-drill.sh "$snapshot" | tee "$RUNNER_TEMP/recovery.log"
-          grep -F 'Current files: 1. Historical files: 1.' "$RUNNER_TEMP/recovery.log"
+          grep -F 'Current files: 2. Historical files: 1.' "$RUNNER_TEMP/recovery.log"
       - name: Diagnostics
         if: failure()
         run: docker compose logs --tail 60 web backend db

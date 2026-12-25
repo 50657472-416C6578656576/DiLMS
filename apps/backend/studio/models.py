@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Q
 
-from . import mcp_models
+from . import library_models, mcp_models
 
 __all__ = [
     "Attempt",
@@ -24,6 +24,7 @@ __all__ = [
     "VocabularyBatch",
     "VocabularyEntry",
     "VocabularyExampleVersion",
+    "library_models",
     "mcp_models",
 ]
 
@@ -161,6 +162,7 @@ def private_path(instance, filename):
 
 class Block(models.Model):
     material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="blocks")
+    minutes = models.PositiveSmallIntegerField(default=0)
     position = models.PositiveIntegerField()
     kind = models.CharField(max_length=16)
     prompt = models.TextField()
@@ -187,6 +189,8 @@ class Block(models.Model):
 
 
 class Attempt(models.Model):
+    audio = models.FileField(upload_to=private_path, blank=True)
+    audio_sha256 = models.CharField(max_length=64, blank=True)
     block = models.ForeignKey(Block, on_delete=models.PROTECT, related_name="attempts")
     request_id = models.CharField(max_length=100)
     value = models.TextField()

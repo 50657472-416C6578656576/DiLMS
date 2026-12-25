@@ -1,6 +1,6 @@
 # Развёртывание одной студии
 
-Стек пилота — nginx, Django/ASGI, MCP на Node.js, PostgreSQL 17 и Redis. Снаружи открыты HTTP для проверки сертификата и HTTPS для сайта. У базы, Redis, MCP и Uvicorn нет опубликованных портов. База и загруженные файлы лежат в именованных томах Compose. Redis хранит временные события.
+Стек пилота — nginx, Django/ASGI, MCP на Node.js, PostgreSQL 17, Redis и закрытое [S3-хранилище](storage.md). Снаружи открыты HTTP для проверки сертификата и HTTPS для сайта. У базы, Redis, MCP и Uvicorn нет опубликованных портов. База и встроенное хранилище используют отдельные именованные тома Compose. Redis хранит временные события.
 
 ## Подготовка
 
@@ -93,6 +93,8 @@ curl --fail --show-error "https://$SITE_HOST:${HTTPS_PORT:-443}/api/health/"
 
 ## Выпуск и проверка
 
+При первом обновлении с дискового хранилища выполните [перенос медиа](storage.md) до открытия сайта. Старый том будет доступен только для чтения. Убедитесь, что пользователь приложения внутри образа может читать код и статические файлы. Секреты и резервные копии держите за пределами контекста сборки.
+
 1. Сохраните предыдущую версию и выполните резервное копирование.
 2. Обновите код и при необходимости готовую статику. Сверьте изменения миграций.
 3. Выполните `docker compose build --pull` и `docker compose up -d --wait`. Перед стартом одного экземпляра Uvicorn запускаются миграции.
@@ -125,15 +127,16 @@ snapshot=$(./infra/backup.sh)
 
 ### Восстановление на чистой установке
 
-Используйте доверенный архив и отдельный проект с **пустыми** томами. Подготовьте прежнюю версию кода и безопасно восстановите настройки. Укажите абсолютный путь к распакованной копии в `SNAPSHOT`. Не запускайте эти команды на рабочей БД.
+Используйте доверенный архив и отдельный проект с **пустыми** томами. Подготовьте прежнюю версию кода и безопасно восстановите настройки. Укажите абсолютный путь к распакованной копии в `SNAPSHOT`. Не запускайте эти команды на рабочей БД. Для [внешнего S3](storage.md) перед запуском укажите отдельный пустой закрытый бакет и его ключи. Никогда не используйте для репетиции исходный бакет из сохранённого `.env`.
 
 ```sh
 (cd "$SNAPSHOT" && sha256sum -c SHA256SUMS)
 docker compose build
 docker compose up -d --wait db redis
+if docker compose config --services | grep -Fxq objects; then docker compose up -d objects; fi
 docker compose exec -T db pg_restore -U dilms -d dilms --exit-on-error \
   --no-owner --no-acl < "$SNAPSHOT/database.dump"
-docker compose run --rm --no-deps -T backend tar -C /app/media -xf - < "$SNAPSHOT/media.tar"
+docker compose run --rm --no-deps -T backend python manage.py media_import --archive < "$SNAPSHOT/media.tar"
 docker compose up -d --wait backend
 ```
 

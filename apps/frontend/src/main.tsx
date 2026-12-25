@@ -57,6 +57,7 @@ import { Panel, Settings as Preferences } from "./Forms";
 import { AdminAccess, AdminPanel } from "./Admin";
 import type { State } from "./types";
 const Classroom = lazy(() => import("./Classroom"));
+const Library = lazy(() => import("./library"));
 const Drafts = lazy(() => import("./drafts"));
 const Vocabulary = lazy(() => import("./vocabulary"));
 
@@ -342,13 +343,15 @@ function Shell({
       : { id: "vocabulary", label: "Словарь", Icon: BookMarked },
   ];
   const current =
-    page === "student" || (page === "vocabulary" && teacher)
-      ? "students"
-      : page === "homework"
-        ? "work"
-        : page === "lesson"
-          ? "calendar"
-          : page;
+    page === "library"
+      ? "drafts"
+      : page === "student" || (page === "vocabulary" && teacher)
+        ? "students"
+        : page === "homework"
+          ? "work"
+          : page === "lesson"
+            ? "calendar"
+            : page;
   // Keep snapshots in order when edits in different fields are saved in quick succession.
   const pendingWrite = useRef(Promise.resolve());
   const save = async (path: string, body: object) => {
@@ -386,11 +389,38 @@ function Shell({
   const today = dayKey(new Date(clock), state.me.timezone);
   function screen() {
     if (page === "settings") return <Preferences logout={logout} />;
-    if (page === "drafts" && teacher)
+    if ((page === "drafts" || page === "library") && teacher)
       return (
-        <Suspense fallback={<Loading />}>
-          <Drafts key={route} state={state} segment={segment} notify={notify} />
-        </Suspense>
+        <div className="ui-stack">
+          <nav className="ui-row" aria-label="Материалы преподавателя">
+            <a
+              className={page === "drafts" ? "ui-btn" : "ui-link"}
+              aria-current={page === "drafts" ? "page" : undefined}
+              href="#drafts"
+            >
+              Из чата
+            </a>
+            <a
+              className={page === "library" ? "ui-btn" : "ui-link"}
+              aria-current={page === "library" ? "page" : undefined}
+              href="#library"
+            >
+              Библиотека
+            </a>
+          </nav>
+          <Suspense fallback={<Loading />}>
+            {page === "library" ? (
+              <Library />
+            ) : (
+              <Drafts
+                key={route}
+                state={state}
+                segment={segment}
+                notify={notify}
+              />
+            )}
+          </Suspense>
+        </div>
       );
     if (page === "students" && teacher) return <Students />;
     if (page === "vocabulary") {

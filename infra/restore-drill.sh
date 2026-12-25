@@ -26,7 +26,7 @@ docker exec -i "$drill" pg_restore --username=dilms --dbname=dilms \
   --no-owner --no-acl --exit-on-error < "$snapshot/database.dump"
 # This temporary container has no production volume or external network access.
 docker run -i --rm --network "container:$drill" --cap-drop ALL \
-  --env SECRET_KEY="$(openssl rand -hex 48)" --env MEDIA_ROOT=/app/media \
+  --env SECRET_KEY="$(openssl rand -hex 48)" --env MEDIA_ROOT=/app/media --env MEDIA_STORAGE=filesystem \
   --env POSTGRES_DB=dilms --env POSTGRES_HOST=127.0.0.1 \
   --env POSTGRES_USER=dilms --env POSTGRES_PASSWORD="$pw" \
   --volume "$PWD/infra/verify_restore.py:/tmp/verify_restore.py:ro" \

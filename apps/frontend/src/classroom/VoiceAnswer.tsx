@@ -1,0 +1,270 @@
+import { useEffect, useRef, useState } from "react";
+import { AudioLines, Lightbulb, Mic, Send, Square, Trash2 } from "lucide-react";
+import { requestId } from "../api";
+import { useUnsavedChanges } from "../navigation";
+import type { Block } from "../types";
+import { ErrorBox, errorText, useOperation, type Command } from "./common";
+import { prepareVoice, recordVoice, voiceSeconds } from "./voice";
+import "./voice.css";
+
+type Phase = "idle" | "asking" | "recording" | "processing" | "sending";
+type Clip = { audio: Blob; version: number; requestId: string };
+
+function Preview({ audio }: { audio: Blob }) {
+  const player = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const element = player.current!;
+    const url = URL.createObjectURL(audio);
+    element.src = url;
+    return () => {
+      element.pause();
+      element.removeAttribute("src");
+      URL.revokeObjectURL(url);
+    };
+  }, [audio]);
+  return (
+    <audio controls ref={player} aria-label="Прослушать перед отправкой" />
+  );
+}
+
+export function VoiceAnswer({
+  block,
+  command,
+}: {
+  block: Block;
+  command: Command;
+}) {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [clip, setClip] = useState<Clip>();
+  const [error, setError] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const operation = useRef<AbortController | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const hint = useOperation();
+  const editable = block.status === "draft" || block.status === "returned";
+  const changed = clip && block.version !== clip.version;
+  const idle = phase === "idle";
+  useUnsavedChanges(!idle || !!clip);
+
+  function cancel() {
+    operation.current?.abort();
+    operation.current = null;
+    stop.current = null;
+    setPhase("idle");
+  }
+
+  useEffect(() => {
+    function hide() {
+      stop.current?.();
+    }
+    function onVisibility() {
+      if (document.hidden) hide();
+    }
+    window.addEventListener("pagehide", hide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      operation.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const start = performance.now();
+    const timer = setInterval(() => {
+      setSeconds(
+        Math.min(voiceSeconds, Math.floor((performance.now() - start) / 1000)),
+      );
+    }, 250);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  async function prepare(file?: File) {
+    if (!editable || operation.current) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setError("");
+    let input: Blob | undefined = file;
+    try {
+      if (!input) {
+        setPhase("asking");
+        stop.current = cancel;
+        input = await recordVoice(controller.signal, (finish) => {
+          stop.current = finish;
+          setSeconds(0);
+          setPhase("recording");
+        });
+      }
+      if (!input || controller.signal.aborted) return;
+      stop.current = null;
+      setPhase("processing");
+      const audio = await prepareVoice(input, !file);
+      if (!controller.signal.aborted)
+        setClip({ audio, version: block.version, requestId: requestId() });
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setError(
+        input && e instanceof Error
+          ? e.message
+          : "Не удалось включить микрофон. Разрешите доступ в браузере или выберите аудиофайл.",
+      );
+    } finally {
+      if (operation.current === controller) {
+        stop.current = null;
+        operation.current = null;
+        setPhase("idle");
+      }
+    }
+  }
+
+  async function send() {
+    if (!idle || !clip || changed || !editable) return;
+    setPhase("sending");
+    setError("");
+    const data = new FormData();
+    data.set("id", String(block.id));
+    data.set("version", String(clip.version));
+    data.set("request_id", clip.requestId);
+    data.set("audio", clip.audio, "answer.wav");
+    try {
+      await command("voice", data);
+      setClip(undefined);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setPhase("idle");
+    }
+  }
+
+  if (!editable && !clip && idle) return null;
+  return (
+    <div className="cr-stack cr-close-stack">
+      <p className="cr-muted">
+        До 2 минут. До отправки запись доступна только вам в этой вкладке.
+      </p>
+      {phase === "asking" && (
+        <div className="cr-row">
+          <span role="status">Ждём разрешения на микрофон…</span>
+          <button type="button" className="cr-button" onClick={cancel}>
+            Отмена
+          </button>
+        </div>
+      )}
+      {phase === "recording" && (
+        <div className="cr-row">
+          <span role="status" className="cr-recording">
+            <Mic size={16} />
+            Запись идёт
+          </span>
+          <span className="cr-recording-clock" role="timer">
+            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} /
+            2:00
+          </span>
+          <button
+            type="button"
+            className="cr-button"
+            onClick={() => stop.current?.()}
+          >
+            <Square size={14} fill="currentColor" />
+            Остановить запись
+          </button>
+        </div>
+      )}
+      {phase === "processing" && <span role="status">Готовим запись…</span>}
+      {(idle || phase === "sending") && (
+        <>
+          {clip && <Preview audio={clip.audio} />}
+          {changed && (
+            <p className="cr-alert cr-danger" role="alert">
+              Задание изменилось. Эту запись нельзя отправить. Сверьте историю
+              ответов.
+            </p>
+          )}
+          <div className="cr-row">
+            {clip && !changed && editable && (
+              <button
+                type="button"
+                className="cr-button cr-primary"
+                disabled={!idle}
+                onClick={send}
+              >
+                <Send size={16} />
+                {idle ? "Отправить запись" : "Отправляем…"}
+              </button>
+            )}
+            {editable && (
+              <>
+                <button
+                  type="button"
+                  className={"cr-button" + (clip ? "" : " cr-primary")}
+                  disabled={!idle}
+                  onClick={() => void prepare()}
+                >
+                  <Mic size={16} />
+                  {clip ? "Перезаписать" : "Записать ответ"}
+                </button>
+                <button
+                  type="button"
+                  className="cr-button"
+                  disabled={!idle}
+                  onClick={() => picker.current?.click()}
+                >
+                  <AudioLines size={16} />
+                  Выбрать аудиофайл
+                </button>
+                <input
+                  ref={picker}
+                  className="cr-voice-file"
+                  type="file"
+                  accept="audio/*"
+                  aria-label="Аудиофайл до 10 МБ"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void prepare(file);
+                  }}
+                />
+              </>
+            )}
+            {clip && (
+              <button
+                type="button"
+                className="cr-button cr-quiet"
+                disabled={!idle}
+                onClick={() => {
+                  setClip(undefined);
+                  setError("");
+                }}
+              >
+                <Trash2 size={16} />
+                Удалить запись
+              </button>
+            )}
+            {editable && block.has_hint && !block.hint_shown && (
+              <button
+                type="button"
+                className="cr-button cr-quiet"
+                disabled={!idle || hint.busy}
+                onClick={() =>
+                  void hint.run(() => command("hint", { id: block.id }))
+                }
+              >
+                <Lightbulb size={17} />
+                Подсказка
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {block.hint_shown && block.hint && (
+        <p className="cr-hint cr-copy">
+          <b>Подсказка. </b>
+          {block.hint}
+        </p>
+      )}
+      <ErrorBox message={error || hint.error} />
+    </div>
+  );
+}

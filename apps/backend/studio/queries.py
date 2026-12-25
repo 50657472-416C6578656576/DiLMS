@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -49,6 +50,14 @@ def student_row(obj, teacher):
         "continuation": obj.continuation if teacher else "",
         "revision": obj.revision if teacher else "",
     }
+
+
+def display_answer(kind, value):
+    if kind == "order":
+        return " ".join(json.loads(value)) if value else ""
+    if kind == "multi":
+        return " · ".join(json.loads(value)) if value else ""
+    return value
 
 
 def dashboard(user, session):
@@ -138,7 +147,7 @@ def dashboard(user, session):
             {
                 "id": b.id,
                 "homework": b.homework,
-                "first_answer": attempts[0].value if attempts else "",
+                "first_answer": display_answer(b.kind, attempts[0].value) if attempts else "",
                 "assisted": any(a.assisted for a in attempts),
                 "lesson": lesson.id,
                 "student": lesson.student_id,
@@ -166,6 +175,7 @@ def block_row(b, teacher):
     history = [
         {
             "id": a.id,
+            **({"audio": f"/api/voice/{a.pk}/"} if a.audio else {}),
             "value": a.value,
             "correct": a.correct,
             "comment": a.comment,
@@ -182,6 +192,7 @@ def block_row(b, teacher):
         "id": b.id,
         "class_answer": b.class_answer,
         "kind": b.kind,
+        **({"minutes": b.minutes} if teacher else {}),
         "prompt": b.prompt,
         "visible": b.visible,
         "choices": b.choices,

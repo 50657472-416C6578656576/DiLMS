@@ -1,3 +1,5 @@
+import "./classroom/materials.css";
+import { LibraryButton } from "./library";
 import { lazy, Suspense, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -154,6 +156,12 @@ function LessonRoom({
       </div>
     );
   const { lesson } = room;
+  const planned = blocks.reduce(
+    (sum, b) => sum + (b.homework ? 0 : (b.minutes ?? 0)),
+    0,
+  );
+  const remaining = lesson.duration - planned;
+  const unknown = blocks.filter((b) => !b.homework && !b.minutes).length;
   const scheduled = state.lessons.find(
     (l) => l.id === lesson.id && l.start === lesson.start,
   );
@@ -308,6 +316,29 @@ function LessonRoom({
               <p className="cr-copy">{room.summary}</p>
             </section>
           )}
+          {teacher && !home && (
+            <div className="cr-between">
+              {blocks.length > 0 && (
+                <div className={"cr-plan" + (remaining < 0 ? " is-over" : "")}>
+                  <span className="cr-muted">
+                    План · {planned} из {lesson.duration} мин
+                    {remaining < 0
+                      ? " · превышение на " + -remaining + " мин"
+                      : remaining > 0
+                        ? " · в запасе " + remaining + " мин"
+                        : " · ровно по плану"}
+                    {unknown > 0 ? " · без оценки " + unknown : ""}
+                  </span>
+                  <progress
+                    max={lesson.duration}
+                    value={Math.min(planned, lesson.duration)}
+                    aria-label="Запланированное время"
+                  />
+                </div>
+              )}
+              <LibraryButton room={room} onApplied={() => void load()} />
+            </div>
+          )}
           {teacher && !home && blocks.length > 0 && (
             <div className="cr-between">
               <h2>Материалы · {blocks.length}</h2>
@@ -330,6 +361,7 @@ function LessonRoom({
             />
           )}
           <Cards
+            room={room}
             blocks={blocks}
             onCorrect={onCorrect}
             teacher={teacher}

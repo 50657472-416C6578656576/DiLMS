@@ -1,6 +1,8 @@
 import json
+from collections import Counter
 from datetime import date
 from pathlib import Path
+from random import SystemRandom
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -12,7 +14,7 @@ from .live import notify
 from .models import Attempt, Block, Snapshot
 from .training import normalize_answer
 
-EXERCISES = ("gap", "choice", "open")
+EXERCISES = ("gap", "choice", "open", "fix", "multi", "order", "voice")
 TYPES = (*EXERCISES, "text", "link", "file")
 
 
@@ -50,6 +52,7 @@ def snapshot(b):
         block=b,
         payload={
             "kind": b.kind,
+            "minutes": b.minutes,
             "prompt": b.prompt,
             "choices": b.choices,
             "accepted": b.accepted,
@@ -60,6 +63,68 @@ def snapshot(b):
             "version": b.version,
         },
     )
+
+
+def clean_block(d):
+    """Only reusable teaching content. Never copy a learner's state."""
+    kind = d["kind"]
+    check(kind in TYPES)
+    prompt = string(d.get("prompt", ""), 16000, kind != "file")
+    link = url(d.get("url", "")) if kind == "link" else ""
+    if kind == "link":
+        check(link, "Нужна ссылка")
+    choices = strings(d.get("choices", [])) if kind in ("choice", "multi", "order") else []
+    accepted = (
+        strings(d.get("accepted", [])) if kind in ("choice", "multi", "gap", "fix", "order") else []
+    )
+    if kind in ("choice", "multi"):
+        check(
+            2 <= len(choices) <= 20
+            and len(set(choices)) == len(choices)
+            and (kind == "choice" or sum(map(len, choices)) <= 4000),
+            "Укажите от 2 до 20 разных вариантов, до 4000 знаков в сумме.",
+        )
+        if kind == "choice":
+            check(len(accepted) == 1 and accepted[0] in choices, "Выберите один правильный ответ")
+        else:
+            check(
+                accepted and len(set(accepted)) == len(accepted) and set(accepted) <= set(choices),
+                "Отметьте верные варианты в списке.",
+            )
+    if kind == "order":
+        check(
+            2 <= len(accepted) <= 30 and len(set(accepted)) > 1 and sum(map(len, accepted)) <= 4000,
+            "Для сборки нужны от 2 до 30 частей с разными значениями.",
+        )
+        if not choices:
+            choices = accepted.copy()
+        check(Counter(choices) == Counter(accepted), "Проверьте состав фразы.")
+        if choices == accepted:
+            SystemRandom().shuffle(choices)
+            if choices == accepted:
+                # The question must not start with the answer already assembled.
+                choices = choices[1:] + choices[:1]
+    if kind in ("gap", "fix"):
+        check(accepted, "Добавьте правильный ответ")
+    return {
+        "kind": kind,
+        "prompt": prompt,
+        "url": link,
+        "hint": string(d.get("hint", ""), 3000),
+        "choices": choices,
+        "accepted": accepted,
+        "minutes": number(d.get("minutes", 0), 0, 120),
+    }
+
+
+def _parts(block, value):
+    try:
+        items = json.loads(value) if value else []
+    except RecursionError:
+        raise Invalid("Проверьте части ответа.") from None
+    check(isinstance(items, list) and all(isinstance(part, str) for part in items))
+    check(Counter(items) <= Counter(block.choices), "Состав ответа изменился.")
+    return items
 
 
 def edit(m, b, d, files):
@@ -83,28 +148,13 @@ def edit(m, b, d, files):
         )
     else:
         b = Block(material=m, position=m.blocks.count())
-    kind = d["kind"]
-    check(kind in TYPES)
+    for field, value in clean_block(d).items():
+        setattr(b, field, value)
+    kind = b.kind
     if kind not in EXERCISES:
         b.review = False
-    b.kind = kind
-    b.prompt = string(d.get("prompt", ""), 16000, kind != "file")
     b.visible = flag(d.get("visible", False))
-    b.hint = string(d.get("hint", ""), 3000)
     b.hint_shown = False
-    b.url = url(d.get("url", "")) if kind == "link" else ""
-    if kind == "link":
-        check(b.url, "Нужна ссылка")
-    b.choices = strings(d.get("choices", [])) if kind == "choice" else []
-    b.accepted = strings(d.get("accepted", [])) if kind in ("choice", "gap") else []
-    if kind == "choice":
-        check(
-            2 <= len(b.choices) <= 20 and len(set(b.choices)) == len(b.choices),
-            "Укажите от 2 до 20 разных вариантов",
-        )
-        check(len(b.accepted) == 1 and b.accepted[0] in b.choices, "Выберите один правильный ответ")
-    if kind == "gap":
-        check(b.accepted, "Добавьте правильный ответ")
     if kind == "file":
         if files.get("file"):
             attach(b, files["file"])
@@ -113,7 +163,10 @@ def edit(m, b, d, files):
     else:
         b.file = ""
         b.filename = ""
-    b.save()
+    try:
+        b.save()
+    except OSError:
+        raise Invalid("Не удалось сохранить файл. Повторите отправку.", 503) from None
 
 
 def due_date(value):
@@ -143,7 +196,7 @@ def assign(b, d):
 
 
 def respond(b, action, d):
-    check(b.kind in EXERCISES)
+    check(b.kind in EXERCISES and b.kind != "voice")
     if action == "submit":
         key = string(d["request_id"], 100, True)
         if b.attempts.filter(request_id=key).exists():
@@ -155,6 +208,8 @@ def respond(b, action, d):
         string(value, 16000)
         if b.kind == "choice":
             check(value in b.choices or not value)
+        if b.kind in ("multi", "order"):
+            _parts(b, value)
         if b.status == "incorrect" and value != b.value:
             b.status = "draft"
         b.value = value
@@ -163,7 +218,15 @@ def respond(b, action, d):
         correct = None
         if b.kind == "choice":
             correct = b.value in b.accepted
-        if b.kind == "gap":
+        if b.kind in ("multi", "order"):
+            parts = _parts(b, b.value)
+            check(parts, "Выберите ответ.")
+            if b.kind == "order":
+                check(len(parts) == len(b.choices), "Используйте все части.")
+                correct = parts == b.accepted
+            else:
+                correct = set(parts) == set(b.accepted)
+        if b.kind in ("gap", "fix"):
             correct = normalize_answer(b.value).casefold() in {
                 normalize_answer(v).casefold() for v in b.accepted
             }

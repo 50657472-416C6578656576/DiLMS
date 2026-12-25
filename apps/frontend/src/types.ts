@@ -91,8 +91,19 @@ export type State = {
 };
 export type WorkStatus =
   "draft" | "submitted" | "correct" | "incorrect" | "returned" | "accepted";
-export type Kind = "text" | "link" | "file" | "choice" | "gap" | "open";
+export type Kind =
+  | "text"
+  | "link"
+  | "file"
+  | "choice"
+  | "gap"
+  | "open"
+  | "multi"
+  | "order"
+  | "fix"
+  | "voice";
 export type Attempt = {
+  audio?: string;
   id: number;
   value: string;
   correct: boolean | null;
@@ -102,6 +113,7 @@ export type Attempt = {
   homework: boolean;
 };
 export type Block = {
+  minutes?: number;
   class_answer: string;
   has_hint: boolean;
   id: number;

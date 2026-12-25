@@ -38,6 +38,31 @@ services:
       timeout: 4s
       retries: 10
 
+  objects:
+    <<: *service
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    command:
+      - mini
+      - -dir=/data
+      - -admin.allowInsecureBind=false
+      - -webdav.allowInsecureBind=false
+      - -admin.ui=false
+      - -webdav=false
+      - -mq.broker=false
+      - -vector=false
+      - -master.telemetry=false
+      - -s3.autoCreateBucket=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 128MiB
+    mem_limit: 224m
+    volumes:
+      - objects:/data
+    networks: [object_store]
+
   backend:
     <<: *service
     build:
@@ -59,14 +84,29 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       REDIS_URL: redis://redis:6379/0
       MEDIA_ROOT: /app/media
+      MEDIA_STORAGE: s3
+      S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT}
+      S3_REGION: ${S3_REGION:?Set S3_REGION}
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py migrate --noinput
+        python manage.py media_check --wait 60
+        exec uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --no-access-log --no-proxy-headers --lifespan off
     volumes:
-      - media:/app/media
+      - media:/app/media:ro
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
     cap_drop: [ALL]
-    networks: [private, proxy]
+    networks: [private, proxy, object_store]
     depends_on:
+      objects:
+        condition: service_started
       db:
         condition: service_healthy
       redis:
@@ -154,10 +194,13 @@ services:
       retries: 4
 
 networks:
+  object_store:
+    internal: true
   private:
     internal: true
   proxy:
 
 volumes:
+  objects:
   pgdata:
   media:

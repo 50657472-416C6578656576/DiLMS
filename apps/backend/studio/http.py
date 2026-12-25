@@ -3,12 +3,14 @@ from functools import wraps
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
+from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import IntegrityError, transaction
 from django.http import Http404, HttpResponseBase, JsonResponse
 from django.middleware.csrf import get_token
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
@@ -82,6 +84,17 @@ def csrf_error(request, reason=""):
     return JsonResponse({"error": "Сессия устарела. Обновите страницу."}, status=403)
 
 
+def active_session(request):
+    # Account revocation can race a slow storage request.
+    require(
+        Session.objects.filter(
+            session_key=request.session.session_key, expire_date__gt=timezone.now()
+        ).exists(),
+        "Сессия завершена. Войдите заново.",
+        401,
+    )
+
+
 def throttle(request):
     addr = request.META.get("HTTP_X_REAL_IP" if settings.ENABLE_HTTPS else "REMOTE_ADDR", "unknown")
     k = "login:" + addr
@@ -89,10 +102,10 @@ def throttle(request):
         require(cache.incr(k) <= 20, "Слишком много попыток. Подождите минуту.", 429)
 
 
-def endpoint(method="GET", public=False):
+def endpoint(method="GET", public=False, *, atomic=True):
     def wrap(fn):
         @never_cache
-        @require_http_methods([method])
+        @require_http_methods([method] if isinstance(method, str) else method)
         @wraps(fn)
         def view(request, *args, **kwargs):
             try:
@@ -106,7 +119,7 @@ def endpoint(method="GET", public=False):
                         data = json.loads(request.body)
                     check(isinstance(data, dict))
                     kwargs["data"] = data
-                if method == "POST":
+                if method == "POST" and atomic:
                     with transaction.atomic():
                         result = fn(request, *args, **kwargs)
                 else:

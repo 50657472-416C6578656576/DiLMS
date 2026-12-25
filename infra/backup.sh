@@ -17,7 +17,7 @@ trap 'exit 1' HUP INT TERM
 # Private uploads are immutable. Dump the DB before collecting every referenced file.
 docker compose exec -T db pg_dump --username=dilms --dbname=dilms \
   --format=custom --no-owner --no-acl </dev/null > "$stage/database.dump"
-docker compose exec -T backend tar -C /app/media -cf - . </dev/null > "$stage/media.tar"
+docker compose exec -T backend python manage.py media_backup </dev/null > "$stage/media.tar"
 (
     cd "$stage"
     test -s database.dump && test -s media.tar || exit 1

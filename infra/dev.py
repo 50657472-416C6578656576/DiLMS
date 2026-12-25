@@ -32,7 +32,15 @@ def prepare():
     # Ignore ambient production settings, including shell exports from other installations.
     os.umask(0o077)
     WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for key in ("POSTGRES_HOST", "REDIS_URL", "SETUP_TOKEN", "ENABLE_HTTPS", "DEBUG", "MEDIA_ROOT"):
+    for key in (
+        "POSTGRES_HOST",
+        "REDIS_URL",
+        "SETUP_TOKEN",
+        "ENABLE_HTTPS",
+        "DEBUG",
+        "MEDIA_ROOT",
+        "MEDIA_STORAGE",
+    ):
         os.environ.pop(key, None)
     os.environ.update(
         SECRET_KEY=local_secret("django.key", 48),

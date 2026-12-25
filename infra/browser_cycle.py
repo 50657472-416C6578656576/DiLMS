@@ -585,6 +585,127 @@ def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
 
 
+def check_builder(teacher, pupil, sid):
+    """Use a separate lesson so other checks can still assert exact block counts."""
+    title = "Practise word order"
+    meeting = next(
+        x
+        for x in post(
+            teacher,
+            "lesson",
+            source_timezone="UTC",
+            date="2031-02-13",
+            time="09:00",
+            duration=45,
+            student=sid,
+            title=title,
+            link="",
+            published=True,
+        )["lessons"]
+        if x["title"] == title
+    )
+    lid = meeting["id"]
+    for page in [teacher, pupil]:
+        page.goto(BASE + f"/#lesson/{lid}")
+        expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+
+    def form(kind, prompt):
+        button(teacher, "Добавить блок").click()
+        teacher.locator("select[name=kind]").select_option(kind)
+        teacher.locator("textarea[name=prompt]").fill(prompt)
+        teacher.get_by_label("Минут на блок").fill("12")
+        teacher.locator("input[name=visible]").check()
+
+    def save():
+        button(teacher, "Добавить блок").click()
+        expect(teacher.locator("select[name=kind]")).to_have_count(0)
+
+    form("text", "## A short story\n\n- Chapter one\n- Chapter two")
+    teacher.locator("textarea[name=prompt]").select_text()
+    button(teacher, "Полужирный").click()
+    save()
+    expect(pupil.locator(".cr-lesson-text h3 strong")).to_have_text("A short story")
+    expect(pupil.locator(".cr-lesson-text li strong")).to_have_text(["Chapter one", "Chapter two"])
+    form("order", "Arrange these words")
+    teacher.locator("textarea[name=accepted]").fill("I\nknow\nthat\nthat\nworks.")
+    save()
+    order = pupil.locator(".cr-block").filter(has_text="Arrange these words")
+    for item in ["I", "know", "that", "that", "works."]:
+        button(order, item).first.click()
+    button(order, "Проверить").click()
+    expect(order.get_by_text("Верно", exact=True).first).to_be_visible()
+    form("multi", "Select two verbs")
+    teacher.get_by_label("Варианты ответа").fill("sleep\nhappy\nrun")
+    for item in ["sleep", "run"]:
+        teacher.get_by_role("checkbox", name=item, exact=True).check()
+    save()
+    verbs = pupil.locator(".cr-block").filter(has_text="Select two verbs")
+    for item in ["run", "sleep"]:
+        verbs.get_by_role("checkbox", name=item, exact=True).check()
+    button(verbs, "Проверить").click()
+    expect(verbs.get_by_text("Верно", exact=True).first).to_be_visible()
+    expect(teacher.locator(".cr-plan")).to_contain_text("36 из 45")
+    assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    card = teacher.locator(".cr-block").filter(has_text="Select two verbs")
+    button(card, "Копировать").click()
+    modal = teacher.get_by_role("dialog")
+    button(modal, "Сохранить в библиотеку").click()
+    modal.get_by_role("textbox", name="Название", exact=True).fill("Verb pairs")
+    modal.get_by_label("Текст проверен", exact=False).check()
+    button(modal, "Сохранить в библиотеку").click()
+    expect(modal).to_have_count(0)
+    button(teacher, "Библиотека").click()
+    modal.get_by_text("Verb pairs", exact=True).click()
+    modal.get_by_label("Текст и получатель", exact=False).check()
+    button(modal, "Добавить в урок").click()
+    expect(card).to_have_count(2)
+    expect(card.last).to_contain_text("Скрыт")
+    expect(card.last).not_to_contain_text("История ответов")
+    expect(verbs).to_have_count(1)
+    expect(teacher.locator(".cr-plan")).to_contain_text("превышение на 3")
+    form("voice", "Describe your favourite place")
+    save()
+    voice = pupil.locator(".cr-block").filter(has_text="Describe your favourite place")
+    teacher_voice = teacher.locator(".cr-block").filter(has_text="Describe your favourite place")
+    button(voice, "Записать ответ").click()
+    expect(button(voice, "Остановить запись")).to_be_enabled()
+    pupil.wait_for_timeout(1400)
+    button(voice, "Остановить запись").click()
+    expect(voice.get_by_label("Прослушать перед отправкой")).to_be_visible(timeout=12000)
+    expect(teacher_voice.locator("audio")).to_have_count(0)
+    preview = voice.get_by_label("Прослушать перед отправкой")
+    assert preview.evaluate("el=>el.src.startsWith('blob:')")
+    # A failed upload must leave the local recording playable and ready to resend.
+    pupil.route("**/api/room/*/voice/", lambda route: route.abort(), times=1)
+    button(voice, "Отправить запись").click()
+    expect(voice.get_by_role("alert")).to_be_visible()
+    expect(preview).to_be_visible()
+    expect(teacher_voice.locator("audio")).to_have_count(0)
+    button(voice, "Отправить запись").click()
+    audio = teacher_voice.get_by_label("Прослушать ответ", exact=True)
+    expect(audio).to_be_visible(timeout=12000)
+    assert audio.evaluate(
+        """async el=>{ await el.play(); el.pause();return el.duration>0 && el.duration<=120 }"""
+    )
+    pupil.reload()
+    expect(voice.get_by_label("Прослушать ответ", exact=True)).to_be_visible(timeout=12000)
+    assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    screenshot(pupil, "formats")
+    teacher_voice.get_by_label("Комментарий к ответу").fill("Try a shorter sentence.")
+    button(teacher_voice, "Вернуть на доработку").click()
+    expect(button(voice, "Записать ответ")).to_be_visible()
+    # Reuse the synthetic recording via the fallback file picker.
+    clip = pupil.request.get(BASE + audio.get_attribute("src"))
+    assert clip.status == 200 and clip.body().startswith(b"RIFF")
+    voice.locator('input[type="file"]').set_input_files(
+        {"name": "retry.wav", "mimeType": "audio/wav", "buffer": clip.body()}
+    )
+    expect(preview).to_be_visible()
+    button(voice, "Отправить запись").click()
+    expect(teacher_voice.get_by_text("История ответов · 2")).to_be_visible()
+    return lid
+
+
 def check_public_oauth_setup(signed_in):
     """Render the production bundle at a synthetic HTTPS origin, entirely inside CI."""
     origin = "https://studio.example:8443"
@@ -1075,6 +1196,9 @@ def run(browser):
     check_block_navigation(teacher, pupil, lid)
     check_profile_fields(teacher, second, other, pupil, admin)
     check_word_homework(teacher, pupil, sid, lid)
+    check_builder(teacher, pupil, sid)
+    pupil.goto(BASE + f"/#lesson/{lid}")
+    expect(pupil.get_by_role("heading", name="English at work", exact=True)).to_be_visible()
     post(
         teacher,
         "lesson",
@@ -1100,7 +1224,11 @@ def run(browser):
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True, executable_path=os.getenv("DILMS_TEST_BROWSER"))
+        browser = pw.chromium.launch(
+            headless=True,
+            executable_path=os.getenv("DILMS_TEST_BROWSER"),
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+        )
         try:
             run(browser)
         finally:

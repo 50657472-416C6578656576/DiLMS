@@ -1,3 +1,7 @@
+import { LibraryButton } from "../library";
+import { VoiceAnswer } from "./VoiceAnswer";
+import { Selection, formatted } from "./Exercises";
+import { LessonText } from "./LessonText";
 import {
   Fragment,
   useCallback,
@@ -36,7 +40,7 @@ import { BlockEditor } from "./BlockEditor";
 import { BlockNavigation, blockAnchor } from "./BlockNavigation";
 import { Assign, Deadline, Feedback } from "./Homework";
 import { useUnsavedChanges } from "../navigation";
-import type { Block } from "../types";
+import type { Block, Room } from "../types";
 function Material({ block: b }: { block: Block }) {
   if (b.kind === "link" && linked(b.url)) {
     return (
@@ -79,7 +83,7 @@ function Material({ block: b }: { block: Block }) {
       </div>
     );
   }
-  if (!isExercise(b.kind)) return <div className="cr-copy">{b.prompt}</div>;
+  if (!isExercise(b.kind)) return <LessonText text={b.prompt} />;
   return (
     <div
       className={
@@ -96,6 +100,7 @@ function Material({ block: b }: { block: Block }) {
   );
 }
 type CardProps = DraftProps & {
+  room: Room;
   onCorrect?: () => void;
   teacher: boolean;
   preview: boolean;
@@ -190,6 +195,7 @@ export function Cards({ blocks, ...props }: ListProps) {
 
 export function Card({
   block: b,
+  room,
   onCorrect,
   command,
   load,
@@ -243,6 +249,7 @@ export function Card({
           <span className="cr-overline">
             {!home && String(position + 1).padStart(2, "0") + " · "}
             {kinds[b.kind]}
+            {teacher && !!b.minutes && <> · {b.minutes} мин</>}
           </span>
           {b.homework && !home && (
             <span className="cr-pill cr-grey">
@@ -281,6 +288,13 @@ export function Card({
                   <ArrowDown size={16} />
                 </button>
               </>
+            )}
+            {b.kind !== "file" && b.kind !== "link" && (
+              <LibraryButton
+                room={room}
+                blockId={b.id}
+                onApplied={() => void load()}
+              />
             )}
             {allowEdit && (
               <>
@@ -327,6 +341,9 @@ export function Card({
         <>
           {selected ? (
             <>
+              {(b.kind === "multi" || b.kind === "order") && (
+                <Selection block={b} value={b.value} />
+              )}
               {b.kind === "choice" && <Choices block={b} value={b.value} />}
               {b.value ? (
                 <div className="cr-alert">
@@ -335,7 +352,7 @@ export function Card({
                       ? "Последний отправленный ответ"
                       : "Ответ на уроке"}
                   </div>
-                  <p className="cr-copy">{b.value}</p>
+                  <p className="cr-copy">{formatted(b.kind, b.value)}</p>
                 </div>
               ) : (
                 <span className="cr-muted">
@@ -349,9 +366,21 @@ export function Card({
                 </p>
               )}
             </>
+          ) : b.kind === "voice" ? (
+            <VoiceAnswer block={b} command={command} />
           ) : (
             <Answer block={b} command={command} load={load} recover={recover} />
           )}
+          {b.kind === "voice" &&
+            latest?.audio &&
+            latest.homework === b.homework && (
+              <audio
+                controls
+                preload="none"
+                src={latest.audio}
+                aria-label="Прослушать ответ"
+              />
+            )}
           {b.status !== "draft" && (
             <div className="cr-row" role="status">
               <span
@@ -377,7 +406,7 @@ export function Card({
           {b.class_answer && (
             <details>
               <summary>Исходный ответ на уроке</summary>
-              <p className="cr-copy">{b.class_answer}</p>
+              <p className="cr-copy">{formatted(b.kind, b.class_answer)}</p>
             </details>
           )}
           {b.status !== "draft" && b.comment && (
@@ -398,7 +427,13 @@ export function Card({
                   {!!b.accepted?.length && (
                     <p className="cr-copy">
                       <b>Ключ · </b>
-                      {b.accepted.join(" / ")}
+                      {b.accepted.join(
+                        b.kind === "order"
+                          ? " "
+                          : b.kind === "multi"
+                            ? " · "
+                            : " / ",
+                      )}
                     </p>
                   )}
                   {!!b.hint && !b.hint_shown && (

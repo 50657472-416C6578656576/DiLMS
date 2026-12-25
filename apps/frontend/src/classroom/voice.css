@@ -1,0 +1,13 @@
+.classroom input[type="file"].cr-voice-file {
+  display: none;
+}
+.cr-recording {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cr-error);
+  font-weight: 600;
+}
+.cr-recording-clock {
+  font-variant-numeric: tabular-nums;
+}

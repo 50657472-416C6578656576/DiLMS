@@ -28,7 +28,7 @@ map $uri $ref_policy {
 map $uri $site_csp {
     # The consent view returns its own strict CSP with the validated OAuth redirect.
     /oauth/authorize "";
-    default "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; connect-src 'self' wss://${SITE_HOST}:${HTTPS_PORT}; img-src 'self' data: blob:";
+    default "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; connect-src 'self' wss://${SITE_HOST}:${HTTPS_PORT}; img-src 'self' data: blob:; media-src 'self' blob:";
 }
 server {
     listen 443 ssl default_server;
@@ -43,7 +43,7 @@ server {
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy $ref_policy always;
     add_header X-Frame-Options DENY always;
-    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Permissions-Policy "camera=(), microphone=(self), geolocation=()" always;
     add_header Content-Security-Policy $site_csp always;
 
     root /usr/share/nginx/html;
