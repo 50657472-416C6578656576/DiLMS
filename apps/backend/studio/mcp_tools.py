@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from . import drafts
 from .http import Invalid, check, number, require
-from .mcp_access import digest, origin, valid_resource
+from .mcp_access import READ_OPTIONS, digest, origin, valid_resource
 from .mcp_models import McpConnection
 from .models import Attempt, Block, Lesson
 
@@ -151,12 +151,13 @@ def dispatch(grant, tool, data, base):
     read = role == "teacher" and grant.read_lessons
     if tool == "get_workspace":
         check(not data)
+        # Report effective data permissions, including the implicit drafts grant.
+        # A stored flag alone cannot give administrators access to lessons.
+        flags = {field: read and getattr(grant, field) for field, *_ in READ_OPTIONS}
         return {
             "role": role,
-            "read_lessons": read,
-            "read_answers": read and grant.read_answers,
-            "read_notes": read and grant.read_notes,
-            "read_profile_notes": read and grant.read_profile_notes,
+            "permissions": ["drafts", *(scope for field, scope, *_ in READ_OPTIONS if flags[field])],
+            **flags,
             "inbox": base + "/#drafts",
             "max_blocks": 30,
         }

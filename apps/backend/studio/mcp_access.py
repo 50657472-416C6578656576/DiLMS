@@ -14,8 +14,29 @@ from .http import check, endpoint, number, require, string
 from .mcp_models import McpConnection
 from .tunnels import enabled_resource
 
-EXTRA_READ_FLAGS = ("read_answers", "read_notes", "read_profile_notes")
-READ_FLAGS = ("read_lessons", *EXTRA_READ_FLAGS)
+READ_OPTIONS = (
+    ("read_lessons", "lessons:read", "Уроки", "Заголовки, уровень, тексты и статусы уроков."),
+    (
+        "read_answers",
+        "answers:read",
+        "Отправленные ответы",
+        "ChatGPT сможет отдельно запросить отправленные ответы ученика по конкретному уроку.",
+    ),
+    (
+        "read_notes",
+        "notes:read",
+        "Личные заметки к уроку",
+        "ChatGPT сможет отдельно запросить ваши личные заметки к конкретному уроку.",
+    ),
+    (
+        "read_profile_notes",
+        "profile_notes:read",
+        "Личные заметки из профиля ученика",
+        "ChatGPT сможет отдельно запросить ваши записи из профиля ученика. Они могут касаться разных уроков.",
+    ),
+)
+READ_FLAGS = tuple(option[0] for option in READ_OPTIONS)
+EXTRA_READ_FLAGS = tuple(field for field in READ_FLAGS if field != "read_lessons")
 CONNECTION_LIFETIME = timedelta(days=30)
 OAUTH_ACCESS_LIFETIME = timedelta(minutes=15)
 

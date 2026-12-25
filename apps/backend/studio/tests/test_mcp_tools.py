@@ -216,6 +216,7 @@ class McpToolsTests(TestCase):
             read_lessons=True, read_answers=True, read_notes=True, read_profile_notes=True
         )
         workspace = self.call(key, "get_workspace")
+        self.assertEqual(workspace["permissions"], ["drafts"])
         for permission in ("read_lessons", "read_answers", "read_notes", "read_profile_notes"):
             self.assertFalse(workspace[permission])
         for name in (
@@ -232,6 +233,7 @@ class McpToolsTests(TestCase):
     def test_lesson_access_alone_returns_only_the_outline_and_homework_status(self):
         key = self.issue(read_lessons=True)
         workspace = self.call(key, "get_workspace")
+        self.assertEqual(workspace["permissions"], ["drafts", "lessons:read"])
         self.assertTrue(workspace["read_lessons"])
         self.assertFalse(workspace["read_answers"] or workspace["read_notes"])
         self.call(key, "get_submitted_answers", self.target, status=403)
@@ -310,6 +312,10 @@ class McpToolsTests(TestCase):
 
     def test_profile_notes_require_their_own_permission_and_expose_no_other_fields(self):
         key = self.issue(read_lessons=True, read_profile_notes=True)
+        self.assertEqual(
+            self.call(key, "get_workspace")["permissions"],
+            ["drafts", "lessons:read", "profile_notes:read"],
+        )
         self.call(key, "get_lesson_notes", self.target, status=403)
         self.call(key, "get_submitted_answers", self.target, status=403)
         self.call(key, "get_profile_notes", {"student_id": self.student.pk}, status=400)
@@ -329,6 +335,7 @@ class McpToolsTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.call(key, "get_profile_notes", self.target, status=403)
+        self.assertEqual(self.call(key, "get_workspace")["permissions"], ["drafts", "lessons:read"])
 
     def test_cancelled_and_archived_lessons_are_excluded_even_with_full_consent(self):
         key = self.issue(read_lessons=True, read_notes=True, read_answers=True, read_profile_notes=True)

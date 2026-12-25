@@ -26,30 +26,16 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from .drafts import role_for
 from .http import Invalid
-from .mcp_access import OAUTH_ACCESS_LIFETIME, digest, issue_connection, origin, valid_resource
+from .mcp_access import (
+    OAUTH_ACCESS_LIFETIME,
+    READ_OPTIONS,
+    digest,
+    issue_connection,
+    origin,
+    valid_resource,
+)
 from .mcp_models import McpConnection, OAuthCode, OAuthRefreshToken
 
-READ_OPTIONS = (
-    ("read_lessons", "lessons:read", "Уроки", "Заголовки, уровень, тексты и статусы уроков."),
-    (
-        "read_answers",
-        "answers:read",
-        "Отправленные ответы",
-        "ChatGPT сможет отдельно запросить отправленные ответы ученика по конкретному уроку.",
-    ),
-    (
-        "read_notes",
-        "notes:read",
-        "Личные заметки к уроку",
-        "ChatGPT сможет отдельно запросить ваши личные заметки к конкретному уроку.",
-    ),
-    (
-        "read_profile_notes",
-        "profile_notes:read",
-        "Личные заметки из профиля ученика",
-        "ChatGPT сможет отдельно запросить ваши записи из профиля ученика. Они могут касаться разных уроков.",
-    ),
-)
 SCOPES = ("drafts", *(item[1] for item in READ_OPTIONS))
 AUTH_SCOPES = (*SCOPES, "offline_access")
 CLIENT_SALT = "studio.mcp.oauth.client.v1"

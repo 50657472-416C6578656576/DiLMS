@@ -39,7 +39,7 @@ export function requiredScopes(name, args) {
 export const tools = {
   get_workspace: {
     description:
-      "Check the signed-in role and granted permissions before working with DiLMS. Does not read lessons or names.",
+      "Check the signed-in role and effective data permissions before working with DiLMS. The permissions list includes drafts and each enabled read scope. Does not read lessons or names.",
     fields: {},
   },
   list_drafts: {

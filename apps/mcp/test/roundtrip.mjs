@@ -262,6 +262,11 @@ await client.connect(transport);
 try {
   assert.equal((await client.listTools()).tools.length, 10);
   const capabilities = await invoke("get_workspace");
+  assert.deepEqual(capabilities.permissions, [
+    "drafts",
+    "lessons:read",
+    "answers:read",
+  ]);
   assert.ok(capabilities.read_answers && !capabilities.read_notes);
   assert.equal(capabilities.read_profile_notes, false);
   const submissions = await invoke("get_submitted_answers", { lesson_id: 1 });

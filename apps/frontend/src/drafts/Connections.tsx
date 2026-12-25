@@ -492,7 +492,11 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
             ID.
           </li>
           <li>
-            Выберите <strong>OAuth</strong> для доступа к DiLMS.
+            Выберите <strong>OAuth</strong>. В расширенных настройках дождитесь
+            автоматического выбора <strong>CIMD</strong>. Если ChatGPT отметил
+            все права, для первой проверки оставьте только <code>drafts</code> и
+            укажите его же в <strong>Base scopes</strong>.
+            {teacher && " Позже можно запросить доступ к урокам."}
             {showAddress && (
               <>
                 {" "}
@@ -526,9 +530,9 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
             автоматически обновлять токен в течение этого срока.
           </li>
           <li>
-            В новом чате введите <strong>@</strong>, выберите{" "}
-            <strong>@DiLMS</strong> и попросите «Вызови get_workspace и покажи
-            мою роль и разрешения».
+            В новом чате введите <strong>@</strong>, выберите нужный плагин и
+            попросите «Вызови get_workspace и покажи поля role и permissions».
+            Если вы разрешили только черновики, увидите <code>drafts</code>.
           </li>
         </ol>
       </div>
