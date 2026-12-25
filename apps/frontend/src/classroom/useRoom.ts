@@ -126,10 +126,18 @@ export function useRoom(
     let socket: WebSocket | undefined;
     let reconnect: number | undefined;
     let backoff = 1000;
+    let checkNewSession = false;
+    async function refreshDisconnectedRoom() {
+      // Another tab may have rotated the session. A save in flight can defer the
+      // read, so also try on the next poll. Only reconnect after an authorized read.
+      const current = await load();
+      if (current && checkNewSession) connect();
+    }
     function connect() {
       if (!active || !navigator.onLine || (socket && socket.readyState <= 1))
         return;
       clearTimeout(reconnect);
+      checkNewSession = false;
       socket = new WebSocket(
         (location.protocol === "https:" ? "wss://" : "ws://") +
           location.host +
@@ -151,11 +159,8 @@ export function useRoom(
         if (!active) return;
         setConnected(false);
         if ([4401, 4403, 4404].includes(e.code)) {
-          // A password change in another tab rotates the session. Reconnect only
-          // when the browser still has access to this lesson with its new cookie.
-          void load().then((current) => {
-            if (current && e.code === 4403) connect();
-          });
+          checkNewSession = e.code === 4403;
+          void refreshDisconnectedRoom();
           return;
         }
         reconnect = window.setTimeout(connect, backoff);
@@ -180,7 +185,7 @@ export function useRoom(
         navigator.onLine &&
         socket?.readyState !== WebSocket.OPEN
       )
-        void load();
+        void refreshDisconnectedRoom();
     }, 2000);
     const reconcile = window.setInterval(() => {
       if (!document.hidden && navigator.onLine) void load();
