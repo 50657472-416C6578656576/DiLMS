@@ -168,7 +168,7 @@ function Lessons({
                 <strong>{lesson.title}</strong>
                 <div className="ui-row ui-detail">
                   {teacher && showStudent && (
-                    <StudentName student={lesson.student} at={lesson.start} />
+                    <StudentName student={lesson.student} at={lesson} />
                   )}
                   <span className={"ui-status is-" + lesson.status}>
                     {lessonStatuses[lesson.status]}
@@ -242,7 +242,7 @@ function Tasks({ items }: { items: Task[] }) {
                   <>
                     <StudentName
                       student={t.student}
-                      at={lessons.get(t.lesson)?.start}
+                      at={lessons.get(t.lesson)}
                     />{" "}
                     ·{" "}
                   </>
@@ -307,7 +307,7 @@ function Hero({ lesson }: { lesson?: Lesson }) {
             <div className="ui-row ui-hero-details">
               {teacher && (
                 <strong>
-                  <StudentName student={lesson.student} at={lesson.start} />
+                  <StudentName student={lesson.student} at={lesson} />
                 </strong>
               )}
               <span className="ui-row">

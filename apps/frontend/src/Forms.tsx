@@ -82,7 +82,7 @@ function StudentSelect({
   onChange,
 }: {
   student: number;
-  at?: number;
+  at?: number | Lesson;
   zone: string;
   onChange?: (id: number) => void;
 }) {
@@ -231,7 +231,7 @@ function Invite({ student, token }: { student: Student; token?: string }) {
         <p>
           Профиль{" "}
           <strong>
-            <StudentName student={student} />
+            <StudentName student={student.id} />
           </strong>
         </p>
         {url ? (
@@ -318,7 +318,7 @@ function Archive({ student }: { student: Student }) {
     >
       <form className="ui-form" onSubmit={submit}>
         <strong>
-          <StudentName student={student} />
+          <StudentName student={student.id} />
         </strong>
         <p>
           {student.archived
@@ -353,6 +353,16 @@ function LessonForm({
     () =>
       lesson?.student ?? student ?? state.students.find((s) => !s.archived)!.id,
   );
+  // Keep the original revision for edits, but allow a refreshed student zone
+  // to update the badge while this dialog is open.
+  const savedTime =
+    lesson &&
+    day === dayKey(lesson.start, zone) &&
+    time === localTime(lesson.start, zone)
+      ? state.lessons.find(
+          (item) => item.id === lesson.id && item.start === lesson.start,
+        )
+      : undefined;
   const { submit, busy, error } = useSubmit(async (form) => {
     const result = await save("lesson", {
       ...Object.fromEntries(form),
@@ -380,7 +390,7 @@ function LessonForm({
         <StudentSelect
           student={studentId}
           zone={zone}
-          at={lessonInstant(day, time, zone)}
+          at={savedTime ?? lessonInstant(day, time, zone)}
           onChange={lesson ? undefined : setStudent}
         />
         <label>

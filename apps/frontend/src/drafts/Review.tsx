@@ -243,7 +243,7 @@ function Destination({
       year: "numeric",
     });
     return [
-      studentOption(state, l.student, l.start),
+      studentOption(state, l.student, l),
       date + " " + localTime(l.start, zone),
       l.title,
     ].join(" · ");

@@ -48,6 +48,10 @@ export function timeDifference(
   const instant = typeof at === "number" ? at : Date.parse(at);
   if (!Number.isFinite(instant)) return;
   const minutes = offset(studentZone, instant) - offset(teacherZone, instant);
+  return formatDifference(minutes);
+}
+
+export function formatDifference(minutes: number) {
   if (!Number.isFinite(minutes)) return;
   const magnitude = Math.abs(minutes);
   const sign = minutes < 0 ? "−" : minutes > 0 ? "+" : "";

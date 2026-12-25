@@ -23,6 +23,7 @@ export type AdminData = {
   lessons: number;
 };
 export type Student = {
+  time_difference?: number;
   phrase_requests?: number;
   id: number;
   profile_version: number;
@@ -39,6 +40,7 @@ export type Student = {
 };
 export type Plan = { student: number; month: string; goal: string };
 export type Lesson = {
+  time_difference?: number;
   id: number;
   material_id?: number;
   revision: number;

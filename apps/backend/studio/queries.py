@@ -1,8 +1,19 @@
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
 from .models import Block, Lesson, Plan, Student, Studio, SupportAdmin
 from .support import setup_status, support_panel
+
+
+def _time_difference(student_zone, teacher_zone, at):
+    # Use the same time zone database as the calendar, including changes on the lesson date.
+    student_offset = at.astimezone(ZoneInfo(student_zone)).utcoffset()
+    teacher_offset = at.astimezone(ZoneInfo(teacher_zone)).utcoffset()
+    return (student_offset - teacher_offset) // timedelta(minutes=1)
 
 
 def lesson_row(obj, teacher, count):
@@ -105,9 +116,17 @@ def dashboard(user, session):
         cond &= Q(material__blocks__visible=True)
     meeting_map = {}
     for lesson in lessons.annotate(total=Count("material__blocks", filter=cond)):
-        state["lessons"].append(lesson_row(lesson, teacher, lesson.total))
+        row = lesson_row(lesson, teacher, lesson.total)
+        if teacher:
+            row["time_difference"] = _time_difference(lesson.student.timezone, tz, lesson.start)
+        state["lessons"].append(row)
         meeting_map[lesson.material_id] = lesson
-    state["students"] = [student_row(s, teacher) for s in students]
+    now = timezone.now()
+    for student in students:
+        row = student_row(student, teacher)
+        if teacher:
+            row["time_difference"] = _time_difference(student.timezone, tz, now)
+        state["students"].append(row)
     state["plans"] = list(plans.values("student", "month", "goal"))
     for b in (
         blocks.filter(material_id__in=meeting_map).prefetch_related("attempts").order_by("due", "id")

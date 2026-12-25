@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import type { Lesson, State, Me, Student, WorkStatus } from "./types";
 import { ApiError } from "./api";
-import { timeDifference } from "./timeDifference";
+import { formatDifference, timeDifference } from "./timeDifference";
 
 export type SignedIn = State & { me: Me };
 export type DialogData =
@@ -132,25 +132,37 @@ export function weekday(day: string) {
 function studentLabel(
   state: SignedIn,
   student: Student | number,
-  at?: string | number,
+  at?: Lesson | number,
   teacherZone = state.me.timezone,
 ) {
   const person =
     typeof student === "number"
       ? state.students.find((s) => s.id === student)
       : student;
-  const difference =
-    person && state.me.teacher
-      ? timeDifference(person.timezone, teacherZone, at)
-      : undefined;
-  return { name: person?.name ?? "", difference };
+  const name = person?.name ?? "";
+  if (!person || !state.me.teacher) return { name };
+  // Saved dates use the same time-zone rules as the scheduling service.
+  // The browser supplies an immediate preview before a date is saved.
+  const lesson = typeof at === "object" ? at : undefined;
+  if (teacherZone === state.me.timezone) {
+    if (at === undefined && person.time_difference !== undefined)
+      return { name, difference: formatDifference(person.time_difference) };
+    if (lesson?.student === person.id && lesson.time_difference !== undefined)
+      return { name, difference: formatDifference(lesson.time_difference) };
+  }
+  const difference = timeDifference(
+    person.timezone,
+    teacherZone,
+    typeof at === "number" ? at : lesson?.start,
+  );
+  return { name, difference };
 }
 
 // Native option elements only support plain text.
 export function studentOption(
   state: SignedIn,
   student: Student | number,
-  at?: string | number,
+  at?: Lesson | number,
   teacherZone = state.me.timezone,
 ) {
   const { name, difference } = studentLabel(state, student, at, teacherZone);
@@ -164,7 +176,7 @@ export function StudentName({
   at,
 }: {
   student: Student | number;
-  at?: string;
+  at?: Lesson;
 }) {
   const { state } = useStudio();
   const { name, difference } = studentLabel(state, student, at);

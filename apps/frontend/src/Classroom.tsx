@@ -154,8 +154,11 @@ function LessonRoom({
       </div>
     );
   const { lesson } = room;
+  const scheduled = state.lessons.find(
+    (l) => l.id === lesson.id && l.start === lesson.start,
+  );
   const pupilName = student ? (
-    <StudentName student={student} at={lesson.start} />
+    <StudentName student={student} at={scheduled ?? lesson} />
   ) : (
     room.student
   );

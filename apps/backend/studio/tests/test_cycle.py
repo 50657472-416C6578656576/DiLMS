@@ -1,5 +1,6 @@
 import tempfile
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -103,6 +104,28 @@ class Cycle(TestCase):
 
     def get_room(self, client):
         return client.get(f"/api/{self.path}/")
+
+    def test_only_teacher_sees_current_and_lesson_time_differences_across_clock_change(self):
+        Studio.objects.update(timezone="Europe/London")
+        Student.objects.filter(pk=self.student.pk).update(timezone="Asia/Kathmandu")
+        Student.objects.exclude(pk=self.student.pk).update(timezone="America/New_York")
+        # London moves from GMT to BST at 01:00 UTC. Kathmandu stays at UTC+05:45.
+        before = datetime(2026, 3, 29, 0, tzinfo=UTC)
+        Lesson.objects.filter(pk=self.lesson.pk).update(start=before)
+        Lesson.objects.create(
+            student=self.student,
+            start=before + timedelta(hours=1),
+            duration=60,
+            material=Material.objects.create(title="Summer time"),
+        )
+        with patch("studio.queries.timezone.now", return_value=datetime(2024, 1, 1, tzinfo=UTC)):
+            state = self.client.get("/api/state/").json()
+        self.assertEqual(
+            {s["name"]: s["time_difference"] for s in state["students"]}, {"anna": 345, "other": -300}
+        )
+        self.assertEqual([row["time_difference"] for row in state["lessons"]], [345, 285])
+        self.assertNotContains(self.pupil.get("/api/state/"), "time_difference")
+        self.assertNotIn("time_difference", self.get_room(self.client).json()["lesson"])
 
     def test_privacy_version_and_retries(self):
         self.assertEqual(self.get_room(self.other).status_code, 404)
