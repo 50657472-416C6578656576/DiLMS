@@ -1,18 +1,56 @@
 // Only called by infra/test_playground.py in an isolated checkout with synthetic data.
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import {
+  discoverOAuthServerInfo,
+  exchangeAuthorization,
+  extractWWWAuthenticateParams,
+  registerClient,
+  startAuthorization,
+} from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { serverFor } from "../protocol.mjs";
 
 assert.equal(await readFile(".disposable-playground", "utf8"), "temporary");
+assert.ok(!process.env.MCP_PUBLIC_ORIGIN);
 const base = "http://127.0.0.1:5180";
 const resource = base + "/mcp";
-const metadata = await (
-  await fetch(base + "/.well-known/oauth-protected-resource/mcp")
-).json();
-assert.equal(metadata.resource, resource);
+// Never let an unexpected discovery response send test credentials outside this playground.
+function localFetch(input, init) {
+  const url = new URL(input instanceof Request ? input.url : input, base);
+  assert.equal(url.origin, base);
+  return fetch(url, { ...init, redirect: "manual" });
+}
+const challenge = await localFetch(resource);
+assert.equal(challenge.status, 401);
+const { resourceMetadataUrl, scope: initialScope } =
+  extractWWWAuthenticateParams(challenge);
+assert.equal(resourceMetadataUrl?.origin, base);
+assert.equal(initialScope, "drafts");
+const {
+  authorizationServerUrl: issuer,
+  authorizationServerMetadata: metadata,
+  resourceMetadata,
+} = await discoverOAuthServerInfo(resource, {
+  resourceMetadataUrl,
+  fetchFn: localFetch,
+});
+assert.equal(resourceMetadata.resource, resource);
+assert.deepEqual(resourceMetadata.authorization_servers, [base]);
+assert.equal(issuer, base);
+assert.equal(metadata.issuer, issuer);
+assert.equal(metadata.authorization_response_iss_parameter_supported, true);
+assert.ok(metadata.code_challenge_methods_supported.includes("S256"));
+assert.ok(metadata.token_endpoint_auth_methods_supported.includes("none"));
+for (const endpoint of [
+  metadata.registration_endpoint,
+  metadata.authorization_endpoint,
+  metadata.token_endpoint,
+])
+  assert.equal(new URL(endpoint).origin, base);
 const secret = (
   await readFile(".local/playground/password.txt", "utf8")
 ).trim();
@@ -31,8 +69,7 @@ async function browser(path, data) {
       body = JSON.stringify(data);
     }
   }
-  const res = await fetch(base + path, {
-    redirect: "manual",
+  const res = await localFetch(path, {
     method: data ? "POST" : "GET",
     headers,
     body,
@@ -43,65 +80,80 @@ async function browser(path, data) {
   }
   assert.ok(
     res.ok || res.status === 302,
-    path.split("?")[0] + " returned " + res.status,
+    new URL(path, base).pathname + " returned " + res.status,
   );
   return res;
 }
 await browser("/api/state/");
 await browser("/api/login/", { username: "teacher", password: secret });
-const redirect_uri = "https://chatgpt.com/connector_platform_oauth_redirect";
-const clientMeta = await (
-  await fetch(base + "/oauth/register", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      redirect_uris: [redirect_uri],
+const redirectUrl = "https://chatgpt.com/connector_platform_oauth_redirect";
+async function authorize(scope, permissions = {}) {
+  const clientInformation = await registerClient(issuer, {
+    metadata,
+    clientMetadata: {
+      redirect_uris: [redirectUrl],
       token_endpoint_auth_method: "none",
+    },
+    scope,
+    fetchFn: localFetch,
+  });
+  assert.ok(clientInformation.client_id);
+  const { authorizationUrl, codeVerifier } = await startAuthorization(issuer, {
+    metadata,
+    clientInformation,
+    redirectUrl,
+    scope,
+    resource,
+    state: "check-round-trip",
+  });
+  const html = await (await browser(authorizationUrl)).text();
+  if (scope === "drafts") assert.doesNotMatch(html, /type="checkbox"/);
+  const consent = html.match(/name="consent" value="([^"]+)"/)[1];
+  const redirect = await browser(
+    metadata.authorization_endpoint,
+    new URLSearchParams({
+      consent,
+      decision: "allow",
+      ...permissions,
     }),
-  })
-).json();
-assert.ok(clientMeta.client_id);
-const verifier = randomBytes(32).toString("base64url");
-const client_id = clientMeta.client_id;
-const params = new URLSearchParams({
-  client_id,
-  redirect_uri,
-  resource,
-  response_type: "code",
-  state: "check-round-trip",
-  scope: "drafts lessons:read answers:read notes:read profile_notes:read",
-  code_challenge_method: "S256",
-  code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-});
-const html = await (await browser("/oauth/authorize?" + params)).text();
-const consent = html.match(/name="consent" value="([^"]+)"/)[1];
-const redirect = await browser(
-  "/oauth/authorize",
-  new URLSearchParams({
-    consent,
-    decision: "allow",
-    read_lessons: "yes",
-    read_answers: "yes",
-  }),
+  );
+  assert.equal(redirect.status, 302);
+  const returned = new URL(redirect.headers.get("location"));
+  assert.equal(returned.origin + returned.pathname, redirectUrl);
+  assert.equal(returned.searchParams.get("iss"), issuer);
+  assert.equal(returned.searchParams.get("state"), "check-round-trip");
+  assert.ok(returned.searchParams.has("code"));
+  const token = await exchangeAuthorization(issuer, {
+    metadata,
+    clientInformation,
+    authorizationCode: returned.searchParams.get("code"),
+    codeVerifier,
+    redirectUri: redirectUrl,
+    resource,
+    fetchFn: localFetch,
+  });
+  assert.equal(token.scope, scope);
+  return "Bearer " + token.access_token;
+}
+
+const basic = await authorize(initialScope);
+const workspace = await raw(basic, "get_workspace", {});
+assert.equal(workspace.status, 200);
+assert.equal(
+  (await workspace.json()).result.structuredContent.read_lessons,
+  false,
 );
-assert.equal(redirect.status, 302);
-const returned = new URL(redirect.headers.get("location"));
-assert.equal(returned.searchParams.get("state"), "check-round-trip");
-const token = await (
-  await fetch(base + "/oauth/token", {
-    method: "POST",
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code: returned.searchParams.get("code"),
-      client_id,
-      redirect_uri,
-      resource,
-      code_verifier: verifier,
-    }),
-  })
-).json();
-assert.equal(token.scope, "drafts lessons:read answers:read");
-const authorization = "Bearer " + token.access_token;
+const deniedAnswers = await raw(basic, "get_submitted_answers");
+assertChallenge(
+  deniedAnswers,
+  403,
+  "drafts lessons:read answers:read",
+  "insufficient_scope",
+);
+const authorization = await authorize("drafts lessons:read answers:read", {
+  read_lessons: "yes",
+  read_answers: "yes",
+});
 const transport = new StreamableHTTPClientTransport(new URL(resource), {
   requestInit: { headers: { Authorization: authorization } },
 });
@@ -111,11 +163,29 @@ async function invoke(name, args = {}) {
   assert.ok(!result.isError, name);
   return result.structuredContent;
 }
-async function raw(name) {
-  return fetch(resource, {
+function assertChallenge(response, status, scope, error) {
+  assert.equal(response.status, status);
+  assertOAuthFields(response, scope, error);
+}
+function assertOAuthFields(response, scope, error) {
+  const parsed = extractWWWAuthenticateParams(response);
+  assert.equal(parsed.scope, scope);
+  assert.equal(parsed.error, error);
+  assert.equal(parsed.resourceMetadataUrl?.href, resourceMetadataUrl.href);
+}
+function assertToolChallenge(result, scope, error) {
+  assert.ok(result.isError);
+  const [header] = result._meta["mcp/www_authenticate"];
+  const response = new Response(null, {
+    headers: { "WWW-Authenticate": header },
+  });
+  assertOAuthFields(response, scope, error);
+}
+async function raw(bearer, name, args = { lesson_id: 1 }) {
+  return localFetch(resource, {
     method: "POST",
     headers: {
-      Authorization: authorization,
+      Authorization: bearer,
       Accept: "application/json, text/event-stream",
       "Content-Type": "application/json",
     },
@@ -123,7 +193,7 @@ async function raw(name) {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name, arguments: { lesson_id: 1 } },
+      params: { name, arguments: args },
     }),
   });
 }
@@ -135,12 +205,20 @@ try {
   assert.equal(capabilities.read_profile_notes, false);
   const submissions = await invoke("get_submitted_answers", { lesson_id: 1 });
   assert.equal(submissions.submissions.length, 1);
-  const denied = await raw("get_lesson_notes");
-  assert.equal(denied.status, 403);
-  assert.match(denied.headers.get("www-authenticate"), /insufficient_scope/);
-  const profile = await raw("get_profile_notes");
-  assert.equal(profile.status, 403);
-  assert.match(profile.headers.get("www-authenticate"), /profile_notes:read/);
+  const denied = await raw(authorization, "get_lesson_notes");
+  assertChallenge(
+    denied,
+    403,
+    "drafts lessons:read notes:read",
+    "insufficient_scope",
+  );
+  const profile = await raw(authorization, "get_profile_notes");
+  assertChallenge(
+    profile,
+    403,
+    "drafts lessons:read profile_notes:read",
+    "insufficient_scope",
+  );
   const pack = {
     request_id: "roundtrip-test-1",
     mode: "lesson",
@@ -155,14 +233,42 @@ try {
   assert.equal((await invoke("get_draft", { id: first.id })).blocks.length, 2);
   assert.equal((await invoke("list_drafts")).drafts.length, 1);
   const grants = await (await browser("/api/connections/")).json();
-  const oauth = grants.connections.find((c) => c.name === "ChatGPT");
+  const oauth = grants.connections.find(
+    (c) => c.kind === "oauth" && c.read_answers,
+  );
   assert.equal(oauth.editable, false);
   await browser("/api/connections/revoke/", { id: oauth.id });
-  const expired = await raw("get_workspace");
-  assert.equal(expired.status, 401);
-  assert.match(expired.headers.get("www-authenticate"), /invalid_token/);
+  const expired = await raw(authorization, "get_workspace", {});
+  assertChallenge(expired, 401, "drafts", "invalid_token");
+  const expiredRead = await raw(authorization, "get_submitted_answers");
+  assertChallenge(
+    expiredRead,
+    401,
+    "drafts lessons:read answers:read",
+    "invalid_token",
+  );
 } finally {
   await client.close();
+}
+
+// Check the MCP error envelope as well as the HTTP preflight. A grant can be
+// revoked between preflight and execution, and stdio skips HTTP entirely.
+const [peer, service] = InMemoryTransport.createLinkedPair();
+const server = serverFor(base, authorization, "teacher");
+const direct = new Client({ name: "dilms-errors", version: "1.0" });
+await server.connect(service);
+await direct.connect(peer);
+try {
+  for (const [name, args, expected] of [
+    ["get_workspace", {}, "drafts"],
+    ["get_lesson_notes", { lesson_id: 1 }, "drafts lessons:read notes:read"],
+  ]) {
+    const result = await direct.callTool({ name, arguments: args });
+    assertToolChallenge(result, expected, "invalid_token");
+  }
+} finally {
+  await direct.close();
+  await server.close();
 }
 for (const role of ["teacher", "admin"]) {
   const local = new Client({ name: "dilms-desktop", version: "1.0" });
@@ -184,6 +290,17 @@ for (const role of ["teacher", "admin"]) {
     assert.equal(answer.structuredContent.role, role);
     assert.equal(answer.structuredContent.read_notes, false);
     assert.equal(answer.structuredContent.read_profile_notes, false);
+    if (role === "teacher") {
+      const denied = await local.callTool({
+        name: "get_profile_notes",
+        arguments: { lesson_id: 1 },
+      });
+      assertToolChallenge(
+        denied,
+        "drafts lessons:read profile_notes:read",
+        "insufficient_scope",
+      );
+    }
   } finally {
     await local.close();
   }

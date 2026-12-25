@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -323,7 +325,84 @@ def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
 
 
+def check_public_oauth_setup(signed_in):
+    """Render the production bundle at a synthetic HTTPS origin, entirely inside CI."""
+    origin = "https://studio.example:8443"
+    dist = Path(__file__).resolve().parents[1] / "apps/frontend/dist"
+    state = signed_in.request.get(BASE + "/api/state/").json()
+    teacher = state["me"]["teacher"]
+    registrations = []
+
+    def serve(route):
+        request = route.request
+        url = urlsplit(request.url)
+        if f"{url.scheme}://{url.netloc}" != origin:
+            return route.abort()
+        if url.path == "/api/state/":
+            return route.fulfill(json=state)
+        if url.path == "/api/connections/":
+            return route.fulfill(json={"connections": [], "can_read_lessons": teacher})
+        if url.path == "/api/drafts/":
+            return route.fulfill(json={"drafts": []})
+        if url.path == "/oauth/register":
+            assert request.method == "POST"
+            assert not request.header_value("cookie")
+            registrations.append(request.post_data_json)
+            return route.fulfill(status=201, json={"client_id": "test-client-" + "x" * 250})
+        path = (dist / (url.path.lstrip("/") or "index.html")).resolve()
+        if path.is_relative_to(dist) and path.is_file():
+            return route.fulfill(path=path)
+        return route.abort()
+
+    signed_in.context.add_cookies([{"name": "test_only", "value": "omit", "url": origin}])
+    page = signed_in.context.new_page()
+    page.route("**/*", serve)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(origin + "/#drafts")
+    page.get_by_text("Подключить ChatGPT", exact=True).click()
+    expect(page.get_by_label("Адрес MCP", exact=True)).to_have_value(origin + "/mcp")
+    button(page, "Расширенные настройки OAuth").click()
+    scopes = page.get_by_role("group", name="Base scopes").locator("code")
+    expect(scopes).to_have_text("drafts")
+    lessons = page.get_by_label("Материалы и статусы уроков", exact=True)
+    if teacher:
+        answers = page.get_by_label("Отправленные ответы учеников", exact=True)
+        expect(answers).to_be_disabled()
+        lessons.check()
+        answers.check()
+        expect(scopes).to_have_text("drafts, lessons:read, answers:read")
+    else:
+        expect(lessons).to_have_count(0)
+    page.get_by_text("Получить Client ID вручную", exact=False).click()
+    callback = page.get_by_label("Callback URL", exact=True)
+    callback.fill("https://chatgpt.com.example/connector/oauth/test")
+    button(page, "Получить Client ID").click()
+    expect(page.get_by_role("alert")).to_contain_text("Callback URL")
+    assert not registrations
+    valid = "https://chatgpt.com/connector/oauth/test"
+    callback.fill(valid)
+    button(page, "Получить Client ID").click()
+    client = page.get_by_label("Client ID", exact=True)
+    expect(client).to_have_value(re.compile("^test-client-"))
+    assert registrations == [
+        {
+            "redirect_uris": [valid],
+            "token_endpoint_auth_method": "none",
+            "scope": "drafts lessons:read answers:read" if teacher else "drafts",
+        }
+    ]
+    assert page.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+    if teacher:
+        lessons.uncheck()
+        expect(scopes).to_have_text("drafts")
+    else:
+        callback.fill(valid + "2")
+    expect(client).to_have_count(0)
+    page.close()
+
+
 def check_connection_sections(page):
+    check_public_oauth_setup(page)
     chat = page.locator("details").filter(has=page.get_by_text("Подключить ChatGPT", exact=True))
     local = page.locator("details").filter(has=page.get_by_text("Локальный клиент MCP", exact=True))
     name = page.get_by_label("Название ключа", exact=True)

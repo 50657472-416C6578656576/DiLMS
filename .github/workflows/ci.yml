@@ -120,6 +120,13 @@ jobs:
             python3 -c 'import json, sys; assert json.load(sys.stdin) == {"ok": True}'
           curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/.well-known/oauth-protected-resource/mcp | \
             python3 -c 'import json, sys; assert json.load(sys.stdin)["resource"] == "https://localhost:8443/mcp"'
+          curl -4sS --cacert "$cert/fullchain.pem" -I https://localhost:8443/mcp \
+            -H 'Origin: https://chatgpt.com' > "$RUNNER_TEMP/mcp-headers"
+          grep -Ei '^HTTP/[^ ]+ 401' "$RUNNER_TEMP/mcp-headers"
+          grep -Fi 'www-authenticate: Bearer resource_metadata="https://localhost:8443/.well-known/oauth-protected-resource/mcp"' "$RUNNER_TEMP/mcp-headers"
+          for doc in oauth-protected-resource/mcp oauth-authorization-server; do
+            curl -4fsSI --cacert "$cert/fullchain.pem" "https://localhost:8443/.well-known/$doc" > /dev/null
+          done
           curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/mcp \
             -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | \

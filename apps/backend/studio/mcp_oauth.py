@@ -18,7 +18,7 @@ from django.utils.html import format_html, format_html_join
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
-from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from .drafts import role_for
 from .http import Invalid
@@ -75,7 +75,7 @@ def _role(user):
         return None
 
 
-@require_GET
+@require_safe
 def protected_resource(request):
     issuer = origin(request)
     return JsonResponse(
@@ -88,7 +88,7 @@ def protected_resource(request):
     )
 
 
-@require_GET
+@require_safe
 def authorization_server(request):
     issuer = origin(request)
     return JsonResponse(
@@ -196,14 +196,14 @@ def _page(content):
     return response
 
 
-def _consent(request, grant, role):
+def _consent(request, grant, role, *, retry_until=None):
     nonce = secrets.token_urlsafe(24)
     request.session[CONSENT] = {
         "nonce": nonce,
         "user": request.user.pk,
         "role": role,
         "grant": grant,
-        "expires": int(timezone.now().timestamp()) + 600,
+        "expires": retry_until if retry_until is not None else int(timezone.now().timestamp()) + 600,
     }
     optional = ""
     if role == "teacher" and "lessons:read" in grant["scopes"]:
@@ -217,7 +217,14 @@ def _consent(request, grant, role):
             ),
         )
         hint = " Для ответов и заметок отметьте также «Уроки»." if len(grant["scopes"]) > 2 else ""
-        optional = format_html("<p><strong>Дополнительный доступ</strong>{}</p>{}", hint, options)
+        alert = ""
+        if retry_until is not None:
+            alert = "Доступ пока не выдан. Выберите разрешения заново и отметьте «Уроки» для ответов и заметок."
+        optional = format_html(
+            "<p><strong>Дополнительный доступ</strong>{}</p>{}",
+            format_html(' <span role="alert">{}</span>', alert) if alert else hint,
+            options,
+        )
     return _page(
         format_html(
             """<p>Вы вошли как <strong>{}</strong>.</p>
@@ -317,7 +324,11 @@ def _finish(request):
             return _redirect(issuer, grant, error="invalid_scope")
         permissions[field] = field in form
     if any(permissions.values()) and not permissions["read_lessons"]:
-        return _redirect(issuer, grant, error="invalid_scope")
+        if "lessons:read" not in grant["scopes"]:
+            return _redirect(issuer, grant, error="invalid_scope")
+        # A visible checkbox was selected without its prerequisite. Keep the original deadline,
+        # rotate the nonce and make the user choose again without silently granting more access.
+        return _consent(request, grant, pending["role"], retry_until=pending["expires"])
     now = timezone.now()
     code = secrets.token_urlsafe(32)
     OAuthCode.objects.filter(expires_at__lte=now).delete()

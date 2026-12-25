@@ -124,6 +124,42 @@ class McpOAuth(TestCase):
             with self.subTest(data=data):
                 self.assertEqual(self.register(**data).status_code, 400)
 
+    @override_settings(ENABLE_HTTPS=True, CSRF_TRUSTED_ORIGINS=["https://studio.example:8443"])
+    def test_public_discovery_supports_head_and_canonical_origin(self):
+        issuer = "https://studio.example:8443"
+        for path in (
+            "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-protected-resource/mcp",
+            "/.well-known/oauth-authorization-server",
+        ):
+            with self.subTest(path=path):
+                probe = self.api.head(path, secure=True)
+                self.assertEqual(probe.status_code, 200)
+                self.assertEqual(probe.content, b"")
+                self.assertEqual(probe["Content-Type"], "application/json")
+                self.assertFalse(probe.cookies)
+                data = self.api.get(path, secure=True).json()
+                if "resource" in data:
+                    self.assertEqual(data["resource"], issuer + "/mcp")
+                    self.assertEqual(data["authorization_servers"], [issuer])
+                else:
+                    self.assertEqual(data["issuer"], issuer)
+                    self.assertEqual(data["token_endpoint"], issuer + "/oauth/token")
+        for path in ("/oauth/register", "/oauth/token"):
+            self.assertEqual(self.api.head(path, secure=True).status_code, 405)
+
+    def test_manual_client_is_bound_to_callback_and_requested_scope(self):
+        client = self.register(redirect_uris=[LEGACY], scope="drafts").json()
+        self.assertNotIn("client_secret", client)
+        params = {"client_id": client["client_id"], "redirect_uri": LEGACY}
+        self.assertEqual(self.callback(self.start(**params), LEGACY), {"error": ["invalid_scope"]})
+        self.assertEqual(self.start(client_id=client["client_id"], scope="drafts").status_code, 400)
+        code = self.callback(self.finish(self.form(**params, scope="drafts")), LEGACY)["code"][0]
+        result = self.exchange(code, **params)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["scope"], "drafts")
+        self.assertFalse(McpConnection.objects.get().read_lessons)
+
     def test_unknown_clients_and_redirects_never_redirect(self):
         for data in (
             {"client_id": self.client_id + "x"},
@@ -287,13 +323,30 @@ class McpOAuth(TestCase):
         self.assertNotContains(self.start(scope="drafts"), 'type="checkbox"')
         for field in ("read_answers", "read_notes", "read_profile_notes"):
             for scope, extra in (
-                (SCOPES, {}),
+                ("drafts answers:read notes:read profile_notes:read", {}),
                 ("drafts lessons:read", {"read_lessons": "yes"}),
                 ("drafts", {"read_lessons": "yes"}),
             ):
                 form = self.form(scope=scope) | {field: "yes"} | extra
                 self.assertEqual(self.callback(self.finish(form)), {"error": ["invalid_scope"]})
         self.assertFalse(OAuthCode.objects.exists())
+
+    def test_incomplete_teacher_consent_allows_a_correction_without_granting_rights(self):
+        form = self.form() | {"read_notes": "yes"}
+        expiry = self.browser.session["mcp_oauth_consent"]["expires"]
+        response = self.finish(form)
+        self.assertContains(response, 'role="alert"')
+        self.assertNotContains(response, " checked")
+        self.assertNotIn("Location", response)
+        self.assertFalse(OAuthCode.objects.exists())
+        self.assertEqual(self.browser.session["mcp_oauth_consent"]["expires"], expiry)
+        self.assertEqual(self.finish(form).status_code, 400)
+        corrected = dict(
+            re.findall(r'type="hidden" name="(\w+)" value="([^"]+)"', response.content.decode())
+        )
+        self.assertNotEqual(form["consent"], corrected["consent"])
+        code = self.callback(self.finish(corrected | {"decision": "allow"}))["code"][0]
+        self.assertEqual(self.exchange(code).json()["scope"], "drafts")
 
     def test_students_cannot_authorize_and_support_can_only_grant_drafts(self):
         student = User.objects.create_user(username="pupil")

@@ -5,14 +5,17 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { catalog, schemas } from "./tools.mjs";
+import { catalog, requiredScopes, schemas } from "./tools.mjs";
 
 const configured = process.env.MCP_PUBLIC_ORIGIN;
 const backend = configured ? "http://backend:8000" : "http://127.0.0.1:8010";
-export const challenge = (base) =>
-  'Bearer resource_metadata="' +
-  base +
-  '/.well-known/oauth-protected-resource/mcp", scope="drafts lessons:read answers:read notes:read profile_notes:read"';
+export function challenge(base, scopes = ["drafts"], error) {
+  const metadata = base + "/.well-known/oauth-protected-resource/mcp";
+  return (
+    `Bearer resource_metadata="${metadata}", scope="${scopes.join(" ")}"` +
+    (error ? `, error="${error}"` : "")
+  );
+}
 
 export function execute(base, authorization, name, args) {
   const body = Buffer.from(JSON.stringify({ name, arguments: args }));
@@ -92,8 +95,17 @@ export function serverFor(base, authorization, role) {
         params.name,
         parsed.data,
       );
+      const scopes = requiredScopes(params.name, parsed.data);
       if (status === 401)
-        return failure("Подключите DiLMS заново.", challenge(base));
+        return failure(
+          "Подключите DiLMS заново.",
+          challenge(base, scopes, "invalid_token"),
+        );
+      if (status === 403 && role === "teacher" && scopes.length > 1)
+        return failure(
+          data.error,
+          challenge(base, scopes, "insufficient_scope"),
+        );
       if (status !== 200) return failure(data.error || "Действие недоступно.");
       return {
         structuredContent: data,

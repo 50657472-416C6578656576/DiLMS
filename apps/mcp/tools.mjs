@@ -30,8 +30,10 @@ const block = z.strictObject({
 const lessonRead = ["drafts", "lessons:read"];
 
 export function requiredScopes(name, args) {
+  if (typeof name !== "string" || !Object.hasOwn(tools, name))
+    return ["drafts"];
   if (name === "create_draft" && args?.lesson_id != null) return lessonRead;
-  return Object.hasOwn(tools, name) ? tools[name].scopes ?? ["drafts"] : [];
+  return tools[name].scopes ?? ["drafts"];
 }
 
 export const tools = {

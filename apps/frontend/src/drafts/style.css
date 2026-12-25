@@ -123,7 +123,7 @@
 .draft-access-actions .ui-link {
   min-height: 40px;
 }
-.draft-mcp details + details {
+.draft-mcp > details + details {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
@@ -137,7 +137,7 @@
   outline: 3px solid #469380;
   outline-offset: 3px;
 }
-.draft-mcp details + details summary {
+.draft-mcp > details + details > summary {
   color: var(--sub);
   font-size: 14px;
 }
@@ -158,13 +158,72 @@
   margin-top: 10px;
 }
 .draft-steps li::marker,
-.draft-steps a {
+.draft-steps :is(a, button) {
   color: var(--pine);
   font-weight: 650;
 }
-.draft-steps a {
+.draft-steps :is(a, button) {
   text-decoration: underline;
   text-underline-offset: 3px;
+  text-align: left;
+}
+.draft-oauth {
+  grid-column: 1 / -1;
+  min-width: 0;
+  scroll-margin-top: 16px;
+  font-size: 14px;
+}
+.draft-oauth > .draft-advice {
+  margin-block: 8px 12px;
+}
+.draft-oauth .ui-form {
+  gap: 12px;
+}
+.draft-oauth .ui-check {
+  min-height: 36px;
+}
+.draft-oauth .ui-check:has(input:disabled) {
+  cursor: default;
+  color: var(--sub);
+}
+.draft-oauth fieldset small {
+  display: block;
+  margin-top: 6px;
+}
+.draft-oauth-registration {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 6px;
+}
+.draft-oauth-registration p + .draft-oauth-value {
+  border-top: 0;
+  margin-top: 6px;
+}
+.draft-oauth-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(24px, 5vw, 75px);
+  margin-top: 12px;
+}
+.draft-oauth-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-block: 9px 13px;
+}
+.draft-oauth-value code {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  user-select: all;
+  font-size: 13px;
+}
+.draft-oauth-value > .ui-btn {
+  font-size: 13px;
+  min-height: 38px;
+  padding: 6px 9px;
+  gap: 5px;
 }
 .draft-mcp .ui-form > .ui-link {
   align-self: flex-start;
@@ -185,6 +244,7 @@
 .draft-mcp summary::after,
 .draft-prompt summary::after {
   content: "";
+  flex: none;
   margin-left: auto;
   width: 9px;
   height: 9px;
@@ -192,7 +252,7 @@
   border-bottom: 2px solid;
   transform: rotate(45deg);
 }
-.draft-mcp details[open] summary::after,
+.draft-mcp details[open] > summary::after,
 .draft-prompt details[open] summary::after {
   transform: rotate(225deg);
 }
@@ -204,6 +264,9 @@
   border-block: 1px solid var(--line);
   padding-block: 22px;
   gap: clamp(24px, 5vw, 75px);
+}
+.draft-mcp .draft-pair:has(.draft-oauth) {
+  row-gap: 18px;
 }
 .draft-review .ui-heading > div:first-child {
   min-width: 0;
@@ -218,6 +281,10 @@
   .draft-pair {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
+  }
+  .draft-oauth-grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
   }
 }
 @media (max-width: 500px) {

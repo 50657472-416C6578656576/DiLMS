@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, KeyRound, Plug, Terminal } from "lucide-react";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { FormActions, Message, Modal, useSubmit } from "../studio";
 import {
   Confirmation,
@@ -206,10 +206,217 @@ function ServerAddress() {
   );
 }
 
-function ChatGPTSetup() {
+function OAuthValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="draft-oauth-value" role="group" aria-label={label}>
+      <strong>{label}</strong>
+      <CopyButton text={value} label="Копировать" soft />
+      <code dir="ltr">{value}</code>
+    </div>
+  );
+}
+
+// Keep in sync with CALLBACK and CALLBACK_ID in studio/mcp_oauth.py.
+const callbackPattern =
+  /^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[a-zA-Z0-9][a-zA-Z0-9_-]{0,127})$/;
+
+function OAuthRegistration({ scope }: { scope: string }) {
+  const [client, setClient] = useState<{ id: string; scope: string }>();
+  const output = useRef<HTMLInputElement>(null);
+  const { submit, error, clearError, busy } = useSubmit(async (form) => {
+    const callback = String(form.get("callback") ?? "").trim();
+    const invalid =
+      "Вставьте Callback URL из ChatGPT без изменений. Поддерживаются только адреса https://chatgpt.com для OAuth.";
+    if (!callbackPattern.test(callback)) throw new ApiError(400, invalid);
+
+    // Public OAuth endpoint, independent of the signed-in browser session.
+    const response = await fetch("/oauth/register", {
+      method: "POST",
+      credentials: "omit",
+      redirect: "error",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        redirect_uris: [callback],
+        token_endpoint_auth_method: "none",
+        scope,
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || typeof data?.client_id !== "string" || !data.client_id)
+      throw new ApiError(
+        response.status,
+        data?.error === "invalid_redirect_uri"
+          ? invalid
+          : "Не удалось получить Client ID. Повторите попытку.",
+      );
+    setClient({ id: data.client_id, scope });
+  });
+  return (
+    <details className="draft-oauth-registration">
+      <summary>Получить Client ID вручную, если DCR недоступен</summary>
+      <div className="draft-oauth-grid">
+        <div>
+          <p>
+            Выберите в ChatGPT <strong>User-Defined OAuth Client</strong> и
+            скопируйте оттуда <strong>Callback URL</strong>. Для поля{" "}
+            <strong>Token endpoint auth method</strong> выберите вариант ниже.
+            Поле <strong>Client Secret</strong> оставьте пустым.
+          </p>
+          <OAuthValue label="Token endpoint auth method" value="none" />
+          <p className="ui-sub">Используйте те же Base scopes, что и выше.</p>
+        </div>
+        <form className="ui-form" noValidate onSubmit={submit}>
+          <label>
+            Callback URL
+            <input
+              type="url"
+              name="callback"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://chatgpt.com/…"
+              disabled={busy}
+              required
+              onChange={() => {
+                setClient(undefined);
+                clearError();
+              }}
+            />
+          </label>
+          <Message error={error} />
+          {client?.scope === scope ? (
+            <>
+              <label>
+                Client ID
+                <input
+                  ref={output}
+                  autoFocus
+                  readOnly
+                  value={client.id}
+                  onFocus={(event) => event.target.select()}
+                />
+              </label>
+              <CopyButton
+                text={client.id}
+                label="Скопировать Client ID"
+                soft
+                selectOnFailure={() => output.current?.select()}
+              />
+              <p role="status" className="ui-sub">
+                Вставьте Client ID в ChatGPT. После создания плагина нажмите
+                «Подключить».
+              </p>
+            </>
+          ) : (
+            <>
+              {client && (
+                <p role="status">
+                  Набор разрешений изменился. Получите Client ID заново.
+                </p>
+              )}
+              <button type="submit" className="ui-btn" disabled={busy}>
+                {busy ? "Получаем Client ID…" : "Получить Client ID"}
+              </button>
+            </>
+          )}
+        </form>
+      </div>
+    </details>
+  );
+}
+
+const readScopes = {
+  "lessons:read": "Материалы и статусы уроков",
+  "answers:read": "Отправленные ответы учеников",
+  "notes:read": "Личные заметки к урокам",
+  "profile_notes:read": "Личные заметки из профилей учеников",
+};
+
+function OAuthSettings({ teacher }: { teacher: boolean }) {
+  const { origin } = location;
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const scope = [
+    "drafts",
+    ...Object.keys(readScopes).filter((key) => teacher && selected[key]),
+  ].join(" ");
+  return (
+    <>
+      <p className="draft-advice">
+        Если ChatGPT не может связаться с сервером, ручные настройки не помогут.
+        Сначала проверьте доступность адреса MCP из интернета по HTTPS.
+      </p>
+      <p className="ui-sub">
+        В ChatGPT откройте «Расширенные настройки OAuth». Заполните{" "}
+        <strong>Registration URL</strong>, чтобы стал доступен вариант{" "}
+        <strong>Dynamic Client Registration (DCR)</strong>. Выберите его и
+        заполните остальные поля.
+      </p>
+      <div className="draft-oauth-grid">
+        <div>
+          <OAuthValue
+            label="Registration URL"
+            value={origin + "/oauth/register"}
+          />
+          <OAuthValue label="Auth URL" value={origin + "/oauth/authorize"} />
+          <OAuthValue label="Token URL" value={origin + "/oauth/token"} />
+          <OAuthValue label="Authorization server base" value={origin} />
+          <OAuthValue label="Resource" value={origin + "/mcp"} />
+        </div>
+        <div className="ui-form">
+          <p>
+            Включите <strong>Server supports PKCE (S256)</strong>. Оставьте{" "}
+            <strong>OIDC</strong> выключенным.
+          </p>
+          <p className="ui-sub">
+            Для чтения и создания черновиков достаточно <code>drafts</code>.
+          </p>
+          {teacher && (
+            <fieldset>
+              <legend>Дополнительные разрешения на чтение</legend>
+              {Object.entries(readScopes).map(([key, title]) => (
+                <label key={key} className="ui-check">
+                  <input
+                    type="checkbox"
+                    checked={!!selected[key]}
+                    disabled={
+                      key !== "lessons:read" && !selected["lessons:read"]
+                    }
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setSelected(
+                        key === "lessons:read" && !checked
+                          ? {}
+                          : { ...selected, [key]: checked },
+                      );
+                    }}
+                  />
+                  {title}
+                </label>
+              ))}
+              <small>
+                Для ответов и заметок нужны уроки. Вы подтвердите доступ в DiLMS
+                при подключении.
+              </small>
+            </fieldset>
+          )}
+          <OAuthValue label="Base scopes" value={scope.split(" ").join(", ")} />
+        </div>
+      </div>
+      <OAuthRegistration scope={scope} />
+    </>
+  );
+}
+
+function ChatGPTSetup({ teacher }: { teacher: boolean }) {
+  const advanced = useRef<HTMLDetailsElement>(null);
   const showAddress =
     location.protocol === "https:" &&
     !/(^|\.)localhost\.?$|^127\.|^\[::1\]$/.test(location.hostname);
+  function showSettings() {
+    if (!advanced.current) return;
+    advanced.current.open = true;
+    advanced.current.querySelector("summary")?.focus({ preventScroll: true });
+    advanced.current.scrollIntoView({ block: "start" });
+  }
   return (
     <div className="draft-pair">
       <div className="ui-form">
@@ -245,36 +452,58 @@ function ChatGPTSetup() {
         <h3>Как подключить в браузере</h3>
         <ol className="draft-steps">
           <li>
-            Откройте{" "}
+            В ChatGPT откройте{" "}
             <a
               href="https://chatgpt.com/plugins"
               target="_blank"
               rel="noopener noreferrer"
             >
-              плагины ChatGPT
+              Плагины
             </a>{" "}
-            и нажмите <strong>+ → Add custom MCP server</strong>.
+            → <strong>Добавить</strong> →{" "}
+            <strong>Добавить пользовательский сервер MCP</strong>.
           </li>
           <li>
-            Введите имя <strong>DiLMS</strong>, вставьте адрес MCP в поле{" "}
-            <strong>Connection</strong> и выберите <strong>OAuth</strong>.
+            Введите имя <strong>DiLMS</strong>, вставьте адрес MCP и выберите{" "}
+            <strong>OAuth</strong>.
+            {showAddress && (
+              <>
+                {" "}
+                При ошибке откройте{" "}
+                <button
+                  type="button"
+                  aria-controls="draft-oauth"
+                  onClick={showSettings}
+                >
+                  Расширенные настройки OAuth
+                </button>
+                .
+              </>
+            )}
           </li>
           <li>
             Прочитайте предупреждение. Если согласны, поставьте галочку и
-            нажмите <strong>Create as a plugin</strong>.
+            нажмите <strong>«Создать в виде плагина»</strong>.
           </li>
           <li>
-            Проверьте инструменты и установите плагин. Когда откроется DiLMS,
-            проверьте аккаунт и разрешения, затем нажмите{" "}
-            <strong>«Подключить»</strong>.
+            В созданном плагине нажмите <strong>«Подключить»</strong>. Когда
+            откроется DiLMS, проверьте аккаунт и подтвердите разрешения.
+            Вернитесь в студию и проверьте, что ChatGPT появился в списке
+            «Активные подключения» ниже.
           </li>
           <li>
             В новом чате введите <strong>@</strong>, выберите{" "}
-            <strong>@DiLMS</strong> и спросите «Какие действия мне доступны в
-            студии?»
+            <strong>@DiLMS</strong> и попросите «Вызови get_workspace и покажи
+            мою роль и разрешения».
           </li>
         </ol>
       </div>
+      {showAddress && (
+        <details ref={advanced} id="draft-oauth" className="draft-oauth">
+          <summary>Если ChatGPT не нашёл настройки OAuth</summary>
+          <OAuthSettings teacher={teacher} />
+        </details>
+      )}
     </div>
   );
 }
@@ -397,7 +626,7 @@ function ConnectionBody({ kind, teacher }: SectionProps) {
       {local ? (
         <LocalSetup canRead={canRead} ready={!!data} reload={reload} />
       ) : (
-        <ChatGPTSetup />
+        <ChatGPTSetup teacher={teacher} />
       )}
       <div className="ui-between">
         <h3>{local ? "Локальные ключи" : "Активные подключения"}</h3>

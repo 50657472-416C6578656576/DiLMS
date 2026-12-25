@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { serverFor, challenge, execute } from "./protocol.mjs";
 
@@ -16,7 +17,7 @@ const origins = configured
     ].map((host) => "http://" + host + ":5180");
 if (configured && !origins[0].startsWith("https://"))
   throw Error("HTTPS required");
-const gateway = createServer(
+export const gateway = createServer(
   { requestTimeout: 15000, headersTimeout: 10000 },
   async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -31,6 +32,12 @@ const gateway = createServer(
         ![base, "https://chatgpt.com"].includes(req.headers.origin))
     )
       return res.writeHead(403).end();
+    const auth = req.headers.authorization ?? "";
+    const hasBearer = /^Bearer dilms_[A-Za-z0-9_-]{48}$/.test(auth);
+    // Let OAuth discovery probes find the resource before a tool is called.
+    // Anonymous POST initialize and tools/list remain available to MCP clients.
+    if ((req.method === "GET" || req.method === "HEAD") && !hasBearer)
+      return res.writeHead(401, { "WWW-Authenticate": challenge(base) }).end();
     if (req.method !== "POST")
       return res.writeHead(405, { Allow: "POST" }).end();
     if (
@@ -52,13 +59,13 @@ const gateway = createServer(
     }
     if (!body || Array.isArray(body) || typeof body !== "object")
       return res.writeHead(400).end();
-    const auth = req.headers.authorization ?? "";
-    if (
-      body.method === "tools/call" &&
-      !/^Bearer dilms_[A-Za-z0-9_-]{48}$/.test(auth)
-    )
-      return res.writeHead(401, { "WWW-Authenticate": challenge(base) }).end();
+    let role;
     if (body.method === "tools/call") {
+      const scopes = requiredScopes(body.params?.name, body.params?.arguments);
+      if (!hasBearer)
+        return res
+          .writeHead(401, { "WWW-Authenticate": challenge(base, scopes) })
+          .end();
       // Surface authorization failures at the HTTP layer so the host can reconnect.
       let workspace;
       try {
@@ -69,11 +76,11 @@ const gateway = createServer(
       if (workspace.status === 401)
         return res
           .writeHead(401, {
-            "WWW-Authenticate": challenge(base) + ', error="invalid_token"',
+            "WWW-Authenticate": challenge(base, scopes, "invalid_token"),
           })
           .end();
       if (workspace.status !== 200) return res.writeHead(403).end();
-      const scopes = requiredScopes(body.params?.name, body.params?.arguments);
+      role = workspace.data.role;
       const required = {
         "lessons:read": "read_lessons",
         "answers:read": "read_answers",
@@ -81,21 +88,17 @@ const gateway = createServer(
         "profile_notes:read": "read_profile_notes",
       };
       if (
-        workspace.data.role === "teacher" &&
+        role === "teacher" &&
         scopes.some((s) => required[s] && !workspace.data[required[s]])
       ) {
-        const prompt = challenge(base).replace(
-          /scope="[^"]+"/,
-          'scope="' + scopes.join(" ") + '"',
-        );
         return res
           .writeHead(403, {
-            "WWW-Authenticate": prompt + ', error="insufficient_scope"',
+            "WWW-Authenticate": challenge(base, scopes, "insufficient_scope"),
           })
           .end();
       }
     }
-    const server = serverFor(base, auth);
+    const server = serverFor(base, auth, role);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
@@ -112,4 +115,5 @@ const gateway = createServer(
     }
   },
 );
-gateway.listen(8011, configured ? "0.0.0.0" : "127.0.0.1");
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  gateway.listen(8011, configured ? "0.0.0.0" : "127.0.0.1");
