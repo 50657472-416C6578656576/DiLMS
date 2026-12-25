@@ -9,6 +9,7 @@ def lesson_row(obj, teacher, count):
     return {
         "id": obj.pk,
         "student": obj.student_id,
+        **({"material_id": obj.material_id} if teacher else {}),
         "title": obj.material.title,
         "start": obj.start.isoformat(),
         "duration": obj.duration,

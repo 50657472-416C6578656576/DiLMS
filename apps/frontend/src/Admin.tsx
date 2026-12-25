@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
+  ArrowLeft,
+  Files,
   Check,
   Copy,
   Database,
@@ -230,18 +232,23 @@ export function AdminPanel({
   apply,
   logout,
   notify,
+  children,
 }: {
   state: SignedIn;
   accessLink: boolean;
   apply: Apply;
   logout: () => void;
   notify: (message: string) => void;
+  children?: ReactNode;
 }) {
   const [target, setTarget] = useState<AdminAccount | null>(null);
   const data = state.admin;
   useEffect(() => {
-    document.title = "Техническая панель · " + state.studio;
-  }, [state.studio]);
+    document.title =
+      (children ? "Материалы из чата" : "Техническая панель") +
+      " · " +
+      state.studio;
+  }, [state.studio, children]);
   return (
     <>
       <header className="ui-header">
@@ -256,86 +263,104 @@ export function AdminPanel({
         </div>
       </header>
       <main className="ui-container ui-content admin-panel">
-        <div className="ui-heading">
-          <div className="ui-kicker ui-row">
-            <ShieldCheck />
-            Администратор · {state.me.username}
-          </div>
-          <h1>Техническая панель</h1>
-        </div>
-        <div className="ui-stack">
-          {accessLink && (
-            <section className="ui-card admin-switch">
-              <h2>Эта ссылка для другого аккаунта</h2>
-              <p>
-                Вы вошли как администратор. Откройте ссылку в другом профиле
-                браузера или выйдите и продолжите здесь.
-              </p>
-              <div className="ui-row">
-                <button className="ui-btn" type="button" onClick={logout}>
-                  Выйти и продолжить
-                </button>
-                <a className="ui-link" href="#today">
-                  Остаться в панели
-                </a>
+        {children ? (
+          <>
+            <a href="#today" className="ui-link ui-back">
+              <ArrowLeft />
+              Техническая панель
+            </a>
+            {children}
+          </>
+        ) : (
+          <>
+            <div className="ui-heading ui-between">
+              <div>
+                <div className="ui-kicker ui-row">
+                  <ShieldCheck />
+                  Администратор · {state.me.username}
+                </div>
+                <h1>Техническая панель</h1>
               </div>
-            </section>
-          )}
-          {!state.initialized && <TeacherInvite />}
-          {data ? (
-            <>
-              <Overview data={data} />
-              <section className="ui-card admin-accounts">
-                <h2>Учётные записи</h2>
-                {data.accounts.length === 0 ? (
-                  <p className="ui-sub">
-                    Здесь появятся аккаунты преподавателя и учеников после
-                    регистрации.
+              <a className="ui-btn ui-soft" href="#drafts">
+                <Files />
+                Материалы из чата
+              </a>
+            </div>
+            <div className="ui-stack">
+              {accessLink && (
+                <section className="ui-card admin-switch">
+                  <h2>Эта ссылка для другого аккаунта</h2>
+                  <p>
+                    Вы вошли как администратор. Откройте ссылку в другом профиле
+                    браузера или выйдите и продолжите здесь.
                   </p>
-                ) : (
-                  <ul>
-                    {data.accounts.map((account) => (
-                      <li key={account.id}>
-                        <div>
-                          <strong>{account.username}</strong>
-                          <div className="ui-detail">
-                            {account.role === "teacher"
-                              ? "Преподаватель"
-                              : "Ученик"}
-                            {" · "}
-                            {account.active ? "Активен" : "Отключён"}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="ui-detail">Последний вход</div>
-                          {account.last_login
-                            ? localDate(account.last_login)
-                            : "Ещё не входил"}
-                        </div>
-                        <div>
-                          <div className="ui-detail">Сеансы</div>
-                          {account.sessions}
-                        </div>
-                        <button
-                          className="ui-btn ui-soft"
-                          type="button"
-                          disabled={!account.sessions}
-                          onClick={() => setTarget(account)}
-                        >
-                          Завершить сеансы
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </>
-          ) : (
-            <Message error="Данные технической панели недоступны." />
-          )}
-        </div>
+                  <div className="ui-row">
+                    <button className="ui-btn" type="button" onClick={logout}>
+                      Выйти и продолжить
+                    </button>
+                    <a className="ui-link" href="#today">
+                      Остаться в панели
+                    </a>
+                  </div>
+                </section>
+              )}
+              {!state.initialized && <TeacherInvite />}
+              {data ? (
+                <>
+                  <Overview data={data} />
+                  <section className="ui-card admin-accounts">
+                    <h2>Учётные записи</h2>
+                    {data.accounts.length === 0 ? (
+                      <p className="ui-sub">
+                        Здесь появятся аккаунты преподавателя и учеников после
+                        регистрации.
+                      </p>
+                    ) : (
+                      <ul>
+                        {data.accounts.map((account) => (
+                          <li key={account.id}>
+                            <div>
+                              <strong>{account.username}</strong>
+                              <div className="ui-detail">
+                                {account.role === "teacher"
+                                  ? "Преподаватель"
+                                  : "Ученик"}
+                                {" · "}
+                                {account.active ? "Активен" : "Отключён"}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="ui-detail">Последний вход</div>
+                              {account.last_login
+                                ? localDate(account.last_login)
+                                : "Ещё не входил"}
+                            </div>
+                            <div>
+                              <div className="ui-detail">Сеансы</div>
+                              {account.sessions}
+                            </div>
+                            <button
+                              className="ui-btn ui-soft"
+                              type="button"
+                              disabled={!account.sessions}
+                              onClick={() => setTarget(account)}
+                            >
+                              Завершить сеансы
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                </>
+              ) : (
+                <Message error="Данные технической панели недоступны." />
+              )}
+            </div>
+          </>
+        )}
       </main>
-      {target && (
+      {!children && target && (
         <Revoke
           account={target}
           close={() => setTarget(null)}

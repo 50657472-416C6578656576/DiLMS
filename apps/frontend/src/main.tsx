@@ -13,6 +13,7 @@ import {
   House,
   Users,
   NotebookPen,
+  Files,
   Settings,
   CheckCircle,
   RefreshCw,
@@ -49,6 +50,7 @@ import { Panel, Settings as Preferences } from "./Forms";
 import { AdminAccess, AdminPanel } from "./Admin";
 import type { State } from "./types";
 const Classroom = lazy(() => import("./Classroom"));
+const Drafts = lazy(() => import("./drafts"));
 
 function Loading() {
   return (
@@ -324,6 +326,7 @@ function Shell({
       label: teacher ? "Проверка" : "Мои работы",
       Icon: NotebookPen,
     },
+    ...(teacher ? [{ id: "drafts", label: "Материалы", Icon: Files }] : []),
   ];
   const current =
     page === "student"
@@ -361,6 +364,12 @@ function Shell({
   const today = dayKey(new Date(clock), state.me.timezone);
   function screen() {
     if (page === "settings") return <Preferences logout={logout} />;
+    if (page === "drafts" && teacher)
+      return (
+        <Suspense fallback={<Loading />}>
+          <Drafts key={route} state={state} segment={segment} notify={notify} />
+        </Suspense>
+      );
     if (page === "students" && teacher) return <Students />;
     if (page === "student" && teacher)
       return <StudentPage key={route} id={Number(segment)} period={sub} />;
@@ -401,6 +410,7 @@ function Shell({
                 <a
                   key={id}
                   href={"#" + id}
+                  aria-label={id === "drafts" ? "Материалы из чата" : undefined}
                   aria-current={current === id ? "page" : undefined}
                 >
                   <Icon />
@@ -509,7 +519,18 @@ function App() {
       apply={apply}
       logout={logout}
       notify={notify}
-    />
+    >
+      {page === "drafts" && (
+        <Suspense fallback={<Loading />}>
+          <Drafts
+            key={route}
+            state={state as SignedIn}
+            segment={token}
+            notify={notify}
+          />
+        </Suspense>
+      )}
+    </AdminPanel>
   ) : !state.me ||
     (page === "invite" && !!token && state.initialized) ||
     (page === "admin-setup" && !state.admin_initialized) ? (

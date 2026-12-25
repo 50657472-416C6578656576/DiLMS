@@ -1,7 +1,14 @@
-from django.urls import path
-from studio import views
+from django.urls import include, path
+from studio import mcp_access, mcp_tools, views
 
 urlpatterns = [
+    path("", include("studio.mcp_oauth")),
+    path("api/drafts/", mcp_access.drafts),
+    path("api/drafts/<int:draft_id>/", mcp_access.drafts),
+    path("api/drafts/<str:action>/", mcp_access.change_draft),
+    path("api/connections/", mcp_access.connections),
+    path("api/connections/<str:action>/", mcp_access.change_connection),
+    path("api/mcp/execute/", mcp_tools.execute),
     path("api/health/", views.health),
     path("api/state/", views.state),
     path("api/<str:action>/", views.command),

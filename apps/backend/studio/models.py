@@ -4,6 +4,22 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Q
 
+from . import mcp_models
+
+__all__ = [
+    "Attempt",
+    "Block",
+    "Lesson",
+    "Material",
+    "Plan",
+    "Snapshot",
+    "Student",
+    "Studio",
+    "SupportAdmin",
+    "TeachingDraft",
+    "mcp_models",
+]
+
 
 class Studio(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1)
@@ -132,3 +148,28 @@ class SupportAdmin(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(id=1), name="one_support_admin")]
+
+
+class TeachingDraft(models.Model):
+    """The author's proposal. A teacher's final destination and edits stay in the lesson."""
+
+    author = models.ForeignKey(User, on_delete=models.PROTECT)
+    author_role = models.CharField(max_length=7)
+    request_id = models.CharField(max_length=100)
+    title = models.CharField(max_length=240)
+    blocks = models.JSONField()
+    block_count = models.PositiveSmallIntegerField()
+    lesson = models.ForeignKey(Lesson, null=True, on_delete=models.PROTECT)
+    material = models.ForeignKey(Material, null=True, on_delete=models.PROTECT)
+    mode = models.CharField(max_length=8)
+    due = models.DateField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    applied = models.BooleanField(default=False)
+    discarded = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["author", "request_id"], name="unique_teaching_draft_request"
+            )
+        ]

@@ -61,6 +61,10 @@ jobs:
           npm ci
           npm run lint
           npm run build
+      - name: Check MCP tool definitions and permission requirements
+        run: |
+          npm --prefix apps/mcp ci --ignore-scripts
+          npm --prefix apps/mcp test
       - name: Check isolated three-role development studio
         run: |
           source .venv/bin/activate
@@ -114,6 +118,12 @@ jobs:
           curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/ | grep -F 'id="root"'
           curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/api/health/ | \
             python3 -c 'import json, sys; assert json.load(sys.stdin) == {"ok": True}'
+          curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/.well-known/oauth-protected-resource/mcp | \
+            python3 -c 'import json, sys; assert json.load(sys.stdin)["resource"] == "https://localhost:8443/mcp"'
+          curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/mcp \
+            -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | \
+            python3 -c 'import json, sys; assert len(json.load(sys.stdin)["result"]["tools"]) == 9'
           docker compose exec -T -e DILMS_CI_CERT="$(cat "$cert/fullchain.pem")" \
             backend python manage.py shell --verbosity 0 < infra/ci_stack.py
       - name: Verify database, current and historical attachments

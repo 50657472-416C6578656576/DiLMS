@@ -39,6 +39,7 @@ export type Student = {
 export type Plan = { student: number; month: string; goal: string };
 export type Lesson = {
   id: number;
+  material_id?: number;
   revision: number;
   student: number;
   title: string;

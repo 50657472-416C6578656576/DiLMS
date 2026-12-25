@@ -21,3 +21,6 @@ test-results/
 work/
 
 .local/
+
+# Machine-specific MCP paths and local configuration
+.codex/config.toml

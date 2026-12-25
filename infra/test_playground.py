@@ -9,7 +9,7 @@ from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from pathlib import Path
 
-from dev import BACKEND, FRONTEND, ROOT, check_ports, wait_ready
+from dev import BACKEND, FRONTEND, MCP, ROOT, check_ports, wait_ready
 
 
 def login(role, password):
@@ -41,14 +41,17 @@ def login(role, password):
 
 def run(root):
     # Work in a disposable copy, even if a developer's real playground exists.
+    (root / ".disposable-playground").write_text("temporary")
     shutil.copytree(
         BACKEND,
         root / "apps/backend",
         ignore=shutil.ignore_patterns("media", "*.sqlite3*", "__pycache__", ".env*", "*.key"),
     )
+    shutil.copytree(MCP, root / "apps/mcp", ignore=shutil.ignore_patterns("node_modules"))
+    (root / "apps/mcp/node_modules").symlink_to(MCP / "node_modules", target_is_directory=True)
     (root / "apps/frontend").symlink_to(FRONTEND, target_is_directory=True)
     (root / "infra").mkdir()
-    for name in ("dev.py", "seed_demo.py"):
+    for name in ("dev.py", "seed_demo.py", "connect_playground.py"):
         shutil.copyfile(ROOT / "infra" / name, root / "infra" / name)
     # First start seeds the studio. The second must keep all accounts and only two lessons.
     subprocess.run(
@@ -71,6 +74,9 @@ def run(root):
             else:
                 assert len(state["lessons"]) == 2 and state["tasks"]
         print("Isolated playground login passed for all three roles.")
+        for role in ("teacher", "admin"):
+            subprocess.run([sys.executable, "infra/connect_playground.py", role], cwd=root, check=True)
+        subprocess.run(["node", "apps/mcp/test/roundtrip.mjs"], cwd=root, check=True, timeout=60)
     finally:
         child.terminate()
         child.wait(timeout=20)

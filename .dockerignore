@@ -27,3 +27,6 @@
 **/media/
 **/node_modules/
 **/__pycache__/
+!apps/mcp/
+!apps/mcp/package*.json
+!apps/mcp/*.mjs

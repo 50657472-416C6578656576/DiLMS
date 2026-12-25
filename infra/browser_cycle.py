@@ -53,6 +53,54 @@ def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
 
 
+def check_chat_materials(teacher, pupil, lid):
+    hidden = "Use could to make a polite request."
+    homework = "Ask a colleague to reschedule a meeting."
+    package = {
+        "title": "Polite requests",
+        "blocks": [{"kind": "text", "prompt": hidden}, {"kind": "open", "prompt": homework}],
+    }
+    link = teacher.get_by_role("link", name="Материалы из чата", exact=True)
+    expect(pupil.get_by_role("link", name="Материалы из чата")).to_have_count(0)
+    link.click()
+    teacher.get_by_text("Подключение MCP", exact=True).click()
+    access = teacher.get_by_label("Читать материалы и статусы уроков", exact=True)
+    expect(access).to_be_visible()
+    expect(access).not_to_be_checked()
+    access.check()
+    expect(teacher.get_by_label("Читать отправленные ответы учеников")).not_to_be_checked()
+    expect(teacher.get_by_label("Читать личные заметки к урокам")).not_to_be_checked()
+    access.uncheck()
+
+    def review():
+        teacher.get_by_label("JSON из чата", exact=True).fill(json.dumps(package))
+        button(teacher, "Создать черновик").click()
+        expect(teacher.get_by_role("heading", name=package["title"], exact=True)).to_be_visible()
+        teacher.get_by_label("Занятие", exact=True).select_option(str(lid))
+
+    review()
+    teacher.get_by_label("Блок 2", exact=True).uncheck()
+    button(teacher, "Добавить в урок").click()
+    card = teacher.get_by_role("region").filter(has_text=hidden)
+    expect(button(card, "Открыть ученику")).to_be_visible()
+    expect(teacher.get_by_text(homework, exact=True)).to_have_count(0)
+    assert hidden not in pupil.request.get(BASE + f"/api/room/{lid}/").text()
+
+    link.click()
+    review()
+    teacher.get_by_label("Блок 1", exact=True).uncheck()
+    teacher.get_by_label("Назначение", exact=True).select_option("homework")
+    button(teacher, "Назначить домашнюю работу").click()
+    dialog = teacher.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    expect(pupil.get_by_text(homework, exact=True)).to_have_count(0)
+    button(dialog, "Опубликовать задания").click()
+    expect(teacher).to_have_url(BASE + f"/#lesson/{lid}")
+    task = pupil.get_by_role("region").filter(has_text=homework)
+    expect(task.get_by_text("На дом", exact=True)).to_be_visible(timeout=12000)
+    expect(pupil.get_by_text(hidden, exact=True)).to_have_count(0)
+
+
 def screenshot(page, name):
     if os.getenv("DILMS_SCREENSHOTS"):
         page.screenshot(path=f"test-results/{name}.png", full_page=True, animations="disabled")
@@ -239,6 +287,7 @@ def run(browser):
     assert pupil.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
     screenshot(pupil, "homework")
     check_replaced_question(teacher, pupil, lid)
+    check_chat_materials(teacher, pupil, lid)
     post(
         teacher,
         "lesson",

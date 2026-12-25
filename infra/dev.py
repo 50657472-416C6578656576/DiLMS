@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "apps" / "backend"
+MCP = ROOT / "apps" / "mcp"
 FRONTEND = ROOT / "apps" / "frontend"
 WORK = ROOT / ".local" / "playground"
 
@@ -59,7 +60,7 @@ def prepare():
 
 
 def check_ports():
-    for port in (8010, 5180):
+    for port in (8010, 8011, 5180):
         with socket.socket() as sock:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
@@ -75,7 +76,7 @@ def wait_ready(port, processes):
     while time.monotonic() < deadline and all(child.poll() is None for child in processes):
         connection = HTTPConnection("127.0.0.1", port, timeout=1)
         try:
-            connection.request("GET", "/api/health/")
+            connection.request("GET", "/health" if port == 8011 else "/api/health/")
             response = connection.getresponse()
             if response.status == 200 and json.load(response) == {"ok": True}:
                 return
@@ -116,6 +117,9 @@ def serve(hosts, first):
             )
         )
         wait_ready(8010, processes)
+        node_env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR") if key in os.environ}
+        processes.append(subprocess.Popen(["node", "--watch", "server.mjs"], cwd=MCP, env=node_env))
+        wait_ready(8011, processes)
         processes.append(
             subprocess.Popen(
                 [
@@ -130,7 +134,7 @@ def serve(hosts, first):
                     "--strictPort",
                 ],
                 cwd=FRONTEND,
-                env={key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR") if key in os.environ},
+                env=node_env,
             )
         )
         wait_ready(5180, processes)

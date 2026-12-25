@@ -709,6 +709,11 @@ export function Settings({ logout }: { logout: () => void }) {
             {me.teacher ? "Преподаватель" : "Ученик"}
           </span>
           <strong>{me.username}</strong>
+          {me.teacher && (
+            <a className="ui-btn ui-soft" href="#drafts">
+              Материалы из чата
+            </a>
+          )}
           <button className="ui-btn ui-soft" onClick={logout}>
             Выйти из аккаунта
           </button>
