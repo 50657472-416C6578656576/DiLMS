@@ -3,7 +3,7 @@ import secrets
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.models import User
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
@@ -23,6 +23,16 @@ def normalized_login(value):
     return string(User.normalize_username(string(value, 64, True)).lower(), 64, True)
 
 
+def validate_password(password):
+    check(
+        isinstance(password, str)
+        and 10 <= len(password) <= 128
+        and "\x00" not in password
+        and password.strip(),
+        "Пароль должен содержать от 10 до 128 символов",
+    )
+
+
 def create_user(d):
     username = normalized_login(d["username"])
     try:
@@ -30,12 +40,25 @@ def create_user(d):
     except ValidationError:
         raise Invalid("В логине допустимы только буквы, цифры и . @ + - _") from None
     check(len(username) >= 3, "Минимум 3 символа в логине")
-    password = d["password"]
-    check(
-        isinstance(password, str) and 10 <= len(password) <= 128 and password.strip(),
-        "Пароль должен содержать от 10 до 128 символов",
-    )
-    return User.objects.create_user(username=username, password=password)
+    validate_password(d["password"])
+    return User.objects.create_user(username=username, password=d["password"])
+
+
+def change_password(request, data):
+    check(data.keys() == {"current_password", "new_password", "confirm_password"})
+    current, new = data["current_password"], data["new_password"]
+    string(current, 128, True)
+    validate_password(new)
+    check(new == data["confirm_password"], "Новые пароли не совпадают")
+    throttle(request)
+    # Verify against the locked row so two simultaneous changes cannot both succeed.
+    user = get_object_or_404(User.objects.select_for_update(), pk=request.user.pk, is_active=True)
+    check(user.check_password(current), "Неверный текущий пароль")
+    check(current != new, "Новый пароль должен отличаться от текущего")
+    user.set_password(new)
+    user.save(update_fields=["password"])
+    update_session_auth_hash(request, user)
+    revoke_sessions(user.pk, keep=request.session.session_key)
 
 
 def sign_in(request, action, d):
@@ -163,6 +186,8 @@ def account_action(request, action, d):
         logout(request)
         return
     require(request.user.is_authenticated, "Нужен вход", 401)
+    if action == "change-password":
+        return change_password(request, d)
     if action in ("teacher-invite", "admin-revoke"):
         return support_action(request.user, action, d)
     site = get_object_or_404(Studio.objects.select_for_update(), pk=1)

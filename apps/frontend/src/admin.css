@@ -130,6 +130,12 @@
   }
 }
 @media (max-width: 680px) {
+  .admin-actions {
+    width: 100%;
+  }
+  .admin-actions > .ui-btn {
+    flex: 1 0 auto;
+  }
   .admin-invite {
     grid-template-columns: minmax(0, 1fr);
     gap: 15px;

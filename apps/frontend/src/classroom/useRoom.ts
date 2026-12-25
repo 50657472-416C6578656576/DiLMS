@@ -151,7 +151,11 @@ export function useRoom(
         if (!active) return;
         setConnected(false);
         if ([4401, 4403, 4404].includes(e.code)) {
-          void load();
+          // A password change in another tab rotates the session. Reconnect only
+          // when the browser still has access to this lesson with its new cookie.
+          void load().then((current) => {
+            if (current && e.code === 4403) connect();
+          });
           return;
         }
         reconnect = window.setTimeout(connect, backoff);

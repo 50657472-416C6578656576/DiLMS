@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { api } from "./api";
+import { ChangePassword } from "./ChangePassword";
 import { Panda } from "./Panda";
 import {
   Brand,
@@ -290,10 +291,13 @@ export function AdminPanel({
                 </div>
                 <h1>Техническая панель</h1>
               </div>
-              <a className="ui-btn ui-soft" href="#drafts">
-                <Files />
-                Материалы из чата
-              </a>
+              <div className="ui-row admin-actions">
+                <ChangePassword username={state.me.username} notify={notify} />
+                <a className="ui-btn ui-soft" href="#drafts">
+                  <Files />
+                  Материалы из чата
+                </a>
+              </div>
             </div>
             <div className="ui-stack">
               {accessLink && (

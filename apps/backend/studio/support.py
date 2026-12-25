@@ -65,10 +65,14 @@ def active_sessions():
         yield session, session.get_decoded()
 
 
-def revoke_sessions(uid):
+def revoke_sessions(uid, *, keep=None):
     from .live import disconnect_account
 
-    ids = [session.pk for session, data in active_sessions() if data.get(SESSION_KEY) == str(uid)]
+    ids = [
+        session.pk
+        for session, data in active_sessions()
+        if session.pk != keep and data.get(SESSION_KEY) == str(uid)
+    ]
     Session.objects.filter(pk__in=ids).delete()
     disconnect_account(uid)
 

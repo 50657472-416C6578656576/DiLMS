@@ -9,6 +9,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { api } from "./api";
+import { ChangePassword } from "./ChangePassword";
 import { SloganField } from "./Slogan";
 import {
   FormActions,
@@ -740,6 +741,7 @@ export function Settings({ logout }: { logout: () => void }) {
               Материалы из чата
             </a>
           )}
+          <ChangePassword username={me.username} notify={notify} />
           <button className="ui-btn ui-soft" onClick={logout}>
             Выйти из аккаунта
           </button>

@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "http://127.0.0.1:5173"
+MEMBER_PASSWORD = "browser-test-only!"
+SUPPORT_PASSWORD = "test-browser-support!"
 
 # Observe even the first render after a reload. A reaction can end between Playwright calls.
 WATCH_PANDA = """
@@ -131,10 +133,49 @@ def signup(page, path, username, is_teacher=False):
     if is_teacher:
         page.locator("[name=name]").fill("Лена")
     page.locator("[name=username]").fill(username)
-    page.locator("[name=password]").fill("browser-test-only!")
+    page.locator("[name=password]").fill(MEMBER_PASSWORD)
     button(page, "Создать студию" if is_teacher else "Создать аккаунт").click()
     page.wait_for_url("**/#today")
     expect(page.locator("header")).to_be_visible()
+
+
+def check_password_change(page):
+    me = page.request.get(BASE + "/api/state/").json()["me"]
+    if not me["admin"]:
+        page.goto(BASE + "/#settings")
+    current = SUPPORT_PASSWORD if me["admin"] else MEMBER_PASSWORD
+    new = current + "-updated"
+    opener = button(page, "Сменить пароль")
+    opener.click()
+    dialog = page.get_by_role("dialog", name="Сменить пароль", exact=True)
+
+    def submit(password, confirmation):
+        dialog.locator("[name=current_password]").fill(password)
+        dialog.locator("[name=new_password]").fill(new)
+        dialog.locator("[name=confirm_password]").fill(confirmation)
+        button(dialog, "Сохранить пароль").click()
+
+    submit(current, new + "-typo")
+    expect(dialog).to_contain_text("Новые пароли не совпадают")
+    endpoint = BASE + "/api/change-password/"
+    with page.expect_response(endpoint) as failed:
+        submit(current + "-wrong", new)
+    assert 400 <= failed.value.status < 500
+    expect(dialog).to_contain_text("Неверный текущий пароль")
+    assert dialog.evaluate("""dialog => {
+        const bounds = dialog.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.right <= innerWidth && dialog.scrollWidth <= dialog.clientWidth;
+    }""")
+    with page.expect_response(endpoint) as saved:
+        submit(current, new)
+    assert saved.value.request.method == "POST" and saved.value.ok
+    expect(page.get_by_text("Пароль изменён", exact=True)).to_be_visible()
+    expect(dialog).to_be_hidden()
+    page.reload()
+    expect(opener).to_be_visible()
+    assert page.request.get(BASE + "/api/state/").json()["me"]["id"] == me["id"]
+    if not me["admin"]:
+        page.goto(BASE + "/#today")
 
 
 def check_login_slogan(browser, teacher):
@@ -516,7 +557,7 @@ def setup_support(browser):
     subprocess.run([sys.executable, "apps/backend/manage.py", "approve_admin", code], check=True)
     button(admin, "Проверить доступ").click()
     admin.locator("[name=username]").fill("support")
-    admin.locator("[name=password]").fill("test-browser-support!")
+    admin.locator("[name=password]").fill(SUPPORT_PASSWORD)
     button(admin, "Создать аккаунт администратора").click()
     expect(admin.get_by_role("heading", name="Техническая панель")).to_be_visible()
     check_panda(admin, "admin")
@@ -573,6 +614,8 @@ def run(browser):
         signup(page, "/#invite/" + invite["token"], name)
         users.append((sid, page))
     (sid, pupil), (second, other) = users
+    for page in (admin, pupil):
+        check_password_change(page)
     session = post(
         teacher,
         "lesson",
@@ -602,6 +645,16 @@ def run(browser):
     expect(teacher.get_by_text("opens", exact=True)).to_be_visible(timeout=5000)
     teacher.get_by_label("Виден ученику").fill("After doesn’t, use the base form of the verb.")
     teacher.get_by_label("Личные заметки").fill("Обсудить разницу между open и start.")
+    settings = teacher.context.new_page()
+    try:
+        with teacher.expect_websocket(timeout=15000):
+            check_password_change(settings)
+        expect(teacher.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+        expect(teacher.get_by_label("Личные заметки")).to_have_value(
+            "Обсудить разницу между open и start."
+        )
+    finally:
+        settings.close()
     stay_in_lesson(teacher, lambda: teacher.evaluate("history.back()"))
     expect(teacher.get_by_label("Личные заметки")).to_have_value("Обсудить разницу между open и start.")
     button(teacher, "Сохранить записи").click()

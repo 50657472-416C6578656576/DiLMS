@@ -17,16 +17,26 @@ export async function api<T = State>(
       .split("; ")
       .find((x) => x.startsWith("csrftoken="))
       ?.split("=")[1] || "";
-  const res = await fetch("/api/" + path + "/", {
-    method: body ? "POST" : "GET",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: {
-      "X-CSRFToken": token,
-      ...(body && !form ? { "Content-Type": "application/json" } : {}),
-    },
-    body: form ? body : body ? JSON.stringify(body) : undefined,
-  });
+  const send = () =>
+    fetch("/api/" + path + "/", {
+      method: body ? "POST" : "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        "X-CSRFToken": token,
+        ...(body && !form ? { "Content-Type": "application/json" } : {}),
+      },
+      body: form ? body : body ? JSON.stringify(body) : undefined,
+    });
+  // Session rotation closes live sockets before Set-Cookie arrives. Other tabs
+  // may fetch concurrently, but must not use the old cookie during that swap.
+  const res = navigator.locks
+    ? await navigator.locks.request(
+        "dilms-session",
+        { mode: path === "change-password" ? "exclusive" : "shared" },
+        send,
+      )
+    : await send();
   const data = await res.json().catch(() => null);
   if (!res.ok || !data)
     throw new ApiError(

@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -267,31 +268,50 @@ export function Timezone({ value }: { value: string }) {
     </label>
   );
 }
-export function Password({ create = false }: { create?: boolean }) {
+export function Password({
+  create = false,
+  name = "password",
+  label = create ? "Придумайте пароль" : "Пароль",
+}: {
+  create?: boolean;
+  name?: string;
+  label?: string;
+}) {
+  const id = useId();
   const [visible, setVisible] = useState(false);
+  const hint = create && name !== "confirm_password";
+  const toggle = visible ? "Скрыть" : "Показать";
   return (
-    <label>
-      {create ? "Придумайте пароль" : "Пароль"}
+    <div className="ui-password-field">
+      <label htmlFor={id}>{label}</label>
       <span className="ui-pass">
         <input
-          name="password"
+          id={id}
+          name={name}
           type={visible ? "text" : "password"}
           required
           maxLength={128}
           minLength={create ? 10 : 1}
           autoComplete={create ? "new-password" : "current-password"}
+          aria-describedby={hint ? id + "-hint" : undefined}
+          autoCapitalize="none"
+          spellCheck={false}
         />
         <button
           type="button"
           className="ui-icon"
           onClick={() => setVisible(!visible)}
-          aria-label={visible ? "Скрыть пароль" : "Показать пароль"}
+          aria-label={
+            toggle +
+            (name === "password" ? " пароль" : " значение поля «" + label + "»")
+          }
+          aria-controls={id}
         >
           {visible ? <EyeOff /> : <Eye />}
         </button>
       </span>
-      {create && <small>Минимум 10 символов</small>}
-    </label>
+      {hint && <small id={id + "-hint"}>От 10 до 128 символов</small>}
+    </div>
   );
 }
 export function Brand({ title }: { title: string }) {
