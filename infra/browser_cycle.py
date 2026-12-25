@@ -354,10 +354,9 @@ def check_public_oauth_setup(signed_in):
             return route.fulfill(path=path)
         return route.abort()
 
-    signed_in.context.add_cookies([{"name": "test_only", "value": "omit", "url": origin}])
-    page = signed_in.context.new_page()
+    page = signed_in.context.browser.new_page(viewport={"width": 390, "height": 844})
+    page.context.add_cookies([{"name": "test_only", "value": "omit", "url": origin}])
     page.route("**/*", serve)
-    page.set_viewport_size({"width": 390, "height": 844})
     page.goto(origin + "/#drafts")
     page.get_by_text("Подключить ChatGPT", exact=True).click()
     expect(page.get_by_label("Адрес MCP", exact=True)).to_have_value(origin + "/mcp")
