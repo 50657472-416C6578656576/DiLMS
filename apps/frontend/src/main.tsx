@@ -336,9 +336,16 @@ function Shell({
         : page === "lesson"
           ? "calendar"
           : page;
+  // Keep snapshots in order when edits in different fields are saved in quick succession.
+  const pendingWrite = useRef(Promise.resolve());
   const save = async (path: string, body: object) => {
+    const request = pendingWrite.current.then(() => api(path, body));
+    pendingWrite.current = request.then(
+      () => {},
+      () => {},
+    );
     try {
-      const updated = await api(path, body);
+      const updated = await request;
       apply(updated);
       return updated as SignedIn;
     } catch (error) {

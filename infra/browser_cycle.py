@@ -34,6 +34,80 @@ def signup(page, path, username, is_teacher=False):
     expect(page.locator("header")).to_be_visible()
 
 
+def check_profile_fields(teacher, sid, student, other, admin):
+    """Edit a new student's empty profile without changing the main tab's history."""
+    private = {
+        "Остановились на…": "Hotel check-in\nAsk for a late checkout",
+        "Повторить": "Review polite questions",
+        "Личные заметки": "Prefers short dialogues",
+    }
+    goal = "Travel independently"
+    mobile = teacher.context.new_page()
+
+    def value(label):
+        return button(mobile, f"Изменить поле «{label}»")
+
+    def edit(label):
+        value(label).click()
+        return mobile.get_by_role("textbox", name=label, exact=True)
+
+    try:
+        mobile.set_viewport_size({"width": 390, "height": 850})
+        mobile.goto(BASE + f"/#student/{sid}")
+        edit("Повторить").fill("Unsaved suggestion")
+        button(mobile, "Отмена").click()
+        fields = {**private, "Цель обучения": goal}
+        for label, text in fields.items():
+            field = edit(label)
+            expect(field).to_have_value("")
+            if "\n" in text:
+                first, second = text.split("\n")
+                field.fill(first)
+                field.press("End")
+                field.press("Enter")
+                mobile.keyboard.insert_text(second)
+                expect(field).to_have_value(text)
+                assert mobile.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+                field.press("Control+Enter")
+            else:
+                field.fill(text)
+                button(mobile, "Сохранить").click()
+            expect(value(label)).to_contain_text(text)
+
+        mobile.reload()
+        for label, text in fields.items():
+            expect(value(label)).to_contain_text(text)
+        field = edit("Остановились на…")
+        expect(field).to_have_value(private["Остановились на…"])
+        field.fill("Discard this change")
+        field.press("Escape")
+        expect(value("Остановились на…")).to_contain_text(private["Остановились на…"])
+        # A concurrent edit must not be overwritten or erase the open editor.
+        original = private["Личные заметки"]
+        draft = edit("Личные заметки")
+        draft.fill(original + " with examples")
+        post(teacher, "student-field", id=sid, field="notes", previous=original, value="Newer note")
+        button(mobile, "Сохранить").click()
+        expect(mobile.get_by_role("alert")).to_contain_text("Newer note")
+        expect(draft).to_have_value(original + " with examples")
+        button(mobile, "Продолжить с моим текстом").click()
+        button(mobile, "Сохранить").click()
+        expect(value("Личные заметки")).to_contain_text(original + " with examples")
+    finally:
+        mobile.close()
+
+    for viewer in (student, other, admin):
+        state = viewer.request.get(BASE + "/api/state/").json()
+        assert state["me"]
+        payload = json.dumps(state)
+        if viewer is student:
+            assert state["students"][0]["id"] == sid and state["students"][0]["goal"] == goal
+        else:
+            assert goal not in payload
+        for text in private.values():
+            assert all(line not in payload for line in text.splitlines())
+
+
 def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
     teacher.get_by_text("Подготовить с ChatGPT", exact=True).click()
@@ -229,7 +303,8 @@ def check_support(admin, teacher, pupil, other, lid):
 
 
 def run(browser):
-    teacher = browser.new_page(viewport={"width": 1360, "height": 850}, timezone_id="UTC")
+    teacher_context = browser.new_context(viewport={"width": 1360, "height": 850}, timezone_id="UTC")
+    teacher = teacher_context.new_page()
     initial = teacher.request.get(BASE + "/api/state/").json()
     assert not initial["initialized"] and not initial["admin_initialized"]
     admin, teacher_path = setup_support(browser)
@@ -237,7 +312,14 @@ def run(browser):
     users = []
     for name in ("Anna", "Bob"):
         page = browser.new_page(viewport={"width": 390, "height": 850})
-        state = post(teacher, "student", name=name, level="A2", notes="private", timezone="UTC")
+        state = post(
+            teacher,
+            "student",
+            name=name,
+            level="A2",
+            notes="private" if name == "Anna" else "",
+            timezone="UTC",
+        )
         sid = next(s["id"] for s in state["students"] if s["name"] == name)
         invite = post(teacher, "invite", student=sid)
         signup(page, "/#invite/" + invite["token"], name)
@@ -318,6 +400,7 @@ def run(browser):
     screenshot(pupil, "homework")
     check_replaced_question(teacher, pupil, lid)
     check_chat_materials(teacher, pupil, lid)
+    check_profile_fields(teacher, second, other, pupil, admin)
     post(
         teacher,
         "lesson",

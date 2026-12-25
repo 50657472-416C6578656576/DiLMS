@@ -112,6 +112,28 @@ def update_student(d):
     return s.pk
 
 
+def update_student_field(d):
+    limits = {"goal": 5000, "notes": 12000, "continuation": 16000, "revision": 16000}
+    check(d.keys() == {"id", "field", "previous", "value"})
+    field = d["field"]
+    check(isinstance(field, str) and field in limits)
+    value = string(d["value"], limits[field])
+    student = get_object_or_404(Student.objects.select_for_update(), pk=number(d["id"]))
+    current = getattr(student, field)
+    # Independent fields can be edited in different tabs. A lost response is safe to retry.
+    check(isinstance(d["previous"], str))
+    if current == value:
+        return
+    require(
+        current == d["previous"],
+        "Поле уже изменили. Сверьте свой текст с сохранённой версией.",
+        409,
+    )
+    setattr(student, field, value)
+    student.profile_version += 1
+    student.save(update_fields=[field, "profile_version"])
+
+
 def archive_student(d):
     from .schedule import cancel_upcoming
 
@@ -167,6 +189,8 @@ def account_action(request, action, d):
         student_id = update_student(d)
         if not d.get("id"):
             return {"created_id": student_id}
+    elif action == "student-field":
+        update_student_field(d)
     elif action == "archive":
         archive_student(d)
     elif action == "invite":

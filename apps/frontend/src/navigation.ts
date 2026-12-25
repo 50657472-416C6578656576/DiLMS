@@ -31,9 +31,7 @@ export function watchRoute(onChange: () => void) {
     const target = history.state?.routeIndex ?? index + 1;
     if (
       dirtyEditors &&
-      !window.confirm(
-        "В уроке есть несохранённые изменения. Выйти без сохранения?",
-      )
+      !window.confirm("Есть несохранённые изменения. Выйти без сохранения?")
     ) {
       // Rewind the attempted navigation without overwriting the destination.
       if (target !== index) history.go(index - target);

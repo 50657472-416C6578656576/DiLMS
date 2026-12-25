@@ -2,7 +2,9 @@ import json
 from datetime import date
 from pathlib import Path
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
 from .http import Invalid, check, flag, number, require, string, url
@@ -188,6 +190,37 @@ def feedback(b, d):
     b.version += 1
 
 
+def update_progress(lesson, changes, previous):
+    """Promote only deliberate edits from the latest relevant lesson to the student's card."""
+    if not changes or lesson.status in ("cancelled", "missed"):
+        return
+    student = lesson.student  # locked with the lesson by accessible(..., lock=True)
+    # An empty future slot isn't a new progress report. A cleared entry in a later
+    # session still counts, so correcting old notes cannot resurrect it on the card.
+    newer = student.lessons.filter(start__gt=lesson.start).exclude(status__in=("cancelled", "missed"))
+    if newer.filter(
+        Q(start__lte=timezone.now())
+        | Q(status="completed")
+        | Q(material__note_version__gt=0)
+        | ~Q(material__continuation="", material__revision="")
+    ).exists():
+        return
+    updated = []
+    for field, value in changes.items():
+        if getattr(student, field) == value:
+            continue
+        require(
+            isinstance(previous, dict) and previous.get(field) == getattr(student, field),
+            "Запись в карточке ученика изменилась. Сверьте версии перед сохранением.",
+            409,
+        )
+        setattr(student, field, value)
+        updated.append(field)
+    if updated:
+        student.profile_version += 1
+        student.save(update_fields=[*updated, "profile_version"])
+
+
 def apply(lesson, teacher, action, data, files):
     m = lesson.material
     if action not in ("save", "submit", "hint"):
@@ -210,9 +243,14 @@ def apply(lesson, teacher, action, data, files):
             409,
         )
         m.note_version += 1
+        progress = {}
         for key in ("summary", "private_note", "continuation", "revision"):
             if key in data:
-                setattr(m, key, string(data[key], 16000))
+                value = string(data[key], 16000)
+                if key in ("continuation", "revision") and value != getattr(m, key):
+                    progress[key] = value
+                setattr(m, key, value)
+        update_progress(lesson, progress, data.get("previous_progress"))
         m.save()
         if "summary" in data:
             notify(lesson.id)

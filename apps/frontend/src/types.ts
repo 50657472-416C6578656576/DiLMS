@@ -125,6 +125,7 @@ export type Room = {
   student: string;
   summary: string;
   private_note?: string;
+  profile_progress?: Pick<Student, "continuation" | "revision">;
   continuation?: string;
   revision?: string;
   blocks: Block[];

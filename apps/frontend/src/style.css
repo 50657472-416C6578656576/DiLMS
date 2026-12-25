@@ -676,6 +676,84 @@ a:hover > .ui-row-body strong {
 .ui-note .ui-task-row {
   border-color: #74531c38;
 }
+.ui-field-read {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 5px 10px;
+  margin: -8px -10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-align: left;
+  min-width: 0;
+  transition: background-color 0.15s;
+}
+.ui-field-read:is(:hover, :focus-visible) {
+  background-color: var(--tint);
+}
+.ui-note .ui-field-read:is(:hover, :focus-visible) {
+  background-color: #fff9e6;
+}
+.ui-field-read svg {
+  height: 16px;
+  width: 16px;
+  justify-self: end;
+  color: var(--pine);
+  stroke-width: 1.8;
+}
+.ui-field-label,
+.ui-field-edit .ui-field-label {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.25px;
+  color: inherit;
+}
+.ui-field-value,
+.ui-field-empty {
+  grid-column: 1 / -1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ui-field-empty {
+  font-size: 14px;
+  color: var(--pine);
+}
+.ui-note .ui-field-empty,
+.ui-note .ui-field-read svg {
+  color: var(--sepia);
+}
+.ui-form.ui-field-edit {
+  gap: 9px;
+}
+.ui-field-edit .ui-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sub);
+}
+.ui-form.ui-field-edit textarea {
+  field-sizing: content;
+  min-height: 5.5lh;
+  max-height: 42vh;
+}
+.ui-field-edit .ui-row {
+  gap: 18px;
+}
+.ui-field-edit .ui-link {
+  min-height: 40px;
+}
+.ui-field-conflict {
+  padding: 12px;
+  font-size: 14px;
+  color: var(--ink);
+  background-color: #fffcf6;
+  border: 1px solid #ecd7ac;
+  border-radius: 10px;
+}
+.ui-field-conflict p {
+  white-space: pre-wrap;
+  max-height: 12em;
+  overflow-y: auto;
+}
 .ui-cal-layout {
   grid-template-columns: minmax(340px, 0.82fr) minmax(0, 1.3fr);
 }

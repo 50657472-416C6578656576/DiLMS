@@ -43,6 +43,7 @@ import {
   zoneLabel,
 } from "./studio";
 import { Illustration } from "./Illustration";
+import { StudentField } from "./StudentField";
 import type { Lesson, State, Task } from "./types";
 
 const active = (t: Task) =>
@@ -674,30 +675,18 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
               <LockKeyhole />
               Только мне
             </div>
-            <div>
-              <h3>Остановились на…</h3>
-              <p>{student.continuation || "Добавьте запись на уроке."}</p>
-            </div>
-            <div>
-              <h3>Повторить</h3>
-              <p>{student.revision || "Пока ничего не отмечено."}</p>
-            </div>
+            <StudentField student={student} field="continuation" />
+            <StudentField student={student} field="revision" />
             {review.length > 0 && (
               <div>
                 <h3>В разминке</h3>
                 <Tasks items={review} />
               </div>
             )}
-            {student.notes && (
-              <div>
-                <h3>Личные заметки</h3>
-                <p>{student.notes}</p>
-              </div>
-            )}
+            <StudentField student={student} field="notes" />
           </section>
           <section className="ui-card ui-stack">
-            <span className="ui-kicker">Цель обучения</span>
-            <p>{student.goal || "Можно задать в профиле."}</p>
+            <StudentField student={student} field="goal" />
             <span className="ui-row ui-sub">
               <Check />
               Проведено уроков · {completed}

@@ -22,7 +22,7 @@ def lesson_row(obj, teacher, count):
     }
 
 
-def student_row(obj, teacher, previous):
+def student_row(obj, teacher):
     return {
         "id": obj.pk,
         "name": obj.name,
@@ -34,8 +34,8 @@ def student_row(obj, teacher, previous):
         "notes": obj.notes if teacher else "",
         "archived": obj.archived,
         "joined": bool(obj.user_id),
-        "continuation": previous.continuation if previous else "",
-        "revision": previous.revision if previous else "",
+        "continuation": obj.continuation if teacher else "",
+        "revision": obj.revision if teacher else "",
     }
 
 
@@ -97,14 +97,11 @@ def dashboard(user, session):
     cond = Q(material__blocks__archived=False)
     if not teacher:
         cond &= Q(material__blocks__visible=True)
-    prior = {}
     meeting_map = {}
     for lesson in lessons.annotate(total=Count("material__blocks", filter=cond)):
         state["lessons"].append(lesson_row(lesson, teacher, lesson.total))
         meeting_map[lesson.material_id] = lesson
-        if teacher and (lesson.material.continuation or lesson.material.revision):
-            prior[lesson.student_id] = lesson.material
-    state["students"] = [student_row(s, teacher, prior.get(s.pk)) for s in students]
+    state["students"] = [student_row(s, teacher) for s in students]
     state["plans"] = list(plans.values("student", "month", "goal"))
     for b in (
         blocks.filter(material_id__in=meeting_map).prefetch_related("attempts").order_by("due", "id")
@@ -205,5 +202,9 @@ def room(lesson, teacher, preview=False):
             private_note=m.private_note,
             continuation=m.continuation,
             revision=m.revision,
+            profile_progress={
+                "continuation": lesson.student.continuation,
+                "revision": lesson.student.revision,
+            },
         )
     return info

@@ -44,6 +44,9 @@ class Student(models.Model):
     timezone = models.CharField(max_length=64)
     link = models.URLField(max_length=2048, blank=True)
     notes = models.TextField(blank=True)
+    # Current teaching plan. Individual lessons retain their own historical notes.
+    continuation = models.TextField(blank=True)
+    revision = models.TextField(blank=True)
     archived = models.BooleanField(default=False)
     invite_digest = models.CharField(max_length=64, blank=True)
     expires = models.DateTimeField(null=True)
