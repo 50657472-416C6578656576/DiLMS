@@ -61,6 +61,10 @@ jobs:
           npm ci
           npm run lint
           npm run build
+      - name: Check isolated three-role development studio
+        run: |
+          source .venv/bin/activate
+          python infra/test_playground.py
       - name: Run multi-user browser test
         run: |
           source .venv/bin/activate
