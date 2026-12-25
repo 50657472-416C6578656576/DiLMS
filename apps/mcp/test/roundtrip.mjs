@@ -69,7 +69,7 @@ const params = new URLSearchParams({
   resource,
   response_type: "code",
   state: "check-round-trip",
-  scope: "drafts lessons:read answers:read notes:read",
+  scope: "drafts lessons:read answers:read notes:read profile_notes:read",
   code_challenge_method: "S256",
   code_challenge: createHash("sha256").update(verifier).digest("base64url"),
 });
@@ -129,14 +129,18 @@ async function raw(name) {
 }
 await client.connect(transport);
 try {
-  assert.equal((await client.listTools()).tools.length, 9);
+  assert.equal((await client.listTools()).tools.length, 10);
   const capabilities = await invoke("get_workspace");
   assert.ok(capabilities.read_answers && !capabilities.read_notes);
+  assert.equal(capabilities.read_profile_notes, false);
   const submissions = await invoke("get_submitted_answers", { lesson_id: 1 });
   assert.equal(submissions.submissions.length, 1);
   const denied = await raw("get_lesson_notes");
   assert.equal(denied.status, 403);
   assert.match(denied.headers.get("www-authenticate"), /insufficient_scope/);
+  const profile = await raw("get_profile_notes");
+  assert.equal(profile.status, 403);
+  assert.match(profile.headers.get("www-authenticate"), /profile_notes:read/);
   const pack = {
     request_id: "roundtrip-test-1",
     mode: "lesson",
@@ -171,7 +175,7 @@ for (const role of ["teacher", "admin"]) {
   try {
     assert.equal(
       (await local.listTools()).tools.length,
-      role === "admin" ? 4 : 9,
+      role === "admin" ? 4 : 10,
     );
     const answer = await local.callTool({
       name: "get_workspace",
@@ -179,6 +183,7 @@ for (const role of ["teacher", "admin"]) {
     });
     assert.equal(answer.structuredContent.role, role);
     assert.equal(answer.structuredContent.read_notes, false);
+    assert.equal(answer.structuredContent.read_profile_notes, false);
   } finally {
     await local.close();
   }

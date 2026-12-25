@@ -67,6 +67,11 @@ def read_materials(tool, data, grant):
             lessons.values("pk", "material__private_note"), pk=number(data["lesson_id"])
         )
         return {"lesson_id": row["pk"], "private_note": row["material__private_note"]}
+    if tool == "get_profile_notes":
+        require(grant.read_profile_notes, "Нет разрешения на заметки из карточки ученика.")
+        check(data.keys() == {"lesson_id"})
+        row = get_object_or_404(lessons.values("pk", "student__notes"), pk=number(data["lesson_id"]))
+        return {"lesson_id": row["pk"], "profile_notes": row["student__notes"]}
     if tool == "get_submitted_answers":
         require(grant.read_answers, "Нет разрешения на отправленные ответы.")
         check(data.keys() <= {"lesson_id", "limit", "offset"})
@@ -150,6 +155,7 @@ def dispatch(grant, tool, data, base):
             "read_lessons": read,
             "read_answers": read and grant.read_answers,
             "read_notes": read and grant.read_notes,
+            "read_profile_notes": read and grant.read_profile_notes,
             "inbox": base + "/#drafts",
             "max_blocks": 30,
         }

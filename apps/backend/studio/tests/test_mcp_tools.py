@@ -129,7 +129,12 @@ class McpToolsTests(TestCase):
     def test_change_personal_permissions_live_without_expanding_oauth(self):
         token = self.issue(read_lessons=True)
         row = McpConnection.objects.get(digest=digest(token))
-        initial = {"read_lessons": True, "read_answers": False, "read_notes": False}
+        initial = {
+            "read_lessons": True,
+            "read_answers": False,
+            "read_notes": False,
+            "read_profile_notes": False,
+        }
         answers = initial | {"read_answers": True}
         payload = {"id": row.pk, "previous": initial, **answers}
 
@@ -202,15 +207,16 @@ class McpToolsTests(TestCase):
         self.issue(self.admin_browser, read_lessons=True, status=403)
         self.issue(read_answers=True, status=403)
         self.issue(read_notes=True, status=403)
+        self.issue(read_profile_notes=True, status=403)
         self.issue(read_lessons="false", status=400)
         self.assertFalse(McpConnection.objects.exists())
         key = self.issue(self.admin_browser)
         # A stale or inconsistent grant must not override the account's current role.
         McpConnection.objects.filter(user=self.admin).update(
-            read_lessons=True, read_answers=True, read_notes=True
+            read_lessons=True, read_answers=True, read_notes=True, read_profile_notes=True
         )
         workspace = self.call(key, "get_workspace")
-        for permission in ("read_lessons", "read_answers", "read_notes"):
+        for permission in ("read_lessons", "read_answers", "read_notes", "read_profile_notes"):
             self.assertFalse(workspace[permission])
         for name in (
             "list_lessons",
@@ -218,6 +224,7 @@ class McpToolsTests(TestCase):
             "list_homework",
             "get_submitted_answers",
             "get_lesson_notes",
+            "get_profile_notes",
         ):
             self.call(key, name, {} if name == "list_lessons" else self.target, status=403)
         self.call(key, "create_draft", DRAFT | self.target, status=403)
@@ -229,6 +236,8 @@ class McpToolsTests(TestCase):
         self.assertFalse(workspace["read_answers"] or workspace["read_notes"])
         self.call(key, "get_submitted_answers", self.target, status=403)
         self.call(key, "get_lesson_notes", self.target, status=403)
+        self.assertFalse(workspace["read_profile_notes"])
+        self.call(key, "get_profile_notes", self.target, status=403)
         outline = self.call(key, "get_lesson", self.target)
         expected = {
             "lesson_id": self.lesson.pk,
@@ -290,6 +299,7 @@ class McpToolsTests(TestCase):
     def test_notes_scope_yields_only_the_private_note_of_one_requested_lesson(self):
         key = self.issue(read_lessons=True, read_notes=True)
         self.call(key, "get_submitted_answers", self.target, status=403)
+        self.call(key, "get_profile_notes", self.target, status=403)
         self.call(key, "get_lesson_notes", status=400)
         self.call(key, "get_lesson_notes", self.target | {"limit": 2}, status=400)
         self.assertEqual(
@@ -298,14 +308,36 @@ class McpToolsTests(TestCase):
         )
         self.assertNotIn("private_note", self.call(key, "get_lesson", self.target))
 
+    def test_profile_notes_require_their_own_permission_and_expose_no_other_fields(self):
+        key = self.issue(read_lessons=True, read_profile_notes=True)
+        self.call(key, "get_lesson_notes", self.target, status=403)
+        self.call(key, "get_submitted_answers", self.target, status=403)
+        self.call(key, "get_profile_notes", {"student_id": self.student.pk}, status=400)
+        self.call(key, "get_profile_notes", self.target | {"include_names": True}, status=400)
+        self.assertEqual(
+            self.call(key, "get_profile_notes", self.target),
+            self.target | {"profile_notes": "Hidden profile"},
+        )
+        self.assertNotIn("Hidden profile", str(self.call(key, "get_lesson", self.target)))
+        row = self.teacher_browser.get("/api/connections/").json()["connections"][0]
+        self.assertTrue(row["read_profile_notes"])
+        fields = {name: value for name, value in row.items() if name.startswith("read_")}
+        response = self.teacher_browser.post(
+            "/api/connections/update/",
+            {"id": row["id"], "previous": fields, **fields, "read_profile_notes": False},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.call(key, "get_profile_notes", self.target, status=403)
+
     def test_cancelled_and_archived_lessons_are_excluded_even_with_full_consent(self):
-        key = self.issue(read_lessons=True, read_notes=True, read_answers=True)
+        key = self.issue(read_lessons=True, read_notes=True, read_answers=True, read_profile_notes=True)
         for cancelled in (True, False):
             self.lesson.status = "cancelled" if cancelled else "planned"
             self.lesson.save()
             self.student.archived = not cancelled
             self.student.save()
-            for name in ("get_lesson", "get_submitted_answers", "get_lesson_notes"):
+            for name in ("get_lesson", "get_submitted_answers", "get_lesson_notes", "get_profile_notes"):
                 self.call(key, name, self.target, status=404)
             self.assertEqual(self.call(key, "list_homework")["homework"], [])
             self.assertNotIn(
@@ -363,7 +395,7 @@ class McpToolsTests(TestCase):
         self.assertNotEqual(created["id"], suggestion["id"])
 
     def test_even_full_read_consent_never_allows_publication_or_deletion(self):
-        key = self.issue(read_lessons=True, read_answers=True, read_notes=True)
+        key = self.issue(read_lessons=True, read_answers=True, read_notes=True, read_profile_notes=True)
         draft = self.call(key, "create_draft", DRAFT | self.target)
         reference = {"id": draft["id"]}
         action = (

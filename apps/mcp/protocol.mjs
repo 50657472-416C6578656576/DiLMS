@@ -12,7 +12,7 @@ const backend = configured ? "http://backend:8000" : "http://127.0.0.1:8010";
 export const challenge = (base) =>
   'Bearer resource_metadata="' +
   base +
-  '/.well-known/oauth-protected-resource/mcp", scope="drafts lessons:read answers:read notes:read"';
+  '/.well-known/oauth-protected-resource/mcp", scope="drafts lessons:read answers:read notes:read profile_notes:read"';
 
 export function execute(base, authorization, name, args) {
   const body = Buffer.from(JSON.stringify({ name, arguments: args }));

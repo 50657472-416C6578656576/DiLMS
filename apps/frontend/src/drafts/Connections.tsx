@@ -19,6 +19,7 @@ type Connection = {
   read_lessons: boolean;
   read_answers: boolean;
   read_notes: boolean;
+  read_profile_notes: boolean;
 };
 type ConnectionsState = {
   connections: Connection[];
@@ -47,6 +48,7 @@ function permissions(values: FormData, allowed: boolean) {
     read_lessons,
     read_answers: read_lessons && values.has("read_answers"),
     read_notes: read_lessons && values.has("read_notes"),
+    read_profile_notes: read_lessons && values.has("read_profile_notes"),
   };
 }
 
@@ -54,6 +56,9 @@ function PermissionFields({ initial }: { initial?: Connection }) {
   const [lessons, setLessons] = useState(initial?.read_lessons ?? false);
   const [answers, setAnswers] = useState(initial?.read_answers ?? false);
   const [notes, setNotes] = useState(initial?.read_notes ?? false);
+  const [profileNotes, setProfileNotes] = useState(
+    initial?.read_profile_notes ?? false,
+  );
   return (
     <>
       <label className="ui-check">
@@ -67,14 +72,15 @@ function PermissionFields({ initial }: { initial?: Connection }) {
             if (!e.target.checked) {
               setAnswers(false);
               setNotes(false);
+              setProfileNotes(false);
             }
           }}
         />
         Читать материалы и статусы уроков
       </label>
       <small className="ui-help">
-        Клиент получит обезличенные данные. Не указывайте личные сведения в
-        текстах уроков.
+        Проверьте тексты уроков, ответов и заметок перед выдачей доступа. В них
+        могут быть персональные данные.
       </small>
       {(lessons || initial) && (
         <div className="draft-sensitive">
@@ -102,8 +108,20 @@ function PermissionFields({ initial }: { initial?: Connection }) {
             Читать личные заметки к урокам
           </label>
           <small>
-            Личные записи преподавателя станут доступны клиенту. Проверьте, нет
-            ли в них персональных данных.
+            Клиент увидит личные записи преподавателя к отдельным занятиям.
+          </small>
+          <label className="ui-check">
+            <input
+              type="checkbox"
+              name="read_profile_notes"
+              disabled={!lessons}
+              checked={lessons && profileNotes}
+              onChange={(e) => setProfileNotes(e.target.checked)}
+            />
+            Читать личные заметки из профилей учеников
+          </label>
+          <small>
+            Клиент увидит поле «Личные заметки» в профилях учеников.
           </small>
         </div>
       )}
@@ -127,6 +145,7 @@ function EditAccess({
         read_lessons: connection.read_lessons,
         read_answers: connection.read_answers,
         read_notes: connection.read_notes,
+        read_profile_notes: connection.read_profile_notes,
       },
       ...permissions(values, true),
     });
@@ -197,7 +216,8 @@ function ConnectionBody({ teacher }: { teacher: boolean }) {
           <h3>Локальный клиент</h3>
           <p className="ui-sub">
             Укажите этот же адрес и используйте ключ в качестве Bearer-токена.
-            По умолчанию клиент может только отправлять черновики.
+            По умолчанию клиент может читать доступные вам черновики и создавать
+            новые.
           </p>
           <label>
             Название ключа
@@ -242,10 +262,12 @@ function ConnectionBody({ teacher }: { teacher: boolean }) {
                   </p>
                   <p className="ui-detail">
                     {[
-                      "Отправка черновиков",
+                      "Чтение и создание черновиков",
                       c.read_lessons && "материалы и статусы уроков",
                       c.read_answers && "отправленные ответы",
-                      c.read_notes && "личные заметки",
+                      c.read_notes && "личные заметки к урокам",
+                      c.read_profile_notes &&
+                        "личные заметки из профилей учеников",
                     ]
                       .filter(Boolean)
                       .join(" · ")}

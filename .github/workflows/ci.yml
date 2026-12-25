@@ -123,7 +123,7 @@ jobs:
           curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/mcp \
             -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | \
-            python3 -c 'import json, sys; assert len(json.load(sys.stdin)["result"]["tools"]) == 9'
+            python3 -c 'import json, sys; assert len(json.load(sys.stdin)["result"]["tools"]) == 10'
           docker compose exec -T -e DILMS_CI_CERT="$(cat "$cert/fullchain.pem")" \
             backend python manage.py shell --verbosity 0 < infra/ci_stack.py
       - name: Verify database, current and historical attachments

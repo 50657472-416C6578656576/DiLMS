@@ -36,8 +36,14 @@ READ_OPTIONS = (
     (
         "read_notes",
         "notes:read",
-        "Личные заметки",
+        "Личные заметки к уроку",
         "ChatGPT сможет отдельно запросить ваши личные заметки к конкретному уроку.",
+    ),
+    (
+        "read_profile_notes",
+        "profile_notes:read",
+        "Личные заметки из профиля ученика",
+        "ChatGPT сможет отдельно запросить ваши записи из профиля ученика. Они могут касаться разных уроков.",
     ),
 )
 SCOPES = ("drafts", *(item[1] for item in READ_OPTIONS))
@@ -387,6 +393,7 @@ def token(request):
             resource=grant.resource,
             read_answers=grant.read_answers,
             read_notes=grant.read_notes,
+            read_profile_notes=grant.read_profile_notes,
         )
     except Invalid:
         return _error("invalid_grant")

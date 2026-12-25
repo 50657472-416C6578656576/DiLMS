@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+from itertools import product
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.contrib.auth.models import User
@@ -14,7 +15,7 @@ ISSUER = "https://testserver"
 RESOURCE = ISSUER + "/mcp"
 CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect"
 LEGACY = "https://chatgpt.com/connector/oauth/ab_C-123"
-SCOPES = "drafts lessons:read answers:read notes:read"
+SCOPES = "drafts lessons:read answers:read notes:read profile_notes:read"
 # RFC 7636, Appendix B
 VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
@@ -200,7 +201,12 @@ class McpOAuth(TestCase):
         self.assertEqual(connection.client_id, self.client_id)
         self.assertEqual(connection.resource, RESOURCE)
         self.assertEqual(connection.user, self.teacher)
-        self.assertFalse(connection.read_lessons or connection.read_answers or connection.read_notes)
+        self.assertFalse(
+            connection.read_lessons
+            or connection.read_answers
+            or connection.read_notes
+            or connection.read_profile_notes
+        )
         self.assertFalse(OAuthCode.objects.exists())
         self.assertEqual(self.exchange(code).json()["error"], "invalid_grant")
         self.assertEqual(McpConnection.objects.count(), 1)
@@ -235,7 +241,7 @@ class McpOAuth(TestCase):
         self.assertFalse(McpConnection.objects.exists())
 
     def test_teacher_can_grant_each_sensitive_scope_independently(self):
-        for answers, notes in ((False, False), (True, False), (False, True), (True, True)):
+        for answers, notes, profile_notes in product((False, True), repeat=3):
             form = self.form() | {"read_lessons": "yes"}
             scopes = ["drafts", "lessons:read"]
             if answers:
@@ -244,6 +250,9 @@ class McpOAuth(TestCase):
             if notes:
                 form["read_notes"] = "yes"
                 scopes.append("notes:read")
+            if profile_notes:
+                form["read_profile_notes"] = "yes"
+                scopes.append("profile_notes:read")
             code = self.callback(self.finish(form))["code"][0]
             token = self.exchange(code).json()
             self.assertCountEqual(token["scope"].split(), scopes)
@@ -251,12 +260,29 @@ class McpOAuth(TestCase):
             self.assertTrue(connection.read_lessons)
             self.assertEqual(connection.read_answers, answers)
             self.assertEqual(connection.read_notes, notes)
+            self.assertEqual(connection.read_profile_notes, profile_notes)
+
+    def test_profile_and_lesson_notes_require_separate_consent(self):
+        old_scopes = "drafts lessons:read answers:read notes:read"
+        previous = self.register(scope=old_scopes).json()["client_id"]
+        self.assertEqual(self.callback(self.start(client_id=previous)), {"error": ["invalid_scope"]})
+        for scope, shown, hidden in (
+            ("notes:read", "read_notes", "read_profile_notes"),
+            ("profile_notes:read", "read_profile_notes", "read_notes"),
+        ):
+            requested = "drafts lessons:read " + scope
+            page = self.start(scope=requested)
+            self.assertContains(page, f'name="{shown}"')
+            self.assertNotContains(page, f'name="{hidden}"')
+            form = self.form(scope=requested) | {"read_lessons": "yes", hidden: "yes"}
+            self.assertEqual(self.callback(self.finish(form)), {"error": ["invalid_scope"]})
+        self.assertFalse(OAuthCode.objects.exists())
 
     def test_requested_scopes_and_lesson_permission_are_upper_bounds(self):
         narrow = self.register(scope="drafts").json()["client_id"]
         self.assertEqual(self.callback(self.start(client_id=narrow)), {"error": ["invalid_scope"]})
         self.assertNotContains(self.start(scope="drafts"), 'type="checkbox"')
-        for field in ("read_answers", "read_notes"):
+        for field in ("read_answers", "read_notes", "read_profile_notes"):
             for scope, extra in (
                 (SCOPES, {}),
                 ("drafts lessons:read", {"read_lessons": "yes"}),
@@ -275,7 +301,7 @@ class McpOAuth(TestCase):
         SupportAdmin.objects.create(user=admin)
         self.browser.force_login(admin)
         self.assertNotContains(self.start(), 'type="checkbox"')
-        for field in ("read_lessons", "read_answers", "read_notes"):
+        for field in ("read_lessons", "read_answers", "read_notes", "read_profile_notes"):
             form = self.form() | {field: "yes", "read_lessons": "yes"}
             self.assertEqual(self.callback(self.finish(form)), {"error": ["invalid_scope"]})
         self.assertFalse(OAuthCode.objects.exists())

@@ -123,6 +123,12 @@ export const tools = {
       "Only when explicitly requested by the teacher: read the private lesson note for a specific lesson. Keep it private; do not copy it into other tools or student materials.",
     fields: { lesson_id: id },
   },
+  get_profile_notes: {
+    scopes: [...lessonRead, "profile_notes:read"],
+    description:
+      "Only when the teacher explicitly requests notes from the pupil profile: read the teacher's private profile notes for the pupil of one lesson. Keep them private. Do not copy them into other tools or student materials.",
+    fields: { lesson_id: id },
+  },
 };
 
 export const schemas = new Map(

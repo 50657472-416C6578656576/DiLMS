@@ -78,6 +78,7 @@ const gateway = createServer(
         "lessons:read": "read_lessons",
         "answers:read": "read_answers",
         "notes:read": "read_notes",
+        "profile_notes:read": "read_profile_notes",
       };
       if (
         workspace.data.role === "teacher" &&

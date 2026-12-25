@@ -12,6 +12,9 @@ from django.utils import timezone
 from .http import check, endpoint, number, require, string
 from .mcp_models import McpConnection
 
+EXTRA_READ_FLAGS = ("read_answers", "read_notes", "read_profile_notes")
+READ_FLAGS = ("read_lessons", *EXTRA_READ_FLAGS)
+
 
 def origin(request):
     if settings.ENABLE_HTTPS:
@@ -25,14 +28,23 @@ def digest(value):
 
 
 def issue_connection(
-    user, name, read_lessons, *, client_id="", resource="", read_answers=False, read_notes=False
+    user,
+    name,
+    read_lessons,
+    *,
+    client_id="",
+    resource="",
+    read_answers=False,
+    read_notes=False,
+    read_profile_notes=False,
 ):
     from .drafts import role_for
 
     role = role_for(user)
-    check(all(type(flag) is bool for flag in (read_lessons, read_answers, read_notes)))
+    additional = (read_answers, read_notes, read_profile_notes)
+    check(all(type(flag) is bool for flag in (read_lessons, *additional)))
     require(user.is_active and (not read_lessons or role == "teacher"))
-    require(read_lessons or not (read_answers or read_notes), "Сначала разрешите чтение уроков.")
+    require(read_lessons or not any(additional), "Сначала разрешите чтение уроков.")
     check(resource.endswith("/mcp"))
     # Serialize grant creation per account, including concurrent OAuth exchanges.
     User.objects.select_for_update().get(pk=user.pk)
@@ -47,6 +59,7 @@ def issue_connection(
         read_lessons=read_lessons,
         read_answers=read_answers,
         read_notes=read_notes,
+        read_profile_notes=read_profile_notes,
         client_id=client_id,
         expires_at=timezone.now() + timedelta(days=30),
     )
@@ -66,9 +79,7 @@ def connections(request):
                 "name": row.name,
                 "created_at": row.created_at,
                 "expires_at": row.expires_at,
-                "read_lessons": row.read_lessons,
-                "read_answers": row.read_answers,
-                "read_notes": row.read_notes,
+                **{field: getattr(row, field) for field in READ_FLAGS},
                 "editable": role == "teacher" and not row.client_id,
             }
             for row in rows.order_by("-pk")
@@ -84,12 +95,12 @@ def change_connection(request, action, data):
     role = role_for(request.user)
     if action == "update":
         require(role == "teacher")
-        fields = ("read_lessons", "read_answers", "read_notes")
+        fields = READ_FLAGS
         check(data.keys() == {"id", "previous", *fields})
         previous = data["previous"]
         check(isinstance(previous, dict) and previous.keys() == set(fields))
         check(all(type(flags[key]) is bool for flags in (previous, data) for key in fields))
-        check(data["read_lessons"] or not (data["read_answers"] or data["read_notes"]))
+        check(data["read_lessons"] or not any(data[key] for key in EXTRA_READ_FLAGS))
         row = get_object_or_404(
             McpConnection.objects.select_for_update(),
             user=request.user,
@@ -110,14 +121,13 @@ def change_connection(request, action, data):
         row = get_object_or_404(McpConnection, user=request.user, pk=number(data["id"]))
         row.delete()
         return {"ok": True}
-    check(action == "create" and set(data) <= {"name", "read_lessons", "read_answers", "read_notes"})
+    check(action == "create" and set(data) <= {"name", *READ_FLAGS})
     _, token = issue_connection(
         request.user,
         data["name"],
         data.get("read_lessons", False),
         resource=origin(request) + "/mcp",
-        read_answers=data.get("read_answers", False),
-        read_notes=data.get("read_notes", False),
+        **{field: data.get(field, False) for field in EXTRA_READ_FLAGS},
     )
     return {"token": token}
 

@@ -13,6 +13,7 @@ class McpConnection(models.Model):
     read_lessons = models.BooleanField(default=False)
     read_answers = models.BooleanField(default=False)
     read_notes = models.BooleanField(default=False)
+    read_profile_notes = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(db_index=True)
 
@@ -27,4 +28,5 @@ class OAuthCode(models.Model):
     read_lessons = models.BooleanField(default=False)
     read_answers = models.BooleanField(default=False)
     read_notes = models.BooleanField(default=False)
+    read_profile_notes = models.BooleanField(default=False)
     expires_at = models.DateTimeField(db_index=True)

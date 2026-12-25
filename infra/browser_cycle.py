@@ -53,6 +53,38 @@ def prepare_exercise(teacher):
     button(teacher, "Добавить блок").click()
 
 
+def check_connection_permissions(teacher):
+    profile = "Читать личные заметки из профилей учеников"
+    teacher.get_by_text("Подключение MCP", exact=True).click()
+    access = teacher.get_by_label("Читать материалы и статусы уроков", exact=True)
+    expect(access).to_be_visible()
+    expect(access).not_to_be_checked()
+    access.check()
+    expect(teacher.get_by_label("Читать отправленные ответы учеников")).not_to_be_checked()
+    expect(teacher.get_by_label("Читать личные заметки к урокам")).not_to_be_checked()
+    expect(teacher.get_by_label(profile)).not_to_be_checked()
+    teacher.get_by_label(profile).check()
+    teacher.get_by_label("Название ключа").fill("Codex CI")
+    button(teacher, "Создать ключ для локального клиента").click()
+    dialog = teacher.get_by_role("dialog")
+    button(dialog, "Готово").click()
+
+    row = teacher.get_by_role("listitem").filter(has_text="Codex CI")
+    button(row, "Изменить доступ").click()
+    expect(dialog.get_by_label(profile)).to_be_checked()
+    expect(dialog.get_by_label("Читать личные заметки к урокам")).not_to_be_checked()
+    dialog.get_by_label("Читать материалы и статусы уроков").uncheck()
+    expect(dialog.get_by_label(profile)).not_to_be_checked()
+    expect(dialog.get_by_label(profile)).to_be_disabled()
+    button(dialog, "Сохранить доступ").click()
+    expect(dialog).to_have_count(0)
+    expect(row).not_to_contain_text("заметки из профилей")
+    button(row, "Отозвать").click()
+    button(dialog, "Отозвать ключ").click()
+    expect(dialog).to_have_count(0)
+    expect(row).to_have_count(0)
+
+
 def check_chat_materials(teacher, pupil, lid):
     hidden = "Use could to make a polite request."
     homework = "Ask a colleague to reschedule a meeting."
@@ -63,14 +95,7 @@ def check_chat_materials(teacher, pupil, lid):
     link = teacher.get_by_role("link", name="Материалы из чата", exact=True)
     expect(pupil.get_by_role("link", name="Материалы из чата")).to_have_count(0)
     link.click()
-    teacher.get_by_text("Подключение MCP", exact=True).click()
-    access = teacher.get_by_label("Читать материалы и статусы уроков", exact=True)
-    expect(access).to_be_visible()
-    expect(access).not_to_be_checked()
-    access.check()
-    expect(teacher.get_by_label("Читать отправленные ответы учеников")).not_to_be_checked()
-    expect(teacher.get_by_label("Читать личные заметки к урокам")).not_to_be_checked()
-    access.uncheck()
+    check_connection_permissions(teacher)
 
     def review():
         teacher.get_by_label("JSON из чата", exact=True).fill(json.dumps(package))
@@ -196,6 +221,11 @@ def check_support(admin, teacher, pupil, other, lid):
     assert other.request.get(BASE + "/api/state/").json()["me"] is None
     for page in [admin, teacher, pupil]:
         assert page.request.get(BASE + "/api/state/").json()["me"]
+    admin.get_by_role("link", name="Материалы из чата").click()
+    admin.get_by_text("Подключение MCP", exact=True).click()
+    expect(button(admin, "Создать ключ для локального клиента")).to_be_enabled()
+    expect(admin.locator('input[name^="read_"]')).to_have_count(0)
+    expect(button(admin, "Изменить доступ")).to_have_count(0)
 
 
 def run(browser):
