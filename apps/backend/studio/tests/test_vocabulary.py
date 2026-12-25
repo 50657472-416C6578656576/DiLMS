@@ -3,12 +3,12 @@ from unittest.mock import call, patch
 from uuid import uuid4
 
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import Client, TestCase
 from django.utils import timezone
 
 from studio.mcp_access import issue_connection
 from studio.models import Lesson, Material, PhraseRequestReceipt, Student, Studio, SupportAdmin
-from studio.vocabulary import visible_entries
 
 
 def identity(entry):
@@ -105,17 +105,31 @@ class Vocabulary(TestCase):
         )
 
     def test_answer_arriving_during_dictionary_read_appears_exactly_once(self):
-        question = self.post(self.pupil, "ask", {"phrase": "Извините"})["request"]
-        response = {}
+        phrase = "Извините"
+        words = []
 
-        def answer_before_word_query(*args, **kwargs):
-            with patch("studio.vocabulary.visible_entries", visible_entries):
-                response.update(self.post(self.client, "resolve", reply(question, "Sorry")))
-            return visible_entries(*args, **kwargs)
+        def read_with_reply(table, at_select, term):
+            question = self.post(self.pupil, "ask", {"phrase": phrase})["request"]
+            selects = 0
 
-        with patch("studio.vocabulary.visible_entries", answer_before_word_query):
-            data = self.pupil.get(self.url).json()
-        self.assertEqual(data, {"entries": [response["entry"]], "requests": []})
+            def answer_during_read(execute, sql, params, many, context):
+                nonlocal selects
+                if sql.startswith("SELECT") and f'FROM "{table}"' in sql:
+                    selects += 1
+                    # Interleave once before fetching words, then on the next
+                    # request just before checking for closed questions.
+                    if selects == at_select:
+                        word = self.post(self.client, "resolve", reply(question, term))["entry"]
+                        words.insert(0, word)
+                return execute(sql, params, many, context)
+
+            with connection.execute_wrapper(answer_during_read):
+                data = self.pupil.get(self.url).json()
+            self.assertEqual(words[0]["term"], term)
+            self.assertEqual(data, {"entries": words, "requests": []})
+
+        read_with_reply("studio_vocabularyentry", 1, "Sorry")
+        read_with_reply("studio_phraserequest", 2, "Excuse me")
 
     def test_retries_do_not_reopen_answered_or_withdrawn_questions(self):
         data = {"phrase": "Сколько стоит билет?", "request_id": str(uuid4())}

@@ -169,22 +169,17 @@ def _question(row):
 @endpoint()
 def vocabulary(request, student_id):
     student, teacher = access(request.user, student_id)
-    # Read questions first so a concurrent resolution can't hide both the
-    # question and its translation. Recheck only overlapping translations.
-    pending = list(
-        _visible(PhraseRequest, student.pk, teacher).select_related("lesson__material").order_by("-pk")
-    )
-    entries = list(visible_entries(student.pk, teacher).order_by("-pk"))
+    # A teacher may resolve a question between these reads. If a question
+    # disappeared, read the words again after its translation committed.
+    questions = _visible(PhraseRequest, student.pk, teacher)
+    pending = list(questions.select_related("lesson__material").order_by("-pk"))
+    words = visible_entries(student.pk, teacher).order_by("-pk")
+    entries = list(words)
     if pending:
-        pairs = {(e.lesson_id, _key(e.translation)) for e in entries}
-        overlap = {q.pk for q in pending if (q.lesson_id, q.phrase_key) in pairs}
-        if overlap:
-            remaining = set(
-                _visible(PhraseRequest, student.pk, teacher)
-                .filter(pk__in=overlap)
-                .values_list("pk", flat=True)
-            )
-            pending = [q for q in pending if q.pk not in overlap or q.pk in remaining]
+        remaining = set(questions.values_list("pk", flat=True))
+        if any(q.pk not in remaining for q in pending):
+            pending = [q for q in pending if q.pk in remaining]
+            entries = list(words.all())
     return {
         "entries": [serialize(entry, student) for entry in entries],
         "requests": [_question(row) for row in pending],

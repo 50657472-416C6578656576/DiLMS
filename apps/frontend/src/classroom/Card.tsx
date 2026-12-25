@@ -369,9 +369,9 @@ export function Card({
                   ? "Есть ошибка"
                   : statusText[b.status]}
               </span>
-              {b.attempts.some((a) => a.assisted) && (
-                <span className="cr-muted">Были попытки с подсказкой</span>
-              )}
+              {b.attempts.some(
+                (a) => a.homework === b.homework && a.assisted,
+              ) && <span className="cr-muted">Были попытки с подсказкой</span>}
             </div>
           )}
           {b.class_answer && (

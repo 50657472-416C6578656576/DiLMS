@@ -70,7 +70,7 @@ export default function ReviewCards({
   const current = session?.cards[session.position];
   const card =
     current &&
-    translated.find(
+    (session.scheduled ? queue : translated).find(
       (e) =>
         e.id === current.id &&
         e.revision === current.revision &&
