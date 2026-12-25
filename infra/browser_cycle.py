@@ -5,9 +5,10 @@ import os
 import re
 import subprocess
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -592,6 +593,137 @@ def prepare_exercise(teacher):
     expect(teacher.locator("input[name=visible]")).not_to_be_checked()
     teacher.locator("textarea[name=prompt]").fill(draft["prompt"] + " (open)")
     button(teacher, "Добавить блок").click()
+
+
+def check_progress(teacher, pupil, other, admin, sid):
+    state = post(
+        teacher,
+        "lesson",
+        source_timezone="UTC",
+        date="2031-05-09",
+        time="10:00",
+        duration=50,
+        student=sid,
+        title="Reading club",
+        published=True,
+    )
+    route = f"room/{state['created_id']}"
+    mid = teacher.request.get(BASE + f"/api/{route}/").json()["material_id"]
+    for i, (skill, prompt, key) in enumerate(
+        (
+            ("Reading", "Who won the race?", "Sam"),
+            ("Reading", "Who was second?", "Sue"),
+            ("Train travel", "Buy a ___ for the train.", "ticket"),
+        )
+    ):
+        b = post(
+            teacher,
+            route + "/block",
+            material_id=mid,
+            kind="gap",
+            prompt=prompt,
+            accepted=[key],
+            skill=skill,
+            visible=True,
+            hint="At the station",
+        )["blocks"][-1]
+        post(pupil, route + "/save", id=b["id"], value=key, version=b["version"])
+        sent = post(
+            pupil, route + "/submit", id=b["id"], request_id=f"practice-{i}", version=b["version"] + 1
+        )
+        if i == 1:
+            to_assess = sent["blocks"][-1]["attempts"][-1]
+    month = (
+        datetime.fromisoformat(to_assess["created"])
+        .astimezone(ZoneInfo("Asia/Colombo"))
+        .strftime("%Y-%m")
+    )
+    progress = f"/api/progress/{sid}/{month}/"
+    for role in (other, admin):
+        assert role.request.get(BASE + progress).status == 404
+    page = teacher.context.new_page()
+    learner = pupil
+    previous_url = pupil.url
+    try:
+        page.set_viewport_size({"width": 390, "height": 850})
+        page.goto(BASE + f"/#student/{sid}")
+        page.get_by_role("link", name="Прогресс", exact=True).click()
+        page.get_by_label("Навык для сравнения").select_option("Reading")
+        expect(page.get_by_label("Первая работа", exact=True)).not_to_have_value(
+            page.get_by_label("Вторая работа", exact=True).input_value()
+        )
+        page.get_by_label("Работа для оценки").select_option(str(to_assess["id"]))
+        page.get_by_label("Оценка из 100").fill("85")
+        expect(page.get_by_label("Работа для оценки")).to_be_disabled()
+        button(page, "Отменить правку оценки").click()
+        expect(page.get_by_label("Работа для оценки")).to_be_enabled()
+        page.get_by_label("Оценка из 100").fill("85")
+        page.get_by_label("Это тест").check()
+        button(page, "Сохранить оценку").click()
+        expect(page.get_by_text("Оценка сохранена", exact=False).first).to_be_visible()
+        assert page.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+        report = page.get_by_role("region", name="Отчёт за месяц")
+        report.get_by_label("Достижения").fill("Reads travel stories")
+        # Crossing the month boundary while typing must not remount the editor.
+        now = datetime.now(UTC)
+        page.clock.set_fixed_time(now + timedelta(days=40))
+        with page.expect_response(BASE + progress):
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(report.get_by_label("Достижения")).to_have_value("Reads travel stories")
+        page.clock.set_fixed_time(now)
+        report.get_by_label("Рекомендации").fill("Read aloud daily")
+        report.get_by_label("Цели на следующий месяц").fill("One short book")
+        button(report, "Сохранить черновик").click()
+        expect(page.get_by_text("Черновик сохранён", exact=True)).to_be_visible()
+        learner.goto(BASE + "/#today")
+        learner.get_by_role("link", name="Мой прогресс").click()
+        expect(learner.get_by_text("Отчёт за этот месяц пока не опубликован.")).to_be_visible()
+        learner.get_by_label("Навык для сравнения").select_option("Reading")
+        expect(learner.get_by_text("Тест · 85 из 100", exact=True).first).to_be_visible()
+        button(report, "Предпросмотр").click()
+        button(report, "Опубликовать отчёт").click()
+        expect(page.get_by_text("Отчёт опубликован", exact=True)).to_be_visible()
+        learner.goto(BASE + "/#work")
+        learner.reload()
+        button(learner, "Уведомления").click()
+        learner.get_by_role("link", name=re.compile("Готов отчёт за месяц")).click()
+        expect(learner.get_by_text("Reads travel stories")).to_be_visible()
+        assert learner.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+        screenshot(learner, "progress")
+        before = learner.request.get(BASE + progress).json()
+        learner.goto(BASE + "/#work")
+        learner.get_by_role("link", name="Практика", exact=True).click()
+        learner.get_by_label("Навык для практики").select_option("Train travel")
+        button(learner, "Начать практику").click()
+        field = learner.get_by_label("Ответ для практики")
+        field.fill("wrong")
+        button(learner, "Проверить").click()
+        expect(learner.get_by_text("Пока неверно")).to_be_visible()
+        button(learner, "Показать итог").click()
+        button(learner, "Повторить трудные").click()
+        field.fill("ticket")
+        button(learner, "Проверить").click()
+        expect(learner.get_by_text("Верно!", exact=True)).to_be_visible()
+        button(learner, "Показать итог").click()
+        expect(learner.get_by_text("Верно 1 из 1", exact=False)).to_be_visible()
+        assert learner.request.get(BASE + progress).json() == before
+        learner.goto(BASE + f"/#progress/{sid}/{month}")
+        learner.get_by_label("Навык для сравнения").select_option("Reading")
+        expect(learner.get_by_text("Тест · 85 из 100", exact=True).first).to_be_visible()
+        post(teacher, route + "/reveal", id=sent["blocks"][1]["id"], visible=False)
+        with learner.expect_response(BASE + progress):
+            learner.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(learner.get_by_text("Тест · 85 из 100", exact=True)).to_have_count(0)
+        button(report, "Отозвать отчёт").click()
+        expect(page.get_by_text("Отчёт отозван", exact=False)).to_be_visible()
+        learner.reload()
+        expect(learner.get_by_text("Отчёт за этот месяц пока не опубликован.")).to_be_visible()
+        for boundary, action in [("2000-01", "Предыдущий месяц"), ("2100-12", "Следующий месяц")]:
+            learner.goto(BASE + f"/#progress/{sid}/{boundary}")
+            expect(button(learner, action)).to_be_disabled()
+    finally:
+        page.close()
+        learner.goto(previous_url)
 
 
 def check_teacher_desk(teacher, pupil, sid):
@@ -1406,6 +1538,7 @@ def run(browser):
     check_builder(teacher, pupil, sid)
     check_adaptive(teacher, pupil, sid)
     check_teacher_desk(teacher, pupil, sid)
+    check_progress(teacher, pupil, other, admin, sid)
     pupil.goto(BASE + f"/#lesson/{lid}")
     expect(pupil.get_by_role("heading", name="English at work", exact=True)).to_be_visible()
     post(

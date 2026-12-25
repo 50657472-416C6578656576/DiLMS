@@ -423,6 +423,7 @@ export function MonthSwitch({
         className="ui-icon"
         type="button"
         aria-label="Предыдущий месяц"
+        disabled={month <= "2000-01"}
         onClick={() => change(addMonth(month, -1))}
       >
         <ChevronLeft />
@@ -432,6 +433,7 @@ export function MonthSwitch({
         className="ui-icon"
         type="button"
         aria-label="Следующий месяц"
+        disabled={month >= "2100-12"}
         onClick={() => change(addMonth(month, 1))}
       >
         <ChevronRight />

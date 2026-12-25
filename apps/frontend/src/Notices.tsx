@@ -6,6 +6,7 @@ import {
   Message,
   dayKey,
   localTime,
+  monthLabel,
   shortDate,
   useStudio,
   errorText,
@@ -14,6 +15,7 @@ import type { Notice } from "./types";
 import "./notices.css";
 
 const descriptions: Record<string, string> = {
+  report: "Готов отчёт за месяц",
   lesson: "Занятие в ближайшие сутки",
   soon: "Пора на занятие",
   submitted: "Ученик отправил ответ",
@@ -88,17 +90,20 @@ export function Notices() {
             </div>
             {items.map((item) => {
               const lesson = item.lesson ? lessons.get(item.lesson) : null;
-              const href = item.task
-                ? "#homework/" + item.task
-                : lesson
-                  ? "#lesson/" + lesson.id
-                  : "#student/" + item.student;
+              const href = item.month
+                ? "#progress/" + item.student + "/" + item.month
+                : item.task
+                  ? "#homework/" + item.task
+                  : lesson
+                    ? "#lesson/" + lesson.id
+                    : "#student/" + item.student;
               const date = lesson
                 ? shortDate(dayKey(lesson.start, timezone), today) +
                   " · " +
                   localTime(lesson.start, timezone)
                 : "";
               const detail = [
+                item.month ? monthLabel(item.month) : "",
                 teacher ? students.get(item.student) : "",
                 lesson?.title,
                 item.balance !== undefined

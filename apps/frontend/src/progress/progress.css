@@ -1,0 +1,75 @@
+.perf-facts,
+.perf-pair {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.perf-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.perf-facts > div > strong {
+  color: var(--pine);
+  display: block;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  margin-block: 4px;
+}
+.perf-facts p {
+  font-size: 14px;
+  color: var(--sub);
+}
+.perf-skills {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.perf-skills :is(th, td) {
+  text-align: left;
+  padding: 10px 6px 10px 0;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.perf-skills thead th {
+  color: var(--sub);
+  font-size: 14px;
+}
+.perf-skills thead th::first-letter {
+  text-transform: uppercase;
+}
+.perf-work {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.perf-submission {
+  margin-top: 6px;
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 12px;
+}
+.perf-submission p,
+.perf-work > strong {
+  white-space: pre-wrap;
+}
+.perf-submission audio {
+  width: 100%;
+  min-width: 0;
+}
+.perf-submission strong {
+  color: var(--pine);
+}
+@media (max-width: 760px) {
+  .perf-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .perf-facts p,
+  .perf-skills {
+    font-size: 13px;
+  }
+  .perf-facts > div > strong {
+    font-size: 21px;
+  }
+}

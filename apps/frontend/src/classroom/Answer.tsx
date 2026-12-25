@@ -196,7 +196,7 @@ export function Choices({
   value,
   select,
 }: {
-  block: Block;
+  block: Pick<Block, "choices">;
   value: string;
   select?: (text: string) => void;
 }) {

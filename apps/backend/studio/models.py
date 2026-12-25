@@ -4,7 +4,16 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Q
 
-from . import adaptive_models, billing_models, library_models, mcp_models, mistake_models
+from . import (
+    adaptive_models,
+    billing_models,
+    independent_models,
+    library_models,
+    mcp_models,
+    mistake_models,
+    progress_models,
+    reports_models,
+)
 
 __all__ = [
     "Attempt",
@@ -27,9 +36,12 @@ __all__ = [
     "VocabularyExampleVersion",
     "adaptive_models",
     "billing_models",
+    "independent_models",
     "library_models",
     "mcp_models",
     "mistake_models",
+    "progress_models",
+    "reports_models",
 ]
 
 

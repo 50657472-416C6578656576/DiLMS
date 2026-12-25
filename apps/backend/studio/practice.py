@@ -243,6 +243,29 @@ def comment_attempt(b, data):
             b.version += 1
 
 
+def evaluate_answer(b, value):
+    string(value, 16000)
+    if b.kind == "choice":
+        check(value in b.choices)
+    check(value.strip(), "Сначала введите ответ")
+    correct = None
+    if b.kind == "choice":
+        correct = value in b.accepted
+    if b.kind in ("multi", "order"):
+        parts = _parts(b, value)
+        check(parts, "Выберите ответ.")
+        if b.kind == "order":
+            check(len(parts) == len(b.choices), "Используйте все части.")
+            correct = parts == b.accepted
+        else:
+            correct = set(parts) == set(b.accepted)
+    if b.kind in ("gap", "fix"):
+        correct = normalize_answer(value).casefold() in {
+            normalize_answer(v).casefold() for v in b.accepted
+        }
+    return correct
+
+
 def respond(b, action, d):
     check(b.kind in EXERCISES and b.kind != "voice")
     if action == "submit":
@@ -262,22 +285,7 @@ def respond(b, action, d):
             b.status = "draft"
         b.value = value
     else:
-        check(b.value.strip(), "Сначала введите ответ")
-        correct = None
-        if b.kind == "choice":
-            correct = b.value in b.accepted
-        if b.kind in ("multi", "order"):
-            parts = _parts(b, b.value)
-            check(parts, "Выберите ответ.")
-            if b.kind == "order":
-                check(len(parts) == len(b.choices), "Используйте все части.")
-                correct = parts == b.accepted
-            else:
-                correct = set(parts) == set(b.accepted)
-        if b.kind in ("gap", "fix"):
-            correct = normalize_answer(b.value).casefold() in {
-                normalize_answer(v).casefold() for v in b.accepted
-            }
+        correct = evaluate_answer(b, b.value)
         branch = getattr(b, "adaptation", None) if b.homework else None
         Attempt.objects.create(
             block=b,

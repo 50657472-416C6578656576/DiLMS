@@ -23,7 +23,7 @@ export function Selection({
   value,
   onChange,
 }: {
-  block: Block;
+  block: Pick<Block, "kind" | "choices">;
   value: string;
   onChange?: (value: string) => void;
 }) {

@@ -76,6 +76,7 @@ export type Task = {
   comment: string;
 };
 export type Notice = {
+  month?: string;
   key: string;
   kind: string;
   student: number;

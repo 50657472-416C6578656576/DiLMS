@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { ProgressPage, PracticePage } from "./ProgressPage";
 import { Billing } from "./billing";
 import { Notices } from "./Notices";
 import { createRoot } from "react-dom/client";
@@ -347,9 +348,10 @@ function Shell({
   const current =
     page === "library"
       ? "drafts"
-      : page === "student" || (page === "vocabulary" && teacher)
+      : page === "student" ||
+          (["progress", "vocabulary"].includes(page) && teacher)
         ? "students"
-        : page === "homework"
+        : ["homework", "progress", "practice"].includes(page)
           ? "work"
           : page === "lesson"
             ? "calendar"
@@ -424,6 +426,23 @@ function Shell({
           </Suspense>
         </div>
       );
+    if (page === "progress") {
+      const pupil = state.students.find(
+        (s) => !s.archived && String(s.id) === segment,
+      );
+      return pupil ? (
+        <ProgressPage key={route} student={pupil} period={sub} />
+      ) : (
+        <Missing />
+      );
+    }
+    if (
+      page === "practice" &&
+      !teacher &&
+      state.students[0] &&
+      !state.students[0].archived
+    )
+      return <PracticePage student={state.students[0]} />;
     if (page === "billing" && teacher) return <Billing />;
     if (page === "students" && teacher) return <Students />;
     if (page === "vocabulary") {

@@ -39,6 +39,44 @@ class Inbox(TestCase):
     def state(self, client):
         return client.get("/api/state/").json()
 
+    def test_only_the_published_report_generates_a_pupil_notice(self):
+        def notices():
+            return [r for r in self.state(self.pupil)["notices"] if r["kind"] == "report"]
+
+        def update(action, revision):
+            payload = {"revision": revision}
+            if action != "withdraw":
+                payload["draft"] = {
+                    "achievements": f"Report edition {revision}",
+                    "recommendations": "Read every day",
+                    "goals": "One book",
+                }
+            response = post(self.client, f"reports/{self.student.pk}/2030-07/{action}", **payload)
+            self.assertEqual(response.status_code, 200)
+
+        update("save", 0)
+        self.assertEqual(notices(), [])
+        update("publish", 1)
+        notice = notices()[0]
+        self.assertEqual(notice["month"], "2030-07")
+        self.assertNotIn("Report edition", str(notice))
+        self.assertNotIn(notice, self.state(self.other)["notices"])
+        post(self.pupil, "read-notices", keys=[notice["key"]])
+        update("save", 2)
+        self.assertTrue(notices()[0]["read"])
+        update("publish", 3)
+        self.assertFalse(notices()[0]["read"])
+        update("withdraw", 4)
+        self.assertEqual(notices(), [])
+
+    def test_support_never_has_learner_access_even_with_an_overlapping_role(self):
+        SupportAdmin.objects.all().delete()
+        SupportAdmin.objects.create(user=self.student.user)
+        for route in ["reports/{}/2030-07", "progress/{}/2030-07", "independent/{}"]:
+            self.assertEqual(
+                self.pupil.get("/api/" + route.format(self.student.pk) + "/").status_code, 404
+            )
+
     def test_scoped_profile_and_inbox(self):
         for field in ("profession", "preferences", "interests"):
             value = "private-" + field

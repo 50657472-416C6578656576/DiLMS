@@ -1,0 +1,29 @@
+.report-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.report-text {
+  display: grid;
+  gap: 16px;
+  max-width: 72ch;
+}
+.report-text p {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+.report-previous summary {
+  color: var(--pine);
+  cursor: pointer;
+  font-weight: 570;
+  font-size: 14px;
+}
+.report-previous .report-text {
+  margin-top: 12px;
+}
+@media (max-width: 520px) {
+  .report-actions button {
+    width: 100%;
+  }
+}

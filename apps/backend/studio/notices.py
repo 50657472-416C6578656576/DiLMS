@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from .http import check, require
 from .models import ReadNotice
+from .reports_models import MonthlyReport
 
 
 def inbox(state, now, latest_attempts):
@@ -21,6 +22,15 @@ def inbox(state, now, latest_attempts):
         identity = (kind, student, revision, sorted(links.items()))
         key = hashlib.sha256(repr(identity).encode()).hexdigest()
         result.append({"key": key, "kind": kind, "student": student, **links})
+
+    if not teacher:
+        published = (
+            MonthlyReport.objects.filter(student_id__in=active, published_at__isnull=False)
+            .order_by("-published_at")
+            .values_list("student_id", "month", "published_at")
+        )
+        for student, month, at in published:
+            add("report", student, at.isoformat(), month=month)
 
     for lesson in meetings.values():
         start = datetime.fromisoformat(lesson["start"])

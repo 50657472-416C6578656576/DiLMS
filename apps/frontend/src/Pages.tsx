@@ -8,6 +8,7 @@ import {
   BookMarked,
   CalendarDays,
   CalendarPlus,
+  ChartNoAxesCombined,
   Check,
   ChevronRight,
   Clock3,
@@ -45,6 +46,7 @@ import {
 } from "./studio";
 import { Illustration } from "./Illustration";
 import { NewSeries, wasMoved } from "./series";
+import { LearningLinks } from "./ProgressPage";
 import { StudentBilling } from "./billing";
 import { Mistakes } from "./mistakes";
 import { StudentField } from "./StudentField";
@@ -438,6 +440,7 @@ export function Today() {
             <AddLesson />
           </div>
         )}
+        {!teacher && <LearningLinks />}
       </Heading>
       <Hero lesson={upcoming[0]} />
       <div className="ui-split">
@@ -643,6 +646,11 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
             <UserPlus />
             Пригласить
           </button>
+        )}
+        {!student.archived && (
+          <a className="ui-btn ui-soft" href={"#progress/" + student.id}>
+            <ChartNoAxesCombined /> Прогресс
+          </a>
         )}
         <a className="ui-btn ui-soft" href={"#vocabulary/" + student.id}>
           <BookMarked />
@@ -891,6 +899,7 @@ export function Work() {
   return (
     <>
       <Heading title={teacher ? "Проверка" : "Мои работы"}>
+        {!teacher && <LearningLinks />}
         {!teacher && <ShortSession tasks={pending} />}
       </Heading>
       <section className="ui-card">
