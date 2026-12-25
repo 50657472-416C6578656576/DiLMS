@@ -1,20 +1,40 @@
+import json
 import re
+import ssl
 from datetime import timedelta
 from itertools import product
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.contrib.auth.models import User
+from django.core import signing
+from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
 from studio.mcp_access import digest
-from studio.mcp_models import McpConnection, OAuthCode
-from studio.models import Student, Studio, SupportAdmin
+from studio.mcp_models import McpConnection, OAuthCode, OAuthRefreshToken
+from studio.models import OpenAITunnel, Student, Studio, SupportAdmin
 
 ISSUER = "https://testserver"
 RESOURCE = ISSUER + "/mcp"
 CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect"
 LEGACY = "https://chatgpt.com/connector/oauth/ab_C-123"
+CIMD = "https://chatgpt.com/oauth/client.json"
+CIMD_LEGACY = "https://chatgpt.com/oauth/ab_C-123/client.json"
+DOCUMENT = {
+    "client_id": CIMD,
+    "client_name": "ChatGPT",
+    "redirect_uris": [CALLBACK],
+    "token_endpoint_auth_method": "private_key_jwt",
+    "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"],
+    "grant_types": [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    ],
+    "response_types": ["code"],
+}
 SCOPES = "drafts lessons:read answers:read notes:read profile_notes:read"
 # RFC 7636, Appendix B
 VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -24,6 +44,8 @@ CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 @override_settings(ALLOWED_HOSTS=["testserver", "another.test"], ENABLE_HTTPS=False)
 class McpOAuth(TestCase):
     def setUp(self):
+        for url in (CIMD, CIMD_LEGACY):
+            self.addCleanup(cache.delete, "chatgpt-cimd:" + digest(url))
         self.api = Client(enforce_csrf_checks=True)
         self.browser = Client(enforce_csrf_checks=True)
         self.teacher = User.objects.create_user(username="teacher")
@@ -89,6 +111,29 @@ class McpOAuth(TestCase):
             secure=True,
         )
 
+    @override_settings(
+        TUNNEL_ENCRYPTION_KEY="YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=",
+        TUNNEL_WORKER_TOKEN="X" * 64,
+        TUNNEL_RESOURCE_ORIGIN="https://api.openai.com",
+    )
+    def test_tunnel_audience_is_exact_bound_and_revocable(self):
+        tunnel_id = "tunnel_" + "a" * 32
+        alias = "https://api.openai.com/v1/mcp/" + tunnel_id
+        for invalid in (alias, alias + "/", alias + "?test", alias.replace("api.", "other.")):
+            self.assertEqual(self.callback(self.start(resource=invalid))["error"], ["invalid_target"])
+        tunnel = OpenAITunnel.objects.create(name="Test", tunnel_id=tunnel_id, sealed_key="unavailable")
+        for invalid in (alias + "/", alias + "?test", alias.replace("api.", "other."), alias[:-1] + "b"):
+            self.assertEqual(self.callback(self.start(resource=invalid))["error"], ["invalid_target"])
+        code = self.callback(self.finish(self.form(resource=alias, scope="drafts")))["code"][0]
+        self.assertEqual(self.exchange(code).status_code, 400)
+        bearer = self.exchange(code, resource=alias).json()["access_token"]
+        self.assertEqual(self.workspace(bearer).status_code, 200)
+        form = self.form(resource=alias, scope="drafts")
+        tunnel.enabled = False
+        tunnel.save()
+        self.assertEqual(self.finish(form).status_code, 400)
+        self.assertEqual(self.workspace(bearer).status_code, 401)
+
     def test_metadata_and_public_registration(self):
         for suffix in ("", "/mcp"):
             metadata = self.api.get("/.well-known/oauth-protected-resource" + suffix, secure=True).json()
@@ -100,7 +145,9 @@ class McpOAuth(TestCase):
         self.assertTrue(auth["authorization_response_iss_parameter_supported"])
         self.assertEqual(auth["code_challenge_methods_supported"], ["S256"])
         self.assertEqual(auth["token_endpoint_auth_methods_supported"], ["none"])
-        self.assertCountEqual(auth["scopes_supported"], SCOPES.split())
+        self.assertCountEqual(auth["scopes_supported"], [*SCOPES.split(), "offline_access"])
+        self.assertTrue(auth["client_id_metadata_document_supported"])
+        self.assertEqual(auth["grant_types_supported"], ["authorization_code", "refresh_token"])
         for field, url in (
             ("authorization", "authorize"),
             ("registration", "register"),
@@ -111,7 +158,7 @@ class McpOAuth(TestCase):
         self.assertEqual(registration.status_code, 201)
         self.assertNotEqual(registration.json()["client_id"], self.client_id)
         self.assertNotIn("client_secret", registration.json())
-        self.assertEqual(registration.json()["grant_types"], ["authorization_code"])
+        self.assertEqual(registration.json()["grant_types"], ["authorization_code", "refresh_token"])
         for data in (
             {"token_endpoint_auth_method": "client_secret_basic"},
             {"grant_types": ["client_credentials"]},
@@ -152,13 +199,247 @@ class McpOAuth(TestCase):
         client = self.register(redirect_uris=[LEGACY], scope="drafts").json()
         self.assertNotIn("client_secret", client)
         params = {"client_id": client["client_id"], "redirect_uri": LEGACY}
-        self.assertEqual(self.callback(self.start(**params), LEGACY), {"error": ["invalid_scope"]})
         self.assertEqual(self.start(client_id=client["client_id"], scope="drafts").status_code, 400)
         code = self.callback(self.finish(self.form(**params, scope="drafts")), LEGACY)["code"][0]
         result = self.exchange(code, **params)
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["scope"], "drafts")
         self.assertFalse(McpConnection.objects.get().read_lessons)
+        consent = self.form(**params, scope="drafts lessons:read")
+        code = self.callback(self.finish(consent | {"read_lessons": "yes"}), LEGACY)["code"][0]
+        self.assertEqual(self.exchange(code, **params).json()["scope"], "drafts lessons:read")
+        self.assertFalse(
+            McpConnection.objects.get(digest=digest(result.json()["access_token"])).read_lessons
+        )
+
+    def test_existing_dcr_id_can_request_new_rights_only_at_a_fresh_consent(self):
+        previous = signing.dumps(
+            [ISSUER, [CALLBACK], ["drafts"], "legacy"], salt="studio.mcp.oauth.client.v1"
+        )
+        for extra, expected in (({}, "drafts"), ({"read_lessons": "yes"}, "drafts lessons:read")):
+            form = self.form(client_id=previous, scope="drafts lessons:read")
+            code = self.callback(self.finish(form | extra))["code"][0]
+            result = self.exchange(code, client_id=previous)
+            self.assertEqual(result.json()["scope"], expected)
+
+    @patch("studio.mcp_oauth.HTTPSConnection")
+    def test_chatgpt_document_pkce_and_exact_callback_in_both_modes(self, https):
+        response = https.return_value.getresponse.return_value
+        response.status, response.length = 200, None
+        response.headers.get_content_type.return_value = "application/json"
+        response.getheader.return_value = "max-age=300"
+        for client, callback in ((CIMD, CALLBACK), (CIMD_LEGACY, LEGACY)):
+            document = DOCUMENT | {"client_id": client, "redirect_uris": [callback]}
+            response.read.return_value = json.dumps(document).encode()
+            params = {"client_id": client, "redirect_uri": callback}
+            form = self.form(**params, scope="drafts offline_access")
+            https.assert_called_with("chatgpt.com", timeout=3)
+            https.return_value.request.assert_called_with(
+                "GET", urlsplit(client).path, headers={"Accept": "application/json"}
+            )
+            response.read.assert_called_with(16385)
+            code = self.callback(self.finish(form | {"offline_access": "yes"}), callback)["code"][0]
+            self.assertEqual(self.exchange(code, **params, code_verifier="x" * 43).status_code, 400)
+            result = self.exchange(code, **params).json()
+            self.assertEqual(result["scope"], "drafts offline_access")
+            self.assertIn("refresh_token", result)
+
+    @patch("studio.mcp_oauth.HTTPSConnection")
+    def test_untrusted_or_mismatched_cimd_never_initiates_a_network_request(self, https):
+        for client, redirect in (
+            (CIMD + "?x=foo", CALLBACK),
+            ("https://chatgpt.com.example.org/oauth/client.json", CALLBACK),
+            ("http://chatgpt.com/oauth/client.json", CALLBACK),
+            (CIMD, LEGACY),
+            (CIMD_LEGACY, CALLBACK),
+            (CIMD_LEGACY, LEGACY + "z"),
+        ):
+            result = self.start(client_id=client, redirect_uri=redirect)
+            self.assertEqual(result.status_code, 400)
+            self.assertNotIn("Location", result)
+        self.browser.logout()
+        self.assertContains(self.start(client_id=CIMD), "Войдите")
+        https.assert_not_called()
+
+    @patch("studio.mcp_oauth.HTTPSConnection")
+    def test_cimd_fetch_never_redirects_or_accepts_invalid_metadata(self, https):
+        response = https.return_value.getresponse.return_value
+        response.length = None
+        response.headers.get_content_type.return_value = "application/json"
+        response.getheader.return_value = "max-age=300"
+        for status, raw in (
+            (302, json.dumps(DOCUMENT).encode()),
+            (200, b" " * 16385 + json.dumps(DOCUMENT).encode()),
+            (200, b"not-json"),
+            (200, b"[]"),
+            (200, json.dumps(DOCUMENT | {"client_id": CIMD_LEGACY}).encode()),
+            (200, json.dumps(DOCUMENT | {"redirect_uris": [LEGACY]}).encode()),
+            (200, json.dumps(DOCUMENT | {"client_name": ""}).encode()),
+            (
+                200,
+                json.dumps(
+                    DOCUMENT | {"token_endpoint_auth_methods_supported": ["private_key_jwt"]}
+                ).encode(),
+            ),
+        ):
+            response.status, response.read.return_value = status, raw
+            before = https.return_value.request.call_count
+            result = self.start(client_id=CIMD)
+            self.assertEqual(result.status_code, 400)
+            self.assertNotIn("Location", result)
+            self.assertEqual(https.return_value.request.call_count, before + 1)
+
+    @patch("studio.mcp_oauth._fetch_document")
+    def test_cimd_cache_is_bounded_and_only_bridges_temporary_network_errors(self, fetch):
+        fetch.side_effect = [
+            (DOCUMENT, "max-age=60"),
+            TimeoutError(),
+            (DOCUMENT | {"client_id": "wrong"}, ""),
+            TimeoutError(),
+            (DOCUMENT, "no-store"),
+            TimeoutError(),
+        ]
+        with patch("studio.mcp_oauth.time", return_value=0):
+            self.assertEqual(self.start(client_id=CIMD).status_code, 200)
+            self.assertEqual(self.start(client_id=CIMD).status_code, 200)
+            self.assertEqual(fetch.call_count, 1)
+        with patch("studio.mcp_oauth.time", return_value=61):
+            self.assertEqual(self.start(client_id=CIMD).status_code, 200)
+            self.assertEqual(self.start(client_id=CIMD).status_code, 400)
+            self.assertEqual(self.start(client_id=CIMD).status_code, 503)
+            self.assertEqual(self.start(client_id=CIMD).status_code, 200)
+            self.assertEqual(self.start(client_id=CIMD).status_code, 503)
+
+    @patch("studio.mcp_oauth._fetch_document")
+    def test_cimd_cold_start_and_tls_failure_do_not_fall_back_to_unverified_identity(self, fetch):
+        fetch.side_effect = [TimeoutError(), ssl.SSLCertVerificationError()]
+        self.assertEqual(self.start().status_code, 200)
+        self.assertEqual(
+            self.api.get("/.well-known/oauth-authorization-server", secure=True).status_code, 200
+        )
+        fetch.assert_not_called()
+        unavailable = self.start(client_id=CIMD)
+        self.assertEqual(unavailable.status_code, 503)
+        self.assertEqual(unavailable.json(), {"error": "temporarily_unavailable"})
+        self.assertNotIn("Location", unavailable)
+        self.assertEqual(self.start(client_id=CIMD).status_code, 400)
+        self.assertFalse(OAuthCode.objects.exists())
+
+    def offline(self):
+        registration = self.register(grant_types=["authorization_code", "refresh_token"], scope="drafts")
+        self.client_id = registration.json()["client_id"]
+        form = self.form(client_id=self.client_id, scope="drafts lessons:read offline_access")
+        code = self.callback(self.finish(form | {"offline_access": "yes", "read_lessons": "yes"}))[
+            "code"
+        ][0]
+        result = self.exchange(code)
+        self.assertEqual(result.status_code, 200)
+        return result.json()
+
+    def refresh(self, token, **extra):
+        return self.api.post(
+            "/oauth/token",
+            urlencode(
+                {
+                    "grant_type": "refresh_token",
+                    "client_id": self.client_id,
+                    "resource": RESOURCE,
+                    "refresh_token": token,
+                    **extra,
+                }
+            ),
+            content_type="application/x-www-form-urlencoded",
+            secure=True,
+        )
+
+    def workspace(self, bearer):
+        return self.api.post(
+            "/api/mcp/execute/",
+            {"name": "get_workspace", "arguments": {}},
+            content_type="application/json",
+            secure=True,
+            HTTP_AUTHORIZATION="Bearer " + bearer,
+        )
+
+    def test_offline_access_requires_registration_request_and_explicit_consent(self):
+        scope = "drafts offline_access"
+        self.assertEqual(self.callback(self.start(scope=scope)), {"error": ["invalid_scope"]})
+        client = self.register(grant_types=["authorization_code", "refresh_token"]).json()["client_id"]
+        form = self.form(client_id=client, scope="drafts") | {"offline_access": "yes"}
+        self.assertEqual(self.callback(self.finish(form)), {"error": ["invalid_scope"]})
+        code = self.callback(self.finish(self.form(client_id=client, scope=scope)))["code"][0]
+        token = self.exchange(code, client_id=client).json()
+        self.assertEqual(token["scope"], "drafts")
+        self.assertNotIn("refresh_token", token)
+        self.assertGreater(token["expires_in"], 29 * 86400)
+
+    def test_rotation_invalidates_old_access_and_replay_revokes_only_its_family(self):
+        first = self.offline()
+        family = McpConnection.objects.get()
+        self.assertTrue(0 < first["expires_in"] <= 900)
+        self.assertEqual(first["scope"], "drafts lessons:read offline_access")
+        self.assertEqual(OAuthRefreshToken.objects.get().digest, digest(first["refresh_token"]))
+        self.assertTrue(self.workspace(first["access_token"]).json()["read_lessons"])
+        second = self.refresh(first["refresh_token"]).json()
+        self.assertNotEqual(second["refresh_token"], first["refresh_token"])
+        self.assertEqual(self.workspace(first["access_token"]).status_code, 401)
+        self.assertEqual(self.workspace(second["access_token"]).status_code, 200)
+        third = self.refresh(second["refresh_token"]).json()
+        self.assertEqual(McpConnection.objects.get().refresh_expires_at, family.refresh_expires_at)
+        old_client = self.client_id
+        other = self.offline()
+        self.assertEqual(self.refresh(first["refresh_token"], client_id=old_client).status_code, 400)
+        self.assertEqual(self.workspace(third["access_token"]).status_code, 401)
+        self.assertEqual(self.refresh(third["refresh_token"], client_id=old_client).status_code, 400)
+        self.assertEqual(self.workspace(other["access_token"]).status_code, 200)
+        self.assertEqual(OAuthRefreshToken.objects.count(), 1)
+
+    def test_refresh_checks_identity_resource_and_scope_without_upgrading_permissions(self):
+        first = self.offline()
+        for extra in (
+            {"client_id": self.register().json()["client_id"]},
+            {"resource": RESOURCE + "/"},
+            {"scope": "drafts lessons:read notes:read offline_access"},
+            {"client_secret": "invalid"},
+        ):
+            self.assertEqual(self.refresh(first["refresh_token"], **extra).status_code, 400)
+        second = self.refresh(first["refresh_token"], scope="drafts offline_access").json()
+        self.assertFalse(self.workspace(second["access_token"]).json()["read_lessons"])
+        restored = self.refresh(second["refresh_token"], scope=first["scope"])
+        self.assertEqual(restored.json()["error"], "invalid_scope")
+        self.assertEqual(self.refresh(second["refresh_token"]).json()["scope"], "drafts offline_access")
+
+    def test_expired_access_keeps_family_in_the_account_until_manual_revocation(self):
+        first = self.offline()
+        family = McpConnection.objects.get()
+        McpConnection.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.workspace(first["access_token"]).status_code, 401)
+        self.assertEqual(
+            len(self.browser.get("/api/connections/", secure=True).json()["connections"]), 1
+        )
+        second = self.refresh(first["refresh_token"]).json()
+        denied = self.browser.post(
+            "/api/connections/revoke/",
+            {"id": family.pk},
+            content_type="application/json",
+            secure=True,
+            HTTP_ORIGIN=ISSUER,
+            HTTP_X_CSRFTOKEN=self.browser.cookies["csrftoken"].value,
+        )
+        self.assertEqual(denied.status_code, 200)
+        self.assertEqual(self.workspace(second["access_token"]).status_code, 401)
+        self.assertEqual(self.refresh(second["refresh_token"]).status_code, 400)
+        self.assertFalse(OAuthRefreshToken.objects.exists())
+
+    def test_family_expiry_and_role_change_cannot_extend_access(self):
+        first = self.offline()
+        McpConnection.objects.update(refresh_expires_at=timezone.now(), expires_at=timezone.now())
+        self.assertEqual(self.refresh(first["refresh_token"]).status_code, 400)
+        second = self.offline()
+        SupportAdmin.objects.create(user=self.teacher)
+        self.assertEqual(self.workspace(second["access_token"]).status_code, 401)
+        self.assertEqual(self.refresh(second["refresh_token"]).status_code, 400)
+        self.assertFalse(McpConnection.objects.exists())
 
     def test_unknown_clients_and_redirects_never_redirect(self):
         for data in (
@@ -302,9 +583,6 @@ class McpOAuth(TestCase):
             self.assertEqual(connection.read_profile_notes, profile_notes)
 
     def test_profile_and_lesson_notes_require_separate_consent(self):
-        old_scopes = "drafts lessons:read answers:read notes:read"
-        previous = self.register(scope=old_scopes).json()["client_id"]
-        self.assertEqual(self.callback(self.start(client_id=previous)), {"error": ["invalid_scope"]})
         for scope, shown, hidden in (
             ("notes:read", "read_notes", "read_profile_notes"),
             ("profile_notes:read", "read_profile_notes", "read_notes"),
@@ -318,8 +596,6 @@ class McpOAuth(TestCase):
         self.assertFalse(OAuthCode.objects.exists())
 
     def test_requested_scopes_and_lesson_permission_are_upper_bounds(self):
-        narrow = self.register(scope="drafts").json()["client_id"]
-        self.assertEqual(self.callback(self.start(client_id=narrow)), {"error": ["invalid_scope"]})
         self.assertNotContains(self.start(scope="drafts"), 'type="checkbox"')
         for field in ("read_answers", "read_notes", "read_profile_notes"):
             for scope, extra in (

@@ -24,3 +24,4 @@ work/
 
 # Machine-specific MCP paths and local configuration
 .codex/config.toml
+.tunnels.lock

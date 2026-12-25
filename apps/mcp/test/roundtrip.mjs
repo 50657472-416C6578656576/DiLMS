@@ -5,6 +5,7 @@ import {
   discoverOAuthServerInfo,
   exchangeAuthorization,
   extractWWWAuthenticateParams,
+  refreshAuthorization,
   registerClient,
   startAuthorization,
 } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -87,17 +88,20 @@ async function browser(path, data) {
 await browser("/api/state/");
 await browser("/api/login/", { username: "teacher", password: secret });
 const redirectUrl = "https://chatgpt.com/connector_platform_oauth_redirect";
+// The MCP SDK reuses the original public client for incremental consent.
+// Register only for the initial challenge, not the later read permissions.
+const clientInformation = await registerClient(issuer, {
+  metadata,
+  clientMetadata: {
+    redirect_uris: [redirectUrl],
+    token_endpoint_auth_method: "none",
+    grant_types: ["authorization_code", "refresh_token"],
+  },
+  scope: initialScope,
+  fetchFn: localFetch,
+});
+assert.ok(clientInformation.client_id);
 async function authorize(scope, permissions = {}) {
-  const clientInformation = await registerClient(issuer, {
-    metadata,
-    clientMetadata: {
-      redirect_uris: [redirectUrl],
-      token_endpoint_auth_method: "none",
-    },
-    scope,
-    fetchFn: localFetch,
-  });
-  assert.ok(clientInformation.client_id);
   const { authorizationUrl, codeVerifier } = await startAuthorization(issuer, {
     metadata,
     clientInformation,
@@ -108,6 +112,8 @@ async function authorize(scope, permissions = {}) {
   });
   const html = await (await browser(authorizationUrl)).text();
   if (scope === "drafts") assert.doesNotMatch(html, /type="checkbox"/);
+  for (const field of Object.keys(permissions))
+    assert.ok(html.includes(`name="${field}"`));
   const consent = html.match(/name="consent" value="([^"]+)"/)[1];
   const redirect = await browser(
     metadata.authorization_endpoint,
@@ -133,7 +139,21 @@ async function authorize(scope, permissions = {}) {
     fetchFn: localFetch,
   });
   assert.equal(token.scope, scope);
-  return "Bearer " + token.access_token;
+  assert.equal(!!token.refresh_token, !!permissions.offline_access);
+  if (!token.refresh_token) return "Bearer " + token.access_token;
+  const renewed = await refreshAuthorization(issuer, {
+    metadata,
+    clientInformation,
+    refreshToken: token.refresh_token,
+    resource,
+    fetchFn: localFetch,
+  });
+  assert.ok(
+    renewed.refresh_token && renewed.refresh_token !== token.refresh_token,
+  );
+  assert.ok(renewed.access_token !== token.access_token);
+  assert.equal(renewed.scope, scope);
+  return "Bearer " + renewed.access_token;
 }
 
 const basic = await authorize(initialScope);
@@ -150,10 +170,44 @@ assertChallenge(
   "drafts lessons:read answers:read",
   "insufficient_scope",
 );
-const authorization = await authorize("drafts lessons:read answers:read", {
-  read_lessons: "yes",
-  read_answers: "yes",
+const targetedPack = {
+  request_id: "roundtrip-test-1",
+  mode: "lesson",
+  title: "At the café",
+  lesson_id: 1,
+  blocks: [
+    { kind: "text", prompt: "Order politely." },
+    { kind: "gap", prompt: "Could I ___ a tea?", accepted: ["have"] },
+  ],
+};
+const deniedDraft = await raw(basic, "create_draft", targetedPack, {
+  "openai/locale": "ru",
 });
+assert.equal(deniedDraft.status, 200);
+assertToolChallenge(
+  (await deniedDraft.json()).result,
+  "drafts lessons:read",
+  "insufficient_scope",
+);
+assert.equal(
+  (await (await raw(basic, "list_drafts", {})).json()).result.structuredContent
+    .drafts.length,
+  0,
+);
+const authorization = await authorize(
+  extractWWWAuthenticateParams(deniedAnswers).scope,
+  {
+    read_lessons: "yes",
+    read_answers: "yes",
+  },
+);
+// A new grant must never expand an already-issued token.
+assertChallenge(
+  await raw(basic, "get_submitted_answers"),
+  403,
+  "drafts lessons:read answers:read",
+  "insufficient_scope",
+);
 const transport = new StreamableHTTPClientTransport(new URL(resource), {
   requestInit: { headers: { Authorization: authorization } },
 });
@@ -180,13 +234,15 @@ function assertOAuthFields(
 }
 function assertToolChallenge(result, scope, error, expectedUrl) {
   assert.ok(result.isError);
+  assert.equal(result.structuredContent, undefined);
   const [header] = result._meta["mcp/www_authenticate"];
+  assert.match(header, /error_description="[^"]+"/);
   const response = new Response(null, {
     headers: { "WWW-Authenticate": header },
   });
   assertOAuthFields(response, scope, error, expectedUrl);
 }
-async function raw(bearer, name, args = { lesson_id: 1 }) {
+async function raw(bearer, name, args = { lesson_id: 1 }, _meta) {
   return localFetch(resource, {
     method: "POST",
     headers: {
@@ -198,7 +254,7 @@ async function raw(bearer, name, args = { lesson_id: 1 }) {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name, arguments: args },
+      params: { name, arguments: args, _meta },
     }),
   });
 }
@@ -224,17 +280,9 @@ try {
     "drafts lessons:read profile_notes:read",
     "insufficient_scope",
   );
-  const pack = {
-    request_id: "roundtrip-test-1",
-    mode: "lesson",
-    title: "At the café",
-    blocks: [
-      { kind: "text", prompt: "Order politely." },
-      { kind: "gap", prompt: "Could I ___ a tea?", accepted: ["have"] },
-    ],
-  };
-  const first = await invoke("create_draft", pack);
-  assert.equal(first.id, (await invoke("create_draft", pack)).id);
+  const first = await invoke("create_draft", targetedPack);
+  assert.equal(first.lesson_id, 1);
+  assert.equal(first.id, (await invoke("create_draft", targetedPack)).id);
   assert.equal((await invoke("get_draft", { id: first.id })).blocks.length, 2);
   assert.equal((await invoke("list_drafts")).drafts.length, 1);
   const grants = await (await browser("/api/connections/")).json();
@@ -252,8 +300,46 @@ try {
     "drafts lessons:read answers:read",
     "invalid_token",
   );
+  const reconnect = await raw(
+    authorization,
+    "get_workspace",
+    {},
+    { "openai/locale": "ru" },
+  );
+  assert.equal(reconnect.status, 200);
+  assertToolChallenge(
+    (await reconnect.json()).result,
+    "drafts",
+    "invalid_token",
+  );
 } finally {
   await client.close();
+}
+await browser("/api/logout/", {});
+await browser("/api/state/");
+await browser("/api/login/", { username: "admin", password: secret });
+const adminToken = await authorize(initialScope + " offline_access", {
+  offline_access: "yes",
+});
+const admin = new Client({ name: "dilms-http-admin", version: "1.0" });
+await admin.connect(
+  new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { Authorization: adminToken } },
+  }),
+);
+try {
+  const { tools } = await admin.listTools();
+  assert.equal(tools.length, 4);
+  const create = tools.find((tool) => tool.name === "create_draft");
+  assert.ok(!("lesson_id" in create.inputSchema.properties));
+  const denied = await admin.callTool({
+    name: "create_draft",
+    arguments: targetedPack,
+  });
+  assert.equal(denied.isError, true);
+  assert.equal(denied._meta?.["mcp/www_authenticate"], undefined);
+} finally {
+  await admin.close();
 }
 
 // Check the MCP error envelope as well as the HTTP preflight. A grant can be

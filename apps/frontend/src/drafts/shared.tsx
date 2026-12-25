@@ -52,7 +52,14 @@ export function useResource<T>(path: string) {
       sequence.current++;
     };
   }, [reload]);
-  return { data, error, loading, reload };
+  // A mutation can return a newer snapshot than an outstanding GET.
+  function replace(result: T) {
+    sequence.current++;
+    setData(result);
+    setError("");
+    setLoading(false);
+  }
+  return { data, error, loading, reload, replace };
 }
 
 export function Refresh({

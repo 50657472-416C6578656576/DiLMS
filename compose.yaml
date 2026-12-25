@@ -46,6 +46,9 @@ services:
     environment:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
       SETUP_TOKEN: ${SETUP_TOKEN:-}
+      TUNNEL_ENCRYPTION_KEY: ${TUNNEL_ENCRYPTION_KEY:-}
+      TUNNEL_WORKER_TOKEN: ${TUNNEL_WORKER_TOKEN:-}
+      TUNNEL_RESOURCE_ORIGIN: ${TUNNEL_RESOURCE_ORIGIN:-https://api.openai.com}
       DEBUG: "0"
       ALLOWED_HOSTS: "${SITE_HOST:?Set SITE_HOST},localhost,127.0.0.1"
       CSRF_TRUSTED_ORIGINS: "https://${SITE_HOST}:${HTTPS_PORT:-443}"
@@ -95,6 +98,34 @@ services:
       start_period: 12s
       timeout: 5s
       retries: 5
+
+  tunnels:
+    <<: *service
+    profiles: [tunnels]
+    build:
+      context: .
+      dockerfile: infra/tunnel.Dockerfile
+    environment:
+      TUNNEL_ENCRYPTION_KEY: ${TUNNEL_ENCRYPTION_KEY:-}
+      TUNNEL_WORKER_TOKEN: ${TUNNEL_WORKER_TOKEN:-}
+      PUBLIC_ORIGIN: "https://${SITE_HOST}:${HTTPS_PORT:-443}"
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=24m,mode=1777
+    mem_limit: 256m
+    pids_limit: 128
+    networks: [proxy]
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/last-sync').st_mtime < 30"]
+      start_period: 20s
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
   web:
     <<: *service

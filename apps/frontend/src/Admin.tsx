@@ -16,6 +16,7 @@ import {
 import { api } from "./api";
 import { ChangePassword } from "./ChangePassword";
 import { Panda } from "./Panda";
+import { Tunnels } from "./Tunnels";
 import {
   Brand,
   FormActions,
@@ -321,6 +322,7 @@ export function AdminPanel({
               {data ? (
                 <>
                   <Overview data={data} />
+                  {state.me.admin && <Tunnels notify={notify} />}
                   <section className="ui-card admin-accounts">
                     <h2>Учётные записи</h2>
                     {data.accounts.length === 0 ? (

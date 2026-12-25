@@ -74,3 +74,9 @@ if os.getenv("REDIS_URL"):
     }
 else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+
+# Optional, independent of SECRET_KEY. Keep these out of the database and application logs.
+TUNNEL_ENCRYPTION_KEY = os.getenv("TUNNEL_ENCRYPTION_KEY", "")
+TUNNEL_WORKER_TOKEN = os.getenv("TUNNEL_WORKER_TOKEN", "")
+# Exact connector-facing origin for resource indicators, never an outbound proxy target.
+TUNNEL_RESOURCE_ORIGIN = os.getenv("TUNNEL_RESOURCE_ORIGIN", "https://api.openai.com")

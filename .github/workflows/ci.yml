@@ -50,6 +50,7 @@ jobs:
           source .venv/bin/activate
           ruff check apps/backend
           ruff format --check apps/backend
+          python -m unittest discover -s infra -p test_tunnel_worker.py
           cd apps/backend
           python manage.py check
           python manage.py makemigrations --check --dry-run
@@ -73,6 +74,7 @@ jobs:
         run: |
           source .venv/bin/activate
           playwright install --with-deps chromium --only-shell
+          python apps/frontend/test_tunnels.py
           DILMS_SCREENSHOTS=1 ./infra/test-browser.sh
       - name: Save screenshots from the test studio
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -97,6 +99,7 @@ jobs:
       - name: Check HTTP-01 bootstrap before TLS issuance
         run: |
           ./infra/init-env.sh localhost 8443
+          ./infra/enable-tunnels.sh
           mkdir -p "$RUNNER_TEMP/dilms-acme/.well-known/acme-challenge" "$RUNNER_TEMP/dilms-tls/live/dilms"
           echo first-issuance > "$RUNNER_TEMP/dilms-acme/.well-known/acme-challenge/probe"
           docker compose config --quiet
@@ -115,6 +118,10 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
             -addext 'subjectAltName=DNS:localhost' -keyout "$cert/privkey.pem" -out "$cert/fullchain.pem"
           docker compose up -d --wait --wait-timeout 150 --force-recreate web
+          docker compose up -d --wait --wait-timeout 90 tunnels
+          docker compose exec -T tunnels tunnel-client --version | grep -F '0.0.23'
+          test "$(curl -4sS --cacert "$cert/fullchain.pem" -o /dev/null -w '%{http_code}' https://localhost:8443/internal/tunnels/)" = 404
+          test "$(curl -4sS --cacert "$cert/fullchain.pem" -o /dev/null -w '%{http_code}' https://localhost:8443/api/admin/tunnels/)" = 401
           curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/ | grep -F 'id="root"'
           curl -4fsS --cacert "$cert/fullchain.pem" https://localhost:8443/api/health/ | \
             python3 -c 'import json, sys; assert json.load(sys.stdin) == {"ok": True}'

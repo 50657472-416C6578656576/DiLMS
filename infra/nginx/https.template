@@ -1,3 +1,22 @@
+# Only fixed route names, whitelisted verbs and status. Never log query strings, paths or client data.
+map $uri $oauth_route {
+    default "";
+    /.well-known/oauth-protected-resource resource;
+    /.well-known/oauth-protected-resource/mcp resource-mcp;
+    /.well-known/oauth-authorization-server metadata;
+    /oauth/register registration;
+    /oauth/authorize authorization;
+    /oauth/token token;
+    /mcp mcp;
+    /mcp/ mcp;
+}
+map $request_method $oauth_verb {
+    default other;
+    GET GET;
+    POST POST;
+    HEAD HEAD;
+}
+log_format oauth_tracking 'oauth route=$oauth_route method=$oauth_verb status=$status';
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
@@ -31,6 +50,7 @@ server {
     location / { try_files $uri /index.html; }
     location /assets/ { try_files $uri =404; expires 30d; }
     location = /index.html { expires -1; }
+    location ^~ /internal/ { return 404; }
     location = /api/mcp/execute/ { return 404; }
     location ~ ^/mcp/?$ {
         resolver 127.0.0.11 valid=10s ipv6=off;
@@ -42,11 +62,11 @@ server {
         proxy_set_header Connection "";
         proxy_buffering off;
         client_max_body_size 300k;
-        access_log off;
+        access_log /dev/stdout oauth_tracking if=$oauth_route;
     }
     location ~ ^/(api|ws|oauth|\.well-known)/ {
         # OAuth request parameters must not be written to nginx request logs.
-        access_log off;
+        access_log /dev/stdout oauth_tracking if=$oauth_route;
         # Resolve the current container on each DNS cache miss after an independent update.
         resolver 127.0.0.11 valid=10s ipv6=off;
         set $app backend:8000;

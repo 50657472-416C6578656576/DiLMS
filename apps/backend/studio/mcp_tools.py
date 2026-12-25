@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from . import drafts
 from .http import Invalid, check, number, require
-from .mcp_access import digest, origin
+from .mcp_access import digest, origin, valid_resource
 from .mcp_models import McpConnection
 from .models import Attempt, Block, Lesson
 
@@ -147,6 +147,7 @@ def read_materials(tool, data, grant):
 
 def dispatch(grant, tool, data, base):
     role = drafts.role_for(grant.user)
+    require(not grant.oauth_role or grant.oauth_role == role, "Подключите DiLMS заново.", 401)
     read = role == "teacher" and grant.read_lessons
     if tool == "get_workspace":
         check(not data)
@@ -210,11 +211,12 @@ def execute(request):
                     digest=digest(raw[7:]),
                     expires_at__gt=timezone.now(),
                     user__is_active=True,
-                    resource=base + "/mcp",
                 )
                 .first()
             )
-            require(grant, "Подключение истекло или отозвано.", 401)
+            require(
+                grant and valid_resource(base, grant.resource), "Подключение истекло или отозвано.", 401
+            )
             if call["name"] == "create_draft":
                 key = f"drafts:{grant.user_id}"
                 require(cache.add(key, 1, 60) or cache.incr(key) <= 30, "Слишком много подборок.", 429)

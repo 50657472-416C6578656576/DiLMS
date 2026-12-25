@@ -30,3 +30,4 @@
 !apps/mcp/
 !apps/mcp/package*.json
 !apps/mcp/*.mjs
+!infra/tunnel_worker.py

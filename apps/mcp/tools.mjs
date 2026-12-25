@@ -70,7 +70,7 @@ export const tools = {
       lesson_id: id
         .optional()
         .describe(
-          "Optional, only when granted lesson read access. Do not guess.",
+          "Optional. Linking a draft to a lesson also requires lessons:read. Do not guess an ID.",
         ),
       due: z.iso
         .date()
@@ -160,3 +160,13 @@ export const catalog = Object.entries(tools).map(([name, spec]) => {
     _meta: { securitySchemes },
   };
 });
+
+// The administrator cannot acquire lesson access, even by consenting again.
+export const adminCatalog = catalog
+  .filter((tool) => requiredScopes(tool.name).length === 1)
+  .map((tool) => {
+    if (tool.name !== "create_draft") return tool;
+    const inputSchema = structuredClone(tool.inputSchema);
+    delete inputSchema.properties.lesson_id;
+    return { ...tool, inputSchema };
+  });

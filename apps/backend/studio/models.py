@@ -11,6 +11,7 @@ __all__ = [
     "Block",
     "Lesson",
     "Material",
+    "OpenAITunnel",
     "Plan",
     "Snapshot",
     "Student",
@@ -199,3 +200,14 @@ class TeachingDraft(models.Model):
                 fields=["author", "request_id"], name="unique_teaching_draft_request"
             )
         ]
+
+
+class OpenAITunnel(models.Model):
+    """Desired state. The supervisor reports liveness separately for each revision."""
+
+    name = models.CharField(max_length=60)
+    tunnel_id = models.CharField(unique=True, max_length=44)
+    sealed_key = models.TextField()
+    enabled = models.BooleanField(default=True)
+    revision = models.UUIDField(default=uuid.uuid4, editable=False)
+    last_seen = models.DateTimeField(null=True)

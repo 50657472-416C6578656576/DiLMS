@@ -6,14 +6,18 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .http import check, endpoint, number, require, string
 from .mcp_models import McpConnection
+from .tunnels import enabled_resource
 
 EXTRA_READ_FLAGS = ("read_answers", "read_notes", "read_profile_notes")
 READ_FLAGS = ("read_lessons", *EXTRA_READ_FLAGS)
+CONNECTION_LIFETIME = timedelta(days=30)
+OAUTH_ACCESS_LIFETIME = timedelta(minutes=15)
 
 
 def origin(request):
@@ -23,8 +27,19 @@ def origin(request):
     return f"{request.scheme}://{request.get_host()}"
 
 
+def valid_resource(issuer, resource):
+    return resource == issuer + "/mcp" or enabled_resource(resource)
+
+
 def digest(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def live_connections(user):
+    now = timezone.now()
+    return McpConnection.objects.filter(user=user).filter(
+        Q(refresh_expires_at__gt=now) | Q(refresh_expires_at=None, expires_at__gt=now)
+    )
 
 
 def issue_connection(
@@ -37,6 +52,7 @@ def issue_connection(
     read_answers=False,
     read_notes=False,
     read_profile_notes=False,
+    offline_access=False,
 ):
     from .drafts import role_for
 
@@ -45,10 +61,14 @@ def issue_connection(
     check(all(type(flag) is bool for flag in (read_lessons, *additional)))
     require(user.is_active and (not read_lessons or role == "teacher"))
     require(read_lessons or not any(additional), "Сначала разрешите чтение уроков.")
-    check(resource.endswith("/mcp"))
+    require(not offline_access or client_id)
+    check(resource.endswith("/mcp") or (client_id and enabled_resource(resource)))
     # Serialize grant creation per account, including concurrent OAuth exchanges.
     User.objects.select_for_update().get(pk=user.pk)
-    McpConnection.objects.filter(user=user, expires_at__lte=timezone.now()).delete()
+    now = timezone.now()
+    McpConnection.objects.filter(user=user).filter(
+        Q(refresh_expires_at__lte=now) | Q(refresh_expires_at=None, expires_at__lte=now)
+    ).delete()
     check(McpConnection.objects.filter(user=user).count() < 25, "Отзовите неиспользуемое подключение.")
     token = "dilms_" + secrets.token_urlsafe(36)
     item = McpConnection.objects.create(
@@ -61,7 +81,9 @@ def issue_connection(
         read_notes=read_notes,
         read_profile_notes=read_profile_notes,
         client_id=client_id,
-        expires_at=timezone.now() + timedelta(days=30),
+        oauth_role=role if client_id else "",
+        expires_at=now + (OAUTH_ACCESS_LIFETIME if offline_access else CONNECTION_LIFETIME),
+        refresh_expires_at=now + CONNECTION_LIFETIME if offline_access else None,
     )
     return item, token
 
@@ -71,7 +93,7 @@ def connections(request):
     from .drafts import role_for
 
     role = role_for(request.user)
-    rows = McpConnection.objects.filter(user=request.user, expires_at__gt=timezone.now())
+    rows = live_connections(request.user)
     return {
         "connections": [
             {
@@ -79,7 +101,7 @@ def connections(request):
                 "name": row.name,
                 "kind": "oauth" if row.client_id else "local",
                 "created_at": row.created_at,
-                "expires_at": row.expires_at,
+                "expires_at": row.refresh_expires_at or row.expires_at,
                 **{field: getattr(row, field) for field in READ_FLAGS},
                 "editable": role == "teacher" and not row.client_id,
             }
@@ -119,7 +141,9 @@ def change_connection(request, action, data):
         row.save(update_fields=fields)
         return {"ok": True}
     if action == "revoke":
-        row = get_object_or_404(McpConnection, user=request.user, pk=number(data["id"]))
+        row = get_object_or_404(
+            McpConnection.objects.select_for_update(), user=request.user, pk=number(data["id"])
+        )
         row.delete()
         return {"ok": True}
     check(action == "create" and set(data) <= {"name", *READ_FLAGS})

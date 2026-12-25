@@ -253,7 +253,9 @@ function OAuthRegistration({ scope }: { scope: string }) {
   });
   return (
     <details className="draft-oauth-registration">
-      <summary>Получить Client ID вручную, если DCR недоступен</summary>
+      <summary>
+        Получить Client ID вручную, если автоматическая регистрация недоступна
+      </summary>
       <div className="draft-oauth-grid">
         <div>
           <p>
@@ -341,11 +343,13 @@ function OAuthSettings({ teacher }: { teacher: boolean }) {
   return (
     <>
       <p className="draft-advice">
-        Если ChatGPT не может связаться с сервером, ручные настройки не помогут.
-        Сначала проверьте доступность адреса MCP из интернета по HTTPS.
+        Для прямого подключения проверьте адрес MCP по HTTPS, для туннеля — его
+        статус и привязку к рабочему пространству. В обоих случаях ChatGPT
+        должен иметь доступ к серверу OAuth.
       </p>
       <p className="ui-sub">
-        В ChatGPT откройте «Расширенные настройки OAuth». Заполните{" "}
+        Сначала попробуйте автоматическую настройку OAuth в ChatGPT (CIMD). Если
+        она недоступна, откройте «Расширенные настройки OAuth». Заполните{" "}
         <strong>Registration URL</strong>, чтобы стал доступен вариант{" "}
         <strong>Dynamic Client Registration (DCR)</strong>. Выберите его и
         заполните остальные поля.
@@ -420,12 +424,11 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
   return (
     <div className="draft-pair">
       <div className="ui-form">
-        <h3>Перед подключением</h3>
+        <h3>Прямое подключение по URL</h3>
         {showAddress ? (
           <>
             <p className="ui-sub">
-              Скопируйте адрес для ChatGPT. Сервер должен быть доступен из
-              интернета по HTTPS.
+              Скопируйте адрес, если ChatGPT может открыть его по HTTPS.
             </p>
             <ServerAddress />
           </>
@@ -435,9 +438,28 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
             публичному адресу HTTPS. Здесь появится адрес для ChatGPT.
           </p>
         )}
+        <div>
+          <h3>Через туннель OpenAI</h3>
+          <p className="ui-sub">
+            {teacher ? (
+              "Уточните у администратора студии, какой туннель доступен в вашем рабочем пространстве ChatGPT."
+            ) : (
+              <>
+                Настройте туннель в{" "}
+                <a className="ui-link" href="#today">
+                  технической панели
+                </a>{" "}
+                и передайте преподавателю только Tunnel ID.
+              </>
+            )}{" "}
+            Для выбора туннеля нужны права Tunnels Read и Use. Ключ в ChatGPT
+            вводить не нужно.
+          </p>
+        </div>
         <p className="ui-sub">
-          Нет доступа к плагинам или публичного адреса? Скопируйте промпт выше,
-          отправьте его в чат и импортируйте ответ в формате JSON.
+          Доступность и стоимость зависят от условий OpenAI. Без подключения
+          скопируйте промпт выше, вставьте ответ в поле «JSON из чата» и нажмите
+          «Создать черновик».
         </p>
         <a
           className="ui-link"
@@ -464,8 +486,13 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
             <strong>Добавить пользовательский сервер MCP</strong>.
           </li>
           <li>
-            Введите имя <strong>DiLMS</strong>, вставьте адрес MCP и выберите{" "}
-            <strong>OAuth</strong>.
+            Введите имя <strong>DiLMS</strong>. В разделе{" "}
+            <strong>Connection</strong> укажите URL сервера или выберите{" "}
+            <strong>Tunnel</strong> и найдите туннель в списке либо вставьте его
+            ID.
+          </li>
+          <li>
+            Выберите <strong>OAuth</strong> для доступа к DiLMS.
             {showAddress && (
               <>
                 {" "}
@@ -486,10 +513,17 @@ function ChatGPTSetup({ teacher }: { teacher: boolean }) {
             нажмите <strong>«Создать в виде плагина»</strong>.
           </li>
           <li>
-            В созданном плагине нажмите <strong>«Подключить»</strong>. Когда
-            откроется DiLMS, проверьте аккаунт и подтвердите разрешения.
-            Вернитесь в студию и проверьте, что ChatGPT появился в списке
-            «Активные подключения» ниже.
+            Установите плагин и нажмите <strong>«Подключить»</strong>. В DiLMS
+            проверьте аккаунт и подтвердите нужные разрешения. Туннель не меняет
+            права вашей роли.
+            {teacher
+              ? " Чтение уроков, ответов и заметок разрешается отдельно."
+              : " Администратору доступны только его черновики."}
+          </li>
+          <li>
+            Проверьте раздел «Активные подключения» ниже. Доступ действует до 30
+            дней. Если вы разрешили <code>offline_access</code>, ChatGPT сможет
+            автоматически обновлять токен в течение этого срока.
           </li>
           <li>
             В новом чате введите <strong>@</strong>, выберите{" "}
@@ -534,7 +568,8 @@ function LocalSetup({
           <h3>Настройки клиента</h3>
           <p className="ui-sub">
             В настройках Codex или другого MCP-клиента укажите адрес и добавьте
-            ключ как Bearer-токен. Не отправляйте ключ в чат.
+            ключ как Bearer-токен. Этот ключ подходит только для вашего клиента.
+            Не используйте его для туннеля и не отправляйте в чат.
           </p>
           <ServerAddress />
         </div>
