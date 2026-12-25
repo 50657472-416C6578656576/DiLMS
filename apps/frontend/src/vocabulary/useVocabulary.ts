@@ -39,7 +39,8 @@ export type Draft = Pick<
   aliases?: string[];
 };
 export type Action = "edit" | "examples" | "definition" | "remove";
-type WriteAction = Action | "add" | "ask" | "resolve" | "withdraw" | "train";
+type WriteAction =
+  Action | "add" | "ask" | "resolve" | "withdraw" | "train" | "restore";
 export type WordStat = {
   id: number;
   choices: number;
@@ -127,7 +128,7 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
     try {
       const result = await api<
         | TrainingResult
-        | { entry: Entry }
+        | { entry: Entry; stat?: WordStat | null }
         | { request: PhraseRequest }
         | { ok: true }
       >(path + "/" + action, body);
@@ -158,6 +159,7 @@ export function useVocabulary(studentId: number, inLesson: boolean) {
         void reload();
       } else if (action === "remove" && "id" in body) {
         setEntries((items) => items?.filter((item) => item.id !== body.id));
+        setStats((items) => items.filter((item) => item.id !== body.id));
       }
       if ((action === "resolve" || action === "withdraw") && "id" in body)
         setRequests((items) => items?.filter((item) => item.id !== body.id));

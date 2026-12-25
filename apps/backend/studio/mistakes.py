@@ -3,7 +3,7 @@
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from django.db.models import F, Max, Q
+from django.db.models import F, Max, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.urls import path
 
@@ -116,6 +116,19 @@ def _key(question):
     return adaptive.question_key(question.prompt, question.kind, question.choices)
 
 
+def _warmup_versions(entry):
+    # Only the current block can resolve the mistake. Previous checks still count
+    # in the journal and when ruling out questions the pupil has already seen.
+    for review in entry.warmups.all():
+        block = review.block
+        if block.archived:
+            continue
+        for old in block.prior_versions.all():
+            if old.archived and old.material_id == block.material_id:
+                yield old
+        yield block
+
+
 def _used(entry):
     source = entry.source
     prompts = set()
@@ -124,9 +137,8 @@ def _used(entry):
         branch = getattr(source, "adaptation", None)
         if branch:
             prompts.update(_key(step) for step in branch.steps)
-    for review in entry.warmups.all():
-        block = review.block
-        if not block.archived and (block.visible or block.attempts.all()):
+    for block in _warmup_versions(entry):
+        if block.visible or block.attempts.all():
             prompts.add(_key(block))
     return prompts
 
@@ -185,22 +197,25 @@ def _detail(entry):
         if branch
         else [],
         "warmups": [
-            {
-                "id": review.block_id,
-                "prompt": review.block.prompt,
-                "attempts": _history(review.block, False),
-            }
-            for review in entry.warmups.all()
-            if not review.block.archived
+            {"id": block.pk, "prompt": block.prompt, "attempts": _history(block, False)}
+            for block in _warmup_versions(entry)
         ],
     }
+
+
+def _warmups():
+    previous = Block.objects.filter(archived=True).order_by("pk").prefetch_related("attempts")
+    reviews = MistakeWarmup.objects.select_related("block").prefetch_related(
+        "block__attempts", Prefetch("block__prior_versions", queryset=previous)
+    )
+    return Prefetch("warmups", queryset=reviews)
 
 
 def _entries(student):
     return (
         Mistake.objects.filter(student=student)
         .select_related("material", "source__adaptation")
-        .prefetch_related("material__meetings", "warmups__block__attempts")
+        .prefetch_related("material__meetings", _warmups())
     )
 
 
@@ -316,7 +331,11 @@ def warmup(request, student_id, data):
     check(data.keys() == LESSON_FIELDS | {"id", "revision", "source", "confirmed"})
     target = lesson.material
     entry = get_object_or_404(
-        Mistake.objects.select_for_update(), student_id=student_id, pk=number(data["id"])
+        Mistake.objects.select_for_update().prefetch_related(
+            _warmups(), "warmups__block__material__meetings"
+        ),
+        student_id=student_id,
+        pk=number(data["id"]),
     )
     check_revision(data, entry.revision)
     require(

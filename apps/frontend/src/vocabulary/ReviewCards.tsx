@@ -19,6 +19,7 @@ type Props = {
   all: Entry[];
   teacher: boolean;
   archived: boolean;
+  quick: boolean;
   busy: boolean;
   train: ReturnType<typeof useVocabulary>["train"];
 };
@@ -57,21 +58,30 @@ export default function ReviewCards({
   all,
   teacher,
   archived,
+  quick,
   busy,
   train,
 }: Props) {
   const { state } = useStudio();
   const index = useMemo(() => makeIndex(all), [all]);
   const { available, fresh, due, later, queue } = practicePool(index, entries);
-  const [dialog, open] = useState<"scheduled" | "free">();
+  const [dialog, open] = useState<"scheduled" | "free" | undefined>(
+    quick && available.length
+      ? queue.length
+        ? "scheduled"
+        : "free"
+      : undefined,
+  );
   const [settings, configure] = useState<Settings>({
     format: "mixed",
     direction: "en",
-    limit: 10,
+    limit: quick ? 5 : 10,
   });
-  const [questions, start] = useState<Question[]>();
   const scheduled = !teacher && dialog === "scheduled";
   const source = scheduled ? queue : available;
+  const [questions, start] = useState<Question[] | undefined>(() =>
+    dialog ? buildDeck(index, source, settings, scheduled) : undefined,
+  );
   const { format, direction, limit } = settings;
   const fixed = format === "definition" || format === "context";
   const count =
@@ -85,6 +95,13 @@ export default function ReviewCards({
     open(undefined);
   }
   if (!dialog && !available.length) {
+    if (quick)
+      return (
+        <p role="status" className="voc-review ui-sub">
+          Для быстрого повтора пока нет подходящих слов. Добавьте перевод,
+          определение или пример со словом.
+        </p>
+      );
     return entries.length && !archived ? (
       <p className="voc-review ui-sub">
         Для тренировки добавьте перевод, определение или пример со словом.

@@ -43,6 +43,8 @@ export type Student = {
 };
 export type Plan = { student: number; month: string; goal: string };
 export type Lesson = {
+  planned_minutes?: number;
+  unestimated?: number;
   series?: string | null;
   changes?: Record<string, unknown>[];
   time_difference?: number;
@@ -60,6 +62,7 @@ export type Lesson = {
   blocks: number;
 };
 export type Task = {
+  previous_ids?: number[];
   priority: boolean;
   skill: string;
   reinforcing: boolean;
@@ -86,6 +89,7 @@ export type Notice = {
   balance?: number;
 };
 export type State = {
+  can_review_words?: boolean;
   notices?: Notice[];
   billing_reminders?: { student: number; balance: number }[];
   created_id?: number;
@@ -123,6 +127,8 @@ export type Kind =
   | "fix"
   | "voice";
 export type Attempt = {
+  score?: number | null;
+  is_test?: boolean;
   skill?: string;
   audio?: string;
   id: number;
@@ -133,7 +139,19 @@ export type Attempt = {
   created: string;
   homework: boolean;
 };
+export type HistoricalBlock = Omit<
+  Block,
+  | "history"
+  | "has_hint"
+  | "file"
+  | "filename"
+  | "url"
+  | "version"
+  | "review"
+  | "accepted"
+>;
 export type Block = {
+  history?: HistoricalBlock[];
   priority?: boolean;
   skill?: string;
   adaptive?: import("./adaptive/types").AdaptiveRow | null;

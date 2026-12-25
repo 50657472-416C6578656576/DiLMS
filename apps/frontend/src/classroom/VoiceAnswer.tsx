@@ -79,7 +79,9 @@ function Preview({ audio }: { audio: Blob }) {
 export function VoiceAnswer({
   block,
   command,
+  recoverAudio,
 }: {
+  recoverAudio: (audio: Blob) => void;
   block: Block;
   command: Command;
 }) {
@@ -88,6 +90,7 @@ export function VoiceAnswer({
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(0);
   const operation = useRef<AbortController | null>(null);
+  const interrupted = useRef<AbortController | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const hint = useOperation();
@@ -95,6 +98,16 @@ export function VoiceAnswer({
   const changed = clip && block.version !== clip.version;
   const idle = phase === "idle";
   useUnsavedChanges(!idle || !!clip);
+  const saved = useRef<Blob | undefined>(undefined);
+  useEffect(() => {
+    saved.current = clip?.audio;
+  }, [clip]);
+  useEffect(
+    () => () => {
+      if (saved.current) recoverAudio(saved.current);
+    },
+    [recoverAudio],
+  );
 
   function cancel() {
     operation.current?.abort();
@@ -115,6 +128,9 @@ export function VoiceAnswer({
     return () => {
       window.removeEventListener("pagehide", hide);
       document.removeEventListener("visibilitychange", onVisibility);
+      // Finish the local clip on a live revision. Explicit cancellation still
+      // discards it. The parent refuses recovery on exit or loss of access.
+      interrupted.current = operation.current;
       operation.current?.abort();
     };
   }, []);
@@ -150,11 +166,16 @@ export function VoiceAnswer({
           setPhase("recording");
         });
       }
-      if (!input || controller.signal.aborted) return;
+      if (
+        !input ||
+        (controller.signal.aborted && interrupted.current !== controller)
+      )
+        return;
       stop.current = null;
       setPhase("processing");
       const audio = await prepareVoice(input, !file);
-      if (!controller.signal.aborted)
+      if (interrupted.current === controller) recoverAudio(audio);
+      else if (!controller.signal.aborted)
         setClip({ audio, version: block.version, requestId: requestId() });
     } catch (e) {
       if (controller.signal.aborted) return;
@@ -185,6 +206,7 @@ export function VoiceAnswer({
     data.set("audio", clip.audio, "answer.wav");
     try {
       await command("voice", data);
+      saved.current = undefined;
       setClip(undefined);
     } catch (e) {
       setError(errorText(e));

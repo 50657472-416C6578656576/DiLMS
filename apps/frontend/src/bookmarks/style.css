@@ -1,0 +1,50 @@
+.bookmark-tools {
+  gap: 4px;
+}
+.bookmark-tools .ui-icon {
+  min-width: 40px;
+  min-height: 40px;
+  color: var(--pine);
+}
+.bookmark-tools .ui-icon:hover {
+  background: var(--tint);
+}
+.bookmark-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 34dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+.bookmark-words button {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.bookmark-words button[aria-pressed="true"] {
+  border-color: var(--pine);
+  background: var(--tint);
+  color: var(--pine);
+}
+.bookmark-item {
+  display: grid;
+  gap: 14px;
+}
+.bookmark-item .ui-link {
+  min-height: 40px;
+}
+.bookmark-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 19px;
+  line-height: 1.5;
+}
+.bookmark-text span {
+  color: var(--sub);
+}

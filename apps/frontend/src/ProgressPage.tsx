@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ArrowLeft,
   BookMarked,
+  Bookmark,
   GraduationCap,
   ChartNoAxesCombined,
 } from "lucide-react";
@@ -29,6 +30,9 @@ export function LearningLinks() {
       </a>
       <a className="ui-btn ui-soft" href="#practice">
         <GraduationCap /> Практика
+      </a>
+      <a className="ui-btn ui-soft" href="#bookmarks">
+        <Bookmark /> На потом
       </a>
     </div>
   );

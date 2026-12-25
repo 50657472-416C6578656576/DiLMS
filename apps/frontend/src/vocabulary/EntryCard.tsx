@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { BookOpen, Check, Pencil, Plus, Tag, Trash2 } from "lucide-react";
+import { Archive, BookOpen, Check, Pencil, Plus, Tag } from "lucide-react";
 import { api, ApiError } from "../api";
+import { SaveForLater } from "../bookmarks";
 import { errorText, Message, useSubmit } from "../studio";
 import type { Lesson } from "../types";
 import {
@@ -24,6 +25,7 @@ type Props = {
   entry: Entry;
   teacher: boolean;
   lesson?: Lesson;
+  onCurrentLesson?: () => void;
   editor?: Editor;
   missing: boolean;
   archived: boolean;
@@ -186,7 +188,7 @@ function EditForm({
         ? examplesEdited
         : action === "definition"
           ? definitionEdited
-          : !entry.examples.length && !entry.definition);
+          : action === "remove");
   const form = useSubmit(async () => {
     if (!canSave) return;
     await save(action, {
@@ -255,15 +257,16 @@ function EditForm({
         ) : (
           !missing && (
             <p>
-              Удалить слово «{original.term}» из словаря?
-              {entry.has_example_history && " История примеров тоже удалится."}
+              Убрать слово «{original.term}» из словаря и тренировок? В разделе
+              «Архив слов» его можно восстановить с примерами и прогрессом.
             </p>
           )
         )}
       </fieldset>
       {missing ? (
         <p role="alert" className="ui-error">
-          Запись удалили или скрыли. Скопируйте свой текст перед закрытием.
+          Запись перенесли в архив или скрыли. Скопируйте свой текст перед
+          закрытием.
         </p>
       ) : alreadySaved ? (
         <p role="status">
@@ -280,7 +283,7 @@ function EditForm({
             </p>
           )}
           {action === "remove" ? (
-            <p>Отмените удаление и проверьте новую версию.</p>
+            <p>Отмените перенос в архив и проверьте новую версию.</p>
           ) : (
             <>
               <p>Сейчас сохранено</p>
@@ -353,14 +356,14 @@ function EditForm({
           <p className="ui-sub">При сохранении определение будет удалено.</p>
         )}
       <div className="ui-row">
-        <button
-          type="submit"
-          className={"ui-btn" + (action === "remove" ? " voc-danger" : "")}
-          disabled={!canSave}
-        >
-          {action === "remove" ? <Trash2 aria-hidden /> : <Check aria-hidden />}
+        <button type="submit" className="ui-btn" disabled={!canSave}>
+          {action === "remove" ? (
+            <Archive aria-hidden />
+          ) : (
+            <Check aria-hidden />
+          )}
           {action === "remove"
-            ? "Удалить"
+            ? "Убрать в архив"
             : action === "examples"
               ? "Сохранить примеры"
               : action === "definition"
@@ -381,7 +384,8 @@ function EditForm({
 }
 
 export default function EntryCard(props: Props) {
-  const { entry, teacher, lesson, busy, editor, change, searching } = props;
+  const { entry, studentId, teacher, lesson, busy, editor, change, searching } =
+    props;
   const mine = entry.author === (teacher ? "teacher" : "student");
   function start(action: Action) {
     change({
@@ -400,6 +404,8 @@ export default function EntryCard(props: Props) {
   return (
     <article
       className="voc-entry"
+      data-entry-id={entry.id}
+      tabIndex={-1}
       aria-label={props.missing ? "Несохранённая правка" : entry.term}
     >
       {!props.missing && (
@@ -418,18 +424,16 @@ export default function EntryCard(props: Props) {
                 >
                   <Pencil aria-hidden />
                 </button>
-                {mine && !entry.examples.length && !entry.definition && (
-                  <button
-                    type="button"
-                    className="ui-icon"
-                    disabled={busy}
-                    aria-label="Удалить слово"
-                    title="Удалить слово"
-                    onClick={() => start("remove")}
-                  >
-                    <Trash2 aria-hidden />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="ui-icon"
+                  disabled={busy}
+                  aria-label="В архив"
+                  title="В архив"
+                  onClick={() => start("remove")}
+                >
+                  <Archive aria-hidden />
+                </button>
               </div>
             )}
           </div>
@@ -452,7 +456,19 @@ export default function EntryCard(props: Props) {
             {lesson && (
               <span>
                 <BookOpen aria-hidden />
-                {lesson.title}
+                {props.onCurrentLesson ? (
+                  <button
+                    type="button"
+                    className="ui-link"
+                    onClick={props.onCurrentLesson}
+                  >
+                    К уроку · {lesson.title}
+                  </button>
+                ) : (
+                  <a className="ui-link" href={"#lesson/" + lesson.id}>
+                    К уроку · {lesson.title}
+                  </a>
+                )}
               </span>
             )}
             {teacher && !entry.visible_to_student && (
@@ -495,6 +511,9 @@ export default function EntryCard(props: Props) {
           )}
           {!props.archived && (
             <div className="ui-row voc-practice-actions">
+              {!teacher && (
+                <SaveForLater studentId={studentId} entryId={entry.id} />
+              )}
               <button
                 type="button"
                 className="ui-link"

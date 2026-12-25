@@ -35,6 +35,8 @@ export function useRoom(
       // Refresh the dashboard on that transition, not on every keystroke.
       const tasks = JSON.stringify([
         result.phrase_requests,
+        result.lesson.planned_minutes,
+        result.lesson.unestimated,
         result.blocks
           .filter((b) => b.homework || b.review)
           .map((b) => [

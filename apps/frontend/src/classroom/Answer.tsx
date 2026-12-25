@@ -459,7 +459,7 @@ export function Attempts({
   zone,
   onComment,
 }: {
-  block: Block;
+  block: Pick<Block, "kind" | "attempts" | "id">;
   zone: string;
   onComment?: CommentHandler;
 }) {
@@ -498,6 +498,8 @@ export function Attempts({
                   ? "Верно"
                   : "С ошибкой"}{" "}
               · {a.assisted ? "С подсказкой" : "Без подсказки"}
+              {a.score != null && <> · Оценка {a.score} из 100</>}
+              {a.is_test && " · Тест"}
             </div>
             {a.comment && <p className="cr-copy">Комментарий · {a.comment}</p>}
             {onComment && (

@@ -360,7 +360,7 @@ def check_vocabulary(teacher, pupil, other, admin, sid, lid):
     expect(entry.get_by_text(first, exact=True)).to_be_visible()
     expect(entry.get_by_text(definition, exact=True)).to_be_visible()
     expect(button(entry, "Изменить примеры")).to_be_visible()
-    expect(button(entry, "Удалить слово")).to_have_count(0)
+    expect(button(entry, "В архив")).to_be_visible()
     button(entry, "Изменить определение").click()
     field = entry.get_by_role("textbox", name="Определение на английском", exact=True)
     expect(field).to_have_value(definition)
@@ -643,6 +643,361 @@ def verify_received_media(page):
             return
         page.wait_for_timeout(175)
     raise AssertionError(("No bidirectional audio/video", metrics))
+
+
+def check_dictionary_retry(teacher, pupil, sid):
+    # The answer reached the app, but the client did not receive confirmation.
+    path = f"vocabulary/{sid}"
+    endpoint = BASE + f"/api/{path}/"
+    for term, translation in [
+        ("wander", "бродить"),
+        ("sprint", "бежать"),
+        ("leap", "прыгать"),
+        ("climb", "взбираться"),
+    ]:
+        post(teacher, path + "/add", term=term, translation=translation, examples=[])
+    pupil.goto(BASE + "/#vocabulary")
+    pupil.reload()
+    pupil.get_by_label("Поиск по словарю", exact=True).fill("stroll")
+    button(pupil, "Повторить слова").click()
+    deck = pupil.get_by_role("dialog", name="Тренировка слов", exact=True)
+    deck.get_by_label("Формат", exact=True).select_option("choice")
+    button(deck, "Начать").click()
+    expect(deck.locator(".train-question")).to_contain_text("прогуливаться")
+    options = deck.locator(".train-two button")
+    wrong = next(x for x in options.all_text_contents() if x != "stroll")
+    entries = pupil.request.get(endpoint).json()["entries"]
+    distractor = next(e for e in entries if e["term"] == wrong)
+    sent = []
+
+    def lose_response(route):
+        response = route.fetch()
+        assert response.ok
+        sent.append(route.request.post_data_json)
+        route.abort()
+
+    pupil.route(endpoint + "train/", lose_response, times=1)
+    button(deck, wrong).click()
+    retry = button(deck, "Повторить отправку")
+    expect(retry).to_be_visible()
+    post(teacher, path + "/remove", id=distractor["id"], revision=distractor["revision"])
+    with pupil.expect_response(endpoint):
+        pupil.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(pupil.locator(f'[data-entry-id="{distractor["id"]}"]')).to_have_count(0)
+    with pupil.expect_response(endpoint + "train/") as saved:
+        retry.click()
+    assert saved.value.ok and sent == [saved.value.request.post_data_json]
+    expect(deck.get_by_text("Пока неверно", exact=True)).to_be_visible()
+    expect(deck).not_to_contain_text(wrong)
+    current = pupil.request.get(endpoint).json()["entries"]
+    assert next(row for row in current if row["term"] == "stroll")["review"]["revision"] == 1
+    button(deck, "Закрыть").click()
+
+    # Two equal first examples still allow two distinct questions.
+    lesson_id = next(row["lesson_id"] for row in current if row["term"] == "stroll")
+    for term, examples in [
+        ("fast", ["It is fast."]),
+        ("quick", ["It is quick.", "A quick reply helps."]),
+    ]:
+        post(pupil, path + "/add", term=term, topic="Speed", examples=examples)
+    pupil.reload()
+    pupil.get_by_label("Поиск по словарю", exact=True).fill("Speed")
+    button(pupil, "Повторить слова").click()
+    deck.get_by_label("Формат", exact=True).select_option("context")
+    button(deck, "Начать").click()
+    expect(deck.get_by_role("progressbar")).to_have_attribute("max", "2")
+    expected = {"It is ___.": ("fast", 0), "A ___ reply helps.": ("quick", 1)}
+    for _ in range(2):
+        clue = deck.locator(".train-question h3").inner_text()
+        term, example = expected.pop(clue)
+        deck.get_by_role("textbox", name="Ваш ответ").fill(term)
+        with pupil.expect_response(endpoint + "train/") as saved:
+            button(deck, "Проверить").click()
+        assert saved.value.ok and saved.value.json()["correct"]
+        assert saved.value.request.post_data_json["example"] == example
+        button(deck, "Дальше").click()
+    expect(deck.get_by_text("Тренировка завершена", exact=True)).to_be_visible()
+    button(deck, "Готово").click()
+    teacher.goto(BASE + f"/#vocabulary/{sid}")
+    teacher.get_by_label("Поиск по словарю").fill("Speed")
+    button(teacher, "Составить задания").click()
+    composer = teacher.get_by_role("dialog", name="Задания из словаря")
+    composer.get_by_role("combobox", name="Урок", exact=True).select_option(str(lesson_id))
+    composer.get_by_label("Вид упражнения").select_option("context")
+    button(composer, "Выбрать все").click()
+    button(composer, "Проверить задания").click()
+    expect(composer.locator(".voc-preview li")).to_have_count(2)
+    expect(composer).to_contain_text("A ___ reply helps.")
+    expect(composer).to_contain_text("It is ___.")
+    button(composer, "Назначить на дом").click()
+    expect(composer).to_contain_text("Добавлено заданий · 2")
+    button(composer, "Закрыть").click()
+
+
+def check_continuity(teacher, pupil, sid):
+    """Private bookmarks, a five-minute session and correcting live homework."""
+    state = post(
+        teacher,
+        "lesson",
+        source_timezone="UTC",
+        date="2031-09-04",
+        time="12:30",
+        student=sid,
+        title="Morning routines",
+        duration=45,
+        published=True,
+    )
+    lid = state["created_id"]
+    path = f"room/{lid}"
+    mid = teacher.request.get(BASE + f"/api/{path}/").json()["material_id"]
+    first = post(
+        teacher,
+        path + "/block",
+        material_id=mid,
+        kind="text",
+        prompt="Before **breakfast** I go for a walk.",
+        minutes=31,
+        visible=True,
+    )["blocks"][0]
+    question = post(
+        teacher,
+        path + "/block",
+        material_id=mid,
+        kind="gap",
+        prompt="We ___ to work daily.",
+        accepted=["walk"],
+        hint="On foot",
+        minutes=8,
+        visible=True,
+    )["blocks"][-1]
+    word = post(
+        pupil,
+        f"vocabulary/{sid}/add",
+        lesson_id=lid,
+        lesson_revision=0,
+        term="stroll",
+        translation="прогуливаться",
+        examples=["We stroll before breakfast."],
+        definition="To walk without hurrying.",
+    )["entry"]
+    for page in [teacher, pupil]:
+        page.goto(BASE + f"/#lesson/{lid}")
+        page.reload()
+        expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+    button(teacher, "Изменить урок").click()
+    dialog = teacher.get_by_role("dialog", name="Настройки занятия")
+    dialog.locator("input[name=duration]").fill("30")
+    expect(dialog).to_contain_text("превышение на 9 мин")
+    extra = post(
+        teacher,
+        path + "/block",
+        material_id=mid,
+        kind="text",
+        prompt="Teacher plan",
+        minutes=6,
+        visible=False,
+    )["blocks"][-1]
+    expect(dialog).to_contain_text("превышение на 15 мин", timeout=12000)
+    expect(dialog.locator("input[name=duration]")).to_have_value("30")
+    button(dialog, "Закрыть").click()
+    post(teacher, path + "/delete", id=extra["id"], version=extra["version"])
+    button(pupil, "Словарь").click()
+    dictionary = pupil.get_by_role("dialog", name="Словарь")
+    dictionary.get_by_role("button", name="К уроку · Morning routines").click()
+    expect(dictionary).to_have_count(0)
+    text = pupil.locator(f"#lesson-block-{first['id']}")
+    button(text, "Выбрать фрагмент").click()
+    pick = pupil.get_by_role("dialog", name="Фрагмент задания")
+    button(pick, "Before").click()
+    button(pick, "breakfast").click()
+    expect(pick.get_by_label("Выбранный фрагмент")).to_have_value("Before breakfast")
+    button(pick, "Сохранить фрагмент").click()
+    expect(pick).to_have_count(0)
+    with pupil.expect_response(f"**/api/bookmarks/{sid}/save/"):
+        button(pupil.locator(f"#lesson-block-{question['id']}"), "На потом").click()
+    pupil.goto(BASE + "/#vocabulary")
+    card = pupil.get_by_role("article", name="stroll", exact=True)
+    with pupil.expect_response(f"**/api/bookmarks/{sid}/save/"):
+        button(card, "На потом").click()
+    pupil.goto(BASE + "/#work")
+    pupil.get_by_role("link", name="На потом", exact=True).click()
+    bookmarks = pupil.locator(".bookmark-item")
+    expect(bookmarks).to_have_count(3)
+    teacher.goto(BASE + f"/#bookmarks/{sid}")
+    empty = teacher.get_by_text("Пока нет закладок для обсуждения")
+    expect(empty).to_be_visible()
+    fragment = bookmarks.filter(has_text="Before breakfast")
+    button(fragment, "Обсудить с преподавателем").click()
+    expect(fragment).to_contain_text("Видно преподавателю")
+    button(teacher, "Обновить закладки").click()
+    shared = teacher.locator(".bookmark-item")
+    expect(shared).to_have_count(1)
+    expect(shared).to_contain_text("Before breakfast")
+    assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    screenshot(pupil, "bookmarks")
+    post(teacher, path + "/reveal", id=first["id"], visible=False)
+    button(pupil, "Обновить закладки").click()
+    unavailable = pupil.locator(".bookmark-unavailable")
+    expect(unavailable).to_have_count(1)
+    expect(unavailable).not_to_contain_text("Before breakfast")
+    button(unavailable, "Отозвать доступ").click()
+    expect(unavailable).to_have_count(0)
+    post(teacher, path + "/reveal", id=first["id"], visible=True)
+    button(pupil, "Обновить закладки").click()
+    expect(fragment).to_contain_text("Только мне")
+    button(teacher, "Обновить закладки").click()
+    expect(empty).to_be_visible()
+    fragment.get_by_role("link", name="К заданию").click()
+    expect(text).to_be_focused()
+    # An old deep link can point at an unpublished meeting after a topic swap.
+    hidden = post(
+        teacher,
+        "lesson",
+        source_timezone="UTC",
+        date="2031-09-05",
+        time="12:30",
+        student=sid,
+        title="Private topic",
+        duration=45,
+        published=False,
+    )
+    pupil.goto(BASE + f"/#lesson/{hidden['created_id']}/{first['id']}")
+    pupil.locator(".classroom").get_by_role("link", name="На потом").click()
+    expect(fragment).to_be_visible()
+    pupil.get_by_role("link", name="К слову").click()
+    expect(card).to_be_focused()
+    expect(card.get_by_role("link", name="К уроку", exact=False)).to_have_attribute(
+        "href", f"#lesson/{lid}"
+    )
+    button(card, "В архив").click()
+    button(card, "Убрать в архив").click()
+    expect(card).to_have_count(0)
+    # The archive may load slower than the 4s in-lesson dictionary poll.
+    pupil.goto(BASE + f"/#lesson/{lid}")
+    button(pupil, "Словарь").click()
+    pupil.evaluate("""() => {
+        const fetch = window.fetch;
+        window.fetch = async (...args) => {
+            const response = await fetch(...args);
+            if (response.url.endsWith('/archived/'))
+                await new Promise(resolve => setTimeout(resolve, 5100));
+            return response;
+        };
+        window.originalFetch = fetch;
+    }""")
+    button(dictionary, "Архив слов").click()
+    expect(button(dictionary, "Восстановить")).to_be_visible(timeout=9000)
+    pupil.evaluate("window.fetch = window.originalFetch")
+    button(dictionary, "Восстановить").click()
+    expect(card).to_contain_text("We stroll before breakfast.")
+    dictionary.get_by_role("button", name="К уроку · Morning routines").click()
+    expect(dictionary).to_have_count(0)
+    assert pupil.request.get(BASE + f"/api/vocabulary/{sid}/").json()["entries"]
+    pupil.goto(BASE + "/#work")
+    pupil.reload()
+    pupil.get_by_role("link", name="У меня пять минут · повторить слова").click()
+    deck = pupil.get_by_role("dialog", name="Тренировка слов")
+    expect(deck.get_by_role("progressbar")).to_be_visible()
+    assert int(deck.get_by_role("progressbar").get_attribute("max")) in range(1, 6)
+    button(deck, "Закрыть").click()
+    config = {
+        "explanation": "Use the base form.",
+        "steps": [
+            {"kind": "gap", "prompt": "I ___ here.", "accepted": ["live"]},
+            {"kind": "gap", "prompt": "They ___ tea.", "accepted": ["drink"]},
+        ],
+    }
+    original = question["id"]
+    early = teacher.context.new_page()
+    early.goto(BASE + f"/#lesson/{lid}")
+    button(early.locator(f"#lesson-block-{original}"), "Редактировать блок").click()
+    early.locator("textarea[name=prompt]").fill("My original draft")
+    post(
+        teacher,
+        path + "/assign",
+        id=original,
+        version=question["version"],
+        priority=True,
+        adaptive=config,
+        due="2031-09-10",
+    )
+    teacher.goto(BASE + f"/#lesson/{lid}")
+    hw = BASE + f"/#homework/{original}"
+    pupil.goto(hw)
+    pupil.reload()
+    field = pupil.get_by_label("Ваш ответ", exact=True)
+    field.fill("walk")
+    button(pupil, "Проверить").click()
+    button(teacher, "Обратная связь").click()
+    teacher.get_by_label("Комментарий к ответу").fill("Try it once more")
+    button(teacher, "Вернуть на доработку").click()
+    expect(field).to_be_editable()
+    field.fill("walks")
+    button(pupil, "Проверить").click()
+    expect(pupil.get_by_text("Попробуйте ещё раз", exact=True)).to_be_visible()
+    field.fill("walk")
+    button(pupil, "Проверить ещё раз").click()
+    expect(pupil.get_by_text("История ответов · 3")).to_be_visible()
+    expect(pupil.get_by_role("group", name="Закрепление")).to_have_count(0)
+    expect(teacher.get_by_text("История ответов · 3")).to_be_visible()
+    attempt = teacher.request.get(BASE + f"/api/{path}/").json()["blocks"][-1]["attempts"][-1]
+    month = (
+        datetime.fromisoformat(attempt["created"])
+        .astimezone(ZoneInfo("Atlantic/Cape_Verde"))
+        .strftime("%Y-%m")
+    )
+    post(
+        teacher,
+        "progress/grade",
+        student=sid,
+        month=month,
+        attempt=attempt["id"],
+        score=85,
+        is_test=True,
+        revision=0,
+    )
+    peer = teacher.context.new_page()
+    peer.goto(BASE + f"/#lesson/{lid}")
+    button(peer, "Исправить задание").click()
+    peer.locator("textarea[name=prompt]").fill("My unsaved version")
+    button(teacher, "Исправить задание").click()
+    teacher.locator("textarea[name=prompt]").fill("She ___ to work daily.")
+    teacher.locator("textarea[name=accepted]").fill("walks")
+    button(teacher, "Создать новую версию").click()
+    history = pupil.locator(".cr-versions")
+    expect(history).to_be_visible(timeout=12000)
+    expect(
+        peer.get_by_text("Задание изменилось, пока вы его редактировали.", exact=False)
+    ).to_be_visible(timeout=12000)
+    expect(peer.locator("textarea[name=prompt]")).to_have_value("My unsaved version")
+    expect(button(peer, "Создать новую версию")).to_be_disabled()
+    peer.close()
+    expect(
+        early.get_by_text("Задание изменилось, пока вы его редактировали.", exact=False)
+    ).to_be_visible(timeout=12000)
+    expect(early.locator("textarea[name=prompt]")).to_have_value("My original draft")
+    expect(button(early, "Сохранить изменения")).to_be_disabled()
+    early.close()
+    pupil.reload()
+    expect(history).to_be_visible()
+    expect(field).to_have_value("")
+    history.locator("summary").first.click()
+    history.get_by_text("История ответов · 3").click()
+    expect(history).to_contain_text("Try it once more")
+    expect(history).to_contain_text("Оценка 85 из 100 · Тест")
+    expect(history).to_contain_text("We ___ to work daily.")
+    expect(history).to_contain_text("walks")
+    assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    screenshot(pupil, "versions")
+    field.fill("walks")
+    button(pupil, "Проверить").click()
+    expect(pupil.locator(".cr-pill").filter(has_text="Верно")).to_have_count(1)
+    result = pupil.request.get(BASE + f"/api/{path}/").json()["blocks"][-1]
+    assert result["id"] != original and result["priority"] and result["due"] == "2031-09-10"
+    assert len(result["attempts"]) == 1 and len(result["history"][0]["attempts"]) == 3
+    assert word["id"] in [
+        r.get("entry_id") for r in pupil.request.get(BASE + f"/api/bookmarks/{sid}/").json()["bookmarks"]
+    ]
 
 
 def check_virtual_class(teacher, pupil, sid):
@@ -1130,9 +1485,14 @@ def check_adaptive(teacher, pupil, sid):
     field.fill("play")
     button(pupil, "Проверить").click()
     expect(pupil.locator(".cr-hint")).to_contain_text("When did it happen?")
+    button(root, "Обратная связь").click()
+    root.get_by_label("Комментарий к ответу").fill("Try a past tense")
+    button(root, "Вернуть на доработку").click()
+    expect(pupil.locator(".cr-block")).to_contain_text("Try a past tense")
     field.fill("plays")
     button(pupil, "Проверить ещё раз").click()
     expect(pupil.get_by_text("Regular verbs take -ed.", exact=False)).to_be_visible()
+    expect(pupil.get_by_text("История ответов · 2", exact=True)).to_be_visible()
     field.fill("played")
     button(pupil, "Проверить ещё раз").click()
     extra = pupil.get_by_role("group", name="Закрепление", exact=True)
@@ -1155,7 +1515,8 @@ def check_adaptive(teacher, pupil, sid):
     teacher.get_by_label("Комментарий к попытке").fill("Notice the time marker")
     button(teacher, "Сохранить комментарий").click()
     pupil.get_by_text("История ответов · 3", exact=True).click()
-    expect(pupil.locator(".cr-history").first).to_contain_text("Notice the time marker")
+    expect(pupil.locator(".cr-history").first).to_contain_text("Try a past tense")
+    expect(pupil.locator(".cr-history").nth(1)).to_contain_text("Notice the time marker")
     teacher.goto(BASE + f"/#lesson/{repeat}")
     button(teacher, "Проверить задание").click()
     button(teacher, "Добавить скрытый блок").click()
@@ -1293,6 +1654,9 @@ def check_builder(teacher, pupil, sid):
     assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
     screenshot(pupil, "formats")
     teacher_voice.get_by_label("Комментарий к ответу").fill("Try a shorter sentence.")
+    button(teacher_voice, "Исправить задание").click()
+    button(teacher_voice, "Отмена").click()
+    expect(teacher_voice.get_by_label("Комментарий к ответу")).to_have_value("Try a shorter sentence.")
     button(teacher_voice, "Вернуть на доработку").click()
     expect(button(voice, "Записать ответ")).to_be_visible()
     # Reuse the synthetic recording via the fallback file picker.
@@ -1304,6 +1668,43 @@ def check_builder(teacher, pupil, sid):
     expect(preview).to_be_visible()
     button(voice, "Отправить запись").click()
     expect(teacher_voice.get_by_text("История ответов · 2")).to_be_visible()
+    # A revision keeps delivered voice attempts but never attaches a local draft.
+    button(teacher_voice, "Вернуть на доработку").click()
+    expect(button(voice, "Записать ответ")).to_be_visible()
+    voice.locator('input[type="file"]').set_input_files(
+        {"name": "local.wav", "mimeType": "audio/wav", "buffer": clip.body()}
+    )
+    expect(preview).to_be_visible()
+    button(teacher_voice, "Исправить задание").click()
+    teacher.locator("textarea[name=prompt]").fill("Describe your favourite city")
+    button(teacher, "Создать новую версию").click()
+    recovered = pupil.get_by_role("link", name="Скачать черновик")
+    expect(recovered).to_be_visible(timeout=12000)
+    assert recovered.get_attribute("href").startswith("blob:")
+    history = pupil.locator(".cr-versions")
+    history.locator("summary").first.click()
+    history.get_by_text("История ответов · 2").click()
+    expect(history.locator("audio")).to_have_count(2)
+    assert (
+        pupil.request.get(BASE + history.locator("audio").first.get_attribute("src")).body()
+        == clip.body()
+    )
+    expect(teacher.get_by_role("link", name="Скачать черновик")).to_have_count(0)
+    button(pupil, "Удалить черновик").click()
+    expect(recovered).to_have_count(0)
+    # A revision while the microphone is live must stop it, keeping a private WAV.
+    voice = pupil.locator(".cr-block").filter(has_text="Describe your favourite city")
+    button(voice, "Записать ответ").click()
+    expect(button(voice, "Остановить запись")).to_be_enabled()
+    pupil.wait_for_timeout(900)
+    button(teacher_voice, "Исправить задание").click()
+    teacher.locator("textarea[name=prompt]").fill("Describe your favourite park")
+    button(teacher, "Создать новую версию").click()
+    expect(recovered).to_be_visible(timeout=12000)
+    assert recovered.evaluate("async a => (await (await fetch(a.href)).blob()).size > 44")
+    expect(button(voice, "Остановить запись")).to_have_count(0)
+    button(pupil, "Удалить черновик").click()
+    expect(recovered).to_have_count(0)
     return lid
 
 
@@ -1683,9 +2084,16 @@ def run(browser):
             timezone=zone,
         )
         sid = next(s["id"] for s in state["students"] if s["name"] == name)
+        teacher.goto(BASE + f"/#student/{sid}")
+        expect(button(teacher, "Пригласить")).to_be_visible()
+        discuss = teacher.get_by_role("link", name="Обсудить", exact=True)
+        expect(discuss).to_have_count(0)
         invite = post(teacher, "invite", student=sid)
         signup(page, "/#invite/" + invite["token"], name)
+        teacher.reload()
+        expect(discuss).to_be_visible()
         users.append((sid, page))
+    teacher.goto(BASE + "/#today")
     (sid, pupil), (second, other) = users
     for page in (admin, pupil):
         check_password_change(page)
@@ -1814,6 +2222,8 @@ def run(browser):
     check_teacher_desk(teacher, pupil, sid)
     check_progress(teacher, pupil, other, admin, sid)
     check_virtual_class(teacher, pupil, sid)
+    check_continuity(teacher, other, second)
+    check_dictionary_retry(teacher, other, second)
     pupil.goto(BASE + f"/#lesson/{lid}")
     expect(pupil.get_by_role("heading", name="English at work", exact=True)).to_be_visible()
     post(

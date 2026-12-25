@@ -8,6 +8,7 @@ import struct
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
+from django.db.models import F, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 
@@ -122,8 +123,17 @@ def submit(request, lid, data):
 
 
 def _permitted(user, aid):
-    attempts = Attempt.objects.filter(block__kind="voice", block__archived=False).exclude(audio="")
-    if not Studio.objects.filter(owner=user).exists():
+    teacher = Studio.objects.filter(owner=user).exists()
+    active = Q(block__archived=False)
+    historical = Q(
+        block__archived=True,
+        block__superseded_by__archived=False,
+        block__superseded_by__material_id=F("block__material_id"),
+    )
+    if not teacher:
+        historical &= Q(block__superseded_by__visible=True)
+    attempts = Attempt.objects.filter(active | historical, block__kind="voice").exclude(audio="")
+    if not teacher:
         attempts = attempts.filter(
             block__visible=True,
             block__material__published=True,

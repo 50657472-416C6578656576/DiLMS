@@ -12,7 +12,8 @@ from .http import check, check_revision, endpoint, number, require, string
 from .models import VocabularyAttempt
 
 REVIEW_DAYS = (1, 3, 7, 14, 30, 60)
-APOSTROPHES = str.maketrans("’‘ʼ", "'''")
+# Match the browser's treatment of pasted punctuation and invisible formatting.
+PUNCTUATION = str.maketrans("’‘ʼ‐‑", "'''--", "\u00ad\u200b\u200c\u200d\u2060\ufeff")
 # Keep the original question type on retries even if the matching synonym
 # has since been edited or removed. These codes are never valid client modes.
 ALTERNATIVES = {
@@ -25,7 +26,7 @@ MODES = (*ALTERNATIVES, "cards")
 
 
 def _clean(text):
-    return " ".join(normalize("NFC", text).split()).translate(APOSTROPHES)
+    return " ".join(normalize("NFC", text.translate(PUNCTUATION)).split())
 
 
 def normalize_answer(text):
@@ -41,7 +42,10 @@ def _continues(text, pos, step):
 
 def _occurrences(text, term):
     # Mirror the browser's Unicode boundaries, including contractions and hyphens.
-    for match in re.finditer(re.escape(_clean(term)), text, flags=re.IGNORECASE):
+    term = _clean(term)
+    if not term:
+        return
+    for match in re.finditer(re.escape(term), text, flags=re.IGNORECASE):
         if _continues(text, match.start() - 1, -1):
             continue
         if _continues(text, match.end(), 1):
@@ -49,19 +53,24 @@ def _occurrences(text, term):
         yield match
 
 
-def prompt_for(entry, mode, direction="en"):
-    """Return no prompt when a definition or an example would give away the answer."""
+def prompts_for(entry, mode, direction="en", *, example=None):
+    """Every usable clue can make another entry's answer correct."""
     if mode not in ("definition", "context"):
-        return entry.translation if direction == "en" else entry.term
+        yield entry.translation if direction == "en" else entry.term
+        return
 
     def reveals(text):
         return any(any(_occurrences(text, term)) for term in (entry.term, *entry.aliases))
 
     if mode == "definition":
         definition = _clean(entry.definition)
-        return definition if definition and not reveals(definition) else ""
-    for example in entry.examples:
-        text = _clean(example)
+        if definition and not reveals(definition):
+            yield definition
+        return
+    for index, raw in enumerate(entry.examples):
+        if example is not None and index != example:
+            continue
+        text = _clean(raw)
         if "__" in text:
             continue
         matches = list(_occurrences(text, entry.term))
@@ -70,37 +79,47 @@ def prompt_for(entry, mode, direction="en"):
         match = matches[0]
         masked = text[: match.start()] + "___" + text[match.end() :]
         if any(c.isalnum() for c in masked) and not reveals(masked):
-            return masked
-    return ""
+            yield masked
+
+
+def prompt_for(entry, mode, direction="en", *, example=None):
+    return next(prompts_for(entry, mode, direction, example=example), "")
 
 
 def _own_answers(entry, direction):
     return (entry.term, *entry.aliases) if direction == "en" else (entry.translation,)
 
 
-def accepted_answers(entry, entries, mode="write", direction="en"):
-    """Include alternatives for identical prompts anywhere in the visible vocabulary."""
-    key = normalize_answer(prompt_for(entry, mode, direction))
-    if not key:
-        return []
+def unique_answers(entries, direction="en"):
     answers = {}
-
-    def add(word):
+    for word in entries:
         for value in _own_answers(word, direction):
-            if value.strip():
-                answers.setdefault(normalize_answer(value), value)
+            if normalized := normalize_answer(value):
+                answers.setdefault(normalized, value)
+    return list(answers.values())
 
-    add(entry)
+
+def _matching_entries(entry, entries, mode, direction, prompt):
+    """Include alternatives for identical prompts anywhere in the visible vocabulary."""
+    key = normalize_answer(prompt)
+    if not key:
+        return
+    yield entry
     for word in entries:
         if word.pk == entry.pk:
             continue
         if direction == "ru":
             # An English prompt can also be another word's accepted synonym.
             if any(normalize_answer(term) == key for term in (word.term, *word.aliases)):
-                add(word)
-        elif normalize_answer(prompt_for(word, mode, direction)) == key:
-            add(word)
-    return list(answers.values())
+                yield word
+        elif any(normalize_answer(clue) == key for clue in prompts_for(word, mode, direction)):
+            yield word
+
+
+def accepted_answers(entry, entries, mode="write", direction="en", *, prompt=None):
+    if prompt is None:
+        prompt = prompt_for(entry, mode, direction)
+    return unique_answers(_matching_entries(entry, entries, mode, direction, prompt), direction)
 
 
 def _one_edit(answer, expected):
@@ -179,12 +198,13 @@ def statistics(entries):
     return list(result.values())
 
 
-def _grade(entry, visible, mode, direction, answer, remembered):
+def _grade(entry, visible, mode, direction, answer, remembered, example):
     if mode not in ("context", "definition"):
         check(entry.translation.strip(), "Сначала добавьте перевод.")
     if mode == "cards":
         return remembered, False, False
-    check(prompt_for(entry, mode, direction), "Для этого слова нет подходящей подсказки.")
+    prompt = prompt_for(entry, mode, direction, example=example)
+    check(prompt, "Для этого слова нет подходящей подсказки.")
     value = normalize_answer(answer)
     if not value:
         return False, False, False
@@ -197,7 +217,9 @@ def _grade(entry, visible, mode, direction, answer, remembered):
         fields.append("definition")
     # Avoid loading lesson text and unrelated examples for every potential synonym.
     pool = visible.select_related(None).only(*fields).iterator()
-    accepted = {normalize_answer(v) for v in accepted_answers(entry, pool, mode, direction)}
+    accepted = {
+        normalize_answer(v) for v in accepted_answers(entry, pool, mode, direction, prompt=prompt)
+    }
     if value in accepted:
         return True, False, True
     typo = mode != "choice" and any(_one_edit(value, v) for v in accepted)
@@ -225,6 +247,12 @@ def train(request, student_id, data):
     direction = data["direction"]
     check(mode in MODES and direction in ("en", "ru"))
     check(direction == "en" or mode not in ("definition", "context"))
+    # Older clients always show the first usable example. New clients send
+    # the original list index, never a browser-supplied prompt or solution.
+    example = data.get("example")
+    if "example" in data:
+        check(mode == "context" and type(example) is int)
+        fields.add("example")
     check(data.keys() == (fields | {"remembered"} if mode == "cards" else fields))
     answer = string(data["answer"], 500)
     assisted = data["assisted"]
@@ -235,6 +263,8 @@ def train(request, student_id, data):
     visible = visible_entries(student.pk, teacher=False)
     entry = get_object_or_404(visible, pk=number(data["id"]))
     check_revision(data, entry.revision)
+    if example is not None:
+        check(0 <= example < len(entry.examples))
     previous = entry.training_attempts.filter(request_id=request_id).first()
     if previous:
         alternative = previous.mode == ALTERNATIVES.get(mode)
@@ -242,6 +272,7 @@ def train(request, student_id, data):
             previous.training_version == entry.training_version
             and previous.review_revision == number(data["review_revision"], 0)
             and (previous.mode == mode or alternative)
+            and previous.example == example
             and previous.direction == direction
             and previous.answer == answer
             and previous.assisted == assisted
@@ -253,7 +284,7 @@ def train(request, student_id, data):
     else:
         check_revision(data, entry.review_count, "review_revision")
         correct, typo, alternative = _grade(
-            entry, visible, mode, direction, answer, data.get("remembered")
+            entry, visible, mode, direction, answer, data.get("remembered"), example
         )
         today = _today(student)
         revision = entry.review_count
@@ -266,6 +297,7 @@ def train(request, student_id, data):
             review_revision=revision,
             reviewed_on=today,
             mode=ALTERNATIVES[mode] if alternative else mode,
+            example=example,
             direction=direction,
             answer=answer,
             assisted=assisted,

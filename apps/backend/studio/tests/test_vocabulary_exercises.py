@@ -148,6 +148,64 @@ class VocabularyExercises(TestCase):
         self.assertNotIn(self.words[0].term, Block.objects.last().prompt)
         self.assertEqual(list(Block.objects.values_list("position", flat=True)), [0, 1])
 
+    def context_word(self, term, *examples):
+        return VocabularyEntry.objects.create(
+            student=self.student,
+            author=self.teacher,
+            term=term,
+            term_key=term,
+            examples=list(examples),
+        )
+
+    def test_distinct_contexts_in_either_selection_order(self):
+        quick = self.context_word("quick", "It is quick.", "A quick reply helps.")
+        fast = self.context_word("fast", "It is fast.")
+        reply = {"prompt": "A ___ reply helps.", "accepted": ["quick"]}
+        shared = {"prompt": "It is ___.", "accepted": ["fast", "quick"]}
+        for words, expected in (([quick, fast], [reply, shared]), ([fast, quick], [shared, reply])):
+            with self.subTest(first=words[0].term):
+                self.data = self.payload(self.meeting, words) | {"source": "context"}
+                self.assertEqual(self.publish()["preview"], expected)
+        self.assertFalse(Block.objects.exists())
+        self.assertEqual(self.publish({"confirmed": [shared, reply]})["created"], 2)
+        self.assertEqual(list(Block.objects.values("prompt", "accepted")), [shared, reply])
+
+    def test_reassigns_a_chain_of_contexts_and_merges_only_unavoidable_duplicates(self):
+        quick = self.context_word("quick", "It is quick.", "A quick reply helps.")
+        rapid = self.context_word("rapid", "A rapid reply helps.", "It was rapid.")
+        fast = self.context_word("fast", "IT IS fast.")
+        swift = self.context_word("swift", "It is swift.")
+        self.data = self.payload(self.meeting, [quick, rapid, fast, swift]) | {"source": "context"}
+        preview = self.publish()["preview"]
+        self.assertEqual(
+            preview,
+            [
+                {"prompt": "A ___ reply helps.", "accepted": ["quick", "rapid"]},
+                {"prompt": "It was ___.", "accepted": ["rapid"]},
+                {"prompt": "IT IS ___.", "accepted": ["fast", "quick", "swift"]},
+            ],
+        )
+        self.context_word("prompt", "A prompt reply helps.")
+        self.publish({"confirmed": preview}, 409)
+        self.assertFalse(Block.objects.exists())
+        self.assertEqual(self.publish()["preview"][0]["accepted"], ["quick", "rapid", "prompt"])
+
+    def test_context_includes_secondary_example_and_rechecks_after_archive(self):
+        run = self.context_word("run", "I run daily.")
+        jog = self.context_word("jog", "We jog every morning.", "I jog daily.")
+        self.data = self.payload(self.meeting, [run]) | {"source": "context"}
+        preview = self.publish()["preview"]
+        self.assertEqual(preview, [{"prompt": "I ___ daily.", "accepted": ["run", "jog"]}])
+        jog.archived = True
+        jog.save()
+        self.publish({"confirmed": preview}, 409)
+        self.assertEqual(self.publish()["preview"][0]["accepted"], ["run"])
+        self.publish(self.payload(self.meeting, [jog]), 409)
+        jog.archived = False
+        jog.save()
+        self.publish({"confirmed": preview})
+        self.assertEqual(Block.objects.get().accepted, ["run", "jog"])
+
     def test_role_visibility_revisions_and_atomic_validation(self):
         self.publish(status=401, client=Client())
         self.publish(status=403, client=self.pupil)

@@ -10,7 +10,7 @@ from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
 from . import adaptive, mistakes
-from .http import Invalid, check, flag, number, require, string, url
+from .http import Invalid, check, check_revision, flag, number, require, string, url
 from .live import notify
 from .mistake_models import MistakeWarmup
 from .models import Attempt, Block, Snapshot
@@ -130,18 +130,33 @@ def _parts(block, value):
     return items
 
 
+def _check_visibility(b, d):
+    require(
+        "previous_visible" in d and flag(d["previous_visible"]) == b.visible,
+        "Видимость блока изменилась. Откройте редактор заново.",
+        409,
+    )
+
+
+def _move_warmup(previous, current):
+    linked = MistakeWarmup.objects.filter(block=previous)
+    if linked.exists():
+        check(
+            current.kind in mistakes.CHECKABLE, "Сохраните упражнение с ключом для повторной проверки."
+        )
+        linked.update(block=current)
+
+
+def _unused(block):
+    # A hint can be opened before the first autosave increments the answer version.
+    return not (block.homework or block.version or block.hint_shown or block.attempts.exists())
+
+
 def edit(m, b, d, files):
     previous_block = b
     if b:
-        require(
-            "previous_visible" in d and flag(d["previous_visible"]) == b.visible,
-            "Видимость блока изменилась. Откройте редактор заново.",
-            409,
-        )
-        check(
-            not b.homework and not b.version and not b.attempts.exists(),
-            "Блок уже используется. Добавьте новый.",
-        )
+        _check_visibility(b, d)
+        check(_unused(b), "Блок уже используется. Создайте исправленную версию.")
         # A first answer might still be in the browser's autosave queue.
         # Retire its target so that it cannot be saved against a new question.
         snapshot(b)
@@ -172,14 +187,50 @@ def edit(m, b, d, files):
     try:
         b.save()
         if previous_block:
-            linked = MistakeWarmup.objects.filter(block=previous_block)
-            if linked.exists():
-                check(
-                    kind in mistakes.CHECKABLE, "Сохраните упражнение с ключом для повторной проверки."
-                )
-                linked.update(block=b)
+            _move_warmup(previous_block, b)
     except OSError:
         raise Invalid("Не удалось сохранить файл. Повторите отправку.", 503) from None
+
+
+def revise(previous, data):
+    """Replace the target under the lesson lock, leaving its answers attached to it."""
+    check_revision(data, previous.version, "version")
+    _check_visibility(previous, data)
+    check(previous.kind in EXERCISES and data["kind"] in EXERCISES, "Выберите упражнение.")
+    content = clean_block(data)
+    visible = previous.visible
+    # Publishing the topic later must not release discarded preparation drafts.
+    if not previous.material.published and not (
+        previous.value or previous.class_answer or previous.hint_released or previous.attempts.exists()
+    ):
+        previous.visible = False
+    # Release the unique primary-homework slot before assigning it to the replacement.
+    previous.archived = True
+    previous.save(update_fields=["archived", "visible"])
+    current = Block.objects.create(
+        material=previous.material,
+        position=previous.position,
+        visible=visible,
+        review=previous.review,
+        homework=previous.homework,
+        priority=previous.priority,
+        due=previous.due,
+        skill=string(data.get("skill", previous.skill), 80),
+        # A new target already has history. Ordinary edit, delete and topic swaps
+        # must stay locked even before the first answer to this correction.
+        version=1,
+        **content,
+    )
+    branch = getattr(previous, "adaptation", None)
+    if branch:
+        # Revalidate examples against the corrected prompt and start with no
+        # released steps, answers or drafts. The old branch stays on the old task.
+        adaptive.configure(
+            current,
+            {"explanation": branch.explanation, "steps": branch.steps, "warmup": branch.warmup},
+        )
+    _move_warmup(previous, current)
+    Block.objects.filter(Q(pk=previous.pk) | Q(superseded_by=previous)).update(superseded_by=current)
 
 
 def due_date(value):
@@ -395,11 +446,15 @@ def apply(lesson, teacher, action, data, files):
         notify(lesson.id)
         return
     check(b is not None)
+    if action == "revise":
+        revise(b, data)
+        notify(lesson.id)
+        return
     previous_status = b.status
     if action in ("assign", "feedback"):
         require(number(data["version"], 0) == b.version, "Работа уже изменилась. Сверьте ответы.", 409)
     if action == "delete":
-        check(not b.homework and not b.version and not b.attempts.exists(), "У блока уже есть история")
+        check(_unused(b), "У блока уже есть история")
         b.archived = True
     elif action == "reveal":
         b.visible = flag(data["visible"])
@@ -418,10 +473,12 @@ def apply(lesson, teacher, action, data, files):
         if not respond(b, action, data):
             return
     elif action == "hint":
+        check(m.published and b.visible, "Сначала откройте задание ученику.")
         check(b.hint, "Подсказки пока нет")
         if not teacher and b.homework and getattr(b, "adaptation", None):
             check(b.adaptation.failures > 0, "Сначала попробуйте ответить самостоятельно.")
         b.hint_shown = True
+        b.hint_released = True
     elif action == "feedback":
         feedback(b, data)
     elif action == "review":

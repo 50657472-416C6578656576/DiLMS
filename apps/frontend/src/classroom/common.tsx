@@ -69,9 +69,21 @@ export function ErrorBox({ message }: { message: string }) {
     </div>
   ) : null;
 }
-export function BusyButton({ label, busy }: { label: string; busy: boolean }) {
+export function BusyButton({
+  label,
+  busy,
+  disabled,
+}: {
+  label: string;
+  busy: boolean;
+  disabled?: boolean;
+}) {
   return (
-    <button type="submit" className="cr-button cr-primary" disabled={busy}>
+    <button
+      type="submit"
+      className="cr-button cr-primary"
+      disabled={busy || disabled}
+    >
       <Check size={16} />
       {busy ? "Сохраняем…" : label}
     </button>

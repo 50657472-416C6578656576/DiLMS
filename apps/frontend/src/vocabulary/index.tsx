@@ -12,6 +12,7 @@ import {
   type Entry,
 } from "./useVocabulary";
 import EntryCard from "./EntryCard";
+import ArchivedWords from "./ArchivedWords";
 import PhraseRequests from "./PhraseRequests";
 import ReviewCards from "./ReviewCards";
 import Progress from "./Progress";
@@ -32,8 +33,11 @@ type Props = {
   studentId: number;
   teacher: boolean;
   archived?: boolean;
+  quick?: boolean;
+  focusId?: number;
   lessonId?: number;
   lesson?: LessonVersion | null;
+  onCurrentLesson?: () => void;
   onLessonRefresh?: () => void;
   onRequestsChange?: () => void;
   lessons: Lesson[];
@@ -44,7 +48,7 @@ type Props = {
 export default function Vocabulary(props: Props) {
   return (
     <Dictionary
-      key={`${props.studentId}/${props.lessonId}/${props.teacher}`}
+      key={`${props.studentId}/${props.lessonId}/${props.teacher}/${props.focusId}/${props.quick}`}
       {...props}
     />
   );
@@ -81,8 +85,11 @@ function Dictionary({
   studentId,
   teacher,
   archived = false,
+  quick = false,
+  focusId,
   lessonId,
   lesson,
+  onCurrentLesson,
   onLessonRefresh,
   onRequestsChange,
   lessons,
@@ -106,6 +113,7 @@ function Dictionary({
   const [notice, setNotice] = useState("");
   const [requestDirty, setRequestDirty] = useState(false);
   const adding = useRef<HTMLFormElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const cardDirty = !!editor && isChanged(editor);
   const dirty = Boolean(busy || requestDirty || cardDirty || hasInput(draft));
   useUnsavedChanges(!onDirtyChange && dirty);
@@ -151,6 +159,18 @@ function Dictionary({
     );
   }, [entries, lessons, hiddenId, teacher]);
   const lessonIds = new Set(all.map((e) => e.lesson_id));
+  const focused = focusId !== undefined && all.some((e) => e.id === focusId);
+  useLayoutEffect(() => {
+    if (!focused) return;
+    const frame = requestAnimationFrame(() => {
+      const card = list.current?.querySelector<HTMLElement>(
+        `[data-entry-id="${focusId}"]`,
+      );
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusId, focused]);
   const topics = new Map<string, string>();
   for (const word of all) {
     if (word.topic) topics.set(normalized(word.topic), word.topic);
@@ -261,7 +281,10 @@ function Dictionary({
           {dirty && " Скопируйте несохранённый текст перед выходом."}
         </p>
       )}
-      {!compact && !!entries && !!all.length && (
+      {focusId !== undefined && entries && !focused && (
+        <p role="status">Слово больше недоступно.</p>
+      )}
+      {!compact && !!entries && (!!all.length || quick) && (
         <div className="voc-overview">
           {filtered && (
             <div className="ui-sub ui-between">
@@ -276,6 +299,7 @@ function Dictionary({
             all={all}
             teacher={teacher}
             archived={archived}
+            quick={quick && !teacher && !archived}
             busy={!!busy}
             train={train}
           />
@@ -415,7 +439,7 @@ function Dictionary({
         </form>
       )}
 
-      <div className="voc-list">
+      <div className="voc-list" ref={list}>
         <div className="ui-between">
           <h2>
             Слова и фразы{" "}
@@ -443,6 +467,17 @@ function Dictionary({
             </button>
           </div>
         </div>
+        {!archived && entries && (
+          <ArchivedWords
+            studentId={studentId}
+            teacher={teacher}
+            entries={entries}
+            lessons={titles}
+            busy={!!busy}
+            save={save}
+            onRestored={reset}
+          />
+        )}
         <div
           className={
             "ui-form voc-filters" +
@@ -559,6 +594,9 @@ function Dictionary({
               entry={entry}
               teacher={teacher}
               archived={archived}
+              onCurrentLesson={
+                entry.lesson_id === lessonId ? onCurrentLesson : undefined
+              }
               lesson={
                 entry.lesson_id === null
                   ? undefined

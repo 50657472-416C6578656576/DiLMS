@@ -8,6 +8,7 @@ from . import (
     adaptive_models,
     billing_models,
     board_models,
+    bookmarks_models,
     calls_models,
     chat_models,
     independent_models,
@@ -40,6 +41,7 @@ __all__ = [
     "adaptive_models",
     "billing_models",
     "board_models",
+    "bookmarks_models",
     "calls_models",
     "chat_models",
     "independent_models",
@@ -139,6 +141,8 @@ class Lesson(models.Model):
 
 
 class VocabularyEntry(models.Model):
+    archived = models.BooleanField(default=False)
+    private_archive = models.BooleanField(default=False)
     student = models.ForeignKey(Student, on_delete=models.CASCADE)
     lesson = models.ForeignKey(Lesson, null=True, on_delete=models.PROTECT)
     author = models.ForeignKey(User, on_delete=models.PROTECT)
@@ -199,6 +203,10 @@ def private_path(instance, filename):
 
 
 class Block(models.Model):
+    # All superseded revisions point directly at the current exercise.
+    superseded_by = models.ForeignKey(
+        "self", null=True, on_delete=models.PROTECT, related_name="prior_versions"
+    )
     skill = models.CharField(max_length=80, blank=True)
     priority = models.BooleanField(default=False)
     material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="blocks")
@@ -210,6 +218,8 @@ class Block(models.Model):
     accepted = models.JSONField(default=list)
     hint = models.TextField(blank=True)
     hint_shown = models.BooleanField(default=False)
+    # Older installations also allowed a teacher to set hint_shown in an unpublished draft.
+    hint_released = models.BooleanField(default=False)
     visible = models.BooleanField(default=False)
     url = models.URLField(max_length=2048, blank=True)
     file = models.FileField(upload_to=private_path, blank=True)
@@ -323,6 +333,7 @@ class OpenAITunnel(models.Model):
 class VocabularyAttempt(models.Model):
     """One scheduled decision for this word and meaning on the pupil's local day."""
 
+    example = models.PositiveSmallIntegerField(null=True, blank=True)
     entry = models.ForeignKey(
         VocabularyEntry, on_delete=models.CASCADE, related_name="training_attempts"
     )

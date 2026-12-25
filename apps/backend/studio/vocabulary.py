@@ -55,14 +55,24 @@ def _versions(teacher):
     return history if teacher else history.filter(private=False)
 
 
-def visible_entries(student_id, teacher):
+def _entries(student_id, teacher, *, archived):
     # Poll the dictionary without loading previous texts for every word.
     history = _versions(teacher).filter(entry_id=OuterRef("pk"))
     return (
         _visible(VocabularyEntry, student_id, teacher)
+        .filter(archived=archived)
         .select_related("lesson__material")
         .annotate(has_example_history=Exists(history))
     )
+
+
+def visible_entries(student_id, teacher):
+    return _entries(student_id, teacher, archived=False)
+
+
+def _restorable_entries(student, teacher):
+    entries = _entries(student.pk, teacher, archived=True)
+    return entries if teacher else entries.filter(author_id=student.user_id, private_archive=False)
 
 
 def _linked_lesson(data, student, teacher):
@@ -147,8 +157,9 @@ def _key(text):
 def _aliases(term, aliases):
     check(isinstance(aliases, list) and len(aliases) <= 10, "Добавьте до 10 вариантов ответа.")
     values = [" ".join(string(alias, 160, True).split()) for alias in aliases]
+    keys = {normalize_answer(v) for v in [term, *values]}
     check(
-        len({normalize_answer(v) for v in [term, *values]}) == len(values) + 1,
+        "" not in keys and len(keys) == len(values) + 1,
         "Варианты ответа должны отличаться друг от друга и от самого слова.",
     )
     return values
@@ -158,6 +169,8 @@ def set_term(entry, data, *, reuse_pair=False):
     previous = entry.term_key, _key(entry.translation)
     entry.term = " ".join(string(data["term"], 160, True).split())
     entry.translation = string(data.get("translation", ""), 500)
+    check(normalize_answer(entry.term), "Введите слово или фразу.")
+    check(not entry.translation or normalize_answer(entry.translation), "Проверьте перевод.")
     entry.topic = string(data.get("topic", ""), 80)
     key = _key(entry.term)
     if "aliases" in data:
@@ -173,7 +186,7 @@ def set_term(entry, data, *, reuse_pair=False):
     entry.term_key = key
     if entry.lesson_id and not entry.lesson.material.published:
         candidates = VocabularyEntry.objects.filter(
-            student_id=entry.student_id, lesson_id=entry.lesson_id
+            student_id=entry.student_id, lesson_id=entry.lesson_id, archived=False
         )
     else:
         # An unpublished term must not be discoverable via a conflict on add or rename.
@@ -233,9 +246,16 @@ def vocabulary(request, student_id):
 
 
 @endpoint()
+def archived(request, student_id):
+    student, teacher = access(request.user, student_id)
+    entries = _restorable_entries(student, teacher).order_by("-pk")
+    return {"entries": list(entries.values("id", "revision", "term", "translation", "lesson_id"))}
+
+
+@endpoint()
 def examples_history(request, student_id, entry_id, before):
     student, teacher = access(request.user, student_id)
-    visible = _visible(VocabularyEntry, student.pk, teacher).filter(pk=number(entry_id))
+    visible = visible_entries(student.pk, teacher).filter(pk=number(entry_id))
     require(visible.exists(), "Слово больше недоступно.", 404)
     # Recheck visibility in the history query if the teacher just hid the lesson.
     versions = _versions(teacher).filter(entry__in=visible).order_by("-pk")
@@ -333,7 +353,11 @@ def withdraw(request, student_id, data):
 @endpoint("POST")
 def change(request, student_id, action, data):
     student, teacher = access(request.user, student_id, write=True)
-    entries = visible_entries(student.pk, teacher)
+    entries = (
+        _restorable_entries(student, teacher)
+        if action == "restore"
+        else visible_entries(student.pk, teacher)
+    )
     entry = get_object_or_404(entries, pk=number(data["id"]))
     own = entry.author_id == request.user.pk
     identity = {"id", "revision"}
@@ -361,23 +385,29 @@ def change(request, student_id, action, data):
         check_revision(data, entry.revision)
         set_examples_and_definition(entry, data, teacher)
     else:
-        require(action == "remove", "Действие не найдено", 404)
-        require(own, "Удалить запись может только её автор.")
+        require(action in ("remove", "restore"), "Действие не найдено", 404)
+        require(teacher or own)
         check(data.keys() == identity)
         check_revision(data, entry.revision)
-        require(
-            not entry.examples and not entry.definition,
-            "Нельзя удалить запись с определением или примерами.",
+        # Keep each author's history even if another copy was added in the meantime.
+        entry.archived = action == "remove"
+        # Republishing the lesson must not publish discarded edits to a pupil's word.
+        entry.private_archive = bool(
+            entry.archived and teacher and entry.lesson_id and not entry.lesson.material.published
         )
-        entry.delete()
-        return {"ok": True}
     entry.revision += 1
     entry.save()
+    if entry.archived:
+        return {"ok": True}
+    if action == "restore":
+        stats = statistics([entry])
+        return {"entry": serialize(entry, student), "stat": stats[0] if stats else None}
     return {"entry": serialize(entry, student)}
 
 
 urlpatterns = [
     path("<int:student_id>/", vocabulary),
+    path("<int:student_id>/archived/", archived),
     path("<int:student_id>/add/", add),
     path("<int:student_id>/train/", train),
     path("<int:student_id>/ask/", ask),

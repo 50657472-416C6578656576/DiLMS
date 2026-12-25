@@ -15,16 +15,25 @@ export type Question = Version & {
   direction: Direction;
   choices?: Version[];
   firstChoice?: boolean;
+  example?: number;
 };
+type Context = { context: string; example: number };
 type Item = {
   word: Entry;
   definition: string;
   context: string;
   example?: number;
+  contexts: Context[];
 };
 
 const clean = (text: string) =>
-  text.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[’‘ʼ]/gu, "'");
+  text
+    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/gu, "")
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/gu, " ")
+    .replace(/[’‘ʼ]/gu, "'")
+    .replace(/[‐‑]/gu, "-");
 export const normalize = (text: string) => clean(text).toLowerCase();
 const variants = (word: Entry) => [word.term, ...(word.aliases ?? [])];
 
@@ -34,7 +43,7 @@ const wordBefore = /[\p{L}\p{N}\p{M}-]'?$/u;
 const wordAfter = /^'?[\p{L}\p{N}\p{M}-]/u;
 function patternFor(term: string) {
   const escaped = clean(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(escaped, "giu");
+  return new RegExp(escaped || "(?!)", "giu");
 }
 
 // Reuse the two Unicode boundary expressions across the whole dictionary.
@@ -53,8 +62,9 @@ function occurrences(text: string, pattern: RegExp) {
 }
 
 export function prepareWord(word: Entry): Item {
+  const contexts: Context[] = [];
   if (!word.examples.length && !word.definition)
-    return { word, definition: "", context: "" };
+    return { word, definition: "", context: "", contexts };
   const patterns = variants(word).map(patternFor);
   function leaks(text: string) {
     return (
@@ -73,10 +83,16 @@ export function prepareWord(word: Entry): Item {
       "___" +
       sentence.slice(match.index + match[0].length);
     if (/[\p{L}\p{N}]/u.test(masked) && !leaks(masked)) {
-      return { word, definition, context: masked, example };
+      contexts.push({ context: masked, example });
     }
   }
-  return { word, definition, context: "" };
+  return {
+    word,
+    definition,
+    contexts,
+    context: contexts[0]?.context ?? "",
+    example: contexts[0]?.example,
+  };
 }
 
 export function hintFor(text: string) {
@@ -110,7 +126,9 @@ const promptKey = (item: Item, mode: Mode, direction: Direction) =>
 // Index the whole visible vocabulary, even if a filter restricts the practice set.
 // A synonym elsewhere in the pupil's dictionary must never be a wrong option.
 export function makeIndex(entries: Entry[]) {
-  const items = entries.filter((w) => w.visible_to_student).map(prepareWord);
+  const items = entries
+    .filter((w) => w.visible_to_student && normalize(w.term))
+    .map(prepareWord);
   const answers = new Map<string, Set<string>>();
   function add(key: string, values: string[]) {
     const accepted = answers.get(key) ?? new Set<string>();
@@ -119,18 +137,19 @@ export function makeIndex(entries: Entry[]) {
   }
   for (const item of items) {
     const { word } = item;
-    if (word.translation.trim()) {
+    if (normalize(word.translation)) {
       add(promptKey(item, "write", "en"), variants(word));
       for (const term of variants(word))
         add("ru:" + normalize(term), [word.translation]);
     }
     if (item.definition)
       add(promptKey(item, "definition", "en"), variants(word));
-    if (item.context) add(promptKey(item, "context", "en"), variants(word));
+    for (const { context } of item.contexts)
+      add("context:" + normalize(context), variants(word));
   }
   return {
     items: new Map(items.map((item) => [item.word.id, item])),
-    translated: items.filter((item) => item.word.translation.trim()),
+    translated: items.filter((item) => normalize(item.word.translation)),
     answers,
   };
 }
@@ -244,7 +263,10 @@ export function practicePool(index: Index, selection: Entry[]) {
   const available: Item[] = [];
   for (const word of selection) {
     const item = index.items.get(word.id);
-    if (item && (word.translation.trim() || item.definition || item.context))
+    if (
+      item &&
+      (normalize(word.translation) || item.definition || item.context)
+    )
       available.push(item);
   }
   const fresh = available.filter(({ word }) => !word.review);
@@ -269,15 +291,25 @@ export function supports(
     (item.context || item.definition)
   )
     return true;
-  if (!item.word.translation.trim()) return false;
+  if (!normalize(item.word.translation)) return false;
   return (
     format !== "choice" ||
     options(index, item, index.translated, direction).length > 1
   );
 }
 
-type Cue = { key: string; mode: Mode };
+type Cue = { key: string; mode: Mode; example?: number };
 type Plan = { item: Item; options: Cue[]; cue: Cue; direction: Direction };
+
+function cuesFor(item: Item, mode: Mode, direction: Direction): Cue[] {
+  if (mode === "context")
+    return item.contexts.map(({ context, example }) => ({
+      key: normalize(context),
+      mode,
+      example,
+    }));
+  return [{ key: normalize(promptFor(item, mode, direction)), mode }];
+}
 
 // Prefer the next format in the rotation. If the only cue for "fast" is
 // already taken by "quick", try moving "quick" to its definition or example.
@@ -328,16 +360,16 @@ export function planQuestions(
       format === "mixed" && item.word.review && !plans.length ? 1 : nextMode;
     const order = [...modes.slice(start), ...modes.slice(0, start)];
     const options: Cue[] = [];
-    for (const mode of order) {
-      const key = normalize(promptFor(item, mode, direction));
+    for (const cue of order.flatMap((mode) => cuesFor(item, mode, direction))) {
+      const { key, mode } = cue;
       if (!key || options.some((option) => option.key === key)) continue;
       if (mode === "choice") {
-        if (!item.word.translation.trim()) continue;
+        if (!normalize(item.word.translation)) continue;
         if (!choices.has(key))
           choices.set(key, supports(index, item, mode, direction));
         if (!choices.get(key)) continue;
       } else if (!supports(index, item, mode, direction)) continue;
-      options.push({ key, mode });
+      options.push(cue);
     }
     if (!options.length) continue;
     const plan: Plan = { item, options, cue: options[0], direction };
@@ -359,13 +391,14 @@ export function buildDeck(
 ) {
   const items = scheduled ? source : shuffled(source, random);
   return planQuestions(index, items, settings, settings.limit).map(
-    ({ item, cue: { mode }, direction }) => {
+    ({ item, cue: { mode, example }, direction }) => {
       const { word } = item;
       const question: Question = {
         ...version(word),
         review: word.review?.revision ?? 0,
         mode,
         direction,
+        example,
       };
       if (mode === "choice") {
         question.firstChoice = !word.review?.stage;
@@ -383,12 +416,19 @@ export function resolveQuestion(
   index: Index,
   question: Question,
   scheduled: boolean,
+  submitted = false,
 ) {
-  const item = index.items.get(question.id);
+  let item = index.items.get(question.id);
   if (!item || item.word.revision !== question.revision) return;
+  if (question.example !== undefined) {
+    const context = item.contexts.find((c) => c.example === question.example);
+    if (!context) return;
+    item = { ...item, ...context };
+  }
   const review = item.word.review;
   if (
     scheduled &&
+    !submitted &&
     ((review?.revision ?? 0) !== question.review || (review && !review.due))
   )
     return;
@@ -397,9 +437,17 @@ export function resolveQuestion(
     const correct = accepted(index, item, "choice", question.direction);
     for (const option of question.choices) {
       const candidate = index.items.get(option.id)?.word;
-      if (!candidate || candidate.revision !== option.revision) return;
+      if (!candidate || candidate.revision !== option.revision) {
+        // A retry only needs the original target. Never echo a withdrawn choice.
+        if (submitted) continue;
+        return;
+      }
       const value = solution(candidate, question.direction);
-      if (candidate.id !== item.word.id && correct.has(normalize(value)))
+      if (
+        !submitted &&
+        candidate.id !== item.word.id &&
+        correct.has(normalize(value))
+      )
         return;
       choices.push(value);
     }
@@ -408,11 +456,48 @@ export function resolveQuestion(
 }
 
 export function followUp(question: Question, item: Item): Question {
-  const mode = item.word.translation.trim() ? "write" : question.mode;
+  const mode =
+    question.mode === "definition" || question.mode === "context"
+      ? question.mode
+      : "write";
   return {
     ...version(item.word),
     mode,
     direction: "en",
     review: question.review,
   };
+}
+
+// Deduplicate the writing round too, including after English-to-Russian
+// questions where different prompts may now share a single translation.
+export function followUps(index: Index, questions: Question[]) {
+  const occupied = new Map<string, Plan>();
+  const plans: Plan[] = [];
+  for (const question of questions) {
+    const item = index.items.get(question.id);
+    if (!item || item.word.revision !== question.revision) continue;
+    const modes: Mode[] = ["write", "context", "definition"];
+    const options = modes.flatMap((mode) => cuesFor(item, mode, "en"));
+    const preferred = followUp(question, item).mode;
+    const own = new Set(variants(item.word).map(normalize));
+    const priority = ({ mode, key }: Cue) => {
+      const answers = index.answers.get(
+        (mode === "write" ? "en" : mode) + ":" + key,
+      );
+      const shared = answers && [...answers].some((answer) => !own.has(answer));
+      return (shared ? 2 : 0) + Number(mode !== preferred);
+    };
+    const cues = options
+      .filter(({ key }) => key)
+      .sort((a, b) => priority(a) - priority(b));
+    const plan: Plan = { item, options: cues, cue: cues[0], direction: "en" };
+    if (place(plan, occupied, new Set())) plans.push(plan);
+  }
+  return plans.map(({ item, cue: { mode, example } }): Question => ({
+    ...version(item.word),
+    mode,
+    direction: "en",
+    example,
+    review: item.word.review?.revision ?? 0,
+  }));
 }

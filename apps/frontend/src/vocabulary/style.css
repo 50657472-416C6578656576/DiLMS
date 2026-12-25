@@ -343,11 +343,22 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
-.voc .voc-danger {
-  background: var(--warn);
+.voc-entry:focus {
+  outline: 2px solid var(--pine);
+  outline-offset: 4px;
+  border-radius: 12px;
 }
-.voc .voc-danger:hover:not(:disabled) {
-  background: #85331f;
+.voc-archive > div {
+  border-top: 1px solid var(--line);
+  padding-block: 4px;
+}
+.voc-archive .ui-link {
+  min-height: 40px;
+}
+.voc-meta a.ui-link {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .voc-empty {
   padding: 32px 0 38px;

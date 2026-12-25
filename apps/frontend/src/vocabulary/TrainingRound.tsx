@@ -5,7 +5,7 @@ import { Panda, type PandaHandle } from "../Panda";
 import { dateLabel, errorText, Message } from "../studio";
 import { Definition, Examples } from "./EntryCard";
 import {
-  followUp,
+  followUps,
   grade,
   hintFor,
   outcome,
@@ -189,7 +189,7 @@ export default function TrainingRound({
   // Keep the original request available without relaxing word/visibility checks.
   const view =
     question &&
-    resolveQuestion(index, question, record && !result && !failure?.uncertain);
+    resolveQuestion(index, question, record, !!result || failure?.uncertain);
   const word = view?.item.word;
   const invalid = !!question && !view;
   const cards = question?.mode === "cards";
@@ -227,6 +227,7 @@ export default function TrainingRound({
             review_revision: question.review,
             mode: question.mode,
             direction: question.direction,
+            example: question.example,
           })
         : cards
           ? { correct: !!remembered, typo: false, alternative: false }
@@ -240,7 +241,7 @@ export default function TrainingRound({
       });
       if (bucket) setScore({ ...score, [bucket]: score[bucket] + 1 });
       if (repeat) {
-        setRepeats([...repeats, followUp(question, view.item)]);
+        setRepeats(followUps(index, [...repeats, question]));
       }
       if (cards && revealed) next();
       else setResult({ correct, typo, alternative, assisted, answer });
@@ -371,6 +372,8 @@ export default function TrainingRound({
                         : "Запомним вместе"}
               </strong>
               {!!result.answer &&
+                (question.mode !== "choice" ||
+                  view.choices.includes(result.answer)) &&
                 result.answer !== solution(word, question.direction) && (
                   <p>
                     Ваш ответ ·{" "}

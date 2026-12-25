@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "../navigation";
 import { useConfirmChange } from "../ClassConfirm";
 import { LessonText, TextTools } from "./LessonText";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -16,11 +17,13 @@ import {
 export function BlockEditor({
   block,
   materialId,
+  revise = false,
   command,
   close,
 }: {
   block?: Block;
   materialId?: number;
+  revise?: boolean;
   command: Command;
   close: () => void;
 }) {
@@ -30,7 +33,21 @@ export function BlockEditor({
   const [hint, setHint] = useState(block?.hint ?? "");
   const [accepted, setAccepted] = useState(block?.accepted?.join("\n") ?? "");
   const [visible, setVisible] = useState(block?.visible ?? false);
-  const [original] = useState({ materialId, visible: block?.visible });
+  const [original] = useState({
+    materialId,
+    id: block?.id,
+    hintShown: block?.hint_shown,
+    visible: block?.visible,
+    version: block?.version,
+  });
+  const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
+  const stale =
+    block &&
+    (block.id !== original.id ||
+      block.hint_shown !== original.hintShown ||
+      block.visible !== original.visible ||
+      block.version !== original.version);
   const [minutes, setMinutes] = useState(String(block?.minutes || ""));
   const [imported, setImported] = useState(false);
   const choices = options
@@ -65,6 +82,7 @@ export function BlockEditor({
     setAccepted(draft.accepted.join("\n"));
     setHint(draft.hint);
     setVisible(false);
+    setDirty(true);
     setImported(true);
     top.current
       .querySelector<HTMLTextAreaElement>('[name="prompt"]')
@@ -73,6 +91,7 @@ export function BlockEditor({
   }
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (stale) return;
     const form = new FormData(e.currentTarget);
     const answers = String(form.get("accepted") ?? "")
       .split("\n")
@@ -92,6 +111,10 @@ export function BlockEditor({
     if (block) {
       form.set("id", String(block.id));
       form.set("previous_visible", String(original.visible));
+      if (revise) {
+        form.set("version", String(original.version));
+        form.set("visible", String(original.visible));
+      }
     } else if (original.materialId) {
       form.set("material_id", String(original.materialId));
     }
@@ -100,14 +123,25 @@ export function BlockEditor({
     void run(async () => {
       if (file instanceof File && file.size > 10 * 1024 * 1024)
         throw new ApiError(400, "Максимальный размер файла — 10 МБ.");
-      await command("block", form);
+      await command(revise ? "revise" : "block", form);
       close();
     });
   }
   return (
-    <form className="cr-panel cr-stack" ref={top} onSubmit={save}>
+    <form
+      className="cr-panel cr-stack"
+      ref={top}
+      onSubmit={save}
+      onChange={() => setDirty(true)}
+    >
       <div className="cr-between">
-        <h2>{block ? "Редактирование блока" : "Новый блок"}</h2>
+        <h2>
+          {revise
+            ? "Новая версия задания"
+            : block
+              ? "Редактирование блока"
+              : "Новый блок"}
+        </h2>
         <button
           type="button"
           className="cr-button cr-icon"
@@ -118,6 +152,20 @@ export function BlockEditor({
           <X size={17} />
         </button>
       </div>
+      {revise && (
+        <p className="cr-hint">
+          Предыдущие ответы и комментарии останутся в истории. Ученик начнёт
+          задание заново.
+          {block?.homework && " Срок и приоритет домашней работы сохранятся."}
+          {block?.adaptive && " Примеры для закрепления останутся прежними."}
+        </p>
+      )}
+      {stale && (
+        <p className="cr-alert cr-danger" role="alert">
+          Задание изменилось, пока вы его редактировали. Скопируйте правки и
+          откройте редактор заново.
+        </p>
+      )}
       {!block && <ChatGPTDraft fill={fill} disabled={busy} />}
       {imported && (
         <p role="status" className="cr-muted">
@@ -139,11 +187,19 @@ export function BlockEditor({
             }
           }}
         >
-          {Object.entries(kinds).map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
+          {Object.entries(kinds)
+            .filter(
+              ([k]) =>
+                !revise ||
+                (block?.adaptive
+                  ? k === "gap" || k === "choice"
+                  : isExercise(k as Kind)),
+            )
+            .map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
         </select>
       </label>
       {kind === "text" && (
@@ -359,20 +415,29 @@ export function BlockEditor({
           placeholder="Без оценки времени"
         />
       </label>
-      <label className="cr-checkrow">
-        <input
-          type="checkbox"
-          name="visible"
-          checked={visible}
-          onChange={(e) => setVisible(e.target.checked)}
-        />
-        Сразу открыть ученику
-      </label>
+      {!revise && (
+        <label className="cr-checkrow">
+          <input
+            type="checkbox"
+            name="visible"
+            checked={visible}
+            onChange={(e) => setVisible(e.target.checked)}
+          />
+          Сразу открыть ученику
+        </label>
+      )}
       <ErrorBox message={error} />
       <div className="cr-row">
         <BusyButton
           busy={busy}
-          label={block ? "Сохранить изменения" : "Добавить блок"}
+          disabled={!!stale}
+          label={
+            revise
+              ? "Создать новую версию"
+              : block
+                ? "Сохранить изменения"
+                : "Добавить блок"
+          }
         />
         <button
           type="button"

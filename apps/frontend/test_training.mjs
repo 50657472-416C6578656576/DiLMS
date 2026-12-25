@@ -3,9 +3,11 @@ import test from "node:test";
 import {
   buildDeck,
   followUp,
+  followUps,
   grade,
   hintFor,
   makeIndex,
+  normalize,
   outcome,
   planQuestions,
   promptFor,
@@ -192,6 +194,203 @@ test("same definition and same masked sentence accept all visible variants", () 
     for (const answer of ["cold", "Chilly", "cool"])
       assert.ok(grade(index, first, q, answer).correct);
   }
+});
+
+test("a later usable example also contributes alternatives to another cloze", () => {
+  const words = [
+    word(1, "run", "", { examples: ["I run daily."] }),
+    word(2, "jog", "", {
+      examples: ["We jog every morning.", "I jog daily."],
+      aliases: ["trot"],
+    }),
+    word(3, "sprint", "", {
+      visible_to_student: false,
+      examples: ["I sprint daily."],
+    }),
+  ];
+  const index = makeIndex(words);
+  const { queue } = practicePool(index, words);
+  const [a, b] = buildDeck(
+    index,
+    queue,
+    { ...settings, format: "context" },
+    true,
+  );
+  assert.equal(queue[0].context, "I ___ daily.");
+  assert.equal(queue[1].context, "We ___ every morning.");
+  for (const answer of ["run", "jog", "trot"]) {
+    const result = grade(index, queue[0], a, answer);
+    assert.ok(result.correct);
+    assert.equal(result.alternative, answer !== "run");
+  }
+  assert.equal(grade(index, queue[0], a, "sprint").correct, false);
+  assert.equal(grade(index, queue[1], b, "run").correct, false);
+});
+
+test("an uncertain choice can be retried after a distractor disappears", () => {
+  const words = [quick, slow];
+  const index = makeIndex(words);
+  const [q] = buildDeck(
+    index,
+    practicePool(index, words).queue,
+    settings,
+    true,
+  );
+  assert.equal(q.mode, "choice");
+  for (const target of [
+    quick,
+    { ...quick, review: { revision: 1, due: false } },
+  ]) {
+    const updated = makeIndex([target]);
+    assert.equal(resolveQuestion(updated, q, true), undefined);
+    const retry = resolveQuestion(updated, q, true, true);
+    assert.ok(retry);
+    assert.deepEqual(retry.choices, ["quick"]);
+    assert.ok(!JSON.stringify(retry).includes(slow.term));
+  }
+  for (const changed of [{ revision: 2 }, { visible_to_student: false }]) {
+    assert.equal(
+      resolveQuestion(
+        makeIndex([{ ...quick, ...changed }, slow]),
+        q,
+        true,
+        true,
+      ),
+      undefined,
+    );
+  }
+});
+
+test("hyphen variants and invisible characters cannot produce duplicate buttons or partial clozes", () => {
+  const words = [
+    word(1, "check-in", "регистрация"),
+    word(2, "check\u2011in", "прибытие"),
+    word(3, "catch up", "наверстать"),
+    word(4, "catch\u200b up", "догнать"),
+    word(5, "check", "проверить", { examples: ["Please re\u2011check it."] }),
+  ];
+  const index = makeIndex(words);
+  const { queue } = practicePool(index, words);
+  assert.equal(queue[4].context, "");
+  const deck = buildDeck(
+    index,
+    queue,
+    { ...settings, format: "choice" },
+    true,
+    random,
+  );
+  for (const q of deck) {
+    const { choices } = resolveQuestion(index, q, true);
+    assert.deepEqual(choices.map(normalize).sort(), [
+      "catch up",
+      "check",
+      "check-in",
+    ]);
+  }
+  assert.ok(grade(index, queue[0], deck[0], words[1].term).correct);
+  assert.ok(grade(index, queue[2], deck[2], words[3].term).correct);
+});
+
+test("follow-ups keep distinguishing clues and collapse indistinguishable prompts", () => {
+  for (const words of [
+    [{ ...quick, examples: ["A quick reply helps."] }, fast],
+    [fast, { ...quick, examples: ["A quick reply helps."] }],
+    [quick, fast],
+  ]) {
+    const index = makeIndex(words);
+    const { queue } = practicePool(index, words);
+    const reversed = buildDeck(
+      index,
+      queue,
+      { ...settings, direction: "ru" },
+      true,
+    );
+    assert.equal(reversed.length, 2);
+    for (const deck of [reversed, buildDeck(index, queue, settings, true)]) {
+      const repeats = followUps(index, deck);
+      const prompts = repeats.map((q) =>
+        normalize(
+          promptFor(resolveQuestion(index, q, false).item, q.mode, q.direction),
+        ),
+      );
+      assert.equal(new Set(prompts).size, repeats.length);
+      assert.deepEqual(
+        prompts.sort(),
+        words.some((w) => w.examples.length)
+          ? ["a ___ reply helps.", "быстрый"]
+          : ["быстрый"],
+      );
+      assert.ok(!JSON.stringify(repeats).includes("reply"));
+    }
+  }
+});
+
+test("the main round and quick review use distinct examples in either order", () => {
+  const words = [
+    word(1, "quick", "", {
+      examples: ["It is quick.", "A quick reply helps."],
+    }),
+    word(2, "fast", "", { examples: ["It is fast."] }),
+  ];
+  const index = makeIndex(words);
+  const { queue } = practicePool(index, words);
+  for (const format of ["context", "mixed"]) {
+    const config = { ...settings, format, limit: 5 };
+    assert.equal(planQuestions(index, queue, config).length, 2);
+    for (const scheduled of [true, false]) {
+      const deck = buildDeck(index, queue, config, scheduled, random);
+      for (const questions of [deck, followUps(index, deck)]) {
+        assert.deepEqual(questions.map((q) => q.id).sort(), [1, 2]);
+        assert.ok(!JSON.stringify(questions).includes("reply"));
+        for (const q of questions) {
+          const { item } = resolveQuestion(index, q, scheduled);
+          assert.equal(q.mode, "context");
+          assert.equal(q.example, q.id === 1 ? 1 : 0);
+          assert.equal(
+            promptFor(item, q.mode, q.direction),
+            q.id === 1 ? "A ___ reply helps." : "It is ___.",
+          );
+          assert.equal(grade(index, item, q, "fast").correct, q.id === 2);
+          assert.equal(grade(index, item, q, "quick").correct, true);
+          assert.equal(grade(index, item, q, "quick").alternative, q.id === 2);
+        }
+      }
+    }
+  }
+});
+
+test("cloze planning skips unsafe examples and keeps original example indices", () => {
+  const words = [
+    {
+      ...quick,
+      examples: [
+        "It is quick.",
+        "Quick, rapid!",
+        "Quick, quick!",
+        "A quick reply helps.",
+      ],
+    },
+    { ...fast, examples: ["It is fast."] },
+  ];
+  const index = makeIndex(words);
+  const { queue } = practicePool(index, words);
+  const config = { ...settings, format: "context" };
+  const deck = buildDeck(index, queue, config, true);
+  assert.equal(deck.length, 2);
+  const [first] = deck;
+  assert.equal(first.example, 3);
+  for (const example of [1, 2, 4]) {
+    assert.equal(
+      resolveQuestion(index, { ...first, example }, true),
+      undefined,
+    );
+  }
+  const [repeat] = followUps(index, [first]);
+  assert.equal(
+    resolveQuestion(index, repeat, false).item.context,
+    "A ___ reply helps.",
+  );
+  assert.equal(repeat.example, 3);
 });
 
 test("one edit in a long word gives feedback, never a successful grade", () => {

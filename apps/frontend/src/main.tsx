@@ -62,6 +62,9 @@ import type { State } from "./types";
 const Classroom = lazy(() => import("./Classroom"));
 const Library = lazy(() => import("./library"));
 const Drafts = lazy(() => import("./drafts"));
+const Bookmarks = lazy(() =>
+  import("./bookmarks").then((m) => ({ default: m.Bookmarks })),
+);
 const Vocabulary = lazy(() => import("./vocabulary"));
 
 function Loading() {
@@ -349,9 +352,9 @@ function Shell({
     page === "library"
       ? "drafts"
       : page === "student" ||
-          (["progress", "vocabulary"].includes(page) && teacher)
+          (["progress", "vocabulary", "bookmarks"].includes(page) && teacher)
         ? "students"
-        : ["homework", "progress", "practice"].includes(page)
+        : ["homework", "progress", "practice", "bookmarks"].includes(page)
           ? "work"
           : page === "lesson"
             ? "calendar"
@@ -383,11 +386,15 @@ function Shell({
     const title =
       page === "settings"
         ? "Настройки"
-        : page === "vocabulary"
-          ? "Словарь"
-          : page === "lesson" || page === "preview"
-            ? "Занятие"
-            : entries.find((e) => e.id === current)?.label;
+        : page === "bookmarks"
+          ? teacher
+            ? "Обсудить"
+            : "На потом"
+          : page === "vocabulary"
+            ? "Словарь"
+            : page === "lesson" || page === "preview"
+              ? "Занятие"
+              : entries.find((e) => e.id === current)?.label;
     document.title = title ? title + " · " + state.studio : state.studio;
   }, [route, state.studio]);
   const today = dayKey(new Date(clock), state.me.timezone);
@@ -445,10 +452,42 @@ function Shell({
       return <PracticePage student={state.students[0]} />;
     if (page === "billing" && teacher) return <Billing />;
     if (page === "students" && teacher) return <Students />;
-    if (page === "vocabulary") {
+    if (page === "bookmarks") {
       const student = teacher
-        ? state.students.find((s) => route === "vocabulary/" + s.id)
-        : route === "vocabulary"
+        ? state.students.find((s) => route === "bookmarks/" + s.id)
+        : route === "bookmarks"
+          ? state.students[0]
+          : undefined;
+      if (!student || student.archived) return <Missing />;
+      return (
+        <>
+          <a
+            className="ui-link ui-back"
+            href={teacher ? "#student/" + student.id : "#work"}
+          >
+            <ArrowLeft />
+            {teacher ? <StudentName student={student} /> : "Мои работы"}
+          </a>
+          <Suspense fallback={<Loading />}>
+            <Bookmarks key={route} studentId={student.id} teacher={teacher} />
+          </Suspense>
+        </>
+      );
+    }
+    if (page === "vocabulary") {
+      const quick = !teacher && route === "vocabulary/quick";
+      const focusId =
+        (teacher || segment === "word") && /^[1-9]\d*$/.test(sub)
+          ? Number(sub)
+          : undefined;
+      const student = teacher
+        ? state.students.find(
+            (s) =>
+              route === "vocabulary/" + s.id + (focusId ? "/" + focusId : ""),
+          )
+        : route === "vocabulary" ||
+            quick ||
+            (focusId && route === "vocabulary/word/" + focusId)
           ? state.students[0]
           : undefined;
       if (!student || (!teacher && student.archived)) return <Missing />;
@@ -465,7 +504,9 @@ function Shell({
           />
           <Suspense fallback={<p role="status">Загружаем словарь…</p>}>
             <Vocabulary
-              key={student.id}
+              key={route}
+              focusId={focusId}
+              quick={quick}
               onRequestsChange={refresh}
               studentId={student.id}
               archived={student.archived}
@@ -484,7 +525,11 @@ function Shell({
     if (page === "lesson" || page === "preview" || page === "homework") {
       const hw =
         page === "homework"
-          ? state.tasks.find((t) => t.id === Number(segment))
+          ? state.tasks.find(
+              (t) =>
+                t.id === Number(segment) ||
+                t.previous_ids?.includes(Number(segment)),
+            )
           : undefined;
       return (
         <Suspense fallback={<Loading />}>
@@ -492,6 +537,11 @@ function Shell({
             key={route}
             state={state}
             lessonId={page === "homework" ? hw?.lesson : Number(segment)}
+            focusBlockId={
+              page === "lesson" && /^[1-9]\d*$/.test(sub)
+                ? Number(sub)
+                : undefined
+            }
             homeworkId={page === "homework" ? Number(segment) : undefined}
             preview={page === "preview"}
             onRefresh={refresh}

@@ -61,7 +61,10 @@ function LinkField({
     </label>
   );
 }
-function Duration({ value }: { value: number }) {
+function Duration({ value, lesson }: { value: number; lesson?: Lesson }) {
+  const [minutes, setMinutes] = useState(String(value));
+  const planned = lesson?.planned_minutes || 0;
+  const delta = Number(minutes) - planned;
   return (
     <label>
       Длительность, мин
@@ -70,9 +73,21 @@ function Duration({ value }: { value: number }) {
         type="number"
         min="1"
         max="120"
-        defaultValue={value}
+        value={minutes}
+        onChange={(event) => setMinutes(event.target.value)}
         required
       />
+      {lesson && !!(planned || lesson.unestimated) && minutes && (
+        <small role="status" className={delta < 0 ? "ui-error" : ""}>
+          План блоков · {planned} мин ·{" "}
+          {delta < 0
+            ? "превышение на " + -delta + " мин"
+            : "в запасе " + delta + " мин"}
+          {!!lesson.unestimated && (
+            <> · без оценки времени {lesson.unestimated}</>
+          )}
+        </small>
+      )}
     </label>
   );
 }
@@ -460,7 +475,17 @@ function LessonForm({
               onChange={(event) => setTime(event.target.value)}
             />
           </label>
-          <Duration value={lesson?.duration ?? state.duration} />
+          <Duration
+            value={lesson?.duration ?? state.duration}
+            lesson={
+              lesson &&
+              state.lessons.find(
+                (item) =>
+                  item.id === lesson.id &&
+                  item.material_id === lesson.material_id,
+              )
+            }
+          />
         </div>
         <p className="ui-sub ui-help">Ваш часовой пояс · {zone}</p>
         <LinkField value={lesson?.link} override />

@@ -2,11 +2,11 @@ import json
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from . import adaptive, billing, notices
+from . import adaptive, billing, notices, versions
 from .models import Block, Lesson, Plan, Student, Studio, SupportAdmin
 from .support import setup_status, support_panel
 
@@ -25,6 +25,8 @@ def lesson_row(obj, teacher, count):
         **(
             {
                 "material_id": obj.material_id,
+                "planned_minutes": obj.planned_minutes,
+                "unestimated": obj.unestimated,
                 "series": str(obj.series) if obj.series else None,
                 "changes": obj.changes,
             }
@@ -76,6 +78,20 @@ def display_answer(kind, value):
     if kind == "multi":
         return " · ".join(json.loads(value)) if value else ""
     return value
+
+
+def _can_review_words(student_id):
+    from .training import prompt_for
+    from .vocabulary import visible_entries
+
+    words = visible_entries(student_id, False).select_related(None)
+    # Most pupils have a translation. Only parse clues for monolingual dictionaries.
+    if words.exclude(translation="").exists():
+        return True
+    clues = words.exclude(definition="", examples=[]).only("term", "aliases", "definition", "examples")
+    return any(
+        prompt_for(word, "definition") or prompt_for(word, "context") for word in clues.iterator()
+    )
 
 
 def dashboard(user, session):
@@ -142,6 +158,14 @@ def dashboard(user, session):
     if not teacher:
         cond &= Q(material__blocks__visible=True)
     meeting_map = {}
+    if teacher:
+        in_class = cond & Q(material__blocks__homework=False)
+        lessons = lessons.annotate(
+            planned_minutes=Sum("material__blocks__minutes", filter=in_class, default=0),
+            unestimated=Count("material__blocks", filter=in_class & Q(material__blocks__minutes=0)),
+        )
+    else:
+        state["can_review_words"] = _can_review_words(student.pk)
     for lesson in lessons.annotate(total=Count("material__blocks", filter=cond)):
         row = lesson_row(lesson, teacher, lesson.total)
         if teacher:
@@ -159,7 +183,15 @@ def dashboard(user, session):
     for b in (
         blocks.filter(material_id__in=meeting_map)
         .select_related("adaptation")
-        .prefetch_related("attempts")
+        .prefetch_related(
+            "attempts",
+            Prefetch(
+                "prior_versions",
+                queryset=Block.objects.filter(archived=True, homework=True).only(
+                    "id", "material_id", "visible", "superseded_by_id"
+                ),
+            ),
+        )
         .order_by("due", "id")
     ):
         lesson = meeting_map[b.material_id]
@@ -170,6 +202,11 @@ def dashboard(user, session):
         state["tasks"].append(
             {
                 "id": b.id,
+                "previous_ids": [
+                    old.id
+                    for old in b.prior_versions.all()
+                    if old.material_id == b.material_id and (teacher or old.visible)
+                ],
                 "homework": b.homework,
                 "priority": b.priority,
                 "skill": b.skill,
@@ -201,8 +238,8 @@ def accessible(user, lid, lock=False):
     return get_object_or_404(query, pk=lid), teacher
 
 
-def block_row(b, teacher, preview=False):
-    history = [
+def attempt_rows(b):
+    return [
         {
             "id": a.id,
             "skill": a.skill,
@@ -216,6 +253,10 @@ def block_row(b, teacher, preview=False):
         }
         for a in b.attempts.all()
     ]
+
+
+def block_row(b, teacher, preview=False):
+    history = attempt_rows(b)
     value = b.value
     if teacher and b.homework:
         value = next((a["value"] for a in reversed(history) if a["homework"]), "")
@@ -246,6 +287,7 @@ def block_row(b, teacher, preview=False):
         "review": b.review if teacher else False,
         "comment": b.comment,
         "attempts": history,
+        "history": versions.history(b, teacher, preview),
     }
     if teacher:
         row["accepted"] = b.accepted
@@ -257,11 +299,14 @@ def room(lesson, teacher, preview=False):
     blocks = (
         m.blocks.filter(archived=False)
         .select_related("adaptation")
-        .prefetch_related("attempts", "adaptation__attempts")
+        .prefetch_related("attempts", "adaptation__attempts", versions.prefetch())
     )
     if not teacher:
         blocks = blocks.filter(visible=True)
     rows = [block_row(b, teacher, preview) for b in blocks]
+    if teacher:
+        lesson.planned_minutes = sum(r["minutes"] for r in rows if not r["homework"])
+        lesson.unestimated = sum(not r["minutes"] for r in rows if not r["homework"])
     if preview:
         for row in rows:
             if row["homework"]:

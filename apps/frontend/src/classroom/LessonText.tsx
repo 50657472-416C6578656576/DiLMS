@@ -1,18 +1,35 @@
 import { Fragment } from "react";
 import { Bold, Italic, Highlighter, Heading2, List } from "lucide-react";
 
-// Only plain strings reach React. Neither URLs nor raw HTML can become elements.
-function inline(line: string) {
+function tokens(line: string) {
   return line
     .split(/(\*\*[^*\n]+\*\*|==[^=\n]+==|\*[^*\n]+\*)/g)
     .map((token, index) => {
-      if (index % 2 === 0) return token;
+      if (index % 2 === 0) return { text: token };
       if (token.startsWith("**"))
-        return <strong key={index}>{token.slice(2, -2)}</strong>;
+        return { tag: "strong" as const, text: token.slice(2, -2) };
       if (token.startsWith("=="))
-        return <mark key={index}>{token.slice(2, -2)}</mark>;
-      return <em key={index}>{token.slice(1, -1)}</em>;
+        return { tag: "mark" as const, text: token.slice(2, -2) };
+      return { tag: "em" as const, text: token.slice(1, -1) };
     });
+}
+
+// Only plain strings reach React. Neither URLs nor raw HTML can become elements.
+function inline(line: string) {
+  return tokens(line).map(({ tag: Tag, text }, index) =>
+    Tag ? <Tag key={index}>{text}</Tag> : text,
+  );
+}
+
+export function plainLessonText(text: string) {
+  return text
+    .split("\n")
+    .map((line) =>
+      tokens(line.replace(/^(?:## |- )/, ""))
+        .map((token) => token.text)
+        .join(""),
+    )
+    .join("\n");
 }
 
 export function LessonText({ text }: { text: string }) {

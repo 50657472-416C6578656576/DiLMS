@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Archive,
   BookMarked,
+  Bookmark,
   CalendarDays,
   CalendarPlus,
   ChartNoAxesCombined,
@@ -66,10 +67,14 @@ function compareTasks(a: Task, b: Task) {
 }
 function ShortSession({ tasks }: { tasks: Task[] }) {
   const task = tasks.find((t) => t.priority && active(t));
-  if (!task) return null;
+  const { state } = useStudio();
+  if (!task && !state.can_review_words) return null;
   return (
-    <a className="ui-link ui-short-session" href={"#homework/" + task.id}>
-      У меня пять минут <ArrowRight />
+    <a
+      className="ui-link ui-short-session"
+      href={task ? "#homework/" + task.id : "#vocabulary/quick"}
+    >
+      У меня пять минут{!task && " · повторить слова"} <ArrowRight />
     </a>
   );
 }
@@ -650,6 +655,11 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
         {!student.archived && (
           <a className="ui-btn ui-soft" href={"#progress/" + student.id}>
             <ChartNoAxesCombined /> Прогресс
+          </a>
+        )}
+        {!student.archived && student.joined && (
+          <a className="ui-btn ui-soft" href={"#bookmarks/" + student.id}>
+            <Bookmark /> Обсудить
           </a>
         )}
         <a className="ui-btn ui-soft" href={"#vocabulary/" + student.id}>

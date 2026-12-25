@@ -15,6 +15,31 @@ from .vocabulary import access, visible_entries
 MODES = {"translation": "write", "definition": "definition", "context": "context"}
 
 
+def _match_clues(options):
+    """Assign as many distinct questions as possible, in selection order."""
+    owners = {}
+
+    def place(pk, seen):
+        # Prefer a free example. Otherwise an earlier word may have another
+        # usable example, possibly after moving several assignments.
+        for key in options[pk]:
+            if key not in owners:
+                owners[key] = pk
+                return True
+        for key in options[pk]:
+            if key in seen:
+                continue
+            seen.add(key)
+            if place(owners[key], seen):
+                owners[key] = pk
+                return True
+        return False
+
+    for pk in options:
+        place(pk, set())
+    return {pk: key for key, pk in owners.items()}
+
+
 @endpoint("POST")
 def create(request, student_id, data):
     student, teacher = access(request.user, student_id, write=True)
@@ -89,34 +114,39 @@ def create(request, student_id, data):
     entries = {entry.pk: entry for entry in pool}
     # Compute expensive context masks once per word, even for a long batch.
     by_clue = defaultdict(list)
+    options = {pk: {} for pk in ids}
     for candidate in pool:
-        question = training.prompt_for(candidate, mode)
-        if question:
-            by_clue[training.normalize_answer(question)].append(candidate)
-    material = lesson.material
-    last = material.blocks.aggregate(last=Max("position"))["last"]
-    start = 0 if last is None else last + 1
-    blocks = []
-    seen = set()
+        for question in training.prompts_for(candidate, mode):
+            key = training.normalize_answer(question)
+            if not key or (mode != "context" and "___" in question):
+                continue
+            by_clue[key].append(candidate)
+            if candidate.pk in options:
+                options[candidate.pk].setdefault(key, question)
     for pk, word in zip(ids, words, strict=True):
         entry = entries.get(pk)
         require(entry is not None, "Слово больше недоступно. Проверьте выбор.", 409)
         check_revision(word, entry.revision)
-        clue = training.prompt_for(entry, mode, "en")
-        check(
-            clue and (mode == "context" or "___" not in clue),
-            "Для этого слова нужен другой вид упражнения.",
-        )
-        key = training.normalize_answer(clue)
-        if key in seen:
+        check(options[pk], "Для этого слова нужен другой вид упражнения.")
+
+    assigned = _match_clues(options)
+    material = lesson.material
+    last = material.blocks.aggregate(last=Max("position"))["last"]
+    start = 0 if last is None else last + 1
+    blocks = []
+    for pk in ids:
+        if pk not in assigned:
             continue
-        seen.add(key)
+        entry = entries[pk]
+        key = assigned[pk]
+        clue = options[pk][key]
         prompt = {
             "write": f"Как сказать по-английски? «{clue}» — ___",
             "definition": f"Напишите слово по определению. {clue} — ___",
             "context": clue,
         }[mode]
-        answers = training.accepted_answers(entry, by_clue[key], mode, "en")
+        # Put the selected term first, then include matches from every example.
+        answers = training.unique_answers([entry, *by_clue[key]])
         check(answers and len(answers) <= 50, "Проверьте варианты ответа.")
         block = Block(
             material=material,

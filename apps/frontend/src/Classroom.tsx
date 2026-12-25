@@ -3,7 +3,8 @@ import "./classroom/materials.css";
 import { Timer } from "./timing";
 import { Warmup } from "./mistakes";
 import { LibraryButton } from "./library";
-import { lazy, Suspense, useState } from "react";
+import { blockAnchor } from "./classroom/BlockNavigation";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -19,7 +20,7 @@ import {
   RefreshCw,
   Video,
 } from "lucide-react";
-import type { State } from "./types";
+import type { Room, State } from "./types";
 import {
   Modal,
   StudentName,
@@ -44,6 +45,7 @@ type Props = {
   state: State;
   lessonId: number;
   homeworkId?: number;
+  focusBlockId?: number;
   preview: boolean;
   onRefresh: () => Promise<void>;
   onCorrect?: () => void;
@@ -63,6 +65,7 @@ function LessonRoom({
   state,
   lessonId,
   homeworkId,
+  focusBlockId,
   preview,
   onRefresh,
   onCorrect,
@@ -100,9 +103,26 @@ function LessonRoom({
       ? "#student/" + room.lesson.student
       : "#calendar";
   const home = homeworkId !== undefined;
+  const matches = (id: number, block: Room["blocks"][number]) =>
+    block.id === id || block.history?.some((old) => old.id === id);
   const blocks =
-    room?.blocks.filter((b) => !home || (b.id === homeworkId && b.homework)) ??
-    [];
+    room?.blocks.filter(
+      (b) => !home || (b.homework && matches(homeworkId, b)),
+    ) ?? [];
+  const target = focusBlockId && blocks.find((b) => matches(focusBlockId, b));
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!target || jumped.current) return;
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(blockAnchor(target.id));
+      if (element && !jumped.current) {
+        element.focus({ preventScroll: true });
+        element.scrollIntoView({ block: "start" });
+        jumped.current = true;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
   const current =
     room?.lesson.student === dictionaryFor ? room?.lesson : undefined;
   const dictionary =
@@ -132,6 +152,7 @@ function LessonRoom({
                   other.student === dictionaryFor && other.id !== lessonId,
               ),
             ]}
+            onCurrentLesson={home ? undefined : closeDictionary}
             onDirtyChange={setDirty}
             onRequestsChange={onRefresh}
             onLessonRefresh={() => void load()}
@@ -151,6 +172,11 @@ function LessonRoom({
               <a className="cr-button" href={back}>
                 Назад
               </a>
+              {focusBlockId && !teacher && !preview && (
+                <a className="cr-button" href="#bookmarks">
+                  На потом
+                </a>
+              )}
               <button className="cr-button" onClick={() => void load()}>
                 <RefreshCw size={16} />
                 Обновить
@@ -377,6 +403,25 @@ function LessonRoom({
               command={command}
               close={() => setAdding(false)}
             />
+          )}
+          {focusBlockId && !target && (
+            <p className="cr-alert" role="status">
+              В этом уроке блока больше нет. Если тему перенесли, откройте
+              задание через{" "}
+              <a
+                className="ui-link"
+                href={teacher ? "#bookmarks/" + lesson.student : "#bookmarks"}
+              >
+                «На потом»
+              </a>
+              .
+            </p>
+          )}
+          {home && blocks.length > 0 && blocks[0].id !== homeworkId && (
+            <p className="cr-alert" role="status">
+              Открыта исправленная версия задания. Прежние ответы сохранились в
+              истории ниже.
+            </p>
           )}
           <Cards
             room={room}

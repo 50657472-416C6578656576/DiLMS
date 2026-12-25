@@ -1,3 +1,5 @@
+import { PreviousVersions } from "./PreviousVersions";
+import { SaveForLater } from "../bookmarks";
 import { Extension } from "../adaptive";
 import { LibraryButton } from "../library";
 import { VoiceAnswer } from "./VoiceAnswer";
@@ -101,6 +103,7 @@ function Material({ block: b }: { block: Block }) {
   );
 }
 type CardProps = DraftProps & {
+  recoverAudio: (audio: Blob) => void;
   room: Room;
   onCorrect?: () => void;
   teacher: boolean;
@@ -149,7 +152,38 @@ function LostAnswer({ text, close }: { text: string; close: () => void }) {
   );
 }
 
-type ListProps = Omit<CardProps, "block" | "recover" | "ids" | "position"> & {
+function LostRecording({ audio, close }: { audio: Blob; close: () => void }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const local = URL.createObjectURL(audio);
+    setUrl(local);
+    return () => URL.revokeObjectURL(local);
+  }, [audio]);
+  return (
+    <div role="alert" className="cr-alert cr-stack">
+      <strong>Задание изменилось. Ваша запись осталась в этой вкладке.</strong>
+      <p>
+        Сохраните файл, чтобы прикрепить его к новому заданию. Автоматически
+        запись не отправляется.
+      </p>
+      <div className="cr-row">
+        {url && (
+          <a className="cr-button" href={url} download="my-answer.wav">
+            Скачать черновик
+          </a>
+        )}
+        <button type="button" className="cr-button cr-quiet" onClick={close}>
+          Удалить черновик
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type ListProps = Omit<
+  CardProps,
+  "block" | "recover" | "recoverAudio" | "ids" | "position"
+> & {
   blocks: Block[];
 };
 
@@ -157,7 +191,14 @@ export function Cards({ blocks, ...props }: ListProps) {
   const ids = blocks.map((b) => b.id);
   const [lost, setLost] = useState<string[]>([]);
   const active = useRef(false);
-  useUnsavedChanges(lost.length > 0);
+  const [recordings, setRecordings] = useState<Blob[]>([]);
+  useUnsavedChanges(lost.length > 0 || recordings.length > 0);
+  const recoverAudio = useCallback((audio: Blob) => {
+    if (active.current)
+      setRecordings((current) =>
+        current.includes(audio) ? current : [...current, audio],
+      );
+  }, []);
   // Layout cleanup runs before individual answer cleanups on exit or access loss.
   useLayoutEffect(() => {
     active.current = true;
@@ -171,6 +212,15 @@ export function Cards({ blocks, ...props }: ListProps) {
   }, []);
   return (
     <>
+      {recordings.map((audio, index) => (
+        <LostRecording
+          key={index}
+          audio={audio}
+          close={() =>
+            setRecordings((current) => current.filter((clip) => clip !== audio))
+          }
+        />
+      ))}
       {lost.map((text) => (
         <LostAnswer
           key={text}
@@ -181,26 +231,57 @@ export function Cards({ blocks, ...props }: ListProps) {
       {blocks.length > 1 && <BlockNavigation blocks={blocks} />}
       {blocks.map((b, i) => (
         <section
-          key={b.id}
+          key={props.teacher ? (b.history?.at(-1)?.id ?? b.id) : b.id}
           className="cr-block"
           id={blockAnchor(b.id)}
           aria-label={kinds[b.kind] + " " + (i + 1)}
-          tabIndex={blocks.length > 1 ? -1 : undefined}
+          tabIndex={-1}
         >
-          <Card block={b} ids={ids} position={i} recover={recover} {...props} />
+          <CardSlot
+            block={b}
+            ids={ids}
+            position={i}
+            recover={recover}
+            recoverAudio={recoverAudio}
+            {...props}
+          />
         </section>
       ))}
     </>
   );
 }
 
-export function Card({
+// Retain the teacher's editor when another tab revises this exercise.
+// All other panels and answer state belong to the exact version.
+function CardSlot(props: CardProps) {
+  const [editor, setEditor] = useState<"edit" | "revise" | null>(null);
+  const editing = props.teacher && editor !== null;
+  return (
+    <>
+      {editing && (
+        <BlockEditor
+          block={props.block}
+          command={props.command}
+          revise={editor === "revise"}
+          close={() => setEditor(null)}
+        />
+      )}
+      <div hidden={editing}>
+        <Card key={props.block.id} {...props} edit={setEditor} />
+      </div>
+    </>
+  );
+}
+
+function Card({
+  edit,
   block: b,
   room,
   onCorrect,
   command,
   load,
   recover,
+  recoverAudio,
   teacher,
   preview,
   zone,
@@ -208,7 +289,7 @@ export function Card({
   position,
   home,
   published,
-}: CardProps) {
+}: CardProps & { edit: (mode: "edit" | "revise") => void }) {
   // Both roles receive the same attempt through POST, WebSocket refresh and polling.
   // Treat existing history as the baseline, including when a hidden block reappears.
   const latest = b.attempts.at(-1);
@@ -224,11 +305,12 @@ export function Card({
     if (correct && b.visible && !document.hidden) onCorrect?.();
   }, [attemptId, correct, b.visible, onCorrect]);
   const { busy, run, error } = useOperation();
-  const [panel, setPanel] = useState<
-    "edit" | "delete" | "assign" | "feedback" | null
-  >(null);
+  const [panel, setPanel] = useState<"delete" | "assign" | "feedback" | null>(
+    null,
+  );
   const [editingDue, setEditingDue] = useState(false);
-  const allowEdit = !b.homework && !b.version && !b.attempts.length;
+  const allowEdit =
+    !b.homework && !b.version && !b.hint_shown && !b.attempts.length;
   const exercise = isExercise(b.kind);
   const primary = room.blocks.find((block) => block.priority)?.id ?? null;
   const reviewable = ["submitted", "correct", "incorrect", "accepted"].includes(
@@ -242,8 +324,6 @@ export function Card({
     next.splice(position + step, 0, b.id);
     void run(() => command("reorder", { ids: next }));
   }
-  if (panel === "edit" && allowEdit)
-    return <BlockEditor block={b} command={command} close={close} />;
   return (
     <div className={"cr-panel cr-stack " + (!b.visible ? "cr-hidden" : "")}>
       <div className="cr-between">
@@ -271,6 +351,14 @@ export function Card({
             </span>
           )}
         </div>
+        {!teacher && !preview && (
+          <SaveForLater
+            studentId={room.lesson.student}
+            blockId={b.id}
+            prompt={b.prompt}
+            formatted={b.kind === "text"}
+          />
+        )}
         {teacher && !home && (
           <div className="cr-row">
             {ids.length > 1 && (
@@ -300,12 +388,22 @@ export function Card({
                 onApplied={() => void load()}
               />
             )}
+            {!allowEdit && exercise && (
+              <button
+                className="cr-button"
+                type="button"
+                onClick={() => edit("revise")}
+                disabled={busy}
+              >
+                <Pencil size={15} /> Исправить задание
+              </button>
+            )}
             {allowEdit && (
               <>
                 <button
                   className="cr-button cr-icon"
                   aria-label="Редактировать блок"
-                  onClick={() => setPanel("edit")}
+                  onClick={() => edit("edit")}
                   disabled={busy}
                 >
                   <Pencil size={15} />
@@ -341,6 +439,9 @@ export function Card({
         </div>
       )}
       <Material block={b} />
+      {!!b.history?.length && (
+        <PreviousVersions history={b.history} zone={zone} />
+      )}
       {exercise && (
         <>
           {selected ? (
@@ -371,7 +472,11 @@ export function Card({
               )}
             </>
           ) : b.kind === "voice" ? (
-            <VoiceAnswer block={b} command={command} />
+            <VoiceAnswer
+              block={b}
+              command={command}
+              recoverAudio={recoverAudio}
+            />
           ) : (
             <Answer block={b} command={command} load={load} recover={recover} />
           )}
@@ -500,18 +605,22 @@ export function Card({
             )}
             {exercise && (
               <>
-                {b.visible && b.has_hint && !b.hint_shown && editable(b) && (
-                  <button
-                    disabled={busy}
-                    className="cr-button"
-                    onClick={() =>
-                      void run(() => command("hint", { id: b.id }))
-                    }
-                  >
-                    <Lightbulb size={15} />
-                    Дать подсказку
-                  </button>
-                )}
+                {published &&
+                  b.visible &&
+                  b.has_hint &&
+                  !b.hint_shown &&
+                  editable(b) && (
+                    <button
+                      disabled={busy}
+                      className="cr-button"
+                      onClick={() =>
+                        void run(() => command("hint", { id: b.id }))
+                      }
+                    >
+                      <Lightbulb size={15} />
+                      Дать подсказку
+                    </button>
+                  )}
                 {!b.homework && b.visible && panel !== "assign" && (
                   <button
                     className="cr-button cr-primary"

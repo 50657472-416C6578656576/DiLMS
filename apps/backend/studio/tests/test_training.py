@@ -82,6 +82,79 @@ class Training(TestCase):
         for term, text in [("can", "I can't"), ("run", "Run's car"), ("run", "We re-run it")]:
             self.assertEqual(prompt_for(VocabularyEntry(term=term, examples=[text]), "context"), "")
 
+    def test_context_accepts_secondary_examples_without_leaking_other_clues(self):
+        run = self.add("run", examples=["I run daily."])
+        jog = self.add("jog", examples=["We jog every morning.", "I jog daily."])
+        result = self.post(submission(run, "jog", mode="context"))
+        self.assertTrue(result["alternative"] and result["correct"])
+        self.assertIsNone(result["stat"])
+        legacy = submission(jog, "run", mode="context")
+        first = self.post(legacy)
+        self.assertFalse(first["correct"])
+        self.assertEqual(self.post(legacy), first)
+        self.post(legacy | {"example": 1}, 409)
+        hidden = self.add("sprint", examples=["I sprint daily."])
+        self.post(identity(hidden), action="remove", client=self.tutor)
+        walk = self.add("walk", examples=["I walk daily."])
+        self.assertFalse(self.post(submission(walk, "sprint", mode="context"))["correct"])
+
+    def test_selected_context_controls_alternatives_and_retry_identity(self):
+        quick = self.add("quick", examples=["It is quick.", "A quick reply helps."])
+        fast = self.add("fast", examples=["It is fast."])
+        attempt = submission(quick, "fast", mode="context", example=1)
+        result = self.post(attempt)
+        self.assertFalse(result["correct"])
+        self.assertEqual(result["stat"]["written"], 1)
+        self.assertEqual(self.post(attempt), result)
+        self.post(attempt | {"example": 0}, 409)
+        self.post({k: v for k, v in attempt.items() if k != "example"}, 409)
+        self.assertEqual(VocabularyAttempt.objects.count(), 1)
+        shared = self.post(submission(fast, "quick", mode="context", example=0))
+        self.assertTrue(shared["correct"] and shared["alternative"])
+        self.assertIsNone(shared["stat"])
+
+    def test_selected_context_uses_original_index_and_accepts_matching_secondary_clues(self):
+        word = self.add(
+            "quick",
+            aliases=["rapid"],
+            examples=["It is quick.", "Quick, rapid!", "Quick, quick!", "A quick reply helps."],
+        )
+        other = self.add("swift", examples=["Be swift.", "A swift reply helps."])
+        attempt = submission(word, "swift", mode="context", example=3)
+        for example in (-1, 1, 2, 4, True, 0.5, "3", None, []):
+            with self.subTest(example=example):
+                self.post(attempt | {"example": example}, 400)
+        self.assertFalse(VocabularyAttempt.objects.exists())
+        result = self.post(attempt)
+        self.assertTrue(result["alternative"] and result["correct"])
+        self.post(identity(other), action="remove", client=self.tutor)
+        self.assertEqual(self.post(attempt), result)
+        self.assertEqual(VocabularyAttempt.objects.count(), 1)
+
+    def test_pasted_hyphens_and_invisible_formatting_match_whole_words_only(self):
+        word = self.add("check-in", "регистрация")
+        self.assertTrue(self.post(submission(word, "check\u2011in"))["correct"])
+        phrase = self.add("catch\u200b up", "наверстать")
+        self.assertTrue(self.post(submission(phrase, "catch up"))["correct"])
+        fragment = self.add("check", examples=["Please re\u2011check it."])
+        self.post(submission(fragment, "check", mode="context"), 400)
+        self.post({"term": "\u200b"}, 400, action="add")
+        self.post({"term": "check-in", "aliases": ["check\u2011in"]}, 400, action="add")
+
+    def test_replay_survives_withdrawn_distractor_but_never_returns_its_text(self):
+        meeting = lesson(self.student)
+        word = self.add("cloud", "облако")
+        distractor = self.add("rain", "дождь", **link(meeting))
+        data = submission(word, distractor["term"], mode="choice")
+        result = self.post(data)
+        meeting.material.published = False
+        meeting.material.save()
+        self.assertEqual(self.post(data), result)
+        self.assertNotIn("rain", str(result))
+        self.assertEqual(VocabularyAttempt.objects.count(), 1)
+        self.post(identity(word), action="remove", client=self.tutor)
+        self.post(data, 404)
+
     def test_definition_and_example_without_translation_do_not_reveal_answers(self):
         word = self.add(
             "check in",
@@ -249,7 +322,16 @@ class Training(TestCase):
         self.assertEqual(VocabularyAttempt.objects.count(), 2)
         cleared = self.post(identity(updated) | {"examples": []}, action="examples")["entry"]
         self.post(identity(cleared), action="remove", client=self.tutor)
-        self.assertFalse(VocabularyAttempt.objects.exists())
+        self.assertEqual(VocabularyAttempt.objects.count(), 2)
+        self.assertEqual(self.client.get(self.url).json()["stats"], [])
+        restored = self.post(
+            {"id": cleared["id"], "revision": cleared["revision"] + 1},
+            action="restore",
+            client=self.tutor,
+        )
+        self.assertEqual(restored["entry"]["review"], cleared["review"])
+        self.assertEqual(restored["stat"]["produced"], 1)
+        self.assertEqual(self.client.get(self.url).json()["stats"], [restored["stat"]])
 
     def test_scoring_and_schedule_are_atomic_and_old_polls_never_mix_meanings(self):
         word = self.add("board", "сесть в поезд")
@@ -303,6 +385,7 @@ class Training(TestCase):
             {"mode": "custom"},
             {"mode": {}},
             {"assisted": 0},
+            {"example": 0},
             {"correct": True},
             {"answer": None},
             {"answer": "a" * 501},

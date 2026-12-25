@@ -506,22 +506,97 @@ class Vocabulary(TestCase):
         self.assertEqual(cleared["aliases"], [])
         self.assertEqual(self.pupil.get(self.url).json()["entries"], [cleared])
 
-    def test_removal_requires_authorship_and_no_definition_or_examples(self):
-        for author, other, term in ((self.client, self.pupil, "go"), (self.pupil, self.client, "walk")):
-            row = self.post(author, "add", {"term": term})["entry"]
-            self.post(other, "remove", identity(row), 403)
-            row = self.post(self.pupil, "examples", identity(row) | {"examples": ["Let's go."]})["entry"]
-            self.post(author, "remove", identity(row), 403)
-            row = self.post(
-                self.pupil, "examples", identity(row) | {"examples": [], "definition": "To move."}
-            )["entry"]
-            self.post(author, "remove", identity(row), 403)
-            row = self.post(
-                self.pupil, "examples", identity(row) | {"examples": [], "definition": "  "}
-            )["entry"]
-            self.assertEqual(row["definition"], "")
-            self.assertEqual(self.post(author, "remove", identity(row)), {"ok": True})
-        self.assertEqual(self.client.get(self.url).json()["entries"], [])
+    def test_word_archive_hides_every_action_except_restore_and_preserves_history(self):
+        data = {"term": "go", "translation": "идти", "examples": ["We go."], "definition": "To move."}
+        word = self.post(self.pupil, "add", data)["entry"]
+        row = self.post(self.client, "examples", identity(word) | {"examples": ["Let's go."]})["entry"]
+        history = self.url + f"examples-history/{row['id']}/0/"
+        saved = self.pupil.get(history).json()
+        self.assertEqual(self.post(self.client, "remove", identity(row)), {"ok": True})
+        archive = self.url + "archived/"
+        for browser in (self.client, self.pupil):
+            self.assertEqual(browser.get(self.url).json()["entries"], [])
+            self.assertEqual(browser.get(history).status_code, 404)
+            (summary,) = browser.get(archive).json()["entries"]
+            self.assertEqual(
+                summary,
+                {
+                    "id": row["id"],
+                    "revision": row["revision"] + 1,
+                    "term": "go",
+                    "translation": "идти",
+                    "lesson_id": None,
+                },
+            )
+            for action in ("edit", "examples", "definition", "remove", "review"):
+                self.post(browser, action, identity(summary), 404)
+            self.post(browser, "restore", identity(row), 409)
+
+        restored = self.post(self.client, "restore", identity(summary))["entry"]
+        self.assertEqual(restored, row | {"revision": row["revision"] + 2})
+        self.assertEqual(self.pupil.get(history).json(), saved)
+        self.post(self.pupil, "restore", identity(summary), 404)
+        self.post(self.pupil, "remove", identity(restored))
+        # A new copy must not consume or overwrite the archived entry.
+        another = self.post(self.pupil, "add", data)["entry"]
+        self.assertNotEqual(another["id"], restored["id"])
+        summary = self.pupil.get(archive).json()["entries"][0]
+        self.post(self.pupil, "restore", identity(summary))
+        self.assertEqual(len(self.pupil.get(self.url).json()["entries"]), 2)
+
+    def test_republishing_does_not_expose_a_discarded_teacher_draft(self):
+        meeting = lesson(self.student)
+        word = self.post(self.pupil, "add", {"term": "talk", **link(meeting)})["entry"]
+        meeting.material.published = False
+        meeting.material.save()
+        changed = self.post(
+            self.client,
+            "edit",
+            identity(word) | {"term": "talk", "translation": "draft", "topic": ""},
+        )["entry"]
+        draft = self.post(self.client, "examples", identity(changed) | {"examples": ["Private draft."]})[
+            "entry"
+        ]
+        self.post(self.client, "remove", identity(draft))
+        meeting.material.published = True
+        meeting.material.save()
+        archive = self.url + "archived/"
+        (row,) = self.client.get(archive).json()["entries"]
+        self.assertEqual(self.pupil.get(archive).json()["entries"], [])
+        self.post(self.pupil, "restore", identity(row), 404)
+        published = self.post(self.client, "restore", identity(row))["entry"]
+        self.assertEqual(self.pupil.get(self.url).json()["entries"], [published])
+        self.post(self.pupil, "remove", identity(published))
+        (row,) = self.pupil.get(archive).json()["entries"]
+        self.post(self.pupil, "restore", identity(row))
+
+    def test_archive_respects_lesson_ownership_role_and_profile_visibility(self):
+        archive = self.url + "archived/"
+        teacher_word = self.post(self.client, "add", {"term": "walk"})["entry"]
+        self.post(self.pupil, "remove", identity(teacher_word), 403)
+        self.post(self.client, "remove", identity(teacher_word))
+        summary = self.client.get(archive).json()["entries"][0]
+        self.assertEqual(self.pupil.get(archive).json()["entries"], [])
+        self.post(self.pupil, "restore", identity(summary), 404)
+        meeting = lesson(self.student)
+        own = self.post(self.pupil, "add", {"term": "talk", **link(meeting)})["entry"]
+        self.post(self.pupil, "remove", identity(own))
+        summary = self.pupil.get(archive).json()["entries"][0]
+        for user, status in ((self.other.user, 404), (self.support, 403)):
+            browser = Client()
+            browser.force_login(user)
+            self.assertEqual(browser.get(archive).status_code, status)
+            self.post(browser, "restore", identity(summary), status)
+            self.post(browser, "remove", identity(own), status)
+        meeting.material.published = False
+        meeting.material.save()
+        self.assertEqual(self.pupil.get(archive).json()["entries"], [])
+        self.post(self.pupil, "restore", identity(summary), 404)
+        self.assertEqual(len(self.client.get(archive).json()["entries"]), 2)
+        self.student.archived = True
+        self.student.save()
+        self.assertEqual(self.pupil.get(archive).status_code, 404)
+        self.post(self.client, "restore", identity(summary), 403)
 
     def test_unique_per_student_including_unicode_case_and_spaces(self):
         first = self.post(self.client, "add", {"term": "Café terrace"})["entry"]

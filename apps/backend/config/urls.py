@@ -7,6 +7,7 @@ urlpatterns = [
     path("", include("studio.mcp_oauth")),
     path("api/vocabulary/<int:student_id>/exercises/", vocabulary_exercises.create),
     path("api/vocabulary/", include("studio.vocabulary")),
+    path("api/bookmarks/", include("studio.bookmarks")),
     path("api/progress/", include("studio.progress")),
     path("api/reports/", include("studio.reports")),
     path("api/independent/", include("studio.independent")),

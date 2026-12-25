@@ -309,6 +309,44 @@ class MistakeTests(TestCase):
             )
         self.assertFalse(self.next.material.blocks.exists())
 
+    def test_corrected_warmup_keeps_the_original_check_and_blocks_reusing_its_question(self):
+        self.assign()
+        self.answer("goes")
+        (offer,) = self.entries(self.next)
+        path = self.base + "warmup/"
+        data = {
+            "id": offer["id"],
+            "revision": offer["revision"],
+            "source": None,
+            "confirmed": offer["prepared"],
+        }
+        created = self.post(path, data | lesson_ref(self.next))
+        room = f"/api/room/{self.next.pk}/"
+        self.post(room + "reveal/", created | {"visible": True})
+        original = self.next.material.blocks.get()
+        self.answer("wrong", lesson=self.next, block=original)
+        (before,) = self.entries()[0]["warmups"]
+        corrected = question("On Fridays they ___ home.")
+        row = self.post(
+            room + "revise/",
+            created | corrected | {"version": 2, "previous_visible": True},
+        )["blocks"][0]
+        self.assertEqual(
+            self.entries()[0]["warmups"],
+            [before, {"id": row["id"], "prompt": corrected["prompt"], "attempts": []}],
+        )
+        current = self.next.material.blocks.get(archived=False)
+        self.answer("still wrong", lesson=self.next, block=current)
+        (entry,) = self.entries()
+        previous, latest = entry["warmups"]
+        self.assertEqual(previous, before)
+        self.assertEqual(previous["attempts"][0]["value"], "wrong")
+        self.assertEqual(latest["attempts"][0]["value"], "still wrong")
+        (later,) = self.entries(self.later)
+        self.assertIsNone(later["prepared"])
+        self.post(path, data | lesson_ref(self.later) | {"revision": later["revision"]}, 400)
+        self.assertFalse(self.later.material.blocks.exists())
+
     def test_check_survives_teacher_edit_and_assisted_success_needs_another_review(self):
         self.assign()
         self.answer("goes")

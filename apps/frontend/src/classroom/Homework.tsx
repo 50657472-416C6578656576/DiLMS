@@ -1,5 +1,6 @@
 import { Configure, type AdaptiveConfig } from "../adaptive";
 import { useState, type FormEvent } from "react";
+import { useUnsavedChanges } from "../navigation";
 import { CircleCheck, RotateCcw } from "lucide-react";
 import { editable } from "./Answer";
 import {
@@ -213,7 +214,9 @@ export function Deadline({ block: b, command, close }: Props) {
 export function Feedback({ block: b, command, close }: Props) {
   const { busy, run, error } = useOperation();
   const [version, setVersion] = useState(b.version);
-  const [comment, setComment] = useState(b.attempts.at(-1)?.comment ?? "");
+  const [initialComment] = useState(b.attempts.at(-1)?.comment ?? "");
+  const [comment, setComment] = useState(initialComment);
+  useUnsavedChanges(comment !== initialComment && !busy);
   function send(redo: boolean) {
     void run(async () => {
       await command("feedback", { id: b.id, comment, redo, version });

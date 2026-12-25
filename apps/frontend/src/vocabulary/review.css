@@ -33,6 +33,7 @@
 .voc-training {
   overflow-wrap: anywhere;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .voc-training :is(h3, p, dl, dd) {
@@ -135,6 +136,7 @@
 }
 .train-question {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 13px;
   align-content: center;
@@ -214,6 +216,7 @@
   background: var(--paper);
   border-radius: 16px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   line-height: 1.48;
 }
@@ -263,6 +266,11 @@
   .train-question {
     padding-block: 17px;
     min-height: 116px;
+  }
+  .train-question h3,
+  .train-answer .voc-definition p {
+    max-height: 34dvh;
+    overflow-y: auto;
   }
   .train-top {
     gap: 10px;
