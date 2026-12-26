@@ -12,6 +12,8 @@ def _earlier(blocks):
         .select_related("adaptation")
         .prefetch_related(
             Prefetch("attempts", queryset=Attempt.objects.select_related("grade")),
+            "attachments",
+            "attempts__attachments",
             "adaptation__attempts",
         )
         .order_by("-pk")
@@ -23,7 +25,7 @@ def prefetch():
 
 
 def history(block, teacher, preview=False):
-    from .queries import attempt_rows
+    from .queries import attachment_rows, attempt_rows
 
     privileged = teacher and not preview
     if block.archived or not (privileged or block.visible):
@@ -47,6 +49,8 @@ def history(block, teacher, preview=False):
         rows.append(
             {
                 "id": old.pk,
+                **attachment_rows(old),
+                **({"file": f"/api/file/{old.pk}/"} if old.kind == "listening" else {}),
                 "kind": old.kind,
                 "prompt": old.prompt,
                 "choices": old.choices,

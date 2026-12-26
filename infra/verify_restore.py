@@ -4,7 +4,7 @@ import hashlib
 
 from django.apps import apps
 from django.db.models import FileField
-from studio.models import Attempt, Block, Snapshot
+from studio.models import Attempt, Block, HomeworkFile, Snapshot
 
 
 def verify_file(storage, name, digest=None):
@@ -14,7 +14,7 @@ def verify_file(storage, name, digest=None):
         if digest is not None:
             stream.seek(0)
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                raise RuntimeError("Restored voice recording does not match the database")
+                raise RuntimeError("Restored media does not match the database")
 
 
 files = 0
@@ -25,12 +25,17 @@ for model in apps.get_app_config("studio").get_models():
     for field in model._meta.fields:
         if not isinstance(field, FileField):
             continue
-        voice = model is Attempt and field.name == "audio"
-        fields = [field.name, "audio_sha256"] if voice else [field.name]
+        digest = {Attempt: "audio_sha256", Block: "file_sha256", HomeworkFile: "sha256"}.get(model)
+        fields = [field.name, digest] if digest else [field.name]
+        if model is Block:
+            fields.append("kind")
         for instance in model.objects.only(*fields).iterator():
             asset = getattr(instance, field.name)
             if asset:
-                verify_file(asset.storage, asset.name, instance.audio_sha256 if voice else None)
+                expected = getattr(instance, digest) if digest else None
+                if model is Block and instance.kind == "file" and not expected:
+                    expected = None  # Legacy classroom files predate integrity hashes.
+                verify_file(asset.storage, asset.name, expected)
                 files += 1
 
 # Replacing an upload moves the previous storage path into a JSON snapshot.

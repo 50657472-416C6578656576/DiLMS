@@ -1,5 +1,9 @@
 import { useConfirmChange } from "../ClassConfirm";
 import { useState } from "react";
+import { ApiError } from "../api";
+import { FormatEditor } from "../classroom/FormatEditor";
+import { isExercise } from "../classroom/common";
+import { rowError, usesRows } from "../classroom/formats";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useUnsavedChanges } from "../navigation";
 import { Message, Modal, useSubmit } from "../studio";
@@ -28,7 +32,11 @@ function blank(): Content {
   };
 }
 
-function clean(block: Content) {
+function clean(block: Content, index: number) {
+  if (usesRows(block.kind)) {
+    const message = rowError(block.kind, block);
+    if (message) throw new ApiError(400, `Блок ${index + 1}. ${message}`);
+  }
   const values = (lines: string[]) =>
     lines.map((line) => line.trim()).filter(Boolean);
   // For an edited ordering task the server shuffles a fresh set of choices.
@@ -57,6 +65,7 @@ function Fields({
             onChange={(e) =>
               change({
                 kind: e.target.value as Content["kind"],
+                ...(e.target.value === "table" ? { hint: "", skill: "" } : {}),
                 choices: [],
                 accepted: [],
               })
@@ -82,7 +91,11 @@ function Fields({
         </label>
       </div>
       <label>
-        {kind === "text" ? "Текст" : "Задание"}
+        {kind === "text"
+          ? "Текст"
+          : kind === "table"
+            ? "Название таблицы"
+            : "Задание"}
         <textarea
           required
           rows={3}
@@ -94,6 +107,20 @@ function Fields({
           <small>Отметьте пропуск тремя знаками подчёркивания ___</small>
         )}
       </label>
+      {usesRows(kind) && (
+        <FormatEditor kind={kind} fields={block} change={change} />
+      )}
+      {kind === "choice" && !choices.join("").trim() && (
+        <button
+          type="button"
+          className="ui-btn ui-soft"
+          onClick={() =>
+            change({ choices: ["True", "False", "Not Given"], accepted: [] })
+          }
+        >
+          True / False / Not Given
+        </button>
+      )}
       {(kind === "choice" || kind === "multi") && (
         <label>
           Варианты ответа
@@ -149,7 +176,17 @@ function Fields({
           </small>
         </label>
       )}
-      {(kind !== "text" || block.hint) && (
+      {(isExercise(kind) || block.skill) && (
+        <label>
+          Навык или тема
+          <input
+            value={block.skill ?? ""}
+            maxLength={80}
+            onChange={(e) => change({ skill: e.target.value })}
+          />
+        </label>
+      )}
+      {(isExercise(kind) || block.hint) && (
         <label>
           Подсказка
           <textarea
@@ -235,7 +272,7 @@ export function Editor({ item, selection, close, saved }: Props) {
                 name="category"
                 defaultValue={
                   item?.category ??
-                  (blocks.length === 1 && blocks[0].kind !== "text"
+                  (blocks.length === 1 && isExercise(blocks[0].kind)
                     ? "exercise"
                     : "lesson")
                 }

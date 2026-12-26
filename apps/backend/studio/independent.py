@@ -13,13 +13,14 @@ from .independent_models import IndependentAttempt
 from .models import Block
 from .practice import evaluate_answer
 from .progress_access import authorized, visible_blocks
+from .queries import attachment_rows
 
 
 def _pool(request, student_id):
     student, teacher = authorized(request, student_id, lock=request.method == "POST")
     require(not teacher)
     completed = visible_blocks(student).filter(
-        kind__in=("choice", "gap", "fix", "multi", "order"),
+        kind__in=("choice", "gap", "fix", "multi", "order", "match", "listening"),
         status__in=("submitted", "correct", "accepted"),
     )
     # A material may have more than one meeting. Only count and sample each block once.
@@ -89,6 +90,8 @@ def question(request, student_id, block_id):
         "skill": block.skill,
         "prompt": block.prompt,
         "choices": block.choices,
+        **attachment_rows(block),
+        **({"file": f"/api/file/{block.pk}/"} if block.kind == "listening" else {}),
         "has_hint": has_hint,
     }
 

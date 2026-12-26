@@ -11,7 +11,10 @@ export const kinds: Record<Kind, string> = {
   text: "Текст",
   link: "Ссылка",
   file: "Изображение или PDF",
+  table: "Таблица",
   choice: "Выбор ответа",
+  match: "Найти соответствия",
+  listening: "Аудирование с вопросами",
   gap: "Пропуск",
   open: "Свободный ответ",
   multi: "Несколько ответов",
@@ -28,7 +31,17 @@ export const statusText: Record<WorkStatus, string> = {
   returned: "На доработке",
 };
 export const isExercise = (kind: Kind) =>
-  ["choice", "gap", "open", "multi", "order", "fix", "voice"].includes(kind);
+  [
+    "choice",
+    "gap",
+    "open",
+    "multi",
+    "order",
+    "fix",
+    "voice",
+    "match",
+    "listening",
+  ].includes(kind);
 export const errorText = (e: unknown) =>
   e instanceof ApiError
     ? e.message

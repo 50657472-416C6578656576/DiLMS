@@ -48,7 +48,7 @@ def _wav(upload):
         size,
     )
     check(data[:44] == header, error)
-    return header + data[44:]
+    return data
 
 
 def _target(user, lid, bid, version, key, digest, size, *, lock=False):
@@ -181,6 +181,10 @@ def play(request, aid):
         "Запись повреждена.",
         503,
     )
+    return wave_response(request, audio)
+
+
+def wave_response(request, audio):
     length = len(audio)
     headers = {
         "Accept-Ranges": "bytes",

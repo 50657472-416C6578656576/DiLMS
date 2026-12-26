@@ -73,6 +73,12 @@ def student_row(obj, teacher):
 
 
 def display_answer(kind, value):
+    if value is None:
+        return ""
+    if kind == "open" and not value.strip():
+        return "Ответ в приложенных файлах"
+    if kind in ("match", "listening") and value:
+        return " · ".join(f"{i}. {item or '—'}" for i, item in enumerate(json.loads(value), 1))
     if kind == "order":
         return " ".join(json.loads(value)) if value else ""
     if kind == "multi":
@@ -235,7 +241,7 @@ def dashboard(user, session):
                 "priority": b.priority,
                 "skill": b.skill,
                 "reinforcing": adaptive.pending(b),
-                "first_answer": display_answer(b.kind, b.first_value) if b.latest_id is not None else "",
+                "first_answer": display_answer(b.kind, b.first_value),
                 "assisted": b.used_help,
                 "lesson": lesson.id,
                 "student": lesson.student_id,
@@ -262,10 +268,24 @@ def accessible(user, lid, lock=False):
     return get_object_or_404(query, pk=lid), teacher
 
 
-def attempt_rows(b):
+def attachment_rows(owner):
+    entries = (
+        [
+            {"name": file.name, "size": file.size, "url": f"/api/homework-file/{file.pk}/"}
+            for file in owner.attachments.all()
+        ]
+        if owner.homework
+        else []
+    )
+    return {"attachments": entries} if entries else {}
+
+
+def attempt_rows(b, *, receipts=False):
     return [
         {
             "id": a.id,
+            **attachment_rows(a),
+            **({"receipt": a.request_id} if receipts and not a.audio else {}),
             "skill": a.skill,
             **({"audio": f"/api/voice/{a.pk}/"} if a.audio else {}),
             "value": a.value,
@@ -280,13 +300,14 @@ def attempt_rows(b):
 
 
 def block_row(b, teacher, preview=False):
-    history = attempt_rows(b)
+    history = attempt_rows(b, receipts=not teacher and not preview)
     value = b.value
     if teacher and b.homework:
         value = next((a["value"] for a in reversed(history) if a["homework"]), "")
     row = {
         "id": b.id,
         "class_answer": b.class_answer,
+        **attachment_rows(b),
         "kind": b.kind,
         "skill": b.skill,
         "priority": b.priority,
@@ -323,7 +344,9 @@ def room(lesson, teacher, preview=False):
     blocks = (
         m.blocks.filter(archived=False)
         .select_related("adaptation")
-        .prefetch_related("attempts", "adaptation__attempts", versions.prefetch())
+        .prefetch_related(
+            "attachments", "attempts__attachments", "adaptation__attempts", versions.prefetch()
+        )
     )
     if not teacher:
         blocks = blocks.filter(visible=True)

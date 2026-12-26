@@ -1,6 +1,8 @@
 import type { HistoricalBlock } from "../types";
 import { Attempts } from "./Answer";
-import { formatted } from "./Exercises";
+import { formatted, hasQuestions, questions } from "./formats";
+import { ListeningPlayer } from "./FormatMaterial";
+import { Downloads } from "./HomeworkFiles";
 import { kinds, statusText, dueLabel } from "./common";
 
 export function PreviousVersions({
@@ -26,20 +28,35 @@ export function PreviousVersions({
               {!item.visible && " · Скрыто"}
             </div>
             <p className="cr-copy">{item.prompt}</p>
-            {!!item.choices.length && (
-              <p className="cr-muted cr-copy">{item.choices.join(" · ")}</p>
+            {item.kind === "listening" && <ListeningPlayer file={item.file} />}
+            <Downloads files={item.attachments} title="Файлы к заданию" />
+            {hasQuestions(item.kind) ? (
+              <p className="cr-muted cr-copy">
+                {questions(item)
+                  .map((text, i) => `${i + 1}. ${text}`)
+                  .join("\n")}
+                {item.kind === "match" &&
+                  "\nВарианты · " +
+                    item.choices.slice(item.choices.length / 2).join(" · ")}
+              </p>
+            ) : (
+              !!item.choices.length && (
+                <p className="cr-muted cr-copy">{item.choices.join(" · ")}</p>
+              )
             )}
             {item.hint_shown && item.hint && (
               <p className="cr-hint cr-copy">{item.hint}</p>
             )}
             {item.class_answer && (
               <p className="cr-copy">
-                Ответ в классе · {formatted(item.kind, item.class_answer)}
+                Ответ в классе ·{" "}
+                {formatted(item.kind, item.class_answer, item.choices)}
               </p>
             )}
             {item.value && item.value !== item.attempts.at(-1)?.value && (
               <p className="cr-copy">
-                Сохранённый ответ · {formatted(item.kind, item.value)}
+                Сохранённый ответ ·{" "}
+                {formatted(item.kind, item.value, item.choices)}
               </p>
             )}
             {item.comment && (

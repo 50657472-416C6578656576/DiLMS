@@ -1,9 +1,12 @@
 import { PreviousVersions } from "./PreviousVersions";
+import { Downloads } from "./HomeworkFiles";
 import { SaveForLater } from "../bookmarks";
 import { Extension } from "../adaptive";
 import { LibraryButton } from "../library";
 import { VoiceAnswer } from "./VoiceAnswer";
-import { Selection, formatted } from "./Exercises";
+import { Selection } from "./Exercises";
+import { formatted, hasQuestions, hasSelection } from "./formats";
+import { LessonTable, ListeningPlayer } from "./FormatMaterial";
 import { LessonText } from "./LessonText";
 import {
   Fragment,
@@ -41,7 +44,13 @@ import {
 } from "./common";
 import { BlockEditor } from "./BlockEditor";
 import { BlockNavigation, blockAnchor } from "./BlockNavigation";
-import { Assign, Deadline, Feedback } from "./Homework";
+import {
+  Assign,
+  Deadline,
+  Feedback,
+  feedbackDraft,
+  type FeedbackDraft,
+} from "./Homework";
 import { useUnsavedChanges } from "../navigation";
 import type { Block, Room } from "../types";
 function Material({ block: b }: { block: Block }) {
@@ -86,6 +95,8 @@ function Material({ block: b }: { block: Block }) {
       </div>
     );
   }
+  if (b.kind === "table")
+    return <LessonTable prompt={b.prompt} choices={b.choices} />;
   if (!isExercise(b.kind)) return <LessonText text={b.prompt} />;
   return (
     <div
@@ -102,7 +113,7 @@ function Material({ block: b }: { block: Block }) {
     </div>
   );
 }
-type CardProps = DraftProps & {
+type CardProps = Required<DraftProps> & {
   recoverAudio: (audio: Blob) => void;
   room: Room;
   onCorrect?: () => void;
@@ -115,13 +126,21 @@ type CardProps = DraftProps & {
   published: boolean;
 };
 
-function LostAnswer({ text, close }: { text: string; close: () => void }) {
+function LostAnswer({
+  text,
+  close,
+  teacher,
+}: {
+  text: string;
+  close: () => void;
+  teacher: boolean;
+}) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState("");
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      setMessage("Ответ скопирован");
+      setMessage(teacher ? "Комментарий скопирован" : "Ответ скопирован");
     } catch {
       field.current?.focus();
       field.current?.select();
@@ -131,9 +150,16 @@ function LostAnswer({ text, close }: { text: string; close: () => void }) {
   return (
     <div role="alert" className="cr-alert cr-stack">
       <strong>Задание скрыто или изменено</strong>
-      <p>Ваш ответ не сохранился. Скопируйте его перед выходом из урока.</p>
+      <p>
+        {teacher
+          ? "Комментарий к попытке не сохранился."
+          : "Ваш ответ не сохранился."}{" "}
+        Скопируйте его перед выходом из урока.
+      </p>
       <textarea
-        aria-label="Несохранённый ответ"
+        aria-label={
+          teacher ? "Несохранённый комментарий" : "Несохранённый ответ"
+        }
         ref={field}
         readOnly
         rows={3}
@@ -141,7 +167,7 @@ function LostAnswer({ text, close }: { text: string; close: () => void }) {
       />
       <div className="cr-row">
         <button type="button" className="cr-button" onClick={copy}>
-          Скопировать ответ
+          {teacher ? "Скопировать комментарий к попытке" : "Скопировать ответ"}
         </button>
         <button type="button" className="cr-button cr-quiet" onClick={close}>
           Закрыть предупреждение
@@ -182,7 +208,7 @@ function LostRecording({ audio, close }: { audio: Blob; close: () => void }) {
 
 type ListProps = Omit<
   CardProps,
-  "block" | "recover" | "recoverAudio" | "ids" | "position"
+  "block" | "recover" | "recoverAudio" | "recoverFiles" | "ids" | "position"
 > & {
   blocks: Block[];
 };
@@ -191,6 +217,10 @@ export function Cards({ blocks, ...props }: ListProps) {
   const ids = blocks.map((b) => b.id);
   const [lost, setLost] = useState<string[]>([]);
   const active = useRef(false);
+  const [unsubmitted, setUnsubmitted] = useState<string[]>([]);
+  const recoverFiles = useCallback((files: string[]) => {
+    if (active.current) setUnsubmitted((current) => [...current, ...files]);
+  }, []);
   const [recordings, setRecordings] = useState<Blob[]>([]);
   useUnsavedChanges(lost.length > 0 || recordings.length > 0);
   const recoverAudio = useCallback((audio: Blob) => {
@@ -212,6 +242,23 @@ export function Cards({ blocks, ...props }: ListProps) {
   }, []);
   return (
     <>
+      {unsubmitted.length > 0 && (
+        <div className="cr-alert cr-stack" role="alert">
+          <strong>Задание изменилось. Файлы остались на устройстве.</strong>
+          <p className="cr-copy">{unsubmitted.join(" · ")}</p>
+          <p>
+            Проверьте последнюю попытку. При необходимости выберите файлы
+            заново.
+          </p>
+          <button
+            type="button"
+            className="cr-button"
+            onClick={() => setUnsubmitted([])}
+          >
+            Понятно
+          </button>
+        </div>
+      )}
       {recordings.map((audio, index) => (
         <LostRecording
           key={index}
@@ -223,6 +270,7 @@ export function Cards({ blocks, ...props }: ListProps) {
       ))}
       {lost.map((text) => (
         <LostAnswer
+          teacher={props.teacher}
           key={text}
           text={text}
           close={() => setLost((prev) => prev.filter((v) => v !== text))}
@@ -242,6 +290,7 @@ export function Cards({ blocks, ...props }: ListProps) {
             ids={ids}
             position={i}
             recover={recover}
+            recoverFiles={recoverFiles}
             recoverAudio={recoverAudio}
             {...props}
           />
@@ -252,9 +301,10 @@ export function Cards({ blocks, ...props }: ListProps) {
 }
 
 // Retain the teacher's editor when another tab revises this exercise.
-// All other panels and answer state belong to the exact version.
+// Feedback remains tied to the original attempt across revisions.
 function CardSlot(props: CardProps) {
   const [editor, setEditor] = useState<"edit" | "revise" | null>(null);
+  const [draft, setDraft] = useState<FeedbackDraft | null>(null);
   const editing = props.teacher && editor !== null;
   return (
     <>
@@ -267,13 +317,21 @@ function CardSlot(props: CardProps) {
         />
       )}
       <div hidden={editing}>
-        <Card key={props.block.id} {...props} edit={setEditor} />
+        <Card
+          key={props.block.id}
+          {...props}
+          edit={setEditor}
+          draft={draft}
+          setDraft={setDraft}
+        />
       </div>
     </>
   );
 }
 
 function Card({
+  draft,
+  setDraft,
   edit,
   block: b,
   room,
@@ -281,6 +339,7 @@ function Card({
   command,
   load,
   recover,
+  recoverFiles,
   recoverAudio,
   teacher,
   preview,
@@ -289,10 +348,16 @@ function Card({
   position,
   home,
   published,
-}: CardProps & { edit: (mode: "edit" | "revise") => void }) {
+}: CardProps & {
+  draft: FeedbackDraft | null;
+  setDraft: (value: FeedbackDraft | null) => void;
+  edit: (mode: "edit" | "revise") => void;
+}) {
   // Both roles receive the same attempt through POST, WebSocket refresh and polling.
   // Treat existing history as the baseline, including when a hidden block reappears.
   const latest = b.attempts.at(-1);
+  const latestFiles =
+    latest?.homework === b.homework ? latest.attachments : undefined;
   const attemptId = latest?.id ?? 0;
   const seen = useRef(attemptId);
   const correct =
@@ -305,9 +370,9 @@ function Card({
     if (correct && b.visible && !document.hidden) onCorrect?.();
   }, [attemptId, correct, b.visible, onCorrect]);
   const { busy, run, error } = useOperation();
-  const [panel, setPanel] = useState<"delete" | "assign" | "feedback" | null>(
-    null,
-  );
+  const [panel, setPanel] = useState<"delete" | "assign" | null>(null);
+  const feedback =
+    draft ?? (b.status === "submitted" ? feedbackDraft(b) : null);
   const [editingDue, setEditingDue] = useState(false);
   const allowEdit =
     !b.homework && !b.version && !b.hint_shown && !b.attempts.length;
@@ -381,13 +446,15 @@ function Card({
                 </button>
               </>
             )}
-            {b.kind !== "file" && b.kind !== "link" && (
-              <LibraryButton
-                room={room}
-                blockId={b.id}
-                onApplied={() => void load()}
-              />
-            )}
+            {b.kind !== "file" &&
+              b.kind !== "link" &&
+              b.kind !== "listening" && (
+                <LibraryButton
+                  room={room}
+                  blockId={b.id}
+                  onApplied={() => void load()}
+                />
+              )}
             {!allowEdit && exercise && (
               <button
                 className="cr-button"
@@ -439,6 +506,8 @@ function Card({
         </div>
       )}
       <Material block={b} />
+      {b.kind === "listening" && <ListeningPlayer file={b.file} />}
+      <Downloads files={b.attachments} title="Файлы к заданию" />
       {!!b.history?.length && (
         <PreviousVersions history={b.history} zone={zone} />
       )}
@@ -446,20 +515,20 @@ function Card({
         <>
           {selected ? (
             <>
-              {(b.kind === "multi" || b.kind === "order") && (
-                <Selection block={b} value={b.value} />
-              )}
+              {hasSelection(b.kind) && <Selection block={b} value={b.value} />}
               {b.kind === "choice" && <Choices block={b} value={b.value} />}
               {b.value ? (
-                <div className="cr-alert">
-                  <div className="cr-muted">
-                    {b.homework
-                      ? "Последний отправленный ответ"
-                      : "Ответ на уроке"}
+                !hasQuestions(b.kind) && (
+                  <div className="cr-alert">
+                    <div className="cr-muted">
+                      {b.homework
+                        ? "Последний отправленный ответ"
+                        : "Ответ на уроке"}
+                    </div>
+                    <p className="cr-copy">{formatted(b.kind, b.value)}</p>
                   </div>
-                  <p className="cr-copy">{formatted(b.kind, b.value)}</p>
-                </div>
-              ) : (
+                )
+              ) : latestFiles?.length ? null : (
                 <span className="cr-muted">
                   {b.homework ? "Ответ ещё не отправлен" : "Пока нет ответа"}
                 </span>
@@ -479,8 +548,15 @@ function Card({
               recoverAudio={recoverAudio}
             />
           ) : (
-            <Answer block={b} command={command} load={load} recover={recover} />
+            <Answer
+              block={b}
+              command={command}
+              load={load}
+              recover={recover}
+              recoverFiles={recoverFiles}
+            />
           )}
+          <Downloads files={latestFiles} title="Файлы последней попытки" />
           {b.kind === "voice" &&
             latest?.audio &&
             latest.homework === b.homework && (
@@ -516,7 +592,9 @@ function Card({
           {b.class_answer && (
             <details>
               <summary>Исходный ответ на уроке</summary>
-              <p className="cr-copy">{formatted(b.kind, b.class_answer)}</p>
+              <p className="cr-copy">
+                {formatted(b.kind, b.class_answer, b.choices)}
+              </p>
             </details>
           )}
           {b.status !== "draft" && b.comment && (
@@ -526,6 +604,7 @@ function Card({
             </div>
           )}
           <Attempts
+            recover={recover}
             block={b}
             zone={zone}
             onComment={teacher ? (data) => command("comment", data) : undefined}
@@ -552,13 +631,19 @@ function Card({
                   {!!b.accepted?.length && (
                     <p className="cr-copy">
                       <b>Ключ · </b>
-                      {b.accepted.join(
-                        b.kind === "order"
-                          ? " "
-                          : b.kind === "multi"
-                            ? " · "
-                            : " / ",
-                      )}
+                      {hasQuestions(b.kind)
+                        ? formatted(
+                            b.kind,
+                            JSON.stringify(b.accepted),
+                            b.choices,
+                          )
+                        : b.accepted.join(
+                            b.kind === "order"
+                              ? " "
+                              : b.kind === "multi"
+                                ? " · "
+                                : " / ",
+                          )}
                     </p>
                   )}
                   {!!b.hint && !b.hint_shown && (
@@ -569,10 +654,16 @@ function Card({
                   )}
                 </div>
               )}
-              {reviewable &&
-                (panel === "feedback" || b.status === "submitted") && (
-                  <Feedback close={close} block={b} command={command} />
-                )}
+              {feedback !== null && (
+                <Feedback
+                  key={feedback.id + "/" + feedback.version}
+                  block={b}
+                  command={command}
+                  draft={feedback}
+                  onEdit={setDraft}
+                  close={() => setDraft(null)}
+                />
+              )}
             </>
           )}
         </>
@@ -581,7 +672,7 @@ function Card({
         <>
           <hr className="cr-divider" />
           <div className="cr-row">
-            {!b.homework && (
+            {!b.homework && panel !== "assign" && (
               <button
                 disabled={busy}
                 className={"cr-button " + (b.visible ? "" : "cr-primary")}
@@ -622,16 +713,18 @@ function Card({
                       Дать подсказку
                     </button>
                   )}
-                {!b.homework && b.visible && panel !== "assign" && (
-                  <button
-                    className="cr-button cr-primary"
-                    disabled={busy}
-                    onClick={() => setPanel("assign")}
-                  >
-                    <Home size={15} />
-                    Дать на дом
-                  </button>
-                )}
+                {!b.homework &&
+                  (published || b.visible) &&
+                  panel !== "assign" && (
+                    <button
+                      className="cr-button cr-primary"
+                      disabled={busy}
+                      onClick={() => setPanel("assign")}
+                    >
+                      <Home size={15} />
+                      Дать на дом
+                    </button>
+                  )}
                 {b.homework && (
                   <button
                     type="button"
@@ -665,17 +758,15 @@ function Card({
                     Изменить срок
                   </button>
                 )}
-                {reviewable &&
-                  b.status !== "submitted" &&
-                  panel !== "feedback" && (
-                    <button
-                      className="cr-button"
-                      onClick={() => setPanel("feedback")}
-                    >
-                      <Pencil size={15} />
-                      Обратная связь
-                    </button>
-                  )}
+                {reviewable && feedback === null && (
+                  <button
+                    className="cr-button"
+                    onClick={() => setDraft(feedbackDraft(b))}
+                  >
+                    <Pencil size={15} />
+                    Обратная связь
+                  </button>
+                )}
                 <button
                   className="cr-button cr-quiet"
                   aria-pressed={b.review}
@@ -699,9 +790,10 @@ function Card({
               </>
             )}
           </div>
-          {panel === "assign" && b.visible && !b.homework && (
+          {panel === "assign" && !b.homework && (
             <Assign
               block={b}
+              published={published}
               command={command}
               close={close}
               primary={primary}

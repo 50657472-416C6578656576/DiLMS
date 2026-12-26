@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Lightbulb, RotateCcw } from "lucide-react";
 import { api, ApiError, requestId } from "../api";
 import { Choices } from "../classroom/Answer";
-import { Selection, parts } from "../classroom/Exercises";
+import { Selection } from "../classroom/Exercises";
+import { canSubmit, hasSelection } from "../classroom/formats";
+import { ListeningPlayer } from "../classroom/FormatMaterial";
 import { ErrorBox, errorText, kinds, useOperation } from "../classroom/common";
 import { useStudio } from "../studio";
-import type { Student } from "../types";
+import { Downloads } from "../classroom/HomeworkFiles";
+import type { Block, Student } from "../types";
 import "../classroom.css";
 import "../classroom/materials.css";
 
@@ -17,7 +20,9 @@ type Question = {
   id: number;
   revision: string;
   skill: string;
-  kind: "gap" | "fix" | "choice" | "multi" | "order";
+  kind: "gap" | "fix" | "choice" | "multi" | "order" | "match" | "listening";
+  file?: string;
+  attachments?: Block["attachments"];
   prompt: string;
   choices: string[];
   has_hint: boolean;
@@ -182,9 +187,7 @@ function Solve({ path, last, next, question }: Step & { question: Question }) {
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setValue(e.target.value),
   };
-  const ready =
-    value.trim() &&
-    (kind !== "order" || parts(value).length === question.choices.length);
+  const ready = canSubmit(question, value);
   return (
     <form
       className="cr-stack"
@@ -198,9 +201,11 @@ function Solve({ path, last, next, question }: Step & { question: Question }) {
         {question.skill && " · " + question.skill}
       </p>
       <p className="cr-phrase cr-copy">{question.prompt}</p>
+      <Downloads files={question.attachments} title="Файлы к заданию" />
+      {kind === "listening" && <ListeningPlayer file={question.file} />}
       {kind === "choice" ? (
         <Choices block={question} value={value} select={change} />
-      ) : kind === "multi" || kind === "order" ? (
+      ) : hasSelection(kind) ? (
         <Selection block={question} value={value} onChange={change} />
       ) : kind === "gap" ? (
         <input {...field} placeholder="Введите пропущенное слово…" />

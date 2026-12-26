@@ -3,8 +3,8 @@ import { api, requestId } from "../api";
 import { kinds } from "../classroom/common";
 import type { Block, Kind, Lesson, Room } from "../types";
 
-export type Content = Pick<Block, "prompt" | "hint" | "choices"> & {
-  kind: Exclude<Kind, "file" | "link">;
+export type Content = Pick<Block, "prompt" | "hint" | "choices" | "skill"> & {
+  kind: Exclude<Kind, "file" | "link" | "listening">;
   minutes: number;
   accepted: string[];
 };
@@ -23,7 +23,7 @@ export type Summary = {
 export type Item = Summary & { blocks: Content[] };
 export const levels = ["A1", "A2", "B1", "B2", "C1", "C2"];
 export const types = Object.entries(kinds).filter(
-  ([id]) => !["link", "file"].includes(id),
+  ([id]) => !["link", "file", "listening"].includes(id),
 );
 export const categories = {
   lesson: "Шаблоны уроков",
@@ -57,12 +57,14 @@ export function fromRoom(room: Room, blockId?: number): Selection {
     prompt,
     hint,
     minutes,
+    skill,
     accepted,
     choices,
   } of room.blocks) {
     if (
       kind === "link" ||
       kind === "file" ||
+      kind === "listening" ||
       (blockId !== undefined && blockId !== id)
     )
       continue;
@@ -71,6 +73,7 @@ export function fromRoom(room: Room, blockId?: number): Selection {
       prompt,
       hint,
       minutes: minutes ?? 0,
+      ...(skill ? { skill } : {}),
       accepted: accepted ?? [],
       choices,
     });

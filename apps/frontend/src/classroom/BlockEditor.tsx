@@ -6,6 +6,9 @@ import { X } from "lucide-react";
 import { ApiError } from "../api";
 import type { Block, Kind } from "../types";
 import { ChatGPTDraft, type ExerciseDraft } from "./ChatGPTDraft";
+import { FormatEditor, ListeningFile } from "./FormatEditor";
+import { usesRows, rowError } from "./formats";
+import { prepareVoice } from "./voice";
 import {
   kinds,
   isExercise,
@@ -32,6 +35,10 @@ export function BlockEditor({
   const [prompt, setPrompt] = useState(block?.prompt ?? "");
   const [hint, setHint] = useState(block?.hint ?? "");
   const [accepted, setAccepted] = useState(block?.accepted?.join("\n") ?? "");
+  const [fields, setFields] = useState(() => ({
+    choices: block?.choices ?? [],
+    accepted: block?.accepted ?? [],
+  }));
   const [visible, setVisible] = useState(block?.visible ?? false);
   const [original] = useState({
     materialId,
@@ -69,6 +76,7 @@ export function BlockEditor({
         hint ||
         accepted ||
         options ||
+        (usesRows(kind) && fields.choices.length) ||
         form.get("url") ||
         (file instanceof File && file.size)) &&
       !(await confirmChange(
@@ -121,7 +129,34 @@ export function BlockEditor({
     const file = form.get("file");
     if (file instanceof File && !file.size) form.delete("file");
     void run(async () => {
-      if (file instanceof File && file.size > 10 * 1024 * 1024)
+      if (usesRows(kind)) {
+        const message = rowError(kind, fields);
+        if (message) throw new ApiError(400, message);
+        const prompts =
+          kind === "match"
+            ? fields.choices.slice(0, fields.accepted.length)
+            : fields.choices;
+        form.set("choices", JSON.stringify(prompts));
+        form.set("accepted", JSON.stringify(fields.accepted));
+      }
+      if (
+        kind === "listening" &&
+        file instanceof File &&
+        (file.size || file.name)
+      ) {
+        try {
+          form.set(
+            "file",
+            await prepareVoice(file, false, 10),
+            "listening.wav",
+          );
+        } catch (e) {
+          throw new ApiError(
+            400,
+            e instanceof Error ? e.message : "Не удалось подготовить запись.",
+          );
+        }
+      } else if (file instanceof File && file.size > 10 * 1024 * 1024)
         throw new ApiError(400, "Максимальный размер файла — 10 МБ.");
       await command(revise ? "revise" : "block", form);
       close();
@@ -131,6 +166,7 @@ export function BlockEditor({
     <form
       className="cr-panel cr-stack"
       ref={top}
+      inert={busy}
       onSubmit={save}
       onChange={() => setDirty(true)}
     >
@@ -184,6 +220,7 @@ export function BlockEditor({
             if (next !== kind) {
               setAccepted("");
               setOptions("");
+              setFields({ choices: [], accepted: [] });
             }
           }}
         >
@@ -213,11 +250,13 @@ export function BlockEditor({
       <label>
         {kind === "text"
           ? "Текст"
-          : kind === "file"
-            ? "Подпись к файлу"
-            : kind === "link"
-              ? "Название ссылки"
-              : "Задание"}
+          : kind === "table"
+            ? "Название таблицы"
+            : kind === "file"
+              ? "Подпись к файлу"
+              : kind === "link"
+                ? "Название ссылки"
+                : "Задание"}
         <textarea
           rows={kind === "text" ? 5 : 3}
           name="prompt"
@@ -247,8 +286,8 @@ export function BlockEditor({
       )}
       {kind === "voice" && (
         <small className="cr-muted">
-          Ученик сможет записать и прослушать ответ до двух минут. Оценку и
-          комментарий оставляете вы.
+          Ученик сможет прослушать запись до отправки. Длительность ответа
+          задаётся в настройках студии. Оценку и комментарий оставляете вы.
         </small>
       )}
       {kind === "link" && (
@@ -267,20 +306,50 @@ export function BlockEditor({
       )}
       {kind === "file" && (
         <label>
-          {block?.filename ? "Заменить " + block.filename : "Прикрепить файл"}
+          {block?.kind === "file" && block.filename
+            ? "Заменить " + block.filename
+            : "Прикрепить файл"}
           <input
             type="file"
             name="file"
             accept=".jpg,.jpeg,.png,.webp,.pdf"
-            required={!block?.filename}
+            required={block?.kind !== "file" || !block.filename}
           />
           <small className="cr-muted">
             PNG, JPG, WebP или PDF до 10 МБ. Изображения до 25 Мп.
           </small>
         </label>
       )}
+      {kind === "listening" && (
+        <ListeningFile file={block?.kind === kind ? block.file : undefined} />
+      )}
+      {usesRows(kind) && (
+        <FormatEditor
+          kind={kind}
+          fields={fields}
+          change={(next) => {
+            setFields(next);
+            setDirty(true);
+          }}
+        />
+      )}
       {(kind === "choice" || kind === "multi") && (
         <>
+          {kind === "choice" && !options.trim() && (
+            <div className="cr-row">
+              <button
+                type="button"
+                className="cr-button"
+                onClick={() => {
+                  setOptions("True\nFalse\nNot Given");
+                  setAccepted("");
+                  setDirty(true);
+                }}
+              >
+                True / False / Not Given
+              </button>
+            </div>
+          )}
           <label>
             Варианты ответа
             <textarea

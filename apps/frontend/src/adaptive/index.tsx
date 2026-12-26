@@ -230,6 +230,7 @@ export function Extension(props: Props) {
                 <Attempts
                   block={asBlock(block, row, step)}
                   zone={zone}
+                  recover={props.recover}
                   onComment={edit ? comment : undefined}
                 />
               </div>

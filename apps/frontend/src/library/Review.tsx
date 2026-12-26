@@ -3,6 +3,8 @@ import { useState } from "react";
 import { BookPlus, Copy, Pencil, Trash2 } from "lucide-react";
 import { kinds, useOperation } from "../classroom/common";
 import { LessonText } from "../classroom/LessonText";
+import { LessonTable } from "../classroom/FormatMaterial";
+import { formatted } from "../classroom/formats";
 import "../classroom/materials.css";
 import {
   dateLabel,
@@ -154,8 +156,8 @@ export function Review({
           </div>
         ) : (
           <p className="ui-sub">
-            Файлы и ссылки добавьте в новый урок отдельно. Ответы учеников,
-            записи голоса, заметки и сроки не копируются.
+            Файлы, ссылки и аудирование добавьте в новый урок отдельно. Ответы
+            учеников, записи голоса, заметки и сроки не копируются.
           </p>
         )}
         {!blocks.length ? (
@@ -189,20 +191,36 @@ export function Review({
                   {i + 1}. {kinds[block.kind]}
                   {block.minutes ? " · " + block.minutes + " мин" : ""}
                 </label>
-                {block.kind === "text" ? (
+                {block.kind === "table" ? (
+                  <LessonTable prompt={block.prompt} choices={block.choices} />
+                ) : block.kind === "text" ? (
                   <LessonText text={block.prompt} />
                 ) : (
                   <p>{block.prompt}</p>
                 )}
-                {!!block.choices.length && (
-                  <p>
-                    <b>Варианты</b> · {block.choices.join(" · ")}
-                  </p>
-                )}
+                {block.kind !== "table" &&
+                  block.kind !== "match" &&
+                  !!block.choices.length && (
+                    <p>
+                      <b>Варианты</b> · {block.choices.join(" · ")}
+                    </p>
+                  )}
                 {!!block.accepted.length && (
                   <p className="lib-key">
                     <b>{block.kind === "order" ? "Верный порядок" : "Ключ"}</b>{" "}
-                    · {block.accepted.join(" · ")}
+                    ·{" "}
+                    {block.kind === "match"
+                      ? formatted(
+                          "match",
+                          JSON.stringify(block.accepted),
+                          block.choices,
+                        )
+                      : block.accepted.join(" · ")}
+                  </p>
+                )}
+                {block.skill && (
+                  <p>
+                    <b>Навык или тема</b> · {block.skill}
                   </p>
                 )}
                 {block.hint && (

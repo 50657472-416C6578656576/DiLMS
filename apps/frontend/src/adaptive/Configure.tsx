@@ -20,7 +20,10 @@ const blank = (): Question => ({
 const eligible = (kind: string) => kind === "gap" || kind === "choice";
 const lines = (values: string[]) => values.map((s) => s.trim()).filter(Boolean);
 const clean = (q: Question): Question => ({
-  ...q,
+  kind: q.kind,
+  prompt: q.prompt,
+  hint: q.hint,
+  minutes: q.minutes,
   accepted: lines(q.accepted),
   choices: lines(q.choices),
 });

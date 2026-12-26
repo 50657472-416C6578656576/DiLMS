@@ -1,0 +1,44 @@
+.classroom .cr-files .cr-add-files {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--pine);
+}
+.classroom .cr-add-files:focus-within {
+  outline: 3px solid var(--pine);
+  outline-offset: 3px;
+}
+.classroom .cr-add-files input[type="file"] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.cr-files-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.cr-files-list li,
+.cr-files-list a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cr-files-list li {
+  padding: 4px 0;
+}
+.cr-files-list a {
+  min-height: 36px;
+}
+.cr-files-list small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.cr-files-list li + li {
+  border-top: 1px solid var(--line);
+}

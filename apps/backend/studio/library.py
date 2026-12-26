@@ -27,7 +27,10 @@ def _teacher(user):
 
 def _block(data):
     check(isinstance(data, dict) and data.keys() <= BLOCK_FIELDS | {"skill"}, "Проверьте поля блока.")
-    check(data.get("kind") in ("text", *practice.EXERCISES), "Файлы и ссылки нужно добавить отдельно.")
+    check(
+        data.get("kind") in ("text", "table", *practice.EXERCISES) and data["kind"] != "listening",
+        "Файлы и ссылки нужно добавить отдельно.",
+    )
     check(all(isinstance(data.get(key, []), list) for key in ("choices", "accepted")))
     clean = practice.clean_block(data)
     result = {key: clean[key] for key in BLOCK_FIELDS}

@@ -409,6 +409,32 @@
   font-weight: 500;
   min-height: 36px;
 }
+.classroom .cr-parts.cr-row {
+  gap: 7px 4px;
+}
+.classroom .cr-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.classroom .cr-part .cr-swap {
+  flex: none;
+  width: 36px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--pine);
+}
+.classroom .cr-part .cr-swap:disabled {
+  opacity: 0.35;
+}
+@media (pointer: coarse) {
+  .classroom .cr-part .cr-swap {
+    width: 44px;
+  }
+}
 .classroom .cr-media {
   display: block;
   max-width: 100%;

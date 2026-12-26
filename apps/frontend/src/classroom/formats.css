@@ -1,0 +1,130 @@
+.cr-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 5px;
+}
+.cr-lesson-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cr-lesson-table caption {
+  font-size: 1.1em;
+  font-weight: 600;
+  padding-bottom: 12px;
+  text-align: left;
+}
+.cr-lesson-table th,
+.cr-lesson-table td {
+  min-width: 7em;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+.cr-lesson-table th {
+  background: var(--tint);
+  color: var(--pine);
+}
+.cr-format-editor,
+.cr-questions {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  container-type: inline-size;
+}
+.cr-format-editor small {
+  color: var(--sub);
+}
+.cr-table-row,
+.cr-format-row,
+.cr-format-cell,
+.cr-format-actions {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  min-width: 0;
+}
+.cr-table-row + .cr-table-row {
+  margin-top: 8px;
+}
+.cr-format-row {
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--paper);
+}
+.cr-format-cell,
+.cr-table-row .cr-format-cell label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.cr-table-row .cr-format-cell {
+  min-width: 130px;
+}
+.cr-format-editor label,
+.cr-questions label {
+  min-width: 0;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.cr-format-editor .cr-format-cell input {
+  min-width: 0;
+}
+.cr-format-actions {
+  flex-wrap: wrap;
+}
+.cr-format-editor button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pine);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 38px;
+  flex: none;
+  cursor: pointer;
+}
+.cr-format-editor .cr-row-spacer {
+  flex: 0 0 38px;
+}
+.cr-format-actions button {
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cr-format-editor button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.cr-format-editor button:hover:not(:disabled) {
+  background: var(--tint);
+  border-color: var(--pine);
+}
+.cr-pair-options {
+  columns: 12em;
+  padding-left: 1.75em;
+  overflow-wrap: anywhere;
+}
+.cr-pair-options li {
+  break-inside: avoid;
+}
+@container (max-width: 420px) {
+  .cr-format-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cr-format-row .cr-format-cell {
+    grid-column: 1;
+  }
+  .cr-format-row > button {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}

@@ -1,4 +1,7 @@
-import { Selection, formatted, parts } from "./Exercises";
+import { Selection } from "./Exercises";
+import { canSubmit, formatted, hasSelection } from "./formats";
+import { Downloads, HomeworkFiles } from "./HomeworkFiles";
+import { uploadIssue, withAttachments } from "./homeworkUpload";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lightbulb, Send } from "lucide-react";
 import { ApiError, requestId } from "../api";
@@ -18,15 +21,23 @@ export type DraftProps = {
   command: Command;
   load: Load;
   recover: (text: string) => void;
+  recoverFiles?: (files: string[]) => void;
 };
 export const editable = (b: Block) =>
   ["draft", "incorrect", "returned"].includes(b.status);
 
-function useDraft({ block, command, load, recover }: DraftProps) {
+function useDraft({ block, command, load, recover, recoverFiles }: DraftProps) {
   const [value, setValue] = useState(block.value);
+  const [files, setFiles] = useState<File[]>([]);
   const local = useRef(block.value);
   const saved = useRef(block);
   const conflict = useRef<Block | null>(null);
+  const [shownConflict, showConflict] = useState<Block | null>(null);
+  const [sendError, setSendError] = useState("");
+  const setConflict = useCallback((next: Block | null) => {
+    conflict.current = next;
+    showConflict(next);
+  }, []);
   const [phase, setPhase] = useState<DraftStatus>(
     block.version ? "saved" : "idle",
   );
@@ -35,23 +46,47 @@ function useDraft({ block, command, load, recover }: DraftProps) {
   const saving = useRef<Promise<boolean> | null>(null);
   const active = useRef(true);
   const firstKeystroke = useRef(0);
-  const submission = useRef<string | null>(null);
+  const submission = useRef<{ id: string; version: number } | null>(null);
+  const picked = useRef(files);
   const { id } = block;
-  useUnsavedChanges(phase !== "idle" && phase !== "saved");
+  useUnsavedChanges(
+    files.length > 0 || (phase !== "idle" && phase !== "saved"),
+  );
 
+  const acknowledge = useCallback((remote: Block) => {
+    // The response can arrive via a room refresh after a lost POST. Keep the
+    // receipt while the pupil starts typing, but never clear a new file choice.
+    const pending = submission.current;
+    if (!pending || !remote.attempts.some((a) => a.receipt === pending.id))
+      return false;
+    submission.current = null;
+    setSendError("");
+    picked.current = [];
+    setFiles(picked.current);
+    return (
+      remote.version === pending.version + 1 &&
+      editable(remote) &&
+      remote.value === saved.current.value
+    );
+  }, []);
   function sync(remote: Block) {
+    if (acknowledge(remote) && local.current !== remote.value) {
+      // Only our own attempt changed. The new text is still queued for autosave.
+      saved.current = remote;
+      return;
+    }
     if (remote.version <= saved.current.version) return;
     if (
-      local.current !== saved.current.value &&
+      (picked.current.length > 0 || local.current !== saved.current.value) &&
       remote.value !== local.current
     ) {
       clearTimeout(timer.current);
-      conflict.current = remote;
+      setConflict(remote);
       setPhase("conflict");
       return;
     }
     saved.current = remote;
-    conflict.current = null;
+    setConflict(null);
     setValue(remote.value);
     local.current = remote.value;
     setPhase("saved");
@@ -84,12 +119,16 @@ function useDraft({ block, command, load, recover }: DraftProps) {
           if (!active.current) return false;
           if (e instanceof ApiError && e.status === 409) {
             const newest = (await load())?.blocks.find((b) => b.id === id);
+            if (newest && acknowledge(newest)) {
+              saved.current = newest;
+              continue;
+            }
             if (newest && newest.value === local.current) {
               saved.current = newest;
               break;
             }
             if (newest) {
-              conflict.current = newest;
+              setConflict(newest);
               setPhase("conflict");
               return false;
             }
@@ -110,7 +149,7 @@ function useDraft({ block, command, load, recover }: DraftProps) {
     } finally {
       saving.current = null;
     }
-  }, [id, command, load]);
+  }, [id, command, load, setConflict, acknowledge]);
 
   useEffect(() => {
     active.current = true;
@@ -130,6 +169,8 @@ function useDraft({ block, command, load, recover }: DraftProps) {
       clearTimeout(timer.current);
       window.removeEventListener("online", retry);
       document.removeEventListener("visibilitychange", hide);
+      if (picked.current.length)
+        recoverFiles?.(picked.current.map((f) => f.name));
       if (block.kind === "choice") return;
       function keepUnsavedText() {
         if (local.current.trim() && local.current !== saved.current.value)
@@ -138,12 +179,12 @@ function useDraft({ block, command, load, recover }: DraftProps) {
       if (saving.current) void saving.current.then(keepUnsavedText);
       else keepUnsavedText();
     };
-  }, [flush, recover, block.kind]);
+  }, [flush, recover, recoverFiles, block.kind]);
 
   function change(next: string) {
     local.current = next;
     setValue(next);
-    submission.current = null;
+    setSendError("");
     if (conflict.current) return;
     clearTimeout(timer.current);
     setPhase("pending");
@@ -156,9 +197,11 @@ function useDraft({ block, command, load, recover }: DraftProps) {
       );
   }
   function resolve(keepLocal: boolean) {
-    if (!conflict.current) return;
-    saved.current = conflict.current;
-    conflict.current = null;
+    if (!shownConflict || shownConflict !== conflict.current) return;
+    setSendError("");
+    submission.current = null;
+    saved.current = shownConflict;
+    setConflict(null);
     if (keepLocal) void flush();
     else {
       local.current = saved.current.value;
@@ -167,27 +210,53 @@ function useDraft({ block, command, load, recover }: DraftProps) {
       setError("");
     }
   }
-  async function submit() {
-    if (!(await flush())) return;
-    submission.current ||= requestId();
-    const result = await command("submit", {
-      id,
-      version: saved.current.version,
-      request_id: submission.current,
-    });
-    const answer = result.blocks.find((b) => b.id === id);
-    if (answer) sync(answer);
+  function changeFiles(next: File[]) {
+    setSendError("");
     submission.current = null;
+    picked.current = next;
+    setFiles(next);
+  }
+  async function submit() {
+    if (!(await flush()) || picked.current !== files || conflict.current)
+      return;
+    if (submission.current?.version !== saved.current.version)
+      submission.current = { id: requestId(), version: saved.current.version };
+    const pending = submission.current;
+    setSendError("");
+    try {
+      const result = await command(
+        "submit",
+        withAttachments(
+          {
+            id,
+            version: pending.version,
+            request_id: pending.id,
+          },
+          files,
+        ),
+      );
+      const answer = result.blocks.find((b) => b.id === id);
+      if (answer) sync(answer);
+      changeFiles([]);
+    } catch (e) {
+      if (pending === submission.current) {
+        setSendError(errorText(e));
+        void load();
+      }
+    }
   }
   return {
     value,
+    files,
+    changeFiles,
     change,
     flush,
     submit,
     phase,
     error,
     resolve,
-    remote: conflict.current,
+    remote: shownConflict,
+    sendError,
   };
 }
 
@@ -218,10 +287,24 @@ export function Choices({
     </div>
   );
 }
-export function Answer({ block: b, command, load, recover }: DraftProps) {
-  const draft = useDraft({ block: b, command, load, recover });
+export function Answer({
+  block: b,
+  command,
+  load,
+  recover,
+  recoverFiles,
+}: DraftProps) {
+  const draft = useDraft({ block: b, command, load, recover, recoverFiles });
   const { busy, error, run } = useOperation();
   const disabled = busy || !editable(b);
+  // Adaptive follow-up steps reuse this editor but do not submit files.
+  const allowsFiles = !!recoverFiles && b.homework && b.kind !== "voice";
+  const ready =
+    !disabled &&
+    !draft.remote &&
+    !uploadIssue(draft.files) &&
+    (canSubmit(b, draft.value) ||
+      (allowsFiles && b.kind === "open" && draft.files.length > 0));
   const status = {
     idle: "",
     pending: "Сохраняем…",
@@ -234,7 +317,9 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
     value: draft.value,
     placeholder:
       b.kind === "open"
-        ? "Напишите ответ…"
+        ? allowsFiles
+          ? "Напишите ответ или прикрепите файлы…"
+          : "Напишите ответ…"
         : b.kind === "fix"
           ? "Напишите исправленное предложение…"
           : "Введите пропущенное слово…",
@@ -252,10 +337,10 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
       className="cr-stack"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!disabled) void run(draft.submit);
+        if (ready) void run(draft.submit);
       }}
     >
-      {b.kind === "order" || b.kind === "multi" ? (
+      {hasSelection(b.kind) ? (
         <Selection
           block={b}
           value={draft.value}
@@ -269,8 +354,34 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
         />
       ) : b.kind === "gap" ? (
         <input {...field} />
-      ) : (
+      ) : !editable(b) &&
+        !draft.value &&
+        b.attempts.at(-1)?.attachments?.length ? null : (
         <textarea {...field} rows={4} />
+      )}
+      {allowsFiles && editable(b) && (
+        <HomeworkFiles
+          files={draft.files}
+          change={draft.changeFiles}
+          disabled={busy}
+          answer
+        />
+      )}
+      {!editable(b) && draft.files.length > 0 && !busy && (
+        <div className="cr-alert cr-stack" role="alert">
+          Ответ уже отправлен. Сверьте файлы последней попытки с выбранными на
+          этом устройстве.
+          <p className="cr-copy">
+            {draft.files.map((file) => file.name).join(" · ")}
+          </p>
+          <button
+            type="button"
+            className="cr-button"
+            onClick={() => draft.changeFiles([])}
+          >
+            Снять выбор на этом устройстве
+          </button>
+        </div>
       )}
       {editable(b) && (
         <div className="cr-between cr-muted">
@@ -279,7 +390,13 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
               ? "До отправки ответ виден только вам"
               : "Преподаватель видит ваш ввод"}
           </span>
-          <span role="status">{status}</span>
+          <span role="status">
+            {draft.files.length && draft.phase === "saved"
+              ? draft.value
+                ? "Ответ сохранён без файлов"
+                : "Файлы ещё не отправлены"
+              : status}
+          </span>
         </div>
       )}
       {draft.phase === "failed" && (
@@ -297,8 +414,13 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
       {draft.remote && (
         <div className="cr-alert cr-danger cr-stack" role="alert">
           <strong>Есть более свежий ответ</strong>
+          {draft.files.length > 0 && editable(draft.remote) && (
+            <p>
+              Выберите текст для сдачи. Выбранные здесь файлы останутся в форме.
+            </p>
+          )}
           <span className="cr-copy">
-            {formatted(b.kind, draft.remote.value) || "Пустой ответ"}
+            {formatted(b.kind, draft.remote.value, b.choices) || "Пустой ответ"}
           </span>
           <div className="cr-row">
             <button
@@ -328,16 +450,7 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
       )}
       {editable(b) && (
         <div className="cr-row">
-          <button
-            className="cr-button cr-primary"
-            disabled={
-              disabled ||
-              !draft.value.trim() ||
-              !!draft.remote ||
-              (b.kind === "order" &&
-                parts(draft.value).length !== b.choices.length)
-            }
-          >
+          <button className="cr-button cr-primary" disabled={!ready}>
             <Send size={15} />
             {busy
               ? "Отправляем…"
@@ -362,7 +475,7 @@ export function Answer({ block: b, command, load, recover }: DraftProps) {
           )}
         </div>
       )}
-      <ErrorBox message={error} />
+      <ErrorBox message={draft.sendError || error} />
     </form>
   );
 }
@@ -377,7 +490,9 @@ function AttemptComment({
   blockId,
   attempt,
   send,
+  recover,
 }: {
+  recover?: (text: string) => void;
   blockId: number;
   attempt: Block["attempts"][number];
   send: CommentHandler;
@@ -387,6 +502,16 @@ function AttemptComment({
   const [text, setText] = useState(attempt.comment);
   const { busy, run, error } = useOperation();
   useUnsavedChanges(editing && previous !== text);
+  const unsaved = useRef("");
+  useEffect(() => {
+    unsaved.current = editing && previous !== text ? text : "";
+  }, [editing, previous, text]);
+  useEffect(
+    () => () => {
+      if (unsaved.current.trim()) recover?.(unsaved.current);
+    },
+    [recover],
+  );
   if (!editing)
     return (
       <button
@@ -413,6 +538,7 @@ function AttemptComment({
             previous_comment: previous,
             comment: text,
           });
+          unsaved.current = "";
           setEditing(false);
         });
       }}
@@ -458,8 +584,11 @@ export function Attempts({
   block: b,
   zone,
   onComment,
+  recover,
 }: {
-  block: Pick<Block, "kind" | "attempts" | "id">;
+  recover?: (text: string) => void;
+  block: Pick<Block, "kind" | "attempts" | "id"> &
+    Partial<Pick<Block, "choices">>;
   zone: string;
   onComment?: CommentHandler;
 }) {
@@ -488,9 +617,10 @@ export function Attempts({
                 src={a.audio}
                 aria-label={"Аудиозапись попытки " + (i + 1)}
               />
-            ) : (
-              <p className="cr-copy">{formatted(b.kind, a.value)}</p>
-            )}
+            ) : a.value ? (
+              <p className="cr-copy">{formatted(b.kind, a.value, b.choices)}</p>
+            ) : null}
+            <Downloads files={a.attachments} title="Файлы попытки" />
             <div className="cr-muted">
               {a.correct === null
                 ? "Свободный ответ"
@@ -503,7 +633,12 @@ export function Attempts({
             </div>
             {a.comment && <p className="cr-copy">Комментарий · {a.comment}</p>}
             {onComment && (
-              <AttemptComment blockId={b.id} attempt={a} send={onComment} />
+              <AttemptComment
+                blockId={b.id}
+                attempt={a}
+                send={onComment}
+                recover={recover}
+              />
             )}
           </div>
         ))}

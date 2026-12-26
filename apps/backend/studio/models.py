@@ -22,6 +22,7 @@ from . import (
 __all__ = [
     "Attempt",
     "Block",
+    "HomeworkFile",
     "Lesson",
     "Material",
     "OpenAITunnel",
@@ -117,6 +118,8 @@ class Plan(models.Model):
 
 
 class Material(models.Model):
+    outline = models.JSONField(default=dict, blank=True)
+    outline_version = models.PositiveIntegerField(default=0)
     title = models.CharField(max_length=240)
     published = models.BooleanField(default=True)
     note_version = models.PositiveIntegerField(default=0)
@@ -239,6 +242,7 @@ class Block(models.Model):
     url = models.URLField(max_length=2048, blank=True)
     file = models.FileField(upload_to=private_path, blank=True)
     filename = models.CharField(max_length=180, blank=True)
+    file_sha256 = models.CharField(max_length=64, blank=True)
     homework = models.BooleanField(default=False)
     class_answer = models.TextField(blank=True)
     due = models.DateField(null=True)
@@ -280,6 +284,27 @@ class Attempt(models.Model):
         ordering = ["id"]
         constraints = [
             models.UniqueConstraint(fields=["block", "request_id"], name="one_attempt_per_request")
+        ]
+
+
+class HomeworkFile(models.Model):
+    """Private file tied to the exact assignment or submitted attempt, never to a draft."""
+
+    block = models.ForeignKey(Block, null=True, on_delete=models.PROTECT, related_name="attachments")
+    attempt = models.ForeignKey(Attempt, null=True, on_delete=models.PROTECT, related_name="attachments")
+    file = models.FileField(upload_to=private_path)
+    name = models.CharField(max_length=180)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(block__isnull=False, attempt__isnull=True)
+                | Q(block__isnull=True, attempt__isnull=False),
+                name="one_homework_file_owner",
+            ),
         ]
 
 

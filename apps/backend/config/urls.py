@@ -1,5 +1,6 @@
 from django.urls import include, path
 from studio import (
+    attachments,
     class_access,
     lexicon,
     mcp_access,
@@ -43,5 +44,6 @@ urlpatterns = [
     path("api/room/<int:lid>/voice/", voice.submit),
     path("api/voice/<int:aid>/", voice.play),
     path("api/room/<int:lid>/<str:action>/", views.change),
+    path("api/homework-file/<int:pk>/", attachments.download),
     path("api/file/<int:bid>/", views.resource),
 ]

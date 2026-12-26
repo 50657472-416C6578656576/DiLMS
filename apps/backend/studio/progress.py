@@ -12,7 +12,7 @@ from .http import check, check_revision, endpoint, number, require, string
 from .models import Attempt, VocabularyAttempt
 from .progress_access import authorized, interval, visible_blocks
 from .progress_models import WorkGrade
-from .queries import display_answer
+from .queries import attachment_rows, display_answer
 from .training import ALTERNATIVES
 from .vocabulary import visible_entries
 
@@ -88,6 +88,7 @@ def _answer(a, skill):
     return {
         "id": a.pk,
         "block": a.block_id,
+        **attachment_rows(a),
         "homework": a.homework,
         "skill": skill,
         "prompt": a.block.prompt,
@@ -119,6 +120,7 @@ def _performance(student, start, end):
             first_id=Subquery(first.values("pk")[:1]), prior_result=Subquery(prior.values("correct")[:1])
         )
         .select_related("block", "grade")
+        .prefetch_related("attachments")
         .only(
             "block__kind",
             "block__prompt",

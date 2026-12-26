@@ -1,10 +1,12 @@
 """Exercise the actual UI in independent support, teacher and two student browser contexts."""
 
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import wave
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -1522,6 +1524,7 @@ def check_adaptive(teacher, pupil, sid):
     button(pupil, "Проверить ещё раз").click()
     extra = pupil.get_by_role("group", name="Закрепление", exact=True)
     expect(extra).to_contain_text("Пример 1 из 2")
+    expect(extra.locator("input[name=attachments]")).to_have_count(0)
     expect(extra).not_to_contain_text("Yesterday we")
     extra.get_by_label("Ваш ответ", exact=True).fill("called")
     expect(extra.get_by_text("Сохранено", exact=True)).to_be_visible()
@@ -1556,6 +1559,26 @@ def check_adaptive(teacher, pupil, sid):
     journal = teacher.request.get(BASE + f"/api/mistakes/{sid}/").json()["entries"]
     entry = next(i for i in journal if i["answer"] == "play" and i["skill"] == "Past Simple")
     assert entry["resolved"] and len(entry["steps"]) == 2 and len(entry["attempts"]) == 3
+    # A revision in a second session must also preserve a comment on a follow-up example.
+    teacher.goto(BASE + f"/#lesson/{lid}")
+    example = teacher.get_by_role("group", name="История примера 1", exact=True)
+    example.locator("summary").click()
+    button(example, "Прокомментировать попытку").click()
+    example.get_by_label("Комментарий к попытке").fill("Mind the ending")
+    source = teacher.request.get(BASE + f"/api/{route}/").json()["blocks"][0]
+    post(
+        teacher,
+        route + "/revise",
+        id=source["id"],
+        version=source["version"],
+        previous_visible=source["visible"],
+        kind="gap",
+        prompt="Last week she ___ chess.",
+        accepted=["played"],
+        hint="When did it happen?",
+    )
+    expect(teacher.get_by_label("Несохранённый комментарий")).to_have_value("Mind the ending")
+    button(teacher, "Закрыть предупреждение").click()
 
 
 def check_builder(teacher, pupil, sid):
@@ -1603,8 +1626,11 @@ def check_builder(teacher, pupil, sid):
     teacher.locator("textarea[name=accepted]").fill("I\nknow\nthat\nthat\nworks.")
     save()
     order = pupil.locator(".cr-block").filter(has_text="Arrange these words")
-    for item in ["I", "know", "that", "that", "works."]:
+    for item in ["know", "I", "that", "that", "works."]:
         button(order, item).first.click()
+    swaps = order.locator(".cr-parts .cr-swap")
+    expect(swaps.nth(2)).to_be_disabled()
+    swaps.first.click()
     button(order, "Проверить").click()
     expect(order.get_by_text("Верно", exact=True).first).to_be_visible()
     form("multi", "Select two verbs")
@@ -2021,6 +2047,7 @@ def check_stale_lesson_form(teacher, pupil, lid):
     latest = teacher.request.get(BASE + f"/api/room/{lid}/").json()["lesson"]
     assert not latest["published"] and latest["title"] == "Private"
     assert latest["duration"] == 60
+    button(teacher.get_by_role("dialog"), "Отмена").click()
 
 
 def check_replaced_question(teacher, pupil, lid):
@@ -2097,6 +2124,458 @@ def check_support(admin, teacher, pupil, other, lid):
     check_connection_sections(admin)
     expect(admin.locator('input[name^="read_"]')).to_have_count(0)
     expect(button(admin, "Изменить доступ")).to_have_count(0)
+
+
+def check_usability(teacher, pupil, sid):
+    teacher.set_viewport_size({"width": 360, "height": 810})
+    teacher.goto(BASE + "/#settings")
+    limit = teacher.locator("input[name=voice_minutes]")
+    expect(limit).to_have_value("10")
+    limit.fill("7")
+    button(teacher, "Сохранить настройки").click()
+    expect(teacher.get_by_text("Настройки сохранены", exact=True)).to_be_visible()
+    teacher.reload()
+    expect(limit).to_have_value("7")
+    title = "Airport questions"
+    lid = post(
+        teacher,
+        "lesson",
+        source_timezone="UTC",
+        date="2042-06-11",
+        time="09:00",
+        student=sid,
+        title=title,
+        duration=60,
+        published=True,
+    )["created_id"]
+    path = f"/api/room/{lid}/"
+    room = teacher.request.get(BASE + path).json()
+    assert room["voice_minutes"] == 7
+    prompt = "We ___ to the airport."
+    post(
+        teacher,
+        f"room/{lid}/block",
+        material_id=room["material_id"],
+        kind="gap",
+        prompt=prompt,
+        accepted=["went"],
+        visible=False,
+    )
+    teacher.goto(BASE + f"/#student/{sid}/2042-06")
+    teacher.reload()
+    remove = button(teacher, "Удалить занятие · " + title)
+    expect(remove).to_be_visible()
+    assert teacher.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    button(teacher, "План на месяц").click()
+    plan = teacher.get_by_role("dialog", name="План на месяц")
+    goal = plan.locator("textarea[name=goal]")
+    month = plan.locator("input[type=month]")
+    month.fill("2042-06")
+    goal.fill("Ask for directions")
+    month.fill("2042-07")
+    expect(goal).to_have_value("")
+    goal.fill("Describe a city")
+    month.fill("2042-06")
+    expect(goal).to_have_value("Ask for directions")
+    teacher.keyboard.press("Escape")
+    button(
+        teacher.get_by_role("dialog", name="Закрыть план без сохранения изменений?"), "Отмена"
+    ).click()
+    expect(goal).to_have_value("Ask for directions")
+    teacher.keyboard.press("Escape")
+    button(teacher, "Подтвердить").click()
+    expect(plan).to_have_count(0)
+    button(teacher, "План на месяц").click()
+    goal.fill("A saved goal")
+    delayed = []
+    teacher.route("**/api/plan/", lambda route: delayed.append(route), times=1)
+    with teacher.expect_request("**/api/plan/"):
+        button(plan, "Сохранить цель").click()
+    expect(plan.locator("form[inert]")).to_have_count(1)
+    delayed[0].continue_()
+    expect(plan).to_have_count(0)
+    remove.click()
+    delete = teacher.get_by_role("dialog", name="Удалить занятие?")
+    button(delete, "Отмена").click()
+    assert pupil.request.get(BASE + path).status == 200
+    remove.click()
+    screenshot(teacher, "remove-lesson")
+    button(delete, "В корзину").click()
+    expect(remove).to_have_count(0)
+    assert pupil.request.get(BASE + path).status == 404
+    teacher.goto(BASE + "/#calendar")
+    teacher.reload()
+    teacher.locator(".lesson-trash summary").click()
+    restore = button(teacher, "Восстановить занятие · " + title)
+    expect(restore).to_be_visible()
+    assert teacher.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    screenshot(teacher, "restore-lesson")
+    restore.click()
+    button(teacher.get_by_role("dialog"), "Восстановить").click()
+    expect(restore).to_have_count(0)
+    assert pupil.request.get(BASE + path).status == 200
+    route = BASE + f"/#lesson/{lid}"
+    teacher.goto(route)
+    expect(button(teacher, "Дать на дом")).to_be_visible()
+    reads = []
+
+    def observe(request):
+        if request.method == "GET" and request.url.endswith(path):
+            reads.append(request)
+
+    pupil.on("request", observe)
+    pupil.goto(route)
+    expect(pupil.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+    expect(pupil.get_by_text(title, exact=True).first).to_be_visible()
+    expect(pupil.get_by_role("region", name="Пропуск 1", exact=True)).to_have_count(0)
+    button(teacher, "Дать на дом").click()
+    expect(button(teacher, "Открыть и назначить")).to_be_visible()
+    assert pupil.request.get(BASE + path).json()["blocks"] == []
+    pupil.remove_listener("request", observe)
+    print("Room GETs on entry:", len(reads), flush=True)
+    assert 1 <= len(reads) <= 2
+    button(teacher, "Открыть и назначить").click()
+    task = pupil.get_by_role("region", name="Пропуск 1", exact=True)
+    expect(task.get_by_text("На дом", exact=True)).to_be_visible(timeout=12000)
+    task.get_by_role("textbox", name="Ваш ответ").fill("went")
+    button(task, "Проверить").click()
+    button(teacher, "Обратная связь").click()
+    comment = teacher.get_by_role("textbox", name="Комментарий к ответу", exact=True)
+    comment.fill("Explain your answer.")
+    # Escape only cancels the topmost dialog. Never submit deletion over a draft.
+    button(teacher, "Изменить урок").click()
+    settings = teacher.get_by_role("dialog", name="Настройки занятия")
+    topic = settings.locator("input[name=title]")
+    topic.fill("Edited topic")
+    button(settings, "Удалить занятие").click()
+    expect(delete).to_contain_text("Несохранённые изменения настроек")
+    teacher.keyboard.press("Escape")
+    expect(delete).to_have_count(0)
+    expect(topic).to_have_value("Edited topic")
+    button(settings, "Удалить занятие").click()
+    button(delete, "В корзину").click()
+    expect(delete).to_contain_text("Сначала сохраните их")
+    assert pupil.request.get(BASE + path).status == 200
+    button(delete, "Отмена").click()
+    button(settings, "Закрыть").click()
+    expect(comment).to_have_value("Explain your answer.")
+    teacher.get_by_text("История ответов · 1", exact=True).click()
+    button(teacher, "Прокомментировать попытку").click()
+    teacher.get_by_label("Комментарий к попытке").fill("A note on the attempt")
+    button(teacher, "Исправить задание").click()
+    teacher.locator("textarea[name=prompt]").fill("They ___ to the airport.")
+    button(teacher, "Создать новую версию").click()
+    expect(comment).to_have_value("Explain your answer.")
+    expect(comment).not_to_be_editable()
+    expect(teacher.get_by_label("Несохранённый комментарий")).to_have_value("A note on the attempt")
+    button(teacher, "Закрыть предупреждение").click()
+    button(teacher, "Закрыть черновик").click()
+    button(teacher.get_by_role("dialog"), "Подтвердить").click()
+    # Limit changes must reach an already-open room without reloading it.
+    post(
+        teacher,
+        f"room/{lid}/block",
+        material_id=room["material_id"],
+        kind="voice",
+        prompt="Tell a story.",
+        visible=True,
+    )
+    voice = pupil.locator(".cr-block").filter(has_text="Tell a story.")
+    expect(voice).to_contain_text("Ответ до 7 мин.")
+    teacher.goto(BASE + "/#settings")
+    limit.fill("10")
+    button(teacher, "Сохранить настройки").click()
+    expect(voice).to_contain_text("Ответ до 10 мин.", timeout=4000)
+    teacher.set_viewport_size({"width": 1360, "height": 850})
+
+
+def check_toolkit(teacher, pupil, other, admin, sid, second):
+    title = "A day at the market"
+    lid = post(
+        teacher,
+        "lesson",
+        source_timezone="UTC",
+        date="2045-03-05",
+        time="12:00",
+        duration=60,
+        student=sid,
+        title=title,
+        link="",
+        published=True,
+    )["created_id"]
+    for page in [teacher, pupil]:
+        page.goto(BASE + f"/#lesson/{lid}")
+        expect(page.get_by_text("Подключено", exact=True)).to_be_visible(timeout=12000)
+
+    def form(kind, prompt):
+        button(teacher, "Добавить блок").click()
+        teacher.locator("select[name=kind]").select_option(kind)
+        teacher.locator("textarea[name=prompt]").fill(prompt)
+        teacher.locator("input[name=visible]").check()
+
+    def save():
+        button(teacher, "Добавить блок").click()
+        expect(teacher.locator("select[name=kind]")).to_have_count(0)
+
+    form("table", "At the fruit stall")
+    for i, (head, cell) in enumerate([("Item", "Pear"), ("Price", "£2")], 1):
+        teacher.get_by_label(f"Заголовок {i}", exact=True).fill(head)
+        teacher.get_by_label(f"Строка 1, столбец {i}", exact=True).fill(cell)
+    save()
+    expect(pupil.get_by_role("table", name="At the fruit stall")).to_contain_text("Pear")
+    form("match", "Match the words")
+    for i, (left, right) in enumerate([("Pear", "Груша"), ("Plum", "Слива")], 1):
+        teacher.get_by_label(f"Слева {i}", exact=True).fill(left)
+        teacher.get_by_label(f"Справа {i}", exact=True).fill(right)
+    save()
+    match = pupil.locator(".cr-block").filter(has_text="Match the words")
+    match.get_by_label("Пара 1", exact=True).select_option(value="Груша")
+    match.get_by_label("Пара 2", exact=True).select_option(value="Слива")
+    button(match, "Проверить").click()
+    expect(match.get_by_text("Верно", exact=True).first).to_be_visible()
+    form("listening", "Listen and answer")
+    sample = io.BytesIO()
+    with wave.open(sample, "wb") as stream:
+        stream.setnchannels(1)
+        stream.setsampwidth(2)
+        stream.setframerate(16000)
+        stream.writeframes(bytes(32000))
+    teacher.locator("input[name=file]").set_input_files(
+        {"name": "sample.wav", "mimeType": "audio/wav", "buffer": sample.getvalue()}
+    )
+    teacher.get_by_label("Вопрос 1", exact=True).fill("How many pears?")
+    teacher.get_by_label("Ответ 1", exact=True).fill("two | 2")
+    screenshot(teacher, "listening-editor")
+    locked = []
+
+    def during_upload(route):
+        locked.append(teacher.locator("select[name=kind]").evaluate("field => field.form.inert"))
+        route.continue_()
+
+    teacher.route(BASE + f"/api/room/{lid}/block/", during_upload, times=1)
+    save()
+    assert locked == [True]
+    listen = pupil.locator(".cr-block").filter(has_text="Listen and answer")
+    player = listen.get_by_label("Запись для аудирования", exact=True)
+    expect(player).to_be_visible()
+    assert player.evaluate(
+        "async audio => { await audio.play(); audio.pause(); return audio.duration > 0; }"
+    )
+    listen.get_by_label("Ответ на вопрос 1", exact=True).fill("TWO")
+    button(listen, "Проверить").click()
+    expect(listen.get_by_text("Верно", exact=True).first).to_be_visible()
+    assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    form("open", "Write a shopping list")
+    save()
+
+    def attach(page, name):
+        page.locator("input[name=attachments]").set_input_files(
+            {
+                "name": name,
+                "mimeType": "application/pdf",
+                "buffer": b"%PDF-1.4\n%%EOF",
+            }
+        )
+        expect(button(page, "Убрать " + name)).to_be_visible()
+
+    task = teacher.locator(".cr-block").filter(has_text="Write a shopping list")
+    answer = pupil.locator(".cr-block").filter(has_text="Write a shopping list")
+    button(task, "Дать на дом").click()
+    attach(teacher, "task.pdf")
+    button(teacher, "Назначить").click()
+    expect(answer.locator('a[download="task.pdf"]').first).to_be_visible()
+    attach(pupil, "solution.pdf")
+    screenshot(pupil, "homework-files-mobile")
+    room = f"room/{lid}"
+    endpoint = BASE + f"/api/{room}/"
+    original = pupil.request.get(endpoint).json()["blocks"][-1]
+    post(
+        pupil,
+        room + "/save",
+        id=original["id"],
+        version=original["version"],
+        value="Draft from another tab",
+    )
+    pupil.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(answer.get_by_text("Есть более свежий ответ")).to_be_visible()
+    expect(button(answer, "Сдать на проверку")).to_be_disabled()
+    post(
+        pupil,
+        room + "/save",
+        id=original["id"],
+        version=original["version"] + 1,
+        value="Second draft from another tab",
+    )
+    pupil.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(answer.get_by_text("Second draft from another tab", exact=True)).to_be_visible()
+    button(answer, "Сохранить мой вариант").click()
+    expect(button(answer, "Убрать solution.pdf")).to_be_visible()
+
+    def lost_upload(route):
+        assert route.fetch().ok
+        route.abort()
+
+    pupil.route(endpoint + "submit/", lost_upload, times=1)
+    button(answer, "Сдать на проверку").click()
+    link = task.locator('a[download="solution.pdf"]').first
+    expect(link).to_be_visible(timeout=12000)
+    url = BASE + link.get_attribute("href")
+    assert pupil.request.get(url).body().startswith(b"%PDF-")
+    for page in [other, admin]:
+        assert page.request.get(url).status == 404
+    assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(answer.get_by_text("На проверке", exact=True).first).to_be_visible()
+    submitted = pupil.request.get(endpoint).json()["blocks"][-1]
+    post(
+        teacher,
+        room + "/feedback",
+        id=submitted["id"],
+        version=submitted["version"],
+        comment="Try again",
+        redo=True,
+    )
+    expect(button(answer, "Убрать solution.pdf")).to_have_count(0)
+    attach(pupil, "solution.pdf")
+    button(answer, "Сдать на проверку").click()
+    expect(answer.get_by_text("История ответов · 2", exact=True)).to_be_visible()
+    repeated = pupil.request.get(endpoint).json()["blocks"][-1]
+    assert len(repeated["attempts"]) == 2 and repeated["attempts"][1]["attachments"]
+    post(
+        teacher,
+        room + "/feedback",
+        id=repeated["id"],
+        version=repeated["version"],
+        comment="Revise",
+        redo=True,
+    )
+    attach(pupil, "unsubmitted.pdf")
+    post(
+        teacher,
+        room + "/revise",
+        id=repeated["id"],
+        version=repeated["version"] + 1,
+        previous_visible=True,
+        kind="open",
+        prompt="Write a new shopping list",
+    )
+    expect(pupil.get_by_text("Задание изменилось. Файлы остались на устройстве.")).to_be_visible()
+    expect(pupil.get_by_text("unsubmitted.pdf", exact=True)).to_be_visible()
+    expect(button(pupil, "Убрать unsubmitted.pdf")).to_have_count(0)
+    button(pupil, "Понятно").click()
+    form("gap", "Fruit: a red ___")
+    teacher.locator("textarea[name=accepted]").fill("apple")
+    save()
+    button(teacher.locator(".cr-block").filter(has_text="Fruit: a red"), "Дать на дом").click()
+    button(teacher, "Назначить").click()
+    gap = pupil.locator(".cr-block").filter(has_text="Fruit: a red")
+    expect(gap.get_by_text("На дом", exact=True)).to_be_visible()
+    gap.get_by_label("Ваш ответ", exact=True).fill("onion")
+    attach(gap, "fruit.pdf")
+    pupil.route(endpoint + "submit/", lost_upload, times=1)
+    button(gap, "Проверить").click()
+    expect(button(gap, "Проверить ещё раз")).to_be_visible()
+    expect(gap.locator('a[download="fruit.pdf"]').first).to_be_visible()
+    expect(button(gap, "Убрать fruit.pdf")).to_have_count(0)
+    expect(gap).not_to_contain_text("Нет связи")
+    saved_gap = pupil.request.get(endpoint).json()["blocks"][-1]
+    assert len(saved_gap["attempts"]) == 1 and saved_gap["status"] == "incorrect"
+    # A correction typed before the receipt arrives belongs to the next draft.
+    gap.get_by_label("Ваш ответ", exact=True).fill("tomato")
+    attach(gap, "second.pdf")
+    expect(gap.get_by_text("Ответ сохранён без файлов", exact=True)).to_be_visible()
+    pupil.evaluate(
+        """endpoint => {
+            const fetch = window.fetch;
+            const gate = new Promise(resolve => {
+                window.releaseReceipt = () => {
+                    window.fetch = fetch;
+                    delete window.releaseReceipt;
+                    resolve();
+                };
+            });
+            window.fetch = async (...args) => {
+                const response = await fetch(...args);
+                if (response.url === endpoint) await gate;
+                return response;
+            };
+        }""",
+        endpoint,
+    )
+    pupil.route(endpoint + "submit/", lost_upload, times=1)
+    with pupil.expect_response(endpoint):
+        button(gap, "Проверить ещё раз").click()
+    expect(gap).to_contain_text("Нет связи")
+    gap.get_by_label("Ваш ответ", exact=True).fill("apple")
+    pupil.evaluate("window.releaseReceipt()")
+    expect(button(gap, "Убрать second.pdf")).to_have_count(0)
+    expect(gap.get_by_text("Сохранено", exact=True)).to_be_visible()
+    expect(gap.get_by_label("Ваш ответ", exact=True)).to_have_value("apple")
+    expect(gap).not_to_contain_text("Есть более свежий ответ")
+    corrected_gap = pupil.request.get(endpoint).json()["blocks"][-1]
+    assert len(corrected_gap["attempts"]) == 2 and corrected_gap["value"] == "apple"
+
+    print(
+        "New formats, playback, private files, draft conflict and lost upload response passed",
+        flush=True,
+    )
+
+    pupil.evaluate("""() => {
+        Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+            getVoices: () => [{lang:'en-GB',localService:true}],
+            speak: u => window.spoken = [u.text, u.lang],
+            cancel: () => window.stopped = true
+        }});
+        window.SpeechSynthesisUtterance = class { constructor(text) {this.text = text;} };
+    }""")
+    button(pupil, "Словарь").click()
+    form = pupil.get_by_role("form", name="Новое слово")
+    form.get_by_label("Слово или фраза").fill("hedgehog")
+    expect(button(form, "Подставить перевод").first).to_be_visible()
+    button(form, "Подставить перевод").first.click()
+    expect(form.get_by_label("Перевод", exact=True)).not_to_have_value("")
+    button(form, "Озвучить «hedgehog»").click()
+    pupil.wait_for_function("window.spoken?.[0] === 'hedgehog'")
+    button(form, "Остановить озвучку").click()
+    assert pupil.evaluate("window.stopped")
+    external = []
+
+    def external_lookup(route):
+        if route.request.post_data_json.get("external"):
+            external.append(route.request.post_data_json)
+            route.fulfill(
+                json={"entries": [{"term": "hedgehog", "definition": "An animal with spines."}]}
+            )
+        else:
+            route.continue_()
+
+    pupil.route("**/api/lexicon/lookup/", external_lookup)
+    source_info = button(form, "Источник переводов и лицензия")
+    source_link = form.locator('a[href="https://www.wikdict.com/page/download"]')
+    expect(source_info).to_have_attribute("aria-expanded", "false")
+    expect(source_link).to_be_hidden()
+    source_info.press("Enter")
+    expect(source_link).to_be_visible()
+    expect(form.get_by_role("link", name="CC BY-SA 4.0")).to_be_visible()
+    source_link.press("Escape")
+    expect(source_link).to_be_hidden()
+    expect(source_info).to_be_focused()
+    button(form, "Словарная справка").click()
+    privacy_info = button(form, "Что передаётся во внешний словарь")
+    privacy = form.get_by_text("получит только слово или фразу «hedgehog»", exact=False)
+    expect(privacy).to_be_hidden()
+    privacy_info.click()
+    expect(privacy).to_be_visible()
+    expect(form.get_by_role("link", name="dictionaryapi.dev")).to_be_visible()
+    privacy_info.click()
+    expect(privacy).to_be_hidden()
+    expect(source_link).to_be_hidden()
+    assert not external
+    button(form, "Искать во внешнем словаре").click()
+    expect(form).to_contain_text("An animal with spines.")
+    assert external == [{"term": "hedgehog", "external": True}]
+    assert pupil.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    screenshot(pupil, "lexicon-mobile")
+    print("Local word, speech controls and explicit external lookup passed", flush=True)
 
 
 def run(browser):
@@ -2223,9 +2702,18 @@ def run(browser):
     button(pupil, "Проверить").click()
     expect(button(pupil, "Проверить ещё раз")).to_be_visible()
     expect(button(teacher, "Обратная связь")).to_be_visible()
+    button(teacher, "Обратная связь").click()
+    comment = teacher.get_by_role("textbox", name="Комментарий к ответу", exact=True)
+    comment.fill("Look at the verb.")
     answer.fill("open")
     expect(pupil.get_by_text("Сохранено", exact=True)).to_be_visible()
     expect(button(teacher, "Обратная связь")).to_have_count(0)
+    expect(button(teacher, "Скопировать комментарий")).to_be_visible()
+    expect(comment).to_have_value("Look at the verb.")
+    expect(comment).not_to_be_editable()
+    button(teacher, "Закрыть черновик").click()
+    button(teacher.get_by_role("dialog"), "Подтвердить").click()
+    expect(comment).to_have_count(0)
     waiting = teacher.request.get(BASE + f"/api/room/{lid}/").json()["blocks"][0]
     assert waiting["value"] == "edited offline" and waiting["status"] == "draft"
     for page in [teacher, pupil]:
@@ -2278,6 +2766,8 @@ def run(browser):
     expect(teacher.get_by_text("A weekend away", exact=True)).to_be_visible()
     screenshot(teacher, "today")
     check_stale_lesson_form(teacher, pupil, lid)
+    check_usability(teacher, pupil, sid)
+    check_toolkit(teacher, pupil, other, admin, sid, second)
     check_support(admin, teacher, pupil, other, lid)
     print(
         "Technical support, three classroom users, live answers, reload, reconnect, homework and retry passed"

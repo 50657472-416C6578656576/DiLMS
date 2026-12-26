@@ -1,8 +1,11 @@
 import { Configure, type AdaptiveConfig } from "../adaptive";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useConfirmChange } from "../ClassConfirm";
 import { useUnsavedChanges } from "../navigation";
 import { CircleCheck, RotateCcw } from "lucide-react";
 import { editable } from "./Answer";
+import { HomeworkFiles } from "./HomeworkFiles";
+import { uploadIssue, withAttachments } from "./homeworkUpload";
 import {
   ErrorBox,
   BusyButton,
@@ -22,39 +25,72 @@ export function Assign({
   command,
   close,
   primary,
-}: Props & { primary: number | null }) {
+  published,
+}: Props & { primary: number | null; published: boolean }) {
   const [adaptive, setAdaptive] = useState<AdaptiveConfig | null>(null);
   const [previousPriority, setPreviousPriority] = useState(primary);
   const [priority, setPriority] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  useUnsavedChanges(dirty || adaptive !== null);
   const changedPriority = priority && primary !== previousPriority;
   const { busy, run, error } = useOperation();
   const [version, setVersion] = useState(b.version);
+  const [visible, setVisible] = useState(b.visible);
+  const changed =
+    version !== b.version || changedPriority || visible !== b.visible;
+  const blocked = !b.visible && !published;
   const finished = !editable(b);
   function assign(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (version !== b.version || changedPriority) {
+    if (blocked || uploadIssue(files)) return;
+    if (changed) {
       setPreviousPriority(primary);
       setVersion(b.version);
+      setVisible(b.visible);
       return;
     }
     const data = new FormData(e.currentTarget);
     void run(async () => {
-      await command("assign", {
-        id: b.id,
-        version,
-        fresh: finished || data.get("mode") === "fresh",
-        due: data.get("due"),
-        skill: data.get("skill"),
-        priority: data.has("priority"),
-        previous_priority: previousPriority,
-        adaptive,
-      });
+      await command(
+        "assign",
+        withAttachments(
+          {
+            id: b.id,
+            version,
+            previous_visible: visible,
+            reveal_on_assign: !visible,
+            fresh: finished || data.get("mode") === "fresh",
+            due: data.get("due"),
+            skill: data.get("skill"),
+            priority: data.has("priority"),
+            previous_priority: previousPriority,
+            adaptive,
+          },
+          files,
+        ),
+      );
       close();
     });
   }
   return (
-    <form onSubmit={assign} className="cr-alert cr-stack">
+    <form
+      onSubmit={assign}
+      onChange={() => setDirty(true)}
+      inert={busy}
+      className="cr-alert cr-stack"
+    >
       <h2>Дать на дом</h2>
+      {blocked ? (
+        <p role="alert">Сначала опубликуйте урок.</p>
+      ) : (
+        !b.visible && (
+          <p>
+            Ученик увидит это упражнение сразу как домашнее задание. Остальные
+            скрытые блоки останутся скрытыми.
+          </p>
+        )
+      )}
       <div>
         {!finished && (
           <label className="cr-checkrow">
@@ -99,6 +135,7 @@ export function Assign({
           ? "Сделать главным вместо предыдущего"
           : "Главное задание на пять минут"}
       </label>
+      <HomeworkFiles files={files} change={setFiles} disabled={busy} />
       <Configure block={b} onChange={setAdaptive} />
       <small>
         Предыдущие попытки сохранятся. Ввод дома виден только ученику до
@@ -108,6 +145,12 @@ export function Assign({
         <p role="alert">
           Главное задание изменилось в другой вкладке. Сверьте приоритет перед
           назначением.
+        </p>
+      )}
+      {visible !== b.visible && (
+        <p role="alert">
+          Видимость упражнения изменилась. Сейчас оно{" "}
+          {b.visible ? "открыто" : "скрыто"}.
         </p>
       )}
       {version !== b.version ? (
@@ -120,10 +163,13 @@ export function Assign({
       <div className="cr-row">
         <BusyButton
           busy={busy}
+          disabled={blocked || !!uploadIssue(files)}
           label={
-            version !== b.version || changedPriority
+            changed
               ? "Учесть изменения"
-              : "Назначить"
+              : visible
+                ? "Назначить"
+                : "Открыть и назначить"
           }
         />
         <button
@@ -144,6 +190,7 @@ export function Deadline({ block: b, command, close }: Props) {
   const [previousDue, setPreviousDue] = useState(b.due);
   const [due, setDue] = useState(b.due);
   const conflict = previousDue !== b.due;
+  useUnsavedChanges(due !== previousDue);
   function save(e: FormEvent) {
     e.preventDefault();
     if (conflict || due === previousDue) return;
@@ -211,15 +258,48 @@ export function Deadline({ block: b, command, close }: Props) {
   );
 }
 
-export function Feedback({ block: b, command, close }: Props) {
+export function feedbackDraft(b: Block) {
+  const comment = b.attempts.at(-1)?.comment ?? "";
+  return { id: b.id, version: b.version, initialComment: comment, comment };
+}
+export type FeedbackDraft = ReturnType<typeof feedbackDraft>;
+
+export function Feedback({
+  block: b,
+  command,
+  close,
+  draft,
+  onEdit,
+}: Props & { draft: FeedbackDraft; onEdit: (value: FeedbackDraft) => void }) {
   const { busy, run, error } = useOperation();
-  const [version, setVersion] = useState(b.version);
-  const [initialComment] = useState(b.attempts.at(-1)?.comment ?? "");
-  const [comment, setComment] = useState(initialComment);
-  useUnsavedChanges(comment !== initialComment && !busy);
+  const { id, version, initialComment, comment } = draft;
+  const [copyMessage, setCopyMessage] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  const conflict = id !== b.id || version !== b.version;
+  const dirty = comment !== initialComment;
+  useUnsavedChanges(dirty);
+  const confirmChange = useConfirmChange();
+  async function discard() {
+    if (
+      !dirty ||
+      (await confirmChange("Закрыть черновик комментария без сохранения?"))
+    )
+      close();
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(comment);
+      setCopyMessage("Комментарий скопирован");
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      setCopyMessage("Текст выделен. Скопируйте его через меню устройства.");
+    }
+  }
   function send(redo: boolean) {
+    if (conflict) return;
     void run(async () => {
-      await command("feedback", { id: b.id, comment, redo, version });
+      await command("feedback", { id, comment, redo, version });
       close();
     });
   }
@@ -228,23 +308,44 @@ export function Feedback({ block: b, command, close }: Props) {
       <label>
         Комментарий к ответу
         <textarea
+          ref={field}
           value={comment}
-          onChange={(e) => setComment(e.target.value)}
+          onChange={(e) => {
+            onEdit({ ...draft, comment: e.target.value });
+          }}
+          readOnly={conflict}
           maxLength={5000}
           disabled={busy}
           rows={2}
         />
       </label>
-      {version !== b.version ? (
-        <div className="cr-alert cr-danger cr-between" role="alert">
-          Работа изменилась. Сверьте ответ.
-          <button
-            type="button"
-            className="cr-button"
-            onClick={() => setVersion(b.version)}
-          >
-            Учесть изменения
-          </button>
+      {conflict ? (
+        <div className="cr-alert cr-danger cr-stack">
+          <p role="alert">
+            {id !== b.id
+              ? "Задание изменилось."
+              : b.status === "draft"
+                ? "Ответ снова в черновике."
+                : "Работа изменилась."}{" "}
+            Комментарий относится к прежнему ответу. Отправить его с новой
+            попыткой нельзя.
+          </p>
+          <div className="cr-row">
+            {comment && (
+              <button type="button" className="cr-button" onClick={copy}>
+                Скопировать комментарий
+              </button>
+            )}
+            <button
+              type="button"
+              className="cr-button"
+              disabled={busy}
+              onClick={discard}
+            >
+              Закрыть черновик
+            </button>
+          </div>
+          {copyMessage && <small role="status">{copyMessage}</small>}
         </div>
       ) : (
         <div className="cr-row">
@@ -266,9 +367,19 @@ export function Feedback({ block: b, command, close }: Props) {
             <RotateCcw size={15} />
             Вернуть на доработку
           </button>
+          {b.status !== "submitted" && (
+            <button
+              type="button"
+              className="cr-button"
+              disabled={busy}
+              onClick={discard}
+            >
+              Отмена
+            </button>
+          )}
         </div>
       )}
-      <ErrorBox message={error} />
+      {!conflict && <ErrorBox message={error} />}
     </div>
   );
 }

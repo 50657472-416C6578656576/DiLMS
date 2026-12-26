@@ -132,7 +132,7 @@ def endpoint(method="GET", public=False, *, atomic=True):
                 return JsonResponse({"error": exc.message}, status=exc.status)
             except Http404:
                 return JsonResponse({"error": "Объект не найден"}, status=404)
-            except (ValueError, KeyError, OverflowError, UnicodeError):
+            except (ValueError, KeyError, OverflowError, UnicodeError, RecursionError):
                 return JsonResponse({"error": "Проверьте данные запроса"}, status=400)
             except IntegrityError:
                 return JsonResponse({"error": "Логин занят или данные уже изменились"}, status=409)

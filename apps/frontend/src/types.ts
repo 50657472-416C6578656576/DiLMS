@@ -129,6 +129,9 @@ export type State = {
 export type WorkStatus =
   "draft" | "submitted" | "correct" | "incorrect" | "returned" | "accepted";
 export type Kind =
+  | "table"
+  | "match"
+  | "listening"
   | "text"
   | "link"
   | "file"
@@ -140,6 +143,8 @@ export type Kind =
   | "fix"
   | "voice";
 export type Attempt = {
+  receipt?: string;
+  attachments?: { name: string; url: string; size: number }[];
   score?: number | null;
   is_test?: boolean;
   skill?: string;
@@ -162,8 +167,9 @@ export type HistoricalBlock = Omit<
   | "version"
   | "review"
   | "accepted"
->;
+> & { file?: string };
 export type Block = {
+  attachments?: { name: string; url: string; size: number }[];
   history?: HistoricalBlock[];
   priority?: boolean;
   skill?: string;

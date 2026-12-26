@@ -96,6 +96,7 @@ def row(block, teacher, preview=False):
         attempts = [
             {
                 "id": answer.pk,
+                **({"receipt": answer.request_id} if private and not block.archived else {}),
                 "skill": block.skill,
                 "value": answer.value,
                 "correct": answer.correct,

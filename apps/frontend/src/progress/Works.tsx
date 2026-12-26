@@ -2,7 +2,8 @@ import { useLayoutEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { useUnsavedChanges } from "../navigation";
 import { Message, useStudio, useSubmit } from "../studio";
-import type { Student } from "../types";
+import { Downloads } from "../classroom/HomeworkFiles";
+import type { Block, Student } from "../types";
 
 type Grade = { score: number | null; is_test: boolean; revision: number };
 export type Answer = Grade & {
@@ -15,6 +16,7 @@ export type Answer = Grade & {
   first: boolean;
   value: string;
   audio: string;
+  attachments?: Block["attachments"];
   correct: boolean | null;
   assisted: boolean;
 };
@@ -50,6 +52,7 @@ function Submitted({ answer }: { answer: Answer }) {
       ) : (
         <p dir="auto">{a.value}</p>
       )}
+      <Downloads files={a.attachments} title="Файлы попытки" />
       <div className="ui-detail">
         {a.assisted ? "С подсказкой" : "Без подсказки"}
         {a.correct !== null && (a.correct ? " · Верно" : " · Есть ошибка")}

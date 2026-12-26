@@ -9,15 +9,15 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
-from . import adaptive, mistakes
+from . import adaptive, formats, mistakes
 from .http import Invalid, check, check_revision, flag, number, require, string, url
 from .live import notify
 from .mistake_models import MistakeWarmup
-from .models import Attempt, Block, Snapshot
+from .models import Attempt, Block, HomeworkFile, Snapshot
 from .training import normalize_answer
 
-EXERCISES = ("gap", "choice", "open", "fix", "multi", "order", "voice")
-TYPES = (*EXERCISES, "text", "link", "file")
+EXERCISES = ("gap", "choice", "open", "fix", "multi", "order", "voice", "match", "listening")
+TYPES = (*EXERCISES, "text", "link", "file", "table")
 
 
 def strings(values):
@@ -80,6 +80,8 @@ def clean_block(d):
     accepted = (
         strings(d.get("accepted", [])) if kind in ("choice", "multi", "gap", "fix", "order") else []
     )
+    if kind in ("match", "table", "listening"):
+        choices, accepted = formats.clean(kind, d)
     if kind in ("choice", "multi"):
         check(
             2 <= len(choices) <= 20
@@ -152,7 +154,17 @@ def _unused(block):
     return not (block.homework or block.version or block.hint_shown or block.attempts.exists())
 
 
-def edit(m, b, d, files):
+def _recording(block, previous, recording):
+    if recording:
+        block.file, block.file_sha256 = recording
+    elif previous and previous.kind == "listening":
+        block.file = previous.file.name
+        block.file_sha256 = previous.file_sha256
+    check(block.file and block.file_sha256, "Добавьте запись для аудирования.")
+    block.filename = "listening.wav"
+
+
+def edit(m, b, d, files, recording=None):
     previous_block = b
     if b:
         _check_visibility(b, d)
@@ -162,9 +174,7 @@ def edit(m, b, d, files):
         snapshot(b)
         b.archived = True
         b.save(update_fields=["archived"])
-        b = Block(
-            material=m, position=b.position, file=b.file.name, filename=b.filename, review=b.review
-        )
+        b = Block(material=m, position=b.position, review=b.review)
     else:
         b = Block(material=m, position=m.blocks.count())
     for field, value in clean_block(d).items():
@@ -177,13 +187,15 @@ def edit(m, b, d, files):
     b.visible = flag(d.get("visible", False))
     b.hint_shown = False
     if kind == "file":
+        if previous_block and previous_block.kind == "file":
+            b.file = previous_block.file.name
+            b.filename = previous_block.filename
         if files.get("file"):
             attach(b, files["file"])
         check(bool(b.file), "Прикрепите файл")
         b.prompt = b.prompt or b.filename
-    else:
-        b.file = ""
-        b.filename = ""
+    elif kind == "listening":
+        _recording(b, previous_block, recording)
     try:
         b.save()
         if previous_block:
@@ -192,7 +204,7 @@ def edit(m, b, d, files):
         raise Invalid("Не удалось сохранить файл. Повторите отправку.", 503) from None
 
 
-def revise(previous, data):
+def revise(previous, data, recording=None):
     """Replace the target under the lesson lock, leaving its answers attached to it."""
     check_revision(data, previous.version, "version")
     _check_visibility(previous, data)
@@ -207,7 +219,7 @@ def revise(previous, data):
     # Release the unique primary-homework slot before assigning it to the replacement.
     previous.archived = True
     previous.save(update_fields=["archived", "visible"])
-    current = Block.objects.create(
+    current = Block(
         material=previous.material,
         position=previous.position,
         visible=visible,
@@ -220,6 +232,15 @@ def revise(previous, data):
         # must stay locked even before the first answer to this correction.
         version=1,
         **content,
+    )
+    if current.kind == "listening":
+        _recording(current, previous, recording)
+    current.save()
+    HomeworkFile.objects.bulk_create(
+        [
+            HomeworkFile(block=current, file=a.file.name, name=a.name, size=a.size, sha256=a.sha256)
+            for a in previous.attachments.all()
+        ]
     )
     branch = getattr(previous, "adaptation", None)
     if branch:
@@ -300,6 +321,8 @@ def evaluate_answer(b, value):
     if b.kind == "choice":
         check(value in b.choices)
     check(value.strip(), "Сначала введите ответ")
+    if b.kind in ("match", "listening"):
+        return formats.evaluate(b, value)
     correct = None
     if b.kind == "choice":
         correct = value in b.accepted
@@ -318,11 +341,19 @@ def evaluate_answer(b, value):
     return correct
 
 
-def respond(b, action, d):
+def respond(b, action, d, uploads=()):
     check(b.kind in EXERCISES and b.kind != "voice")
     if action == "submit":
         key = string(d["request_id"], 100, True)
-        if b.attempts.filter(request_id=key).exists():
+        if uploads:
+            check(b.homework, "Файлы можно приложить только к домашней работе.")
+        if existing := b.attempts.filter(request_id=key).first():
+            require(
+                list(existing.attachments.values_list("name", "sha256"))
+                == [(u.name, u.sha256) for u in uploads],
+                "С этими данными уже отправлены другие файлы. Сверьте ответ.",
+                409,
+            )
             return False
     require(number(d["version"], 0) == b.version, "Ответ изменён в другой вкладке. Сверьте версии.", 409)
     check(b.status in ("draft", "incorrect", "returned"), "Ответ уже отправлен")
@@ -333,13 +364,17 @@ def respond(b, action, d):
             check(value in b.choices or not value)
         if b.kind in ("multi", "order"):
             _parts(b, value)
+        if b.kind in ("match", "listening"):
+            formats.evaluate(b, value, draft=True)
         if b.status == "incorrect" and value != b.value:
             b.status = "draft"
         b.value = value
     else:
-        correct = evaluate_answer(b, b.value)
+        correct = (
+            None if uploads and b.kind == "open" and not b.value.strip() else evaluate_answer(b, b.value)
+        )
         branch = getattr(b, "adaptation", None) if b.homework else None
-        Attempt.objects.create(
+        attempt = Attempt.objects.create(
             block=b,
             skill=b.skill,
             request_id=key,
@@ -348,6 +383,7 @@ def respond(b, action, d):
             assisted=b.hint_shown or bool(branch and branch.failures >= 2),
             homework=b.homework,
         )
+        attempt.attachments.bulk_create([_bind(u, attempt=attempt) for u in uploads])
         b.comment = ""
         b.status = "submitted" if correct is None else "correct" if correct else "incorrect"
         if correct is False and b.hint:
@@ -397,7 +433,13 @@ def update_progress(lesson, changes, previous):
         student.save(update_fields=[*updated, "profile_version"])
 
 
-def apply(lesson, teacher, action, data, files):
+def _bind(upload, **owner):
+    return HomeworkFile(
+        **owner, file=upload.file.name, name=upload.name, size=upload.size, sha256=upload.sha256
+    )
+
+
+def apply(lesson, teacher, action, data, files, *, uploads=(), recording=None):
     m = lesson.material
     if action not in ("save", "submit", "hint"):
         require(teacher)
@@ -446,12 +488,12 @@ def apply(lesson, teacher, action, data, files):
         return
     b = get_object_or_404(blocks, pk=number(data["id"])) if data.get("id") else None
     if action == "block":
-        edit(m, b, data, files)
+        edit(m, b, data, files, recording)
         notify(lesson.id)
         return
     check(b is not None)
     if action == "revise":
-        revise(b, data)
+        revise(b, data, recording)
         notify(lesson.id)
         return
     previous_status = b.status
@@ -473,6 +515,7 @@ def apply(lesson, teacher, action, data, files):
             require(m.published, "Сначала опубликуйте урок.", 409)
             b.visible = True
         assign(b, data)
+        HomeworkFile.objects.bulk_create([_bind(u, block=b) for u in uploads])
     elif action == "priority":
         prioritize(b, data)
     elif action == "comment":
@@ -482,7 +525,7 @@ def apply(lesson, teacher, action, data, files):
         require(due_date(data["previous_due"]) == b.due, "Срок уже изменён. Сверьте дату.", 409)
         b.due = due_date(data["due"])
     elif action in ("save", "submit"):
-        if not respond(b, action, data):
+        if not respond(b, action, data, uploads):
             return
     elif action == "hint":
         check(m.published and b.visible, "Сначала откройте задание ученику.")
