@@ -1414,12 +1414,40 @@ def check_teacher_desk(teacher, pupil, sid):
         profile.reload()
         expect(profile.get_by_text("Остаток · 1", exact=False).first).to_be_visible()
         expect(profile.get_by_text("Оплачено всего · 2")).to_be_visible()
-        check_header_space(button(profile, "Уведомления"))
-        button(profile, "Уведомления").click()
+        bell = button(profile, "Уведомления")
+        check_header_space(bell)
+        bell.click()
         alerts = profile.get_by_role("dialog", name="Уведомления")
         expect(alerts).to_contain_text("Пора пополнить баланс")
+        assert alerts.evaluate("""panel => {
+            const box = panel.getBoundingClientRect();
+            const controls = panel.querySelectorAll(".notice-summary > *, .notice-row > *");
+            return panel.matches(":modal") && box.left >= 12 && box.right <= innerWidth - 12 &&
+                [...controls].every(item => {
+                    const r = item.getBoundingClientRect();
+                    return r.left >= box.left + 12 && r.right <= box.right - 12;
+                });
+        }""")
+        profile.set_viewport_size({"width": 1280, "height": 800})
+        expect(profile.locator(".notice-panel")).to_be_visible()
+        assert alerts.evaluate("""panel => {
+            const bell = document.querySelector(".notice-bell").getBoundingClientRect();
+            const box = panel.getBoundingClientRect();
+            return !document.querySelector(":modal") && getComputedStyle(document.body).overflowY !== "hidden" &&
+                box.top >= bell.bottom && box.top <= bell.bottom + 16 &&
+                box.left < bell.left && box.right >= bell.right && box.bottom <= innerHeight;
+        }""")
+        profile.keyboard.press("Escape")
+        expect(alerts).to_have_count(0)
+        expect(bell).to_be_focused()
+        bell.click()
+        profile.locator("main h1").first.click()
+        expect(alerts).to_have_count(0)
+        bell.click()
         button(alerts, "Прочитать все").click()
         expect(alerts).to_contain_text("Непрочитанные · 0")
+        profile.set_viewport_size({"width": 390, "height": 850})
+        expect(profile.locator("dialog:modal")).to_be_visible()
         button(alerts, "Закрыть").click()
         assert profile.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
         # The compensating entry stays in the ledger without a dead room link.
