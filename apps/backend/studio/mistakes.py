@@ -91,6 +91,9 @@ def _day(lesson, user):
 
 def _eligible(entry, lesson):
     origin = _meeting(entry.material) if entry.material_id else None
+    if entry.material_id and not origin:
+        # A trashed lesson is not a standalone mistake from the teacher's journal.
+        return False
     if origin and (origin.student_id != lesson.student_id or origin.start >= lesson.start):
         return False
     if not origin and entry.created > lesson.start:

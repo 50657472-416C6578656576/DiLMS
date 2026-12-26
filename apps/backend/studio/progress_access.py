@@ -36,6 +36,7 @@ def visible_blocks(student):
     return Block.objects.filter(
         material__meetings__student=student,
         material__meetings__student__archived=False,
+        material__meetings__deleted_at__isnull=True,
         material__published=True,
         archived=False,
         visible=True,

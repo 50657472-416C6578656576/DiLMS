@@ -51,6 +51,7 @@ import { LearningLinks } from "./ProgressPage";
 import { StudentBilling } from "./billing";
 import { Mistakes } from "./mistakes";
 import { StudentField } from "./StudentField";
+import { LessonTrash, LessonTrashAction } from "./LessonTrash";
 import type { Lesson, State, Task } from "./types";
 
 const active = (t: Task) =>
@@ -78,10 +79,20 @@ function ShortSession({ tasks }: { tasks: Task[] }) {
     </a>
   );
 }
-export const workItems = (state: State) =>
-  state.tasks
-    .filter((t) => t.homework && (state.me?.teacher ? toCheck(t) : active(t)))
+export function workItems(state: State) {
+  const archived = new Set(
+    state.students.filter((s) => s.archived).map((s) => s.id),
+  );
+  return state.tasks
+    .filter(
+      (t) =>
+        t.homework &&
+        (state.me?.teacher
+          ? !archived.has(t.student) && toCheck(t)
+          : active(t)),
+    )
     .sort(compareTasks);
+}
 export function Missing() {
   return (
     <div className="ui-card">
@@ -244,6 +255,7 @@ function Lessons({
                 >
                   <Pencil />
                 </button>
+                <LessonTrashAction lesson={lesson} disabled={moving} />
               </div>
             )}
           </div>
@@ -864,6 +876,7 @@ export function Calendar() {
               {goal}
             </div>
           )}
+          {teacher && <LessonTrash />}
         </section>
         <section className="ui-card">
           <div className="ui-between">

@@ -1129,6 +1129,16 @@ def check_virtual_class(teacher, pupil, sid):
         preview.click()
         expect(voice.get_by_role("alert")).to_contain_text("Для приватности записи")
         button(voice, "Удалить запись").click()
+        # Exercise quick controls when the full toolbar is above the viewport.
+        pupil.set_viewport_size({"width": 390, "height": 520})
+        pupil.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        button(pupil, "Выключить микрофон в звонке").click(timeout=5000)
+        expect(panel(host)).to_contain_text("микрофон выключен")
+        button(pupil, "Включить микрофон в звонке").click()
+        expect(panel(host)).to_contain_text("микрофон включён")
+        button(pupil, "К звонку").click()
+        expect(button(pupil, "Выключить микрофон")).to_be_in_viewport()
+        pupil.set_viewport_size({"width": 390, "height": 850})
         button(pupil, "Выключить микрофон").click()
         expect(panel(host)).to_contain_text("микрофон выключен")
         button(pupil, "Включить микрофон").click()
@@ -1410,6 +1420,21 @@ def check_teacher_desk(teacher, pupil, sid):
         expect(alerts).to_contain_text("Непрочитанные · 0")
         button(alerts, "Закрыть").click()
         assert profile.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
+        # The compensating entry stays in the ledger without a dead room link.
+        button(profile, "Удалить занятие · Coffee break").first.click()
+        button(profile.get_by_role("dialog"), "В корзину").click()
+        ledger = profile.locator(".billing-entry")
+        expect(ledger.get_by_text("Занятие в корзине", exact=True)).to_have_count(2)
+        expect(ledger.get_by_role("link", name="К уроку")).to_have_count(0)
+        expect(profile.get_by_text("Остаток · 2", exact=False).first).to_be_visible()
+        profile.goto(BASE + "/#calendar")
+        profile.locator(".lesson-trash summary").click()
+        button(profile, "Восстановить занятие · Coffee break").click()
+        button(profile.get_by_role("dialog"), "Восстановить").click()
+        expect(profile.locator(".lesson-trash")).to_have_count(0)
+        profile.goto(BASE + f"/#student/{sid}/2031-04")
+        expect(ledger.get_by_role("link", name="К уроку")).to_have_count(3)
+        expect(profile.get_by_text("Остаток · 1", exact=False).first).to_be_visible()
         profile.goto(BASE + "/#billing")
         expect(profile.get_by_text("RUB", exact=False).first).to_be_visible()
         assert profile.locator("body").evaluate("e => e.scrollWidth <= window.innerWidth")
@@ -1647,7 +1672,7 @@ def check_builder(teacher, pupil, sid):
     audio = teacher_voice.get_by_label("Прослушать ответ", exact=True)
     expect(audio).to_be_visible(timeout=12000)
     assert audio.evaluate(
-        """async el=>{ await el.play(); el.pause();return el.duration>0 && el.duration<=120 }"""
+        """async el=>{ await el.play(); el.pause();return el.duration>0 && el.duration<=600 }"""
     )
     pupil.reload()
     expect(voice.get_by_label("Прослушать ответ", exact=True)).to_be_visible(timeout=12000)
@@ -1659,15 +1684,25 @@ def check_builder(teacher, pupil, sid):
     expect(teacher_voice.get_by_label("Комментарий к ответу")).to_have_value("Try a shorter sentence.")
     button(teacher_voice, "Вернуть на доработку").click()
     expect(button(voice, "Записать ответ")).to_be_visible()
-    # Reuse the synthetic recording via the fallback file picker.
+    # Import more than two minutes through the file picker, through to playback.
     clip = pupil.request.get(BASE + audio.get_attribute("src"))
     assert clip.status == 200 and clip.body().startswith(b"RIFF")
+    import io
+    import wave
+
+    long_clip = io.BytesIO()
+    with wave.open(long_clip, "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        wav.writeframes(bytes(2 * 16000 * 600))
     voice.locator('input[type="file"]').set_input_files(
-        {"name": "retry.wav", "mimeType": "audio/wav", "buffer": clip.body()}
+        {"name": "retry.wav", "mimeType": "audio/wav", "buffer": long_clip.getvalue()}
     )
     expect(preview).to_be_visible()
     button(voice, "Отправить запись").click()
     expect(teacher_voice.get_by_text("История ответов · 2")).to_be_visible()
+    assert audio.first.evaluate(
+        """async el=>{ await el.play(); el.pause();return Math.round(el.duration)===600 }"""
+    )
     # A revision keeps delivered voice attempts but never attaches a local draft.
     button(teacher_voice, "Вернуть на доработку").click()
     expect(button(voice, "Записать ответ")).to_be_visible()

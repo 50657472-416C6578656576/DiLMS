@@ -242,7 +242,8 @@ def due_date(value):
 
 
 def assign(b, d):
-    check(b.kind in EXERCISES and b.visible, "Сначала откройте упражнение")
+    check(b.kind in EXERCISES, "На дом можно дать только упражнение.")
+    check(b.visible, "Подтвердите открытие упражнения для ученика.")
     check(not b.homework, "Это уже домашнее задание")
     fresh = flag(d.get("fresh", False))
     if fresh:
@@ -376,7 +377,7 @@ def update_progress(lesson, changes, previous):
     if newer.filter(
         Q(start__lte=timezone.now())
         | Q(status="completed")
-        | Q(material__note_version__gt=0)
+        | Q(material__progress_edited=True)
         | ~Q(material__continuation="", material__revision="")
     ).exists():
         return
@@ -425,6 +426,9 @@ def apply(lesson, teacher, action, data, files):
                 if key in ("continuation", "revision") and value != getattr(m, key):
                     progress[key] = value
                 setattr(m, key, value)
+        # Preparing a future summary/private note shouldn't supersede today's progress.
+        if progress:
+            m.progress_edited = True
         update_progress(lesson, progress, data.get("previous_progress"))
         m.save()
         if "summary" in data:
@@ -460,6 +464,14 @@ def apply(lesson, teacher, action, data, files):
         b.visible = flag(data["visible"])
         check(b.visible or not b.homework, "Нельзя скрывать назначенную работу")
     elif action == "assign":
+        # Older clients can assign an already visible exercise. Revealing one
+        # requires an explicit decision against the visibility the teacher saw.
+        reveal = flag(data.get("reveal_on_assign", False))
+        if reveal or "previous_visible" in data:
+            _check_visibility(b, data)
+        if reveal:
+            require(m.published, "Сначала опубликуйте урок.", 409)
+            b.visible = True
         assign(b, data)
     elif action == "priority":
         prioritize(b, data)

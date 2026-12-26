@@ -78,6 +78,17 @@ export type Task = {
   review: boolean;
   comment: string;
 };
+export type DeletedLesson = Pick<
+  Lesson,
+  | "id"
+  | "student"
+  | "title"
+  | "start"
+  | "duration"
+  | "status"
+  | "revision"
+  | "published"
+>;
 export type Notice = {
   month?: string;
   key: string;
@@ -89,6 +100,8 @@ export type Notice = {
   balance?: number;
 };
 export type State = {
+  voice_minutes?: number;
+  deleted_lessons?: DeletedLesson[];
   can_review_words?: boolean;
   notices?: Notice[];
   billing_reminders?: { student: number; balance: number }[];
@@ -179,6 +192,7 @@ export type Block = {
   comment: string;
 };
 export type Room = {
+  voice_minutes: number;
   classroom?: {
     open: boolean;
     epoch: number;

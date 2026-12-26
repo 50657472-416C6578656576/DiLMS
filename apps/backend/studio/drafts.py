@@ -79,7 +79,10 @@ def _options(data):
 
 
 def _visible(user, role):
-    drafts = TeachingDraft.objects.filter(discarded=False)
+    # Keep a bound proposal and its request id until the meeting is restored.
+    drafts = TeachingDraft.objects.filter(
+        Q(lesson__isnull=True) | Q(lesson__in=Lesson.objects.all()), discarded=False
+    )
     if role == "admin":
         return drafts.filter(author=user, author_role="admin")
     return drafts.filter(Q(author=user) | Q(author_role="admin"))
@@ -158,6 +161,8 @@ def create_draft(user, data):
             "Этот request_id уже использован для другого или удалённого черновика.",
             409,
         )
+        if lesson_id is not None:
+            get_object_or_404(Lesson, pk=lesson_id)
     else:
         draft = TeachingDraft.objects.create(
             author=user,

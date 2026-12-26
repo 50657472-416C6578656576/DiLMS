@@ -148,3 +148,61 @@ class StudentFields(TestCase):
         old = self.client.get(f"/api/room/{first.pk}/").json()
         correction = self.save_lesson(first, old, continuation="Typo corrected").json()
         self.assertEqual(correction["profile_progress"]["continuation"], "")
+
+    def test_preparing_a_future_lesson_does_not_freeze_current_progress(self):
+        current, future = self.lesson(), self.lesson(days=7)
+
+        def save(lesson, **fields):
+            room = self.client.get(f"/api/room/{lesson.pk}/").json()
+            self.assertEqual(self.save_lesson(lesson, room, **fields).status_code, 200)
+
+        save(future, private_note="Try a roleplay", summary="Plan")
+        save(current, continuation="Unit 2")
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.continuation, "Unit 2")
+        save(future, continuation="Unit 3")
+        save(future, continuation="")
+        save(current, continuation="Old lesson")
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.continuation, "")
+
+    def test_migration_protects_earlier_deliberate_clears(self):
+        older = self.lesson(-2)
+        future = self.lesson(4, note_version=2)
+        prepared = self.lesson(5, note_version=1, summary="Future note")
+        migration = import_module("studio.migrations.0033_lesson_trash_voice_limit")
+        migration.keep_possible_clears(apps, SimpleNamespace(connection=connection))
+        future.material.refresh_from_db()
+        prepared.material.refresh_from_db()
+        self.assertTrue(future.material.progress_edited)
+        self.assertFalse(prepared.material.progress_edited)
+        room = self.client.get(f"/api/room/{older.pk}/").json()
+        saved = self.save_lesson(older, room, continuation="Old record")
+        self.assertEqual(saved.json()["profile_progress"]["continuation"], "")
+
+    def test_voice_limit_is_versioned_and_teacher_only(self):
+        meeting = self.lesson(published=True)
+        path = f"/api/room/{meeting.pk}/"
+
+        def change(minutes, client=None):
+            data = {
+                "settings_version": 0,
+                "voice_minutes": minutes,
+                "studio": "School",
+                "name": "Teacher",
+                "duration": 45,
+                "mascot": True,
+                "timezone": "UTC",
+            }
+            return (client or self.client).post("/api/settings/", data, content_type="application/json")
+
+        self.assertEqual(self.pupil.get(path).json()["voice_minutes"], 10)
+        for minutes in (0, 11, 1.5, True):
+            self.assertEqual(change(minutes).status_code, 400)
+        for client in (self.pupil, self.admin):
+            self.assertIn(change(2, client).status_code, (400, 403, 404))
+        response = change(7)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["voice_minutes"], 7)
+        self.assertEqual(change(3).status_code, 409)
+        self.assertEqual(self.pupil.get(path).json()["voice_minutes"], 7)

@@ -11,6 +11,7 @@ import {
 import { api, requestId } from "./api";
 import { ChangePassword } from "./ChangePassword";
 import { Series } from "./series";
+import { LessonTrashAction } from "./LessonTrash";
 import { SloganField } from "./Slogan";
 import { lessonInstant, timeDifference } from "./timeDifference";
 import {
@@ -391,6 +392,7 @@ function LessonForm({
   const [zone] = useState(state.me.timezone);
   const [creationId] = useState(requestId);
   const [moving, setMoving] = useState(false);
+  const [edited, setEdited] = useState(false);
   const [day, setDay] = useState(() =>
     lesson ? dayKey(lesson.start, zone) : date || today,
   );
@@ -435,7 +437,12 @@ function LessonForm({
       title={lesson ? "Настройки занятия" : "Новое занятие"}
       onClose={cancel}
     >
-      <form className="ui-form" onSubmit={submit} inert={moving}>
+      <form
+        className="ui-form"
+        onSubmit={submit}
+        onChange={() => setEdited(true)}
+        inert={moving || busy}
+      >
         <StudentSelect
           student={studentId}
           zone={zone}
@@ -513,6 +520,14 @@ function LessonForm({
       </form>
       {lesson && (
         <Series lesson={lesson} pending={busy} setMoving={setMoving} />
+      )}
+      {lesson && (
+        <LessonTrashAction
+          lesson={lesson}
+          settings
+          edited={edited}
+          disabled={moving || busy}
+        />
       )}
     </Modal>
   );
@@ -774,6 +789,7 @@ export function Settings({ logout }: { logout: () => void }) {
         slogan: form.get("slogan"),
         messenger_url: form.get("messenger_url"),
         mascot: form.has("mascot"),
+        voice_minutes: Number(form.get("voice_minutes")),
         duration: Number(form.get("duration")),
       });
     load(await save("settings", body));
@@ -785,6 +801,7 @@ export function Settings({ logout }: { logout: () => void }) {
       <div className="ui-split">
         <form
           key={me.settings_version}
+          inert={busy}
           className="ui-card ui-form"
           onSubmit={submit}
         >
@@ -833,6 +850,22 @@ export function Settings({ logout }: { logout: () => void }) {
               <Duration value={state.duration} />
               <small className="ui-help">
                 Длительность по умолчанию для новых занятий.
+              </small>
+              <label>
+                Голосовой ответ, мин
+                <input
+                  name="voice_minutes"
+                  type="number"
+                  min={1}
+                  max={10}
+                  required
+                  defaultValue={state.voice_minutes}
+                  aria-describedby="voice-help"
+                />
+              </label>
+              <small className="ui-help" id="voice-help">
+                От 1 до 10 минут на один ответ в уроке или домашней работе. Уже
+                отправленные записи сохранятся целиком.
               </small>
               <label className="ui-check">
                 <input

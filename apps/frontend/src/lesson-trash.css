@@ -1,0 +1,31 @@
+.ui-link.lesson-remove {
+  margin-top: 16px;
+  color: var(--warn);
+}
+.ui-icon.lesson-trash-action:hover {
+  background: #fff0e8;
+  color: var(--warn);
+}
+.lesson-trash {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 18px;
+}
+.lesson-trash summary {
+  color: var(--pine);
+  width: fit-content;
+  font-size: 14px;
+  cursor: pointer;
+}
+.lesson-trash svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.lesson-trash .ui-list-row {
+  padding: 12px 0;
+  margin-top: 8px;
+}
+.lesson-trash .ui-row-body small {
+  display: block;
+  color: var(--sub);
+}

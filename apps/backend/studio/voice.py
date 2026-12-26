@@ -8,25 +8,26 @@ import struct
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 
 from .http import Invalid, active_session, check, endpoint, number, require, string
 from .live import notify
-from .models import Attempt, Studio, private_path
+from .models import Attempt, Lesson, Studio, private_path
 from .queries import accessible, room
 
 logger = logging.getLogger(__name__)
 RATE = 16_000
-MAX_BYTES = 44 + 2 * RATE * 120
+BYTES_PER_MINUTE = 2 * RATE * 60
+MAX_BYTES = 44 + BYTES_PER_MINUTE * 10
 LABEL = "Голосовой ответ"
 
 
 def _wav(upload):
     # The client emits one canonical PCM16 mono chunk. Reject trailing chunks,
     # metadata, compressed samples, unaligned frames and dishonest length fields.
-    error = "Нужна запись WAV до 2 минут, моно, 16 кГц, 16 бит."
+    error = "Нужна запись WAV до 10 минут, моно, 16 кГц, 16 бит."
     check(upload and 44 < upload.size <= MAX_BYTES and upload.size % 2 == 0, error)
     data = upload.read(MAX_BYTES + 1)
     check(len(data) == upload.size, error)
@@ -50,7 +51,10 @@ def _wav(upload):
     return header + data[44:]
 
 
-def _target(user, lid, bid, version, key, digest, *, lock=False):
+def _target(user, lid, bid, version, key, digest, size, *, lock=False):
+    # Match the studio → lesson lock order used by settings and scheduling.
+    sites = Studio.objects.select_for_update() if lock else Studio.objects.all()
+    minutes = get_object_or_404(sites.only("voice_minutes"), pk=1).voice_minutes
     lesson, teacher = accessible(user, lid, lock=lock)
     require(not teacher)
     blocks = lesson.material.blocks.filter(kind="voice", visible=True, archived=False)
@@ -61,6 +65,11 @@ def _target(user, lid, bid, version, key, digest, *, lock=False):
     else:
         require(block.version == version, "Ответ изменён. Сверьте версии перед отправкой.", 409)
         check(block.status in ("draft", "returned"), "Ответ уже отправлен")
+        # A lower limit applies to new attempts, including uploads in flight.
+        check(
+            size <= 44 + BYTES_PER_MINUTE * minutes,
+            f"Запись длиннее {minutes} мин. Запишите ответ заново или выберите более короткий файл.",
+        )
     return lesson, block, previous
 
 
@@ -74,7 +83,7 @@ def submit(request, lid, data):
     audio = _wav(request.FILES["audio"])
     digest = hashlib.sha256(audio).hexdigest()
     key = string(data["request_id"], 100, True)
-    target = (request.user, lid, number(data["id"]), number(data["version"], 0), key, digest)
+    target = (request.user, lid, number(data["id"]), number(data["version"], 0), key, digest, len(audio))
     _, _, previous = _target(*target)
 
     # No database lock during a remote upload. Revalidate under the same lesson
@@ -130,16 +139,16 @@ def _permitted(user, aid):
         block__superseded_by__archived=False,
         block__superseded_by__material_id=F("block__material_id"),
     )
+    # Use one active meeting for all conditions, even when a material is shared.
+    meetings = Lesson.objects.filter(material_id=OuterRef("block__material_id"))
     if not teacher:
         historical &= Q(block__superseded_by__visible=True)
-    attempts = Attempt.objects.filter(active | historical, block__kind="voice").exclude(audio="")
+        meetings = meetings.filter(student__user=user, student__archived=False)
+    attempts = Attempt.objects.filter(
+        active | historical, Exists(meetings), block__kind="voice"
+    ).exclude(audio="")
     if not teacher:
-        attempts = attempts.filter(
-            block__visible=True,
-            block__material__published=True,
-            block__material__meetings__student__user=user,
-            block__material__meetings__student__archived=False,
-        ).distinct()
+        attempts = attempts.filter(block__visible=True, block__material__published=True)
     return get_object_or_404(attempts, pk=aid)
 
 

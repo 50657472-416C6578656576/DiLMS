@@ -1,15 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Lightbulb, Mic, Send, Square, Trash2 } from "lucide-react";
 import { AudioBusy, claimAudio } from "../audioLease";
-import { requestId } from "../api";
+import { ApiError, requestId } from "../api";
 import { useUnsavedChanges } from "../navigation";
 import type { Block } from "../types";
 import { ErrorBox, errorText, useOperation, type Command } from "./common";
-import { prepareVoice, recordVoice, voiceSeconds } from "./voice";
+import {
+  prepareVoice,
+  recordVoice,
+  voiceClock,
+  voiceFileMB,
+  voiceSeconds,
+} from "./voice";
 import "./voice.css";
 
 type Phase = "idle" | "asking" | "recording" | "processing" | "sending";
-type Clip = { audio: Blob; version: number; requestId: string };
+type Clip = {
+  audio: Blob;
+  version: number;
+  requestId: string;
+  retry?: boolean;
+};
 
 function Preview({ audio }: { audio: Blob }) {
   const playback = useRef<AbortController | null>(null);
@@ -78,17 +89,20 @@ function Preview({ audio }: { audio: Blob }) {
 
 export function VoiceAnswer({
   block,
+  minutes,
   command,
   recoverAudio,
 }: {
   recoverAudio: (audio: Blob) => void;
   block: Block;
+  minutes: number;
   command: Command;
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [clip, setClip] = useState<Clip>();
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(0);
+  const [recordingMinutes, setRecordingMinutes] = useState(minutes);
   const operation = useRef<AbortController | null>(null);
   const interrupted = useRef<AbortController | null>(null);
   const stop = useRef<(() => void) | null>(null);
@@ -96,6 +110,8 @@ export function VoiceAnswer({
   const hint = useOperation();
   const editable = block.status === "draft" || block.status === "returned";
   const changed = clip && block.version !== clip.version;
+  const tooLong =
+    clip && !clip.retry && voiceSeconds(clip.audio) > minutes * 60;
   const idle = phase === "idle";
   useUnsavedChanges(!idle || !!clip);
   const saved = useRef<Blob | undefined>(undefined);
@@ -140,11 +156,14 @@ export function VoiceAnswer({
     const start = performance.now();
     const timer = setInterval(() => {
       setSeconds(
-        Math.min(voiceSeconds, Math.floor((performance.now() - start) / 1000)),
+        Math.min(
+          recordingMinutes * 60,
+          Math.floor((performance.now() - start) / 1000),
+        ),
       );
     }, 250);
     return () => clearInterval(timer);
-  }, [phase]);
+  }, [phase, recordingMinutes]);
 
   async function prepare(file?: File) {
     if (!editable || operation.current) return;
@@ -160,8 +179,9 @@ export function VoiceAnswer({
         release = await claimAudio("voice");
         if (controller.signal.aborted) return;
         controller.signal.addEventListener("abort", release, { once: true });
-        input = await recordVoice(controller.signal, (finish) => {
+        input = await recordVoice(controller.signal, minutes, (finish) => {
           stop.current = finish;
+          setRecordingMinutes(minutes);
           setSeconds(0);
           setPhase("recording");
         });
@@ -173,7 +193,7 @@ export function VoiceAnswer({
         return;
       stop.current = null;
       setPhase("processing");
-      const audio = await prepareVoice(input, !file);
+      const audio = await prepareVoice(input, !file, minutes);
       if (interrupted.current === controller) recoverAudio(audio);
       else if (!controller.signal.aborted)
         setClip({ audio, version: block.version, requestId: requestId() });
@@ -196,7 +216,7 @@ export function VoiceAnswer({
   }
 
   async function send() {
-    if (!idle || !clip || changed || !editable) return;
+    if (!idle || !clip || changed || !editable || tooLong) return;
     setPhase("sending");
     setError("");
     const data = new FormData();
@@ -209,6 +229,8 @@ export function VoiceAnswer({
       saved.current = undefined;
       setClip(undefined);
     } catch (e) {
+      // A lost response can mask a successful submission under the old limit.
+      setClip({ ...clip, retry: !(e instanceof ApiError) || e.status >= 500 });
       setError(errorText(e));
     } finally {
       setPhase("idle");
@@ -219,7 +241,8 @@ export function VoiceAnswer({
   return (
     <div className="cr-stack cr-close-stack">
       <p className="cr-muted">
-        До 2 минут. До отправки запись доступна только вам в этой вкладке.
+        Ответ до {minutes} мин. Можно выбрать файл до {voiceFileMB} МБ. Пока вы
+        не отправите запись, она доступна только вам в этой вкладке.
       </p>
       {phase === "asking" && (
         <div className="cr-row">
@@ -236,8 +259,7 @@ export function VoiceAnswer({
             Запись идёт
           </span>
           <span className="cr-recording-clock" role="timer">
-            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} /
-            2:00
+            {voiceClock(seconds)} / {voiceClock(recordingMinutes * 60)}
           </span>
           <button
             type="button"
@@ -249,18 +271,37 @@ export function VoiceAnswer({
           </button>
         </div>
       )}
+      {phase === "recording" && minutes !== recordingMinutes && (
+        <p className="cr-alert" role="status">
+          Преподаватель изменил лимит. Сейчас можно отправить до {minutes} мин.
+          Таймер этой записи остался прежним.
+        </p>
+      )}
       {phase === "processing" && <span role="status">Готовим запись…</span>}
       {(idle || phase === "sending") && (
         <>
-          {clip && <Preview key={clip.requestId} audio={clip.audio} />}
+          {clip && (
+            <div className="cr-row">
+              <Preview key={clip.requestId} audio={clip.audio} />
+              <span className="cr-recording-clock cr-muted">
+                Длительность {voiceClock(voiceSeconds(clip.audio))}
+              </span>
+            </div>
+          )}
           {changed && (
             <p className="cr-alert cr-danger" role="alert">
               Задание изменилось. Эту запись нельзя отправить. Сверьте историю
               ответов.
             </p>
           )}
+          {tooLong && !changed && !error && (
+            <p className="cr-alert cr-danger" role="alert">
+              Запись длиннее нового лимита в {minutes} мин. Запишите ответ
+              заново или выберите более короткий файл.
+            </p>
+          )}
           <div className="cr-row">
-            {clip && !changed && editable && (
+            {clip && !changed && editable && !tooLong && (
               <button
                 type="button"
                 className="cr-button cr-primary"
@@ -296,7 +337,7 @@ export function VoiceAnswer({
                   className="cr-voice-file"
                   type="file"
                   accept="audio/*"
-                  aria-label="Аудиофайл до 10 МБ"
+                  aria-label={`Аудиофайл до ${minutes} мин и ${voiceFileMB} МБ`}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";

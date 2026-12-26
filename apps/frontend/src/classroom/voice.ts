@@ -1,11 +1,23 @@
-export const voiceSeconds = 120;
+export const voiceFileMB = 32;
 const rate = 16_000;
 
-export function encodeVoice(buffer: AudioBuffer, recorded: boolean) {
-  // The recorder can add a final padded frame at the two-minute stop.
-  const limit = rate * voiceSeconds;
+// Preview and upload always share this canonical PCM16 mono WAV.
+export const voiceSeconds = (audio: Blob) => (audio.size - 44) / (2 * rate);
+
+export function voiceClock(seconds: number) {
+  const whole = Math.ceil(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+export function encodeVoice(
+  buffer: AudioBuffer,
+  recorded: boolean,
+  minutes: number,
+) {
+  // Only the microphone can add a padded frame at its automatic stop.
+  const limit = rate * minutes * 60;
   if (!recorded && buffer.length > limit)
-    throw new Error("Выберите аудиофайл длительностью до 2 минут.");
+    throw new Error(`Выберите аудиофайл длительностью до ${minutes} мин.`);
   const frames = Math.min(buffer.length, limit);
   if (!frames || !buffer.numberOfChannels || buffer.sampleRate !== rate)
     throw new Error("Не удалось прочитать запись. Попробуйте ещё раз.");
@@ -45,10 +57,15 @@ export function encodeVoice(buffer: AudioBuffer, recorded: boolean) {
   return new Blob([bytes], { type: "audio/wav" });
 }
 
-export async function prepareVoice(source: Blob, recorded: boolean) {
+export async function prepareVoice(
+  source: Blob,
+  recorded: boolean,
+  minutes: number,
+) {
   if (!source.size) throw new Error("Запись пустая. Попробуйте ещё раз.");
-  if (source.size > 10 * 1024 * 1024)
-    throw new Error("Выберите аудиофайл размером до 10 МБ.");
+  // Input formats vary in bitrate. The recorder is already bounded by time.
+  if (!recorded && source.size > voiceFileMB * 1024 * 1024)
+    throw new Error(`Выберите аудиофайл размером до ${voiceFileMB} МБ.`);
   let buffer: AudioBuffer;
   try {
     // decodeAudioData also resamples the complete clip to the context rate.
@@ -59,11 +76,12 @@ export async function prepareVoice(source: Blob, recorded: boolean) {
       "Не удалось прочитать аудио. Попробуйте записать ещё раз или выбрать WAV или MP3.",
     );
   }
-  return encodeVoice(buffer, recorded);
+  return encodeVoice(buffer, recorded, minutes);
 }
 
 export async function recordVoice(
   signal: AbortSignal,
+  minutes: number,
   onStart: (stop: () => void) => void,
 ): Promise<Blob | undefined> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -78,7 +96,7 @@ export async function recordVoice(
       if (recorder.state !== "inactive") recorder.stop();
       release();
     };
-    const timeout = setTimeout(stop, voiceSeconds * 1000);
+    const timeout = setTimeout(stop, minutes * 60_000);
     signal.addEventListener("abort", stop);
     try {
       return await new Promise<Blob>((resolve, reject) => {

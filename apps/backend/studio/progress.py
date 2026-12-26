@@ -7,6 +7,7 @@ from django.db.models import F, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from django.urls import path
 
+from . import adaptive
 from .http import check, check_revision, endpoint, number, require, string
 from .models import Attempt, VocabularyAttempt
 from .progress_access import authorized, interval, visible_blocks
@@ -33,13 +34,17 @@ def _schedule(student, start, end):
         visible_blocks(student)
         .filter(material_id__in=materials, homework=True)
         .order_by()
-        .values_list("pk", "status")
+        .select_related("adaptation")
+        .only("pk", "status", "adaptation__issued", "adaptation__completed", "adaptation__steps")
         .distinct()
     )
     return {
         "lessons": statuses,
         "minutes": minutes,
-        "homework": Counter(status for _, status in homework),
+        "homework": Counter(
+            "draft" if b.status in ("correct", "accepted") and adaptive.pending(b) else b.status
+            for b in homework
+        ),
     }
 
 

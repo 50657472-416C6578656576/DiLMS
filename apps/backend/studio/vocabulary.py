@@ -42,7 +42,7 @@ def access(user, student_id, *, write=False):
 
 
 def _visible(model, student_id, teacher):
-    rows = model.objects.filter(student_id=student_id)
+    rows = model.objects.filter(student_id=student_id, lesson__deleted_at__isnull=True)
     if not teacher:
         rows = rows.filter(
             Q(lesson__isnull=True) | Q(lesson__student_id=student_id, lesson__material__published=True)

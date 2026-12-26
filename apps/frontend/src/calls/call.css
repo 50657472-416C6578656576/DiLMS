@@ -7,6 +7,61 @@
 .call-panel .call-warning {
   color: var(--warn);
 }
+/* The portal stays outside the inline-size containers and above the mobile menu. */
+:root:has(.call-quick) {
+  --call-offset: calc(16px + env(safe-area-inset-bottom));
+  scroll-padding-bottom: calc(var(--call-offset) + 60px);
+}
+.call-quick {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: var(--call-offset);
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--dark);
+  border-radius: 16px;
+  box-shadow: 0 4px 16px #102f2938;
+}
+.call-quick button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+}
+.call-quick button:first-child,
+.call-quick button:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--pine);
+}
+.call-quick button:focus-visible {
+  outline-color: #ffda84;
+  outline-offset: 0;
+}
+.call-quick button:disabled {
+  opacity: 0.65;
+}
+body:has(.call-quick) .ui-toast {
+  bottom: calc(var(--call-offset) + 64px);
+}
+@media (max-width: 720px) {
+  :root:has(.call-quick) {
+    --call-offset: calc(86px + env(safe-area-inset-bottom));
+  }
+  .ui-content:has(.call-tools) {
+    padding-bottom: calc(160px + env(safe-area-inset-bottom));
+  }
+}
 .call-stage {
   display: grid;
   gap: 10px;

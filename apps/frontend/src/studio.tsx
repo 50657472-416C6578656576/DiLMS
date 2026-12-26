@@ -262,6 +262,7 @@ export function Modal({
       aria-labelledby={heading}
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         onClose();
       }}
     >

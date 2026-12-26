@@ -132,7 +132,8 @@ services:
       - media:/app/media:ro
     read_only: true
     tmpfs:
-      - /tmp:rw,noexec,nosuid,size=64m
+      # Django may spool both the request body and the parsed WAV for each upload.
+      - /tmp:rw,noexec,nosuid,size=128m
     cap_drop: [ALL]
     networks: [private, proxy, object_store]
     depends_on:

@@ -66,10 +66,16 @@ class Studio(models.Model):
     teacher = models.CharField(max_length=80)
     timezone = models.CharField(max_length=64)
     duration = models.PositiveSmallIntegerField(default=60)
+    voice_minutes = models.PositiveSmallIntegerField(default=10)
     mascot = models.BooleanField(default=True)
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=Q(id=1), name="one_studio")]
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="one_studio"),
+            models.CheckConstraint(
+                condition=Q(voice_minutes__range=(1, 10)), name="voice_minutes_range"
+            ),
+        ]
 
 
 class ReadNotice(models.Model):
@@ -114,13 +120,22 @@ class Material(models.Model):
     title = models.CharField(max_length=240)
     published = models.BooleanField(default=True)
     note_version = models.PositiveIntegerField(default=0)
+    progress_edited = models.BooleanField(default=False)
     summary = models.TextField(blank=True)
     private_note = models.TextField(blank=True)
     continuation = models.TextField(blank=True)
     revision = models.TextField(blank=True)
 
 
+class ActiveLessons(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Lesson(models.Model):
+    objects = ActiveLessons()
+    all_objects = models.Manager()
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
     class_epoch = models.PositiveIntegerField(default=0)
     class_until = models.DateTimeField(null=True, blank=True)
     creation_id = models.UUIDField(null=True, unique=True, editable=False)

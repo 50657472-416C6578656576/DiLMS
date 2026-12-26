@@ -122,7 +122,7 @@ def create_series(site, student, d):
     # A stable request id prevents replay even after these slots have been freed.
     series = UUID(string(d["request_id"], 36, True))
     require(
-        not Lesson.objects.filter(series=series).exists(),
+        not Lesson.all_objects.filter(series=series).exists(),
         "Эта серия уже создана. Проверьте календарь.",
         409,
     )
@@ -281,9 +281,37 @@ def swap(d):
         notify(lsn.id)
 
 
+def change_deletion(site, d, *, restore):
+    from .billing import lesson_deletion_changed
+
+    check(d.keys() <= {"id", "student", "revision"})
+    lesson = get_object_or_404(
+        Lesson.all_objects.select_for_update(),
+        pk=number(d["id"]),
+        student_id=number(d["student"]),
+        student__archived=False,
+    )
+    check_revision(d, lesson.revision)
+    require(
+        (lesson.deleted_at is not None) == restore,
+        "Занятие уже изменилось. Обновите календарь.",
+        409,
+    )
+    if restore and lesson.status != "cancelled":
+        available([lesson.start], lesson.duration, site.timezone)
+    close_class(lesson)
+    lesson.deleted_at = None if restore else timezone.now()
+    lesson.revision += 1
+    lesson.save(update_fields=["deleted_at", "revision", "class_epoch", "class_until"])
+    lesson_deletion_changed(lesson)
+    notify(lesson.pk)
+
+
 def schedule(site, action, d):
     if action == "swap":
         return swap(d)
+    if action in ("delete-lesson", "restore-lesson"):
+        return change_deletion(site, d, restore=action == "restore-lesson")
     if action not in ("plan", "lesson"):
         raise Invalid("Действие не найдено", 404)
     require(
@@ -321,7 +349,7 @@ def schedule(site, action, d):
         if status == "completed" or "request_id" in d:
             creation_id = UUID(string(d.get("request_id"), 36, True))
             require(
-                not Lesson.objects.filter(creation_id=creation_id).exists(),
+                not Lesson.all_objects.filter(creation_id=creation_id).exists(),
                 "Занятие уже создано. Проверьте календарь.",
                 409,
             )

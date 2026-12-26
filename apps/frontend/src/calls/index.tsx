@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Mic,
   MicOff,
   MonitorUp,
+  Phone,
   PhoneOff,
   Video,
   VideoOff,
@@ -69,6 +71,21 @@ export function VideoCall(room: Room) {
   const session = useRef<CallSession | null>(null);
   const [view, setView] = useState<View>();
   const [error, setError] = useState<string>();
+  const panel = useRef<HTMLElement>(null);
+  const mic = useRef<HTMLButtonElement>(null);
+  const [quick, setQuick] = useState(false);
+  const hasControls = !!view?.own;
+  useEffect(() => {
+    if (!hasControls || !mic.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setQuick(!entry.isIntersecting);
+    });
+    observer.observe(mic.current);
+    return () => {
+      observer.disconnect();
+      setQuick(false);
+    };
+  }, [hasControls]);
   useEffect(() => {
     const leave = () => session.current?.close();
     const offline = () =>
@@ -143,8 +160,19 @@ export function VideoCall(room: Room) {
   const { own, other, pending } = view;
   const sharing = !!own?.screen;
   const peer = room.teacher ? "Ученик" : "Преподаватель";
+  const micAction = own?.mic ? "Выключить микрофон" : "Включить микрофон";
+  const micControl = {
+    disabled: !!pending && !own?.mic,
+    onClick: () => void session.current?.toggle("mic"),
+  };
+  const MicIcon = own?.mic ? Mic : MicOff;
   return (
-    <section className="call-panel" aria-label="Звонок">
+    <section
+      className="call-panel"
+      aria-label="Звонок"
+      ref={panel}
+      tabIndex={-1}
+    >
       <div className="cr-between">
         <strong data-testid="call-status" role="status">
           {view.status}
@@ -186,11 +214,11 @@ export function VideoCall(room: Room) {
             <button
               type="button"
               className="cr-button"
-              disabled={!!pending && !own.mic}
-              onClick={() => void session.current?.toggle("mic")}
+              ref={mic}
+              {...micControl}
             >
-              {own.mic ? <Mic size={17} /> : <MicOff size={17} />}
-              {own.mic ? "Выключить микрофон" : "Включить микрофон"}
+              <MicIcon size={17} />
+              {micAction}
             </button>
             <button
               type="button"
@@ -223,6 +251,34 @@ export function VideoCall(room: Room) {
           Выйти из звонка
         </button>
       </div>
+      {own &&
+        quick &&
+        createPortal(
+          <div
+            className="call-quick"
+            role="group"
+            aria-label="Управление звонком"
+          >
+            <button
+              type="button"
+              aria-label={micAction + " в звонке"}
+              title={micAction}
+              {...micControl}
+            >
+              <MicIcon size={20} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                panel.current?.focus({ preventScroll: true });
+                mic.current?.scrollIntoView({ block: "center" });
+              }}
+            >
+              <Phone size={16} aria-hidden="true" /> К звонку
+            </button>
+          </div>,
+          document.body,
+        )}
       {pending && (
         <p role="status" className="cr-muted">
           Ожидаем разрешения браузера…

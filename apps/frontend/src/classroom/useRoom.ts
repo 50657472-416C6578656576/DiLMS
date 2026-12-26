@@ -132,6 +132,9 @@ export function useRoom(
     let active = true;
     let socket: WebSocket | undefined;
     let reconnect: number | undefined;
+    // The server subscribes before accepting the socket. Load once at that
+    // boundary, with an HTTP fallback for slow or blocked WebSockets.
+    const initialRead = window.setTimeout(() => void load(), 100);
     let backoff = 1000;
     let checkNewSession = false;
     function reconcileClass() {
@@ -157,6 +160,7 @@ export function useRoom(
       );
       socket.onopen = () => {
         if (active) {
+          clearTimeout(initialRead);
           backoff = 1000;
           setConnected(true);
           reconcileClass();
@@ -166,6 +170,7 @@ export function useRoom(
       socket.onmessage = (event) => {
         if (!active) return;
         const { type } = JSON.parse(event.data);
+        if (type === "ready") return;
         if (type === "chat")
           setSync((s) => ({
             ...s,
@@ -178,12 +183,14 @@ export function useRoom(
       };
       socket.onclose = (e) => {
         if (!active) return;
+        clearTimeout(initialRead);
         setConnected(false);
         if ([4401, 4403, 4404].includes(e.code)) {
           checkNewSession = e.code === 4403;
           void refreshDisconnectedRoom();
           return;
         }
+        if (!reading.current && lastTasks.current === undefined) void load();
         reconnect = window.setTimeout(connect, backoff);
         backoff = Math.min(backoff * 2, 30000);
       };
@@ -199,7 +206,6 @@ export function useRoom(
       setOffline(true);
       socket?.close();
     }
-    void load();
     connect();
     const poll = window.setInterval(() => {
       if (
@@ -226,6 +232,7 @@ export function useRoom(
       clearInterval(poll);
       clearInterval(reconcile);
       clearTimeout(reconnect);
+      clearTimeout(initialRead);
       socket?.close();
       window.removeEventListener("offline", disconnect);
       window.removeEventListener("online", resume);

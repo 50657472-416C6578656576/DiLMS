@@ -2,12 +2,12 @@ import json
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from django.db.models import Count, Prefetch, Q, Sum
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from . import adaptive, billing, notices, versions
-from .models import Block, Lesson, Plan, Student, Studio, SupportAdmin
+from .models import Attempt, Block, Lesson, Plan, Student, Studio, SupportAdmin
 from .support import setup_status, support_panel
 
 
@@ -134,8 +134,27 @@ def dashboard(user, session):
     blocks = Block.objects.filter(archived=False).filter(Q(homework=True) | Q(review=True))
     if teacher:
         name, tz = site.teacher, site.timezone
-        students = students.annotate(phrase_requests=Count("pending_phrases"))
+        students = students.annotate(
+            phrase_requests=Count(
+                "pending_phrases", filter=Q(pending_phrases__lesson__deleted_at__isnull=True)
+            )
+        )
         state["default_slogan"] = Studio.DEFAULT_SLOGAN
+        state["voice_minutes"] = site.voice_minutes
+        state["deleted_lessons"] = list(
+            Lesson.all_objects.filter(deleted_at__isnull=False)
+            .order_by("-deleted_at", "-pk")
+            .values(
+                "id",
+                "student",
+                "start",
+                "status",
+                "revision",
+                "duration",
+                title=F("material__title"),
+                published=F("material__published"),
+            )
+        )
     else:
         student = get_object_or_404(Student, user=user, archived=False)
         name, tz = student.name, student.timezone
@@ -180,11 +199,18 @@ def dashboard(user, session):
         state["students"].append(row)
     state["plans"] = list(plans.values("student", "month", "goal"))
     latest_attempts = {}
+    # This list needs three facts, not every answer and teacher comment.
+    # A classroom attempt stays separate after assignment as homework.
+    attempts = Attempt.objects.filter(block_id=OuterRef("pk"), homework=OuterRef("homework"))
     for b in (
         blocks.filter(material_id__in=meeting_map)
+        .annotate(
+            first_value=Subquery(attempts.order_by("pk").values("value")[:1]),
+            latest_id=Subquery(attempts.order_by("-pk").values("pk")[:1]),
+            used_help=Exists(attempts.filter(assisted=True)),
+        )
         .select_related("adaptation")
         .prefetch_related(
-            "attempts",
             Prefetch(
                 "prior_versions",
                 queryset=Block.objects.filter(archived=True, homework=True).only(
@@ -195,10 +221,8 @@ def dashboard(user, session):
         .order_by("due", "id")
     ):
         lesson = meeting_map[b.material_id]
-        # A fresh homework assignment keeps the classroom history in the lesson.
-        attempts = [a for a in b.attempts.all() if a.homework == b.homework]
-        if attempts:
-            latest_attempts[b.pk] = attempts[-1].pk
+        if b.latest_id is not None:
+            latest_attempts[b.pk] = b.latest_id
         state["tasks"].append(
             {
                 "id": b.id,
@@ -211,8 +235,8 @@ def dashboard(user, session):
                 "priority": b.priority,
                 "skill": b.skill,
                 "reinforcing": adaptive.pending(b),
-                "first_answer": display_answer(b.kind, attempts[0].value) if attempts else "",
-                "assisted": any(a.assisted for a in attempts),
+                "first_answer": display_answer(b.kind, b.first_value) if b.latest_id is not None else "",
+                "assisted": b.used_help,
                 "lesson": lesson.id,
                 "student": lesson.student_id,
                 "prompt": b.prompt,
@@ -315,6 +339,7 @@ def room(lesson, teacher, preview=False):
         "note_version": m.note_version if teacher else 0,
         "lesson": lesson_row(lesson, teacher, len(rows)),
         "student": lesson.student.name,
+        "voice_minutes": Studio.objects.values_list("voice_minutes", flat=True).get(pk=1),
         "summary": m.summary,
         "blocks": rows,
     }
@@ -325,7 +350,9 @@ def room(lesson, teacher, preview=False):
     if teacher:
         info.update(
             material_id=m.pk,
-            phrase_requests=lesson.student.pending_phrases.count(),
+            phrase_requests=lesson.student.pending_phrases.filter(
+                lesson__deleted_at__isnull=True
+            ).count(),
             private_note=m.private_note,
             continuation=m.continuation,
             revision=m.revision,

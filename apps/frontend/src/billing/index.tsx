@@ -204,6 +204,7 @@ const kinds = {
 function Entries({ entries }: { entries: Entry[] }) {
   const { state } = useStudio();
   const [limit, show] = useState(4);
+  const removed = new Set(state.deleted_lessons?.map((row) => row.id));
   const date = new Intl.DateTimeFormat("ru-RU", {
     timeZone: state.me.timezone,
     dateStyle: "medium",
@@ -235,11 +236,14 @@ function Entries({ entries }: { entries: Entry[] }) {
               {date.format(new Date(entry.created))}
             </time>
             <span>Тариф · {money(entry.price, entry.currency)}</span>
-            {entry.lesson_id && (
-              <a className="ui-link" href={"#lesson/" + entry.lesson_id}>
-                К уроку
-              </a>
-            )}
+            {entry.lesson_id &&
+              (removed.has(entry.lesson_id) ? (
+                <span>Занятие в корзине</span>
+              ) : (
+                <a className="ui-link" href={"#lesson/" + entry.lesson_id}>
+                  К уроку
+                </a>
+              ))}
           </div>
         </article>
       ))}

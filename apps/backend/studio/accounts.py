@@ -215,11 +215,18 @@ def account_action(request, action, d):
                 site.messenger_url = url(d["messenger_url"])
             site.teacher = string(d["name"], 80, True)
             site.duration = number(d["duration"], 1, 120)
+            if "voice_minutes" in d:
+                minutes = number(d["voice_minutes"], 1, 10)
+                if site.voice_minutes != minutes:
+                    from .live import notify_voice_limit
+
+                    site.voice_minutes = minutes
+                    notify_voice_limit()
             site.mascot = flag(d["mascot"])
             site.timezone = zone(d["timezone"])
             site.save()
         else:
-            require("slogan" not in d and "messenger_url" not in d)
+            require(not {"slogan", "messenger_url", "voice_minutes"}.intersection(d))
             s = get_object_or_404(Student.objects.select_for_update(), user=request.user, archived=False)
             check_revision(d, s.profile_version, "settings_version")
             s.name = string(d.get("name", s.name), 80, True)

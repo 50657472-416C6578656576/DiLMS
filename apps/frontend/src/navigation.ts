@@ -4,6 +4,10 @@ import { useLayoutEffect } from "react";
 // Several exercises and the notes editor can have pending changes at once.
 let dirtyEditors = 0;
 
+export function hasUnsavedChanges() {
+  return dirtyEditors > 0;
+}
+
 function beforeUnload(event: BeforeUnloadEvent) {
   event.preventDefault();
   event.returnValue = true;

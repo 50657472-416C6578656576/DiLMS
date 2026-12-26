@@ -31,6 +31,10 @@ def notify(lid):
     transaction.on_commit(lambda: publish(f"room.{lid}", "changed"))
 
 
+def notify_voice_limit():
+    transaction.on_commit(lambda: publish("studio.voice", "changed"))
+
+
 def disconnect_account(uid):
     transaction.on_commit(lambda: publish(f"account.{uid}", "revoke"))
 
@@ -44,7 +48,7 @@ class LessonEvents(AsyncJsonWebsocketConsumer):
         if not user.is_authenticated or not await self.permitted(user):
             await self.close(code=4403)
             return
-        self.groups = [f"account.{user.pk}", f"room.{self.lid}"]
+        self.groups = [f"account.{user.pk}", f"room.{self.lid}", "studio.voice"]
         for group in self.groups:
             await self.channel_layer.group_add(group, self.channel_name)
         await self.accept()

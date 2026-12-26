@@ -474,6 +474,7 @@ function Card({
           ) : b.kind === "voice" ? (
             <VoiceAnswer
               block={b}
+              minutes={room.voice_minutes}
               command={command}
               recoverAudio={recoverAudio}
             />

@@ -3,7 +3,7 @@ from django.shortcuts import get_object_or_404
 
 from .accounts import account_action
 from .http import Invalid, active_session, endpoint, require
-from .models import Block, Studio
+from .models import Block, Lesson, Studio
 from .practice import apply
 from .queries import accessible, dashboard, room
 
@@ -43,15 +43,12 @@ def change(request, lid, action, data):
 
 
 def _attachments(request):
+    meetings = Lesson.objects.all()
     blocks = Block.objects.filter(archived=False, kind="file")
     if not Studio.objects.filter(owner=request.user).exists():
-        blocks = blocks.filter(
-            visible=True,
-            material__published=True,
-            material__meetings__student__user=request.user,
-            material__meetings__student__archived=False,
-        )
-    return blocks.distinct()
+        blocks = blocks.filter(visible=True, material__published=True)
+        meetings = meetings.filter(student__user=request.user, student__archived=False)
+    return blocks.filter(material_id__in=meetings.values("material_id"))
 
 
 @endpoint()

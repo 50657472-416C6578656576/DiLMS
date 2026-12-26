@@ -47,6 +47,7 @@ def _sources(student, rows, *, lock=False):
     """Resolve the current time slot after a topic swap, using pupil visibility for both roles."""
     blocks = Block.objects.filter(
         material__meetings__student=student,
+        material__meetings__deleted_at__isnull=True,
         material__published=True,
         visible=True,
         archived=False,

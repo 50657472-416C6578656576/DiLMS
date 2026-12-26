@@ -295,3 +295,15 @@ class LibraryTests(TestCase):
         self.assertFalse(LibraryItem.objects.exists())
         self.assertFalse(self.new.material.blocks.exists())
         self.assertFalse(LibraryReceipt.objects.exists())
+
+    def test_skill_is_reviewed_and_preserved_for_direct_copy_and_reuse(self):
+        self.original.skill = "Travel"
+        self.original.save(update_fields=["skill"])
+        q = question(skill="Travel")
+        self.post("apply", self.copy, 409)
+        self.post("apply", self.copy | {"confirmed": [q]})
+        saved = self.post("save", self.proposal | {"blocks": [q]})
+        self.post("apply", self.copy | {"source": saved | {"indices": [0]}, "confirmed": [q]})
+        self.assertEqual(
+            list(self.new.material.blocks.values_list("skill", flat=True)), ["Travel", "Travel"]
+        )

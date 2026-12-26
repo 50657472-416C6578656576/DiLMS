@@ -19,22 +19,34 @@ def lesson_status_changed(lesson, previous_status):
     completed = lesson.status == "completed"
     if completed == (previous_status == "completed"):
         return
+    _lesson_movement(lesson, charge=completed)
+
+
+def lesson_deletion_changed(lesson):
+    if lesson.status == "completed":
+        _lesson_movement(lesson, charge=lesson.deleted_at is None, trash=True)
+
+
+def _lesson_movement(lesson, *, charge, trash=False):
     account = BillingAccount.objects.filter(student_id=lesson.student_id).first()
     if not account:
         return
     last = BillingEntry.objects.filter(lesson=lesson).order_by("-lesson_revision").first()
     if last and last.lesson_revision >= lesson.revision:
         return
-    if completed == bool(last and last.kind == "charge"):
+    if charge == bool(last and last.kind == "charge"):
         # In particular, never refund a lesson taught before the account was configured.
         return
-    rate = account if completed else last
+    if trash and charge and (not last or last.lesson_revision != lesson.revision - 1):
+        # Undo only a refund issued by the deletion we are reversing.
+        return
+    rate = account if charge and not trash else last
     BillingEntry.objects.create(
         account=account,
         lesson=lesson,
         lesson_revision=lesson.revision,
-        kind="charge" if completed else "restore",
-        lessons=-1 if completed else 1,
+        kind="charge" if charge else "restore",
+        lessons=-1 if charge else 1,
         price=rate.price,
         currency=rate.currency,
     )

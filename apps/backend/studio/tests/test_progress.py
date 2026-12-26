@@ -318,3 +318,16 @@ class ProgressTests(TestCase):
                 "assisted": 1,
             },
         )
+
+    def test_pending_reinforcement_is_not_counted_as_finished_homework(self):
+        from studio.adaptive_models import Adaptation
+
+        block = self.block(homework=True, status="correct")
+        branch = Adaptation.objects.create(
+            block=block, steps=[{}, {}], explanation="Example", issued=True, completed=1
+        )
+        for client in (self.client, self.learner):
+            self.assertEqual(self.report(client)["homework"], {"draft": 1})
+        branch.completed = 2
+        branch.save()
+        self.assertEqual(self.report()["homework"], {"correct": 1})

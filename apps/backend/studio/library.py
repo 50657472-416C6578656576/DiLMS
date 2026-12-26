@@ -26,11 +26,15 @@ def _teacher(user):
 
 
 def _block(data):
-    check(isinstance(data, dict) and data.keys() <= BLOCK_FIELDS, "Проверьте поля блока.")
+    check(isinstance(data, dict) and data.keys() <= BLOCK_FIELDS | {"skill"}, "Проверьте поля блока.")
     check(data.get("kind") in ("text", *practice.EXERCISES), "Файлы и ссылки нужно добавить отдельно.")
     check(all(isinstance(data.get(key, []), list) for key in ("choices", "accepted")))
     clean = practice.clean_block(data)
-    return {key: clean[key] for key in BLOCK_FIELDS}
+    result = {key: clean[key] for key in BLOCK_FIELDS}
+    # Keep old templates and confirmations without a tag byte-for-byte compatible.
+    if skill := string(data.get("skill", ""), 80):
+        result["skill"] = skill
+    return result
 
 
 def _item(data):
@@ -74,7 +78,9 @@ def _source(data):
     # such a replacement. Student answers never enter the copy pipeline.
     check(data.keys() == LESSON_FIELDS | {"indices"})
     lesson = _lesson(data)
-    rows = lesson.material.blocks.filter(archived=False, pk__in=indices).values("pk", *BLOCK_FIELDS)
+    rows = lesson.material.blocks.filter(archived=False, pk__in=indices).values(
+        "pk", "skill", *BLOCK_FIELDS
+    )
     by_id = {row.pop("pk"): row for row in rows}
     require(len(by_id) == len(indices), "Блоки изменились. Откройте урок заново.", 409)
     return [_block(by_id[i]) for i in indices]
