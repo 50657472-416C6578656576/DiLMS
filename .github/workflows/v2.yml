@@ -1,0 +1,107 @@
+name: DiLMS V2
+on:
+  push:
+    paths: ['v2/**', 'apps/backend/studio/**', '.github/workflows/v2.yml']
+  pull_request:
+    paths: ['v2/**', 'apps/backend/studio/**', '.github/workflows/v2.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: v2
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['16379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      V2_ENV: test
+      V2_INSTANCE: ci
+      V2_POSTGRES_HOST: 127.0.0.1
+      V2_POSTGRES_DB: postgres
+      V2_POSTGRES_USER: postgres
+      V2_POSTGRES_PASSWORD: local-test-only
+      V2_REDIS_URL: redis://127.0.0.1:16379/0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            v2/frontend/package-lock.json
+            v2/mcp/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.7"
+      - name: Locked dependencies
+        run: |
+          uv sync --locked --python 3.13
+          npm --prefix frontend ci
+          npm --prefix mcp ci --ignore-scripts
+      - name: Python, module boundaries and migrations
+        run: |
+          source .venv/bin/activate
+          ruff format --check backend tools mcp/*.py
+          ruff check backend tools mcp/*.py
+          cd backend
+          mypy --config-file ../pyproject.toml config shared modules workflows readmodels transfer recovery tests manage.py ../tools/*.py ../mcp/*.py
+          lint-imports
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py migrate --noinput
+          python manage.py test --noinput
+          python manage.py export_contract --check
+      - name: Client, contract drift and MCP
+        run: |
+          .venv/bin/python -m unittest discover -s mcp -p 'test_tunnel_worker.py'
+          npm --prefix mcp test
+          cd frontend
+          npm run generate
+          git diff --exit-code -- src/shared/api/generated
+          test -z "$(git ls-files --others --exclude-standard src/shared/api/generated)"
+          npm run lint
+          npm test
+          npm run build
+          ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - name: Cross-process delivery, two installations and recovery
+        run: |
+          source .venv/bin/activate
+          python tools/isolation.py
+          python tools/restore_drill.py
+          python tools/draft_profile.py v1
+          python tools/draft_profile.py v2
+      - name: Temporary local TURN and Redis executables
+        run: |
+          sudo apt-get update
+          sudo systemctl mask --runtime coturn.service redis-server.service
+          sudo apt-get install -y --no-install-recommends coturn redis-server
+      - name: Two lessons, calls, Redis outage and delivery time
+        run: |
+          source .venv/bin/activate
+          python tools/browser.py --turn "$(command -v turnserver)"
+          python tools/browser.py --outage-redis "$(command -v redis-server)"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            python tools/browser.py --measure
+          else
+            V2_MEASURE_SMOKE=1 python tools/browser.py --measure
+          fi

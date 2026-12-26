@@ -1,0 +1,43 @@
+[importlinter]
+root_packages =
+    config
+    shared
+    modules
+    workflows
+    readmodels
+    transfer
+    recovery
+exclude_type_checking_imports = False
+
+[importlinter:contract:runtime]
+name = Request handlers must not import transfer code
+type = forbidden
+source_modules =
+    modules
+    shared
+    workflows
+    readmodels
+forbidden_modules =
+    transfer
+    recovery
+
+[importlinter:contract:shared]
+name = Shared primitives must not depend on product workflows or features
+type = forbidden
+source_modules =
+    shared
+forbidden_modules =
+    modules
+    workflows
+    readmodels
+ignored_imports =
+    shared.management.commands.export_contract -> config.api
+
+[importlinter:contract:composition]
+name = Orchestration cannot call HTTP handlers
+type = forbidden
+source_modules =
+    workflows
+    readmodels
+forbidden_modules =
+    modules.*.api

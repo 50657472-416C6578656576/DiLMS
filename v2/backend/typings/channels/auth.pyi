@@ -1,0 +1,3 @@
+from asgiref.typing import ASGI3Application
+
+def AuthMiddlewareStack(inner: ASGI3Application) -> ASGI3Application: ...

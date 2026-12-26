@@ -1,0 +1,142 @@
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { api, withKey } from '../../../shared/api/client';
+import { useRefresh } from '../../../shared/api/queries';
+import { useWarnOnLeave } from '../../../shared/lib/navigation';
+import { Form, ru } from '../../../shared/ui';
+import { Attach } from '../../../shared/ui/Assets';
+import { assignment, send, snapshot, empty, type Assignment } from '../api';
+import { Editor } from '../model/editor';
+import { AnswerField, display } from './AnswerField';
+
+export type VoiceControl = (file: File | undefined, attach: (files: File[]) => void) => ReactNode;
+export function AnswerEditor({
+  work,
+  voice,
+  step = 0,
+}: {
+  work: Assignment;
+  voice: VoiceControl;
+  step?: number;
+}) {
+  const refresh = useRefresh();
+  const [denied, setDenied] = useState(false);
+  const [editor] = useState(
+    () =>
+      new Editor(snapshot(work, step), {
+        write: (command) => send(work.id, step, command),
+        check: async () => snapshot(await assignment(work.id), step),
+        saved: (attempt, correct) => {
+          if (attempt) {
+            if (correct) window.dispatchEvent(new Event('answer-correct'));
+            void refresh();
+          }
+        },
+        denied: () => {
+          setDenied(true);
+          void refresh();
+        },
+      }),
+  );
+  const state = useSyncExternalStore(editor.subscribe, editor.view);
+  useWarnOnLeave(state.unsaved && !denied);
+  useEffect(() => editor.synchronize(snapshot(work, step)), [editor, work, step]);
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) void editor.flush();
+    };
+    const resume = () => {
+      if (['unknown', 'offline'].includes(editor.view().phase)) void editor.retry(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', resume);
+      editor.dispose();
+    };
+  }, [editor]);
+  const question = step && work.adaptation?.current ? work.adaptation.current : work;
+  if (denied) return <p role="alert">Работа больше недоступна.</p>;
+  if (!state.value || !empty(question))
+    return <p role="alert">Обновите приложение для этого типа ответа.</p>;
+  if (state.phase === 'closed') return null;
+  return (
+    <section className="stack">
+      {step > 0 && <h3>Закрепление · {step}</h3>}
+      {step > 0 && <p className="phrase">{question.prompt}</p>}
+      {step > 0 && work.adaptation?.current?.hint && (
+        <p className="hint">{work.adaptation.current.hint}</p>
+      )}
+      <small>
+        {work.mode === 'homework'
+          ? 'До отправки ответ виден только вам'
+          : 'Преподаватель видит ваш ввод'}
+      </small>
+      <fieldset className="stack" disabled={state.blocked} onBlur={() => void editor.flush()}>
+        <AnswerField
+          question={question}
+          answer={state.value}
+          edit={editor.edit}
+          compose={editor.compose}
+        />
+        {state.value.type === 'voice'
+          ? voice(state.files[0], editor.attach)
+          : !step && work.mode === 'homework' && <Attach onSelect={editor.attach} />}
+        <div className="inline">
+          <button
+            disabled={
+              (state.value.type === 'choice' && !state.value.value) ||
+              (state.value.type === 'order' && state.value.value.length !== question.options.length) ||
+              (state.value.type === 'voice' && !state.files.length) ||
+              !!state.other ||
+              state.phase === 'unknown' ||
+              state.phase === 'offline'
+            }
+            onClick={() => void editor.submit()}
+          >
+            {work.mode === 'homework' && !step ? 'Сдать' : 'Проверить'}
+          </button>
+          <small role="status">
+            {state.files.length && state.phase === 'clean'
+              ? 'Ответ сохранён без файлов'
+              : ru.editor[state.phase]}
+          </small>
+        </div>
+      </fieldset>
+      {!step && !work.hint && (
+        <Form
+          label="Попросить подсказку"
+          secondary
+          run={async (_, key) =>
+            api.POST('/api/v2/assignments/{assignment_id}/hints', {
+              params: { path: { assignment_id: work.id } },
+              headers: withKey(key),
+              body: { expected_version: await editor.confirmedVersion() },
+            })
+          }
+        />
+      )}
+      {state.details && <span role="alert">{state.details}</span>}
+      {state.other ? (
+        <div className="conflict stack" role="alert">
+          <strong>На сервере</strong>
+          <p>{display(state.other.value, question)}</p>
+          <div className="inline">
+            <button className="quiet" onClick={() => editor.resolve(false)}>
+              Загрузить с сервера
+            </button>
+            {state.other.editable && (
+              <button onClick={() => editor.resolve(true)}>Сохранить мой вариант</button>
+            )}
+          </div>
+        </div>
+      ) : (
+        ['unknown', 'offline', 'error'].includes(state.phase) && (
+          <button className="quiet" onClick={() => void editor.retry()}>
+            Проверить и повторить
+          </button>
+        )
+      )}
+    </section>
+  );
+}

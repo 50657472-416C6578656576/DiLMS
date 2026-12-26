@@ -1,0 +1,3 @@
+from collections.abc import Awaitable, Callable
+
+def database_sync_to_async[**P, T](func: Callable[P, T]) -> Callable[P, Awaitable[T]]: ...
