@@ -1,0 +1,66 @@
+.ui-list-row.program-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.program-row .ui-lesson-row {
+  padding-bottom: 8px;
+}
+.program-outline {
+  flex-basis: 100%;
+  min-width: 0;
+  padding-bottom: 12px;
+  font-size: 14px;
+}
+.program-outline summary,
+.program-copy summary {
+  cursor: pointer;
+  color: var(--pine);
+  padding-block: 6px;
+}
+.program-outline summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.program-summary {
+  margin: 6px 0;
+  padding: 10px 14px;
+  background: var(--paper);
+  border-radius: 12px;
+}
+.program-summary dt {
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 13px;
+}
+.program-summary dd {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 14px;
+}
+.program-summary div + div {
+  margin-top: 8px;
+}
+.program-copy .program-slot {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  gap: 12px;
+}
+.program-copy .program-slot .ui-form {
+  gap: 10px;
+}
+.program-copy .program-slot .ui-pair {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+.program-copy .program-preview {
+  scroll-margin-top: 84px;
+}
+.program-copy .ui-goal {
+  margin: 0;
+  white-space: pre-wrap;
+}
+@media (max-width: 370px) {
+  .program-copy .program-slot .ui-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

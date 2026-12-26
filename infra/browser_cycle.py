@@ -2519,6 +2519,74 @@ def check_toolkit(teacher, pupil, other, admin, sid, second):
         flush=True,
     )
 
+    post(
+        teacher,
+        "plan",
+        student=sid,
+        month="2045-03",
+        goal="Shopping",
+        previous_goal="",
+        weekdays=[],
+        source_timezone="UTC",
+    )
+    teacher.goto(BASE + f"/#student/{sid}/2045-03")
+    button(teacher, "План урока · " + title).click()
+    dialog = teacher.get_by_role("dialog")
+    dialog.locator("textarea[name=goals]").fill("Order food politely")
+    dialog.locator("textarea[name=grammar]").fill("Countable nouns")
+    button(dialog, "Сохранить план").click()
+    expect(dialog).to_have_count(0)
+    state = pupil.request.get(BASE + "/api/state/").json()
+    assert "Order food politely" not in str(state)
+    button(teacher, "Копировать программу").click()
+    dialog.locator("select[name=student]").select_option(value=str(second))
+    dialog.locator("input[name=month]").fill("2045-04")
+    consent = dialog.locator("input[name=copy_goal]")
+    consent.check()
+    goal = dialog.locator("textarea[name=goal]")
+    goal.fill("A different monthly goal")
+    dialog.locator("input[name=month]").fill("2045-05")
+    expect(consent).not_to_be_checked()
+    dialog.locator("input[name=month]").fill("2045-04")
+    consent.check()
+    expect(goal).to_have_value("A different monthly goal")
+    consent.uncheck()
+    dialog.locator(f"input[name=title-{lid}]").fill("Shopping in London")
+    button(dialog, "Проверить программу").click()
+    expect(dialog.locator(".program-preview")).to_contain_text("Order food politely")
+    screenshot(teacher, "copy-program")
+    button(dialog, "Создать скрытые занятия").click()
+    expect(button(teacher, "План урока · Shopping in London")).to_be_visible()
+    assert "Shopping in London" not in str(other.request.get(BASE + "/api/state/").json())
+    # A refresh must not unmount an open form if its source month becomes empty.
+    target = next(
+        row
+        for row in teacher.request.get(BASE + "/api/state/").json()["lessons"]
+        if row["title"] == "Shopping in London"
+    )
+    pages = [teacher.context.new_page(), teacher.context.new_page()]
+    for page in pages:
+        page.goto(BASE + f"/#student/{second}/2045-04")
+    button(pages[0], "План урока · Shopping in London").click()
+    button(pages[1], "Копировать программу").click()
+    inputs = [
+        pages[0].locator("textarea[name=goals]"),
+        pages[1].locator(f"input[name=title-{target['id']}]"),
+    ]
+    for field in inputs:
+        field.fill("Keep my work")
+    post(
+        teacher, "lesson", **{**target, "date": "2045-05-07", "time": "11:00", "source_timezone": "UTC"}
+    )
+    for page, field in zip(pages, inputs, strict=True):
+        page.bring_to_front()
+        with page.expect_response(BASE + "/api/state/"):
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(page.get_by_text("Месяц пока свободен", exact=True)).to_have_count(1)
+        expect(field).to_have_value("Keep my work")
+        page.close()
+    print("Private plan, hidden copy, goal consent and stale program drafts passed", flush=True)
+
     pupil.evaluate("""() => {
         Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
             getVoices: () => [{lang:'en-GB',localService:true}],

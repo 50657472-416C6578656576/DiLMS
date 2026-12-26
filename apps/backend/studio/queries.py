@@ -25,6 +25,8 @@ def lesson_row(obj, teacher, count):
         **(
             {
                 "material_id": obj.material_id,
+                "outline": obj.material.outline,
+                "outline_version": obj.material.outline_version,
                 "planned_minutes": obj.planned_minutes,
                 "unestimated": obj.unestimated,
                 "series": str(obj.series) if obj.series else None,

@@ -43,6 +43,8 @@ export type Student = {
 };
 export type Plan = { student: number; month: string; goal: string };
 export type Lesson = {
+  outline?: Record<string, string>;
+  outline_version?: number;
   planned_minutes?: number;
   unestimated?: number;
   series?: string | null;

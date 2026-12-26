@@ -27,14 +27,17 @@ def instant(day, clock, tz):
 
 
 def available(starts, duration, tz, exclude=()):
+    available_slots([(start, duration) for start in starts], tz, exclude)
+
+
+def available_slots(slots, tz, exclude=()):
     # All writers hold the singleton Studio row lock for the entire transaction.
     # A shift may reuse any of the slots vacated by this same operation.
-    starts = sorted(starts)
-    span = timedelta(minutes=duration)
-    for first, second in pairwise(starts):
-        require(first + span <= second, "Новые встречи пересекаются друг с другом.", 409)
+    windows = sorted((start, start + timedelta(minutes=minutes)) for start, minutes in slots)
+    for (_, end), (start, _) in pairwise(windows):
+        require(end <= start, "Новые встречи пересекаются друг с другом.", 409)
     candidates = (
-        Lesson.objects.filter(start__gt=starts[0] - timedelta(minutes=120), start__lt=starts[-1] + span)
+        Lesson.objects.filter(start__gt=windows[0][0] - timedelta(minutes=120), start__lt=windows[-1][1])
         .exclude(status="cancelled")
         .exclude(pk__in=exclude)
         .order_by("start")
@@ -42,10 +45,10 @@ def available(starts, duration, tz, exclude=()):
     )
     i = 0
     for existing, minutes in candidates:
-        while starts[i] + span <= existing:
+        while windows[i][1] <= existing:
             i += 1
-        if existing + timedelta(minutes=minutes) > starts[i]:
-            local = starts[i].astimezone(ZoneInfo(tz))
+        if existing + timedelta(minutes=minutes) > windows[i][0]:
+            local = windows[i][0].astimezone(ZoneInfo(tz))
             raise Invalid(
                 f"{local:%d.%m.%Y %H:%M} · Время занято. Выберите свободное окно в календаре.", 409
             )
@@ -312,7 +315,7 @@ def schedule(site, action, d):
         return swap(d)
     if action in ("delete-lesson", "restore-lesson"):
         return change_deletion(site, d, restore=action == "restore-lesson")
-    if action not in ("plan", "lesson"):
+    if action not in ("plan", "lesson", "program", "copy-program"):
         raise Invalid("Действие не найдено", 404)
     require(
         d.get("source_timezone") == site.timezone,
@@ -320,6 +323,12 @@ def schedule(site, action, d):
         409,
     )
     student = get_object_or_404(Student, pk=number(d["student"]), archived=False)
+    if action in ("program", "copy-program"):
+        from .program import copy_program, edit_outline
+
+        if action == "program":
+            return edit_outline(student, d)
+        return copy_program(site, student, d)
     if action == "plan":
         return plan_month(site, student, d)
     if "series_action" in d:

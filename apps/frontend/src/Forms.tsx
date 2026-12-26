@@ -12,6 +12,8 @@ import { api, requestId } from "./api";
 import { ChangePassword } from "./ChangePassword";
 import { Series } from "./series";
 import { LessonTrashAction } from "./LessonTrash";
+import { useConfirmChange } from "./ClassConfirm";
+import { useUnsavedChanges } from "./navigation";
 import { SloganField } from "./Slogan";
 import { lessonInstant, timeDifference } from "./timeDifference";
 import {
@@ -543,6 +545,9 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
   const [time, setTime] = useState("12:00");
   const [weekdays, select] = useState<number[]>([]);
   const [topics, setTopics] = useState<Record<string, string>>({});
+  const [goals, setGoals] = useState<Record<string, string>>({});
+  const confirm = useConfirmChange();
+  const goalKey = studentId + "/" + period;
   const topicKey = (date: string) => studentId + "/" + date;
   const goal =
     plans.find((p) => p.student === studentId && p.month === period)?.goal ||
@@ -558,8 +563,23 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
   const showDifferences = new Set(differences.filter(Boolean)).size > 1;
   const invalidDate =
     time && planned.find((_, i) => !Number.isFinite(meetings[i]));
+  const changedGoals = Object.keys(goals);
+  const changedTopics = Object.keys(topics).filter((key) => topics[key].trim());
+  const dirty = Boolean(
+    changedGoals.length || changedTopics.length || weekdays.length,
+  );
+  useUnsavedChanges(dirty);
 
   const { submit, error, busy } = useSubmit(async (form) => {
+    const savedKeys = new Set(planned.map(topicKey));
+    if (
+      (changedGoals.some((key) => key !== goalKey) ||
+        changedTopics.some((key) => !savedKeys.has(key))) &&
+      !(await confirm(
+        "Сохранить только выбранный план? Невыбранные темы и черновики других планов будут потеряны.",
+      ))
+    )
+      return;
     await save("plan", {
       student: studentId,
       month: period,
@@ -581,12 +601,16 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
         : "Цель месяца сохранена",
     );
   });
-  const cancel = () => {
-    if (!busy) open(null);
+  const cancel = async () => {
+    if (
+      !busy &&
+      (!dirty || (await confirm("Закрыть план без сохранения изменений?")))
+    )
+      open(null);
   };
   return (
     <Modal title="План на месяц" onClose={cancel}>
-      <form className="ui-form" onSubmit={submit}>
+      <form className="ui-form" onSubmit={submit} inert={busy}>
         <StudentSelect
           student={studentId}
           onChange={setStudent}
@@ -611,11 +635,19 @@ function MonthlyPlan({ student, month }: { student?: number; month?: string }) {
           <textarea
             name="goal"
             rows={2}
-            key={studentId + "-" + period}
-            defaultValue={goal}
+            value={goals[goalKey] ?? goal}
+            onChange={(event) => {
+              const next = { ...goals, [goalKey]: event.target.value };
+              if (next[goalKey] === goal) delete next[goalKey];
+              setGoals(next);
+            }}
             placeholder="Например, провести интервью на английском"
             maxLength={5000}
           />
+          <small>
+            Ученик увидит цель сразу. Подробные планы уроков можно заполнить в
+            программе после сохранения.
+          </small>
         </label>
         <fieldset className="ui-days">
           <legend>Дни новых занятий</legend>

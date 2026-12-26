@@ -13,6 +13,7 @@ import {
   Check,
   ChevronRight,
   Clock3,
+  Copy,
   EyeOff,
   LockKeyhole,
   Pencil,
@@ -52,6 +53,8 @@ import { StudentBilling } from "./billing";
 import { Mistakes } from "./mistakes";
 import { StudentField } from "./StudentField";
 import { LessonTrash, LessonTrashAction } from "./LessonTrash";
+import { CopyDialog, type ProgramSource } from "./program/CopyProgram";
+import { LessonOutline, OutlineEditor } from "./program/Outline";
 import type { Lesson, State, Task } from "./types";
 
 const active = (t: Task) =>
@@ -141,11 +144,13 @@ function Lessons({
   dayOnly = false,
   showStudent = true,
   reorder = false,
+  program,
 }: {
   items: Lesson[];
   dayOnly?: boolean;
   showStudent?: boolean;
   reorder?: boolean;
+  program?: (lesson: Lesson) => void;
 }) {
   const { state, open, save, notify, today } = useStudio();
   const [moving, setMoving] = useState(false);
@@ -189,7 +194,10 @@ function Lessons({
             (s) => s.id === lesson.student && s.archived,
           );
         return (
-          <div className="ui-list-row" key={lesson.id}>
+          <div
+            className={program ? "ui-list-row program-row" : "ui-list-row"}
+            key={lesson.id}
+          >
             <a className="ui-lesson-row" href={"#lesson/" + lesson.id}>
               <span className="ui-time">
                 {dayOnly
@@ -257,6 +265,13 @@ function Lessons({
                 </button>
                 <LessonTrashAction lesson={lesson} disabled={moving} />
               </div>
+            )}
+            {teacher && program && (
+              <LessonOutline
+                lesson={lesson}
+                archived={archived}
+                edit={program}
+              />
             )}
           </div>
         );
@@ -621,6 +636,10 @@ export function Students() {
 export function StudentPage({ id, period }: { id: number; period?: string }) {
   const { state, today, open } = useStudio();
   const student = state.students.find((s) => s.id === id);
+  // A refresh may move the last lesson out of this month. Keep both drafts
+  // mounted against the original snapshot until the teacher chooses to close.
+  const [outline, editOutline] = useState<Lesson>();
+  const [copy, startCopy] = useState<ProgramSource>();
   const [all, setAll] = useState(false);
   const [month, change] = useState(
     period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period)
@@ -722,6 +741,7 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
             {shown.length ? (
               <Lessons
                 items={shown}
+                program={all ? undefined : editOutline}
                 reorder={!all && !student.archived}
                 showStudent={false}
               />
@@ -737,6 +757,22 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
             )}
             {!student.archived && (
               <div className="ui-row ui-actions">
+                {state.me.teacher && !all && shown.length > 0 && (
+                  <button
+                    className="ui-btn ui-soft"
+                    onClick={() =>
+                      startCopy({
+                        lessons: shown,
+                        student,
+                        month,
+                        goal,
+                        showMonth: change,
+                      })
+                    }
+                  >
+                    <Copy /> Копировать программу
+                  </button>
+                )}
                 <NewSeries student={student} />
                 <AddLesson
                   student={id}
@@ -746,6 +782,15 @@ export function StudentPage({ id, period }: { id: number; period?: string }) {
               </div>
             )}
           </section>
+          {state.me.teacher && outline && (
+            <OutlineEditor
+              lesson={outline}
+              close={() => editOutline(undefined)}
+            />
+          )}
+          {state.me.teacher && copy && (
+            <CopyDialog source={copy} close={() => startCopy(undefined)} />
+          )}
           {state.me.teacher && <StudentBilling student={student} />}
           {state.me.teacher && <Mistakes student={student} />}
           <section className="ui-card">
