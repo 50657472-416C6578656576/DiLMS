@@ -1,0 +1,2385 @@
+[
+  {
+    "term": "apple",
+    "translation": "яблоко",
+    "phonetic": "/ˈæpəl/",
+    "definition": "A round fruit with red, green or yellow skin.",
+    "example": "I cut an apple into eight pieces.",
+    "collocations": [
+      "a crisp apple",
+      "a slice of apple",
+      "apple juice"
+    ]
+  },
+  {
+    "term": "book",
+    "translation": "книга",
+    "phonetic": "/bʊk/",
+    "definition": "A set of pages you read, on paper or on a screen.",
+    "example": "I left my book on the train.",
+    "collocations": [
+      "read a book",
+      "borrow a book",
+      "a book about space"
+    ]
+  },
+  {
+    "term": "hello",
+    "translation": "привет",
+    "phonetic": "/həˈləʊ/",
+    "definition": "A word you use to greet someone.",
+    "example": "Come in and say hello to Sam.",
+    "collocations": [
+      "say hello",
+      "hello again"
+    ],
+    "synonyms": [
+      "hi",
+      "hey"
+    ],
+    "antonyms": [
+      "goodbye"
+    ]
+  },
+  {
+    "term": "goodbye",
+    "translation": "до свидания",
+    "phonetic": "/ˌɡʊdˈbaɪ/",
+    "definition": "A word you say when you leave someone.",
+    "example": "We waved goodbye from the bus.",
+    "collocations": [
+      "say goodbye",
+      "wave goodbye"
+    ],
+    "synonyms": [
+      "bye"
+    ],
+    "antonyms": [
+      "hello"
+    ]
+  },
+  {
+    "term": "water",
+    "translation": "вода",
+    "phonetic": "/ˈwɔːtə/",
+    "definition": "The clear liquid that falls as rain and that we drink.",
+    "example": "Could I have some water, please?",
+    "collocations": [
+      "a glass of water",
+      "tap water",
+      "still water"
+    ]
+  },
+  {
+    "term": "coffee",
+    "translation": "кофе",
+    "phonetic": "/ˈkɒfi/",
+    "definition": "A drink made from roasted beans, often served hot.",
+    "example": "Shall we meet for coffee after class?",
+    "collocations": [
+      "a cup of coffee",
+      "black coffee",
+      "strong coffee"
+    ]
+  },
+  {
+    "term": "breakfast",
+    "translation": "завтрак",
+    "phonetic": "/ˈbrekfəst/",
+    "definition": "The first meal you eat in the morning.",
+    "example": "We had eggs for breakfast.",
+    "collocations": [
+      "have breakfast",
+      "skip breakfast",
+      "a quick breakfast"
+    ]
+  },
+  {
+    "term": "home",
+    "translation": "дом",
+    "phonetic": "/həʊm/",
+    "definition": "The place where you live and feel you belong.",
+    "example": "Our new home has a tiny garden.",
+    "collocations": [
+      "leave home",
+      "work from home",
+      "feel at home"
+    ]
+  },
+  {
+    "term": "friend",
+    "translation": "друг",
+    "phonetic": "/frend/",
+    "definition": "A person you like and enjoy spending time with.",
+    "example": "My best friend lives next door.",
+    "collocations": [
+      "a close friend",
+      "make friends",
+      "an old friend"
+    ]
+  },
+  {
+    "term": "family",
+    "translation": "семья",
+    "phonetic": "/ˈfæməli/",
+    "definition": "A group of people related to each other, such as parents and children.",
+    "example": "My family gets together every Sunday.",
+    "collocations": [
+      "a large family",
+      "a family meal",
+      "start a family"
+    ]
+  },
+  {
+    "term": "school",
+    "translation": "школа",
+    "phonetic": "/skuːl/",
+    "definition": "A place where children go to learn.",
+    "example": "I walk to school with my sister.",
+    "collocations": [
+      "start school",
+      "after school",
+      "a school trip"
+    ]
+  },
+  {
+    "term": "teacher",
+    "translation": "учитель",
+    "phonetic": "/ˈtiːtʃə/",
+    "definition": "A person whose job is to help people learn.",
+    "example": "Our teacher gave us a map of London.",
+    "collocations": [
+      "an English teacher",
+      "a primary school teacher"
+    ]
+  },
+  {
+    "term": "student",
+    "translation": "ученик, студент",
+    "phonetic": "/ˈstjuːdənt/",
+    "definition": "Someone who is studying at a school, college or university.",
+    "example": "Each student chose a different topic.",
+    "collocations": [
+      "a university student",
+      "an exchange student",
+      "a full-time student"
+    ]
+  },
+  {
+    "term": "lesson",
+    "translation": "урок",
+    "phonetic": "/ˈlesən/",
+    "definition": "A period of time when someone teaches you something.",
+    "example": "We drew a family tree in our English lesson.",
+    "collocations": [
+      "take a lesson",
+      "a music lesson",
+      "miss a lesson"
+    ],
+    "synonyms": [
+      "class"
+    ]
+  },
+  {
+    "term": "word",
+    "translation": "слово",
+    "phonetic": "/wɜːd/",
+    "definition": "A unit of language you can say or write that carries meaning.",
+    "example": "How do you spell this word?",
+    "collocations": [
+      "a new word",
+      "look up a word",
+      "in your own words"
+    ]
+  },
+  {
+    "term": "question",
+    "translation": "вопрос",
+    "phonetic": "/ˈkwestʃən/",
+    "definition": "Something you ask when you want to know more.",
+    "example": "Can I ask a question about the last exercise?",
+    "collocations": [
+      "ask a question",
+      "answer a question",
+      "a difficult question"
+    ]
+  },
+  {
+    "term": "answer",
+    "translation": "ответ",
+    "phonetic": "/ˈɑːnsə/",
+    "definition": "Something you say or write in response to a question.",
+    "example": "Write your answer in the box below.",
+    "collocations": [
+      "a short answer",
+      "the right answer",
+      "an answer to a question"
+    ],
+    "synonyms": [
+      "reply",
+      "response"
+    ]
+  },
+  {
+    "term": "time",
+    "translation": "время",
+    "phonetic": "/taɪm/",
+    "definition": "What you measure in seconds, minutes, hours or years.",
+    "example": "Do we have time for a walk?",
+    "collocations": [
+      "save time",
+      "spend time",
+      "run out of time"
+    ]
+  },
+  {
+    "term": "work",
+    "translation": "работать",
+    "phonetic": "/wɜːk/",
+    "definition": "To do a job or spend time doing a task.",
+    "example": "I work at a small hotel near the beach.",
+    "collocations": [
+      "work from home",
+      "work part-time",
+      "work on a project"
+    ]
+  },
+  {
+    "term": "job",
+    "translation": "работа, должность",
+    "phonetic": "/dʒɒb/",
+    "definition": "Work that you do regularly to earn money.",
+    "example": "My first job was in a café.",
+    "collocations": [
+      "find a job",
+      "apply for a job",
+      "a full-time job"
+    ],
+    "synonyms": [
+      "position"
+    ]
+  },
+  {
+    "term": "food",
+    "translation": "еда",
+    "phonetic": "/fuːd/",
+    "definition": "The things that people or animals eat.",
+    "example": "We bought enough food for the weekend.",
+    "collocations": [
+      "fresh food",
+      "order food",
+      "street food"
+    ]
+  },
+  {
+    "term": "weather",
+    "translation": "погода",
+    "phonetic": "/ˈweðə/",
+    "definition": "What it is like outside, for example hot, wet or windy.",
+    "example": "What is the weather like in May?",
+    "collocations": [
+      "warm weather",
+      "bad weather",
+      "the weather forecast"
+    ]
+  },
+  {
+    "term": "city",
+    "translation": "город",
+    "phonetic": "/ˈsɪti/",
+    "definition": "A large town where many people live and work.",
+    "example": "We took a bus to the city centre.",
+    "collocations": [
+      "a capital city",
+      "city life",
+      "the city centre"
+    ]
+  },
+  {
+    "term": "travel",
+    "translation": "путешествовать",
+    "phonetic": "/ˈtrævəl/",
+    "definition": "To go from one place to another, often over a long distance.",
+    "example": "We usually travel by train in summer.",
+    "collocations": [
+      "travel abroad",
+      "travel by bus",
+      "travel light"
+    ]
+  },
+  {
+    "term": "trip",
+    "translation": "поездка",
+    "phonetic": "/trɪp/",
+    "definition": "A visit to a place that ends when you return home.",
+    "example": "How was your trip to Scotland?",
+    "collocations": [
+      "a business trip",
+      "go on a trip",
+      "a day trip"
+    ]
+  },
+  {
+    "term": "ticket",
+    "translation": "билет",
+    "phonetic": "/ˈtɪkɪt/",
+    "definition": "A paper or digital pass for a journey or an event.",
+    "example": "Show your ticket at the door.",
+    "collocations": [
+      "a return ticket",
+      "book a ticket",
+      "a train ticket"
+    ]
+  },
+  {
+    "term": "read",
+    "translation": "читать",
+    "phonetic": "/riːd/",
+    "definition": "To look at written words and understand them.",
+    "example": "I like to read on the bus.",
+    "collocations": [
+      "read aloud",
+      "read a story",
+      "read the instructions"
+    ]
+  },
+  {
+    "term": "write",
+    "translation": "писать",
+    "phonetic": "/raɪt/",
+    "definition": "To put words on paper or on a screen.",
+    "example": "Please write your name at the top.",
+    "collocations": [
+      "write a letter",
+      "write an email",
+      "write by hand"
+    ]
+  },
+  {
+    "term": "speak",
+    "translation": "говорить",
+    "phonetic": "/spiːk/",
+    "definition": "To use your voice to say things.",
+    "example": "Could you speak a little more slowly?",
+    "collocations": [
+      "speak English",
+      "speak clearly",
+      "speak to a friend"
+    ],
+    "synonyms": [
+      "talk"
+    ]
+  },
+  {
+    "term": "listen",
+    "translation": "слушать",
+    "phonetic": "/ˈlɪsən/",
+    "definition": "To pay attention to a sound or to what someone says.",
+    "example": "Listen to the last part again.",
+    "collocations": [
+      "listen carefully",
+      "listen to music",
+      "listen to a podcast"
+    ]
+  },
+  {
+    "term": "learn",
+    "translation": "учиться, узнавать",
+    "phonetic": "/lɜːn/",
+    "definition": "To get new knowledge or skills through study or practice.",
+    "example": "I want to learn how to swim.",
+    "collocations": [
+      "learn a language",
+      "learn from mistakes",
+      "learn by heart"
+    ]
+  },
+  {
+    "term": "understand",
+    "translation": "понимать",
+    "phonetic": "/ˌʌndəˈstænd/",
+    "definition": "To know what something means or how it works.",
+    "example": "I understand the rule, but I need more practice.",
+    "collocations": [
+      "understand a question",
+      "fully understand",
+      "easy to understand"
+    ],
+    "synonyms": [
+      "grasp"
+    ],
+    "antonyms": [
+      "misunderstand"
+    ]
+  },
+  {
+    "term": "remember",
+    "translation": "помнить",
+    "phonetic": "/rɪˈmembə/",
+    "definition": "To keep something in your mind or bring it back to mind.",
+    "example": "Do you remember our first lesson?",
+    "collocations": [
+      "remember a name",
+      "remember to call",
+      "remember doing something"
+    ],
+    "synonyms": [
+      "recall"
+    ],
+    "antonyms": [
+      "forget"
+    ]
+  },
+  {
+    "term": "forget",
+    "translation": "забывать",
+    "phonetic": "/fəˈɡet/",
+    "definition": "To lose a memory or fail to do something you meant to do.",
+    "example": "Don't forget to bring your notebook.",
+    "collocations": [
+      "forget a name",
+      "forget to reply",
+      "never forget"
+    ],
+    "synonyms": [
+      "fail to remember"
+    ],
+    "antonyms": [
+      "remember"
+    ]
+  },
+  {
+    "term": "happy",
+    "translation": "счастливый",
+    "phonetic": "/ˈhæpi/",
+    "definition": "Feeling good because you enjoy something or like what has happened.",
+    "example": "I'm happy to see you again.",
+    "collocations": [
+      "feel happy",
+      "a happy child",
+      "happy to help"
+    ],
+    "synonyms": [
+      "glad",
+      "pleased"
+    ],
+    "antonyms": [
+      "sad",
+      "unhappy"
+    ]
+  },
+  {
+    "term": "sad",
+    "translation": "грустный",
+    "phonetic": "/sæd/",
+    "definition": "Feeling unhappy, often because something unpleasant has happened.",
+    "example": "The last scene made me feel sad.",
+    "collocations": [
+      "feel sad",
+      "a sad story",
+      "sad news"
+    ],
+    "synonyms": [
+      "unhappy"
+    ],
+    "antonyms": [
+      "happy",
+      "cheerful"
+    ]
+  },
+  {
+    "term": "good",
+    "translation": "хороший",
+    "phonetic": "/ɡʊd/",
+    "definition": "Of a quality that you like or find useful.",
+    "example": "That's a good idea for a birthday present.",
+    "collocations": [
+      "a good idea",
+      "good news",
+      "a good example"
+    ],
+    "synonyms": [
+      "fine",
+      "great"
+    ],
+    "antonyms": [
+      "bad",
+      "poor"
+    ]
+  },
+  {
+    "term": "bad",
+    "translation": "плохой",
+    "phonetic": "/bæd/",
+    "definition": "Of poor quality or unpleasant in some way.",
+    "example": "The café had a bad review last week.",
+    "collocations": [
+      "a bad habit",
+      "bad news",
+      "a bad idea"
+    ],
+    "synonyms": [
+      "poor",
+      "awful"
+    ],
+    "antonyms": [
+      "good"
+    ]
+  },
+  {
+    "term": "big",
+    "translation": "большой",
+    "phonetic": "/bɪɡ/",
+    "definition": "Large in size, amount or importance.",
+    "example": "We need a big table for six people.",
+    "collocations": [
+      "a big change",
+      "a big city",
+      "a big difference"
+    ],
+    "synonyms": [
+      "large"
+    ],
+    "antonyms": [
+      "small",
+      "little"
+    ]
+  },
+  {
+    "term": "small",
+    "translation": "маленький",
+    "phonetic": "/smɔːl/",
+    "definition": "Limited in size or amount.",
+    "example": "Our school has a small library.",
+    "collocations": [
+      "a small town",
+      "a small group",
+      "a small amount"
+    ],
+    "synonyms": [
+      "little",
+      "tiny"
+    ],
+    "antonyms": [
+      "big",
+      "large"
+    ]
+  },
+  {
+    "term": "easy",
+    "translation": "лёгкий, простой",
+    "phonetic": "/ˈiːzi/",
+    "definition": "Possible to do without much effort.",
+    "example": "This recipe is easy to follow.",
+    "collocations": [
+      "an easy question",
+      "easy to use",
+      "find it easy"
+    ],
+    "synonyms": [
+      "simple",
+      "straightforward"
+    ],
+    "antonyms": [
+      "hard",
+      "difficult"
+    ]
+  },
+  {
+    "term": "difficult",
+    "translation": "трудный",
+    "phonetic": "/ˈdɪfɪkəlt/",
+    "definition": "Needing a lot of effort or skill.",
+    "example": "Which sound is most difficult for you?",
+    "collocations": [
+      "a difficult choice",
+      "difficult to explain",
+      "find it difficult"
+    ],
+    "synonyms": [
+      "hard",
+      "challenging"
+    ],
+    "antonyms": [
+      "easy",
+      "simple"
+    ]
+  },
+  {
+    "term": "fast",
+    "translation": "быстрый",
+    "phonetic": "/fɑːst/",
+    "definition": "Moving at high speed.",
+    "example": "We caught a fast train to York.",
+    "collocations": [
+      "a fast car",
+      "a fast runner",
+      "a fast connection"
+    ],
+    "synonyms": [
+      "quick",
+      "rapid"
+    ],
+    "antonyms": [
+      "slow"
+    ]
+  },
+  {
+    "term": "quick",
+    "translation": "быстрый",
+    "phonetic": "/kwɪk/",
+    "definition": "Taking very little time.",
+    "example": "Can we have a quick chat before you go?",
+    "collocations": [
+      "a quick look",
+      "a quick reply",
+      "a quick meal"
+    ],
+    "synonyms": [
+      "fast",
+      "brief"
+    ],
+    "antonyms": [
+      "slow"
+    ]
+  },
+  {
+    "term": "slow",
+    "translation": "медленный",
+    "phonetic": "/sləʊ/",
+    "definition": "Moving at low speed or taking a long time.",
+    "example": "The bus is slow in heavy traffic.",
+    "collocations": [
+      "a slow train",
+      "slow progress",
+      "a slow start"
+    ],
+    "synonyms": [
+      "sluggish"
+    ],
+    "antonyms": [
+      "fast",
+      "quick"
+    ]
+  },
+  {
+    "term": "early",
+    "translation": "рано",
+    "phonetic": "/ˈɜːli/",
+    "definition": "Before the usual or expected time.",
+    "example": "We arrived early and found seats at the front.",
+    "collocations": [
+      "get up early",
+      "arrive early",
+      "leave early"
+    ],
+    "synonyms": [
+      "ahead of time"
+    ],
+    "antonyms": [
+      "late"
+    ]
+  },
+  {
+    "term": "late",
+    "translation": "поздно",
+    "phonetic": "/leɪt/",
+    "definition": "After the usual or expected time.",
+    "example": "I got home late last night.",
+    "collocations": [
+      "arrive late",
+      "stay up late",
+      "work late"
+    ],
+    "synonyms": [
+      "behind schedule"
+    ],
+    "antonyms": [
+      "early"
+    ]
+  },
+  {
+    "term": "beautiful",
+    "translation": "красивый",
+    "phonetic": "/ˈbjuːtɪfəl/",
+    "definition": "Very pleasant to look at or listen to.",
+    "example": "What a beautiful view of the sea!",
+    "collocations": [
+      "a beautiful place",
+      "a beautiful voice",
+      "a beautiful day"
+    ],
+    "synonyms": [
+      "lovely",
+      "gorgeous"
+    ],
+    "antonyms": [
+      "ugly"
+    ]
+  },
+  {
+    "term": "important",
+    "translation": "важный",
+    "phonetic": "/ɪmˈpɔːtənt/",
+    "definition": "Having a strong effect on something you care about.",
+    "example": "Sleep is important for your memory.",
+    "collocations": [
+      "an important decision",
+      "especially important",
+      "important to remember"
+    ],
+    "synonyms": [
+      "significant",
+      "essential"
+    ],
+    "antonyms": [
+      "unimportant",
+      "minor"
+    ]
+  },
+  {
+    "term": "busy",
+    "translation": "занятый",
+    "phonetic": "/ˈbɪzi/",
+    "definition": "Having a lot to do and little time to spare.",
+    "example": "I'm busy now, but I can call at six.",
+    "collocations": [
+      "a busy day",
+      "keep busy",
+      "too busy to talk"
+    ],
+    "synonyms": [
+      "occupied"
+    ],
+    "antonyms": [
+      "free"
+    ]
+  },
+  {
+    "term": "tired",
+    "translation": "уставший",
+    "phonetic": "/ˈtaɪəd/",
+    "definition": "Needing sleep or rest after doing a lot.",
+    "example": "I felt tired after the long walk.",
+    "collocations": [
+      "feel tired",
+      "look tired",
+      "too tired to cook"
+    ],
+    "synonyms": [
+      "sleepy",
+      "exhausted"
+    ],
+    "antonyms": [
+      "rested",
+      "refreshed"
+    ]
+  },
+  {
+    "term": "expensive",
+    "translation": "дорогой",
+    "phonetic": "/ɪkˈspensɪv/",
+    "definition": "Costing a lot of money.",
+    "example": "Fresh berries are expensive in winter.",
+    "collocations": [
+      "an expensive meal",
+      "too expensive",
+      "expensive to run"
+    ],
+    "synonyms": [
+      "costly",
+      "pricey"
+    ],
+    "antonyms": [
+      "cheap",
+      "inexpensive"
+    ]
+  },
+  {
+    "term": "cheap",
+    "translation": "дешёвый",
+    "phonetic": "/tʃiːp/",
+    "definition": "Costing little money.",
+    "example": "We found a cheap flight to Rome.",
+    "collocations": [
+      "a cheap ticket",
+      "cheap to make",
+      "relatively cheap"
+    ],
+    "synonyms": [
+      "inexpensive",
+      "low-cost"
+    ],
+    "antonyms": [
+      "expensive"
+    ]
+  },
+  {
+    "term": "interesting",
+    "translation": "интересный",
+    "phonetic": "/ˈɪntrəstɪŋ/",
+    "definition": "Making you want to know more.",
+    "example": "I heard an interesting story on the radio.",
+    "collocations": [
+      "an interesting fact",
+      "an interesting question",
+      "find something interesting"
+    ],
+    "synonyms": [
+      "engaging",
+      "fascinating"
+    ],
+    "antonyms": [
+      "boring",
+      "dull"
+    ]
+  },
+  {
+    "term": "boring",
+    "translation": "скучный",
+    "phonetic": "/ˈbɔːrɪŋ/",
+    "definition": "Making you lose interest or wish you were doing something else.",
+    "example": "The film was a bit boring at first.",
+    "collocations": [
+      "a boring job",
+      "a boring meeting",
+      "find something boring"
+    ],
+    "synonyms": [
+      "dull",
+      "tedious"
+    ],
+    "antonyms": [
+      "interesting",
+      "exciting"
+    ]
+  },
+  {
+    "term": "kind",
+    "translation": "добрый",
+    "phonetic": "/kaɪnd/",
+    "definition": "Caring about other people and trying to help them.",
+    "example": "It was kind of you to wait for me.",
+    "collocations": [
+      "a kind word",
+      "kind to animals",
+      "kind of you"
+    ],
+    "synonyms": [
+      "caring",
+      "thoughtful"
+    ],
+    "antonyms": [
+      "unkind",
+      "cruel"
+    ]
+  },
+  {
+    "term": "buy",
+    "translation": "покупать",
+    "phonetic": "/baɪ/",
+    "definition": "To pay money to get something.",
+    "example": "Where can I buy a bus pass?",
+    "collocations": [
+      "buy a ticket",
+      "buy online",
+      "buy a present"
+    ],
+    "synonyms": [
+      "purchase"
+    ],
+    "antonyms": [
+      "sell"
+    ]
+  },
+  {
+    "term": "sell",
+    "translation": "продавать",
+    "phonetic": "/sel/",
+    "definition": "To give something to someone in return for money.",
+    "example": "They sell fresh bread every morning.",
+    "collocations": [
+      "sell a house",
+      "sell online",
+      "sell at a profit"
+    ],
+    "synonyms": [
+      "put up for sale"
+    ],
+    "antonyms": [
+      "buy"
+    ]
+  },
+  {
+    "term": "help",
+    "translation": "помогать",
+    "phonetic": "/help/",
+    "definition": "To make a task or a problem easier for someone.",
+    "example": "Can you help me carry these bags?",
+    "collocations": [
+      "help a friend",
+      "help with homework",
+      "help someone do something"
+    ],
+    "synonyms": [
+      "assist"
+    ],
+    "antonyms": [
+      "hinder"
+    ]
+  },
+  {
+    "term": "run",
+    "translation": "бегать",
+    "phonetic": "/rʌn/",
+    "definition": "To move quickly on foot, with both feet off the ground between steps.",
+    "example": "I run in the park before work.",
+    "collocations": [
+      "run fast",
+      "run a race",
+      "run for the bus"
+    ],
+    "synonyms": [
+      "jog",
+      "sprint"
+    ]
+  },
+  {
+    "term": "walk",
+    "translation": "идти пешком",
+    "phonetic": "/wɔːk/",
+    "definition": "To move on foot with one foot always touching the ground.",
+    "example": "We walk to school together.",
+    "collocations": [
+      "walk home",
+      "walk the dog",
+      "walk along the river"
+    ],
+    "synonyms": [
+      "go on foot"
+    ]
+  },
+  {
+    "term": "love",
+    "translation": "любить",
+    "phonetic": "/lʌv/",
+    "definition": "To care deeply about someone or enjoy something very much.",
+    "example": "I love spending time with my cousins.",
+    "collocations": [
+      "love someone",
+      "love doing something",
+      "would love to"
+    ],
+    "synonyms": [
+      "adore"
+    ],
+    "antonyms": [
+      "hate"
+    ]
+  },
+  {
+    "term": "agree",
+    "translation": "соглашаться",
+    "phonetic": "/əˈɡriː/",
+    "definition": "To have the same opinion as someone else.",
+    "example": "I agree with you about the new timetable.",
+    "collocations": [
+      "agree with someone",
+      "agree on a date",
+      "strongly agree"
+    ],
+    "synonyms": [
+      "see eye to eye"
+    ],
+    "antonyms": [
+      "disagree"
+    ]
+  },
+  {
+    "term": "improve",
+    "translation": "улучшать, улучшаться",
+    "phonetic": "/ɪmˈpruːv/",
+    "definition": "To make something better or become better.",
+    "example": "Reading aloud can improve your pronunciation.",
+    "collocations": [
+      "improve a skill",
+      "improve gradually",
+      "improve your English"
+    ],
+    "synonyms": [
+      "get better",
+      "make progress"
+    ],
+    "antonyms": [
+      "worsen"
+    ]
+  },
+  {
+    "term": "mistake",
+    "translation": "ошибка",
+    "phonetic": "/mɪˈsteɪk/",
+    "definition": "Something you do or say that is wrong by accident.",
+    "example": "I made a mistake in the last line.",
+    "collocations": [
+      "make a mistake",
+      "correct a mistake",
+      "by mistake"
+    ],
+    "synonyms": [
+      "error",
+      "slip"
+    ]
+  },
+  {
+    "term": "practice",
+    "translation": "практика, тренировка",
+    "phonetic": "/ˈpræktɪs/",
+    "definition": "Time spent doing something repeatedly to get better at it.",
+    "example": "Ten minutes of practice a day can help.",
+    "collocations": [
+      "regular practice",
+      "speaking practice",
+      "get some practice"
+    ],
+    "synonyms": [
+      "training"
+    ]
+  },
+  {
+    "term": "pronunciation",
+    "translation": "произношение",
+    "phonetic": "/prəˌnʌnsiˈeɪʃən/",
+    "definition": "The way a word or sound is spoken.",
+    "example": "Let's check the pronunciation of your street name.",
+    "collocations": [
+      "check the pronunciation",
+      "clear pronunciation",
+      "pronunciation practice"
+    ]
+  },
+  {
+    "term": "vocabulary",
+    "translation": "словарный запас",
+    "phonetic": "/vəˈkæbjələri/",
+    "definition": "The words a person knows or uses.",
+    "example": "Reading short stories helps me build my vocabulary.",
+    "collocations": [
+      "build your vocabulary",
+      "active vocabulary",
+      "a vocabulary list"
+    ]
+  },
+  {
+    "term": "deadline",
+    "translation": "крайний срок",
+    "phonetic": "/ˈdedlaɪn/",
+    "definition": "The latest time or date by which you must finish something.",
+    "example": "The deadline for our report is Friday.",
+    "collocations": [
+      "meet a deadline",
+      "miss a deadline",
+      "extend a deadline"
+    ],
+    "synonyms": [
+      "time limit",
+      "due date"
+    ]
+  },
+  {
+    "term": "appointment",
+    "translation": "запись на приём, встреча",
+    "phonetic": "/əˈpɔɪntmənt/",
+    "definition": "An agreed time to meet someone, often a professional.",
+    "example": "I have a dentist's appointment at four.",
+    "collocations": [
+      "make an appointment",
+      "cancel an appointment",
+      "a doctor's appointment"
+    ]
+  },
+  {
+    "term": "meeting",
+    "translation": "встреча, совещание",
+    "phonetic": "/ˈmiːtɪŋ/",
+    "definition": "An event where people come together to discuss something.",
+    "example": "The team meeting starts in ten minutes.",
+    "collocations": [
+      "arrange a meeting",
+      "attend a meeting",
+      "a staff meeting"
+    ]
+  },
+  {
+    "term": "schedule",
+    "translation": "расписание",
+    "phonetic": "/ˈʃedjuːl/",
+    "definition": "A plan that shows when things will happen.",
+    "example": "My class schedule changes in September.",
+    "collocations": [
+      "a busy schedule",
+      "ahead of schedule",
+      "stick to a schedule"
+    ],
+    "synonyms": [
+      "timetable"
+    ]
+  },
+  {
+    "term": "opportunity",
+    "translation": "возможность",
+    "phonetic": "/ˌɒpəˈtjuːnəti/",
+    "definition": "A situation that gives you a chance to do something.",
+    "example": "The trip was a great opportunity to practise Spanish.",
+    "collocations": [
+      "take an opportunity",
+      "miss an opportunity",
+      "an opportunity to learn"
+    ],
+    "synonyms": [
+      "chance"
+    ]
+  },
+  {
+    "term": "challenge",
+    "translation": "сложная задача",
+    "phonetic": "/ˈtʃælɪndʒ/",
+    "definition": "Something difficult that tests your skills or determination.",
+    "example": "Finding a flat near work was a real challenge.",
+    "collocations": [
+      "face a challenge",
+      "accept a challenge",
+      "a major challenge"
+    ],
+    "synonyms": [
+      "test"
+    ]
+  },
+  {
+    "term": "experience",
+    "translation": "опыт",
+    "phonetic": "/ɪkˈspɪəriəns/",
+    "definition": "Knowledge or skill you get by doing something yourself.",
+    "example": "The summer job gave me experience with customers.",
+    "collocations": [
+      "gain experience",
+      "work experience",
+      "practical experience"
+    ],
+    "synonyms": [
+      "know-how"
+    ],
+    "antonyms": [
+      "inexperience"
+    ]
+  },
+  {
+    "term": "confident",
+    "translation": "уверенный в себе",
+    "phonetic": "/ˈkɒnfɪdənt/",
+    "definition": "Sure that you can do something well.",
+    "example": "I feel more confident speaking English now.",
+    "collocations": [
+      "feel confident",
+      "grow more confident",
+      "confident about something"
+    ],
+    "synonyms": [
+      "self-assured"
+    ],
+    "antonyms": [
+      "insecure",
+      "unsure"
+    ]
+  },
+  {
+    "term": "reliable",
+    "translation": "надёжный",
+    "phonetic": "/rɪˈlaɪəbəl/",
+    "definition": "Someone or something you can trust to work well or do what is expected.",
+    "example": "We need a reliable internet connection for the lesson.",
+    "collocations": [
+      "a reliable source",
+      "a reliable friend",
+      "highly reliable"
+    ],
+    "synonyms": [
+      "dependable",
+      "trustworthy"
+    ],
+    "antonyms": [
+      "unreliable"
+    ]
+  },
+  {
+    "term": "available",
+    "translation": "доступный, свободный",
+    "phonetic": "/əˈveɪləbəl/",
+    "definition": "Free to be used or able to meet someone.",
+    "example": "Are you available for a call on Friday?",
+    "collocations": [
+      "available online",
+      "available for a meeting",
+      "still available"
+    ],
+    "synonyms": [
+      "free",
+      "accessible"
+    ],
+    "antonyms": [
+      "unavailable"
+    ]
+  },
+  {
+    "term": "achieve",
+    "translation": "достигать",
+    "phonetic": "/əˈtʃiːv/",
+    "definition": "To succeed in doing something you have worked towards.",
+    "example": "What would you like to achieve this year?",
+    "collocations": [
+      "achieve a goal",
+      "achieve success",
+      "achieve results"
+    ],
+    "synonyms": [
+      "accomplish",
+      "attain"
+    ]
+  },
+  {
+    "term": "avoid",
+    "translation": "избегать",
+    "phonetic": "/əˈvɔɪd/",
+    "definition": "To stay away from something or try to prevent it.",
+    "example": "We left early to avoid the traffic.",
+    "collocations": [
+      "avoid a mistake",
+      "avoid doing something",
+      "avoid a delay"
+    ],
+    "synonyms": [
+      "steer clear of"
+    ]
+  },
+  {
+    "term": "suggest",
+    "translation": "предлагать",
+    "phonetic": "/səˈdʒest/",
+    "definition": "To give someone an idea to think about.",
+    "example": "I suggest taking the earlier train.",
+    "collocations": [
+      "suggest a solution",
+      "suggest doing something",
+      "suggest an alternative"
+    ],
+    "synonyms": [
+      "propose",
+      "recommend"
+    ]
+  },
+  {
+    "term": "explain",
+    "translation": "объяснять",
+    "phonetic": "/ɪkˈspleɪn/",
+    "definition": "To make an idea clear by giving details or reasons.",
+    "example": "Can you explain the difference between these words?",
+    "collocations": [
+      "explain a rule",
+      "explain clearly",
+      "explain something to someone"
+    ],
+    "synonyms": [
+      "clarify"
+    ]
+  },
+  {
+    "term": "decide",
+    "translation": "решать, принимать решение",
+    "phonetic": "/dɪˈsaɪd/",
+    "definition": "To choose what to do after thinking about it.",
+    "example": "Let's decide where to meet before we leave.",
+    "collocations": [
+      "decide to do something",
+      "decide on a date",
+      "decide together"
+    ],
+    "synonyms": [
+      "make up your mind"
+    ]
+  },
+  {
+    "term": "consider",
+    "translation": "рассматривать, обдумывать",
+    "phonetic": "/kənˈsɪdə/",
+    "definition": "To think carefully about an idea before making a decision.",
+    "example": "Would you consider moving to a smaller town?",
+    "collocations": [
+      "consider an option",
+      "consider doing something",
+      "carefully consider"
+    ],
+    "synonyms": [
+      "think about",
+      "weigh up"
+    ]
+  },
+  {
+    "term": "environment",
+    "translation": "окружающая среда",
+    "phonetic": "/ɪnˈvaɪrənmənt/",
+    "definition": "The natural world around us, including the air, water and land.",
+    "example": "How can our school help the environment?",
+    "collocations": [
+      "protect the environment",
+      "damage the environment",
+      "the natural environment"
+    ]
+  },
+  {
+    "term": "benefit",
+    "translation": "польза, преимущество",
+    "phonetic": "/ˈbenɪfɪt/",
+    "definition": "A good result or useful feature of something.",
+    "example": "One benefit of cycling is the time I save.",
+    "collocations": [
+      "a major benefit",
+      "health benefits",
+      "the benefit of something"
+    ],
+    "synonyms": [
+      "advantage"
+    ],
+    "antonyms": [
+      "drawback",
+      "disadvantage"
+    ]
+  },
+  {
+    "term": "however",
+    "translation": "однако",
+    "phonetic": "/haʊˈevə/",
+    "definition": "Used to introduce a contrast with what you have just said.",
+    "example": "The hotel was cheap. However, it was a long way from the beach.",
+    "collocations": [
+      "However, we found…",
+      "It is, however, possible…"
+    ],
+    "synonyms": [
+      "nevertheless",
+      "even so"
+    ]
+  },
+  {
+    "term": "although",
+    "translation": "хотя",
+    "phonetic": "/ɔːlˈðəʊ/",
+    "definition": "Used to connect two ideas that contrast with each other.",
+    "example": "Although it was cold, we ate outside.",
+    "collocations": [
+      "although it seems…",
+      "although I agree…"
+    ],
+    "synonyms": [
+      "though",
+      "even though"
+    ]
+  },
+  {
+    "term": "instead",
+    "translation": "вместо этого",
+    "phonetic": "/ɪnˈsted/",
+    "definition": "In place of someone or something else.",
+    "example": "The bus was full, so we walked instead.",
+    "collocations": [
+      "instead of driving",
+      "try this instead",
+      "do something instead"
+    ],
+    "synonyms": [
+      "as an alternative"
+    ]
+  },
+  {
+    "term": "catch up",
+    "translation": "наверстать",
+    "phonetic": "/kætʃ ˈʌp/",
+    "definition": "To do work you missed so that you reach the same point as others.",
+    "example": "I stayed after class to catch up on my reading.",
+    "collocations": [
+      "catch up on homework",
+      "catch up with the class",
+      "catch up on sleep"
+    ],
+    "synonyms": [
+      "make up lost ground"
+    ],
+    "antonyms": [
+      "get behind",
+      "fall behind"
+    ]
+  },
+  {
+    "term": "take a break",
+    "translation": "сделать перерыв",
+    "phonetic": "/teɪk ə ˈbreɪk/",
+    "definition": "To stop doing something for a short time so you can rest.",
+    "example": "Let's take a break and get some fresh air.",
+    "collocations": [
+      "take a short break",
+      "take a break from work",
+      "take a five-minute break"
+    ],
+    "synonyms": [
+      "have a break",
+      "pause"
+    ],
+    "antonyms": [
+      "keep going"
+    ]
+  },
+  {
+    "term": "get up",
+    "translation": "вставать с постели",
+    "phonetic": "/ɡet ˈʌp/",
+    "definition": "To leave your bed after sleeping.",
+    "example": "What time do you get up on Sundays?",
+    "collocations": [
+      "get up early",
+      "get up late",
+      "get up at seven"
+    ],
+    "synonyms": [
+      "get out of bed"
+    ],
+    "antonyms": [
+      "go to bed"
+    ]
+  },
+  {
+    "term": "wake up",
+    "translation": "просыпаться",
+    "phonetic": "/weɪk ˈʌp/",
+    "definition": "To stop sleeping.",
+    "example": "I often wake up before my alarm rings.",
+    "collocations": [
+      "wake up early",
+      "wake up suddenly",
+      "wake up feeling tired"
+    ],
+    "synonyms": [
+      "awake"
+    ],
+    "antonyms": [
+      "fall asleep"
+    ]
+  },
+  {
+    "term": "go to bed",
+    "translation": "ложиться спать",
+    "phonetic": "/ɡəʊ tə ˈbed/",
+    "definition": "To get into bed because you want to sleep.",
+    "example": "I usually go to bed at ten.",
+    "collocations": [
+      "go to bed early",
+      "go to bed late"
+    ],
+    "synonyms": [
+      "turn in"
+    ],
+    "antonyms": [
+      "get up"
+    ]
+  },
+  {
+    "term": "have breakfast",
+    "translation": "завтракать",
+    "phonetic": "/hæv ˈbrekfəst/",
+    "definition": "To eat the first meal of the day.",
+    "example": "We have breakfast together on Saturdays.",
+    "collocations": [
+      "have breakfast at home",
+      "have a quick breakfast"
+    ],
+    "synonyms": [
+      "eat breakfast"
+    ],
+    "antonyms": [
+      "skip breakfast"
+    ]
+  },
+  {
+    "term": "go for a walk",
+    "translation": "сходить на прогулку",
+    "phonetic": "/ɡəʊ fər ə ˈwɔːk/",
+    "definition": "To spend some time walking for pleasure or exercise.",
+    "example": "Let's go for a walk by the river.",
+    "collocations": [
+      "go for a short walk",
+      "go for a walk after dinner"
+    ],
+    "synonyms": [
+      "take a walk"
+    ]
+  },
+  {
+    "term": "how are you",
+    "translation": "как дела",
+    "phonetic": "/haʊ ˈɑː juː/",
+    "definition": "A friendly question about how someone feels.",
+    "example": "Hi, how are you today?",
+    "collocations": [
+      "How are you today?",
+      "How are you feeling?"
+    ],
+    "synonyms": [
+      "How's it going?"
+    ]
+  },
+  {
+    "term": "nice to meet you",
+    "translation": "приятно познакомиться",
+    "phonetic": "/naɪs tə ˈmiːt juː/",
+    "definition": "A polite greeting when you meet someone for the first time.",
+    "example": "I'm Nina. Nice to meet you!",
+    "collocations": [
+      "It's nice to meet you.",
+      "Nice to meet you too."
+    ],
+    "synonyms": [
+      "Pleased to meet you."
+    ]
+  },
+  {
+    "term": "thank you",
+    "translation": "спасибо",
+    "phonetic": "/ˈθæŋk juː/",
+    "definition": "A polite way to show that you are grateful.",
+    "example": "Thank you for helping me move.",
+    "collocations": [
+      "thank you very much",
+      "thank you for your time"
+    ],
+    "synonyms": [
+      "thanks"
+    ]
+  },
+  {
+    "term": "you're welcome",
+    "translation": "пожалуйста, не за что",
+    "phonetic": "/jɔː ˈwelkəm/",
+    "definition": "A polite reply when someone thanks you.",
+    "example": "“Thanks for the lift.” “You're welcome!”",
+    "collocations": [
+      "You're very welcome.",
+      "You're most welcome."
+    ],
+    "synonyms": [
+      "No problem.",
+      "My pleasure."
+    ]
+  },
+  {
+    "term": "excuse me",
+    "translation": "извините, простите",
+    "phonetic": "/ɪkˈskjuːz miː/",
+    "definition": "A polite way to get someone's attention or ask to pass.",
+    "example": "Excuse me, is this seat free?",
+    "collocations": [
+      "Excuse me, could you…?",
+      "Excuse me for interrupting."
+    ]
+  },
+  {
+    "term": "look for",
+    "translation": "искать",
+    "phonetic": "/ˈlʊk fə/",
+    "definition": "To try to find someone or something.",
+    "example": "Can you help me look for my keys?",
+    "collocations": [
+      "look for a job",
+      "look for a place to live",
+      "look for an answer"
+    ],
+    "synonyms": [
+      "search for"
+    ]
+  },
+  {
+    "term": "look after",
+    "translation": "присматривать за",
+    "phonetic": "/lʊk ˈɑːftə/",
+    "definition": "To make sure a person, animal or thing is safe and well.",
+    "example": "Could you look after my cat this weekend?",
+    "collocations": [
+      "look after a child",
+      "look after yourself",
+      "look after a pet"
+    ],
+    "synonyms": [
+      "take care of"
+    ],
+    "antonyms": [
+      "neglect"
+    ]
+  },
+  {
+    "term": "take care of",
+    "translation": "заботиться о",
+    "phonetic": "/teɪk ˈkeər əv/",
+    "definition": "To give someone or something the help and attention they need.",
+    "example": "Who will take care of the plants while we're away?",
+    "collocations": [
+      "take care of yourself",
+      "take care of a pet"
+    ],
+    "synonyms": [
+      "look after"
+    ],
+    "antonyms": [
+      "neglect"
+    ]
+  },
+  {
+    "term": "look up",
+    "translation": "найти в справочнике",
+    "phonetic": "/lʊk ˈʌp/",
+    "definition": "To search for a particular fact in a book or online.",
+    "example": "I need to look up the train times.",
+    "collocations": [
+      "look up a word",
+      "look it up",
+      "look up an address"
+    ],
+    "synonyms": [
+      "check"
+    ]
+  },
+  {
+    "term": "find out",
+    "translation": "выяснить",
+    "phonetic": "/faɪnd ˈaʊt/",
+    "definition": "To learn a fact by asking, reading or checking.",
+    "example": "Let's find out when the museum opens.",
+    "collocations": [
+      "find out why",
+      "find out about something",
+      "find out the truth"
+    ],
+    "synonyms": [
+      "discover",
+      "learn"
+    ]
+  },
+  {
+    "term": "turn on",
+    "translation": "включить",
+    "phonetic": "/tɜːn ˈɒn/",
+    "definition": "To make a device start working by pressing a button or switch.",
+    "example": "Could you turn on the light?",
+    "collocations": [
+      "turn on the TV",
+      "turn it on",
+      "turn on the heating"
+    ],
+    "synonyms": [
+      "switch on"
+    ],
+    "antonyms": [
+      "turn off"
+    ]
+  },
+  {
+    "term": "turn off",
+    "translation": "выключить",
+    "phonetic": "/tɜːn ˈɒf/",
+    "definition": "To stop a device from working by pressing a button or switch.",
+    "example": "Please turn off your phone before the film.",
+    "collocations": [
+      "turn off the lights",
+      "turn it off",
+      "turn off the radio"
+    ],
+    "synonyms": [
+      "switch off"
+    ],
+    "antonyms": [
+      "turn on"
+    ]
+  },
+  {
+    "term": "pick up",
+    "translation": "забрать, заехать за кем-то",
+    "phonetic": "/pɪk ˈʌp/",
+    "definition": "To collect someone or something from a place.",
+    "example": "Can you pick up the children after school?",
+    "collocations": [
+      "pick someone up",
+      "pick up a parcel",
+      "pick up a friend"
+    ],
+    "synonyms": [
+      "collect"
+    ],
+    "antonyms": [
+      "drop off"
+    ]
+  },
+  {
+    "term": "put on",
+    "translation": "надеть",
+    "phonetic": "/pʊt ˈɒn/",
+    "definition": "To place a piece of clothing on your body.",
+    "example": "Put on your coat before you go outside.",
+    "collocations": [
+      "put on a jacket",
+      "put your shoes on"
+    ],
+    "synonyms": [
+      "dress in"
+    ],
+    "antonyms": [
+      "take off"
+    ]
+  },
+  {
+    "term": "take off",
+    "translation": "снимать одежду",
+    "phonetic": "/teɪk ˈɒf/",
+    "definition": "To remove something you are wearing.",
+    "example": "Please take off your shoes at the door.",
+    "collocations": [
+      "take off a coat",
+      "take your hat off"
+    ],
+    "synonyms": [
+      "remove"
+    ],
+    "antonyms": [
+      "put on"
+    ]
+  },
+  {
+    "term": "give up",
+    "translation": "сдаться, бросить попытки",
+    "phonetic": "/ɡɪv ˈʌp/",
+    "definition": "To stop trying to do something because it is hard.",
+    "example": "Don't give up after one mistake.",
+    "collocations": [
+      "give up trying",
+      "give up easily",
+      "never give up"
+    ],
+    "synonyms": [
+      "quit",
+      "stop trying"
+    ],
+    "antonyms": [
+      "keep trying",
+      "carry on"
+    ]
+  },
+  {
+    "term": "keep going",
+    "translation": "продолжать",
+    "phonetic": "/kiːp ˈɡəʊɪŋ/",
+    "definition": "To continue even when something is difficult.",
+    "example": "The hill was steep, but we managed to keep going.",
+    "collocations": [
+      "just keep going",
+      "keep going until the end"
+    ],
+    "synonyms": [
+      "carry on",
+      "continue"
+    ],
+    "antonyms": [
+      "give up",
+      "stop"
+    ]
+  },
+  {
+    "term": "carry on",
+    "translation": "продолжать",
+    "phonetic": "/ˌkæri ˈɒn/",
+    "definition": "To continue what you are doing, sometimes after a pause.",
+    "example": "After lunch we'll carry on with the exercise.",
+    "collocations": [
+      "carry on working",
+      "carry on with a task"
+    ],
+    "synonyms": [
+      "continue",
+      "keep going"
+    ],
+    "antonyms": [
+      "stop"
+    ]
+  },
+  {
+    "term": "come back",
+    "translation": "возвращаться",
+    "phonetic": "/kʌm ˈbæk/",
+    "definition": "To return to a place where you were before.",
+    "example": "When will you come back from your trip?",
+    "collocations": [
+      "come back home",
+      "come back soon",
+      "come back to school"
+    ],
+    "synonyms": [
+      "return"
+    ],
+    "antonyms": [
+      "go away"
+    ]
+  },
+  {
+    "term": "go out",
+    "translation": "выходить куда-нибудь",
+    "phonetic": "/ɡəʊ ˈaʊt/",
+    "definition": "To leave home to do something for fun.",
+    "example": "We often go out for dinner on Fridays.",
+    "collocations": [
+      "go out with friends",
+      "go out for a meal"
+    ],
+    "synonyms": [
+      "go somewhere"
+    ],
+    "antonyms": [
+      "stay in"
+    ]
+  },
+  {
+    "term": "get along with",
+    "translation": "ладить с",
+    "phonetic": "/ɡet əˈlɒŋ wɪð/",
+    "definition": "To have a friendly relationship with someone.",
+    "example": "Do you get along with your neighbours?",
+    "collocations": [
+      "get along with colleagues",
+      "get along well with someone"
+    ],
+    "synonyms": [
+      "get on with"
+    ],
+    "antonyms": [
+      "fall out with"
+    ]
+  },
+  {
+    "term": "get in touch",
+    "translation": "связаться",
+    "phonetic": "/ɡet ɪn ˈtʌtʃ/",
+    "definition": "To contact someone by phone, message or email.",
+    "example": "I'll get in touch when I know the dates.",
+    "collocations": [
+      "get in touch with someone",
+      "get in touch by email"
+    ],
+    "synonyms": [
+      "make contact",
+      "reach out"
+    ]
+  },
+  {
+    "term": "keep in touch",
+    "translation": "поддерживать связь",
+    "phonetic": "/kiːp ɪn ˈtʌtʃ/",
+    "definition": "To continue to contact someone even when you rarely meet.",
+    "example": "We still keep in touch after all these years.",
+    "collocations": [
+      "keep in touch with friends",
+      "keep in touch online"
+    ],
+    "synonyms": [
+      "stay in touch"
+    ],
+    "antonyms": [
+      "lose touch"
+    ]
+  },
+  {
+    "term": "look forward to",
+    "translation": "ждать с нетерпением",
+    "phonetic": "/lʊk ˈfɔːwəd tə/",
+    "definition": "To feel pleased about something that will happen in the future.",
+    "example": "I look forward to seeing you in June.",
+    "collocations": [
+      "look forward to meeting someone",
+      "look forward to the weekend"
+    ],
+    "synonyms": [
+      "be excited about"
+    ],
+    "antonyms": [
+      "dread"
+    ]
+  },
+  {
+    "term": "run out of",
+    "translation": "исчерпать запас, остаться без",
+    "phonetic": "/rʌn ˈaʊt əv/",
+    "definition": "To use all of something so that none is left.",
+    "example": "We might run out of milk before morning.",
+    "collocations": [
+      "run out of time",
+      "run out of money",
+      "run out of ideas"
+    ],
+    "synonyms": [
+      "use up"
+    ]
+  },
+  {
+    "term": "put off",
+    "translation": "отложить",
+    "phonetic": "/pʊt ˈɒf/",
+    "definition": "To move a planned activity to a later time.",
+    "example": "We had to put off the trip until May.",
+    "collocations": [
+      "put off a meeting",
+      "put off doing something",
+      "put it off"
+    ],
+    "synonyms": [
+      "postpone",
+      "delay"
+    ],
+    "antonyms": [
+      "bring forward"
+    ]
+  },
+  {
+    "term": "figure out",
+    "translation": "разобраться, понять",
+    "phonetic": "/ˈfɪɡər aʊt/",
+    "definition": "To find the answer to something by thinking about it.",
+    "example": "I can't figure out how to open this box.",
+    "collocations": [
+      "figure out a solution",
+      "figure it out",
+      "figure out why"
+    ],
+    "synonyms": [
+      "work out",
+      "solve"
+    ]
+  },
+  {
+    "term": "work out",
+    "translation": "разобраться, решить",
+    "phonetic": "/wɜːk ˈaʊt/",
+    "definition": "To find an answer by thinking or doing a calculation.",
+    "example": "Can you work out how much we owe?",
+    "collocations": [
+      "work out the cost",
+      "work out a solution",
+      "work it out"
+    ],
+    "synonyms": [
+      "figure out",
+      "calculate"
+    ]
+  },
+  {
+    "term": "come up with",
+    "translation": "придумать",
+    "phonetic": "/kʌm ˈʌp wɪð/",
+    "definition": "To think of an idea, plan or answer.",
+    "example": "Can you come up with a title for this story?",
+    "collocations": [
+      "come up with an idea",
+      "come up with a plan",
+      "come up with a solution"
+    ],
+    "synonyms": [
+      "think of",
+      "devise"
+    ]
+  },
+  {
+    "term": "deal with",
+    "translation": "справляться с",
+    "phonetic": "/ˈdiːl wɪð/",
+    "definition": "To take action to solve a problem or manage a situation.",
+    "example": "How do you deal with stress before a test?",
+    "collocations": [
+      "deal with a problem",
+      "deal with a complaint",
+      "deal with stress"
+    ],
+    "synonyms": [
+      "handle",
+      "manage"
+    ],
+    "antonyms": [
+      "ignore"
+    ]
+  },
+  {
+    "term": "depend on",
+    "translation": "зависеть от",
+    "phonetic": "/dɪˈpend ɒn/",
+    "definition": "To be decided or affected by something else.",
+    "example": "Our plans depend on the weather.",
+    "collocations": [
+      "depend on the situation",
+      "depend on the cost",
+      "depend on how much time you have"
+    ],
+    "synonyms": [
+      "be determined by"
+    ]
+  },
+  {
+    "term": "be interested in",
+    "translation": "интересоваться",
+    "phonetic": "/bi ˈɪntrəstɪd ɪn/",
+    "definition": "To want to learn or hear more about something.",
+    "example": "Would you be interested in joining our book club?",
+    "collocations": [
+      "be interested in art",
+      "be interested in learning more"
+    ],
+    "synonyms": [
+      "be curious about"
+    ],
+    "antonyms": [
+      "be indifferent to"
+    ]
+  },
+  {
+    "term": "be good at",
+    "translation": "хорошо уметь что-то делать",
+    "phonetic": "/bi ˈɡʊd ət/",
+    "definition": "To have the skill to do something well.",
+    "example": "You need to be good at listening in this job.",
+    "collocations": [
+      "be good at maths",
+      "be good at cooking"
+    ],
+    "synonyms": [
+      "be skilled at"
+    ],
+    "antonyms": [
+      "be bad at"
+    ]
+  },
+  {
+    "term": "make a mistake",
+    "translation": "допустить ошибку",
+    "phonetic": "/meɪk ə mɪˈsteɪk/",
+    "definition": "To do or say something wrong without meaning to.",
+    "example": "If you make a mistake, try the sentence again.",
+    "collocations": [
+      "make a small mistake",
+      "make the same mistake",
+      "make a spelling mistake"
+    ],
+    "synonyms": [
+      "make an error"
+    ],
+    "antonyms": [
+      "get it right"
+    ]
+  },
+  {
+    "term": "make a decision",
+    "translation": "принять решение",
+    "phonetic": "/meɪk ə dɪˈsɪʒən/",
+    "definition": "To choose what to do after considering different options.",
+    "example": "We need to make a decision by Friday.",
+    "collocations": [
+      "make a final decision",
+      "make a decision about something"
+    ],
+    "synonyms": [
+      "decide",
+      "make up your mind"
+    ]
+  },
+  {
+    "term": "make progress",
+    "translation": "добиваться успехов",
+    "phonetic": "/meɪk ˈprəʊɡres/",
+    "definition": "To move closer to a goal or get better at something.",
+    "example": "Short daily lessons help me make progress.",
+    "collocations": [
+      "make steady progress",
+      "make progress in English",
+      "make real progress"
+    ],
+    "synonyms": [
+      "improve",
+      "move forward"
+    ],
+    "antonyms": [
+      "fall behind"
+    ]
+  },
+  {
+    "term": "pay attention",
+    "translation": "обращать внимание",
+    "phonetic": "/peɪ əˈtenʃən/",
+    "definition": "To listen to, watch or think about something carefully.",
+    "example": "Pay attention to the sound at the end of each word.",
+    "collocations": [
+      "pay attention to detail",
+      "pay close attention",
+      "pay attention in class"
+    ],
+    "synonyms": [
+      "focus",
+      "concentrate"
+    ],
+    "antonyms": [
+      "ignore"
+    ]
+  },
+  {
+    "term": "take part in",
+    "translation": "участвовать в",
+    "phonetic": "/teɪk ˈpɑːt ɪn/",
+    "definition": "To join other people in an activity.",
+    "example": "Would you like to take part in the school play?",
+    "collocations": [
+      "take part in a discussion",
+      "take part in a competition"
+    ],
+    "synonyms": [
+      "participate in",
+      "join in"
+    ],
+    "antonyms": [
+      "sit out"
+    ]
+  },
+  {
+    "term": "take place",
+    "translation": "происходить, состояться",
+    "phonetic": "/teɪk ˈpleɪs/",
+    "definition": "To happen at a particular time or in a particular place.",
+    "example": "The concert will take place in the school hall.",
+    "collocations": [
+      "take place outdoors",
+      "take place every year"
+    ],
+    "synonyms": [
+      "happen",
+      "occur"
+    ]
+  },
+  {
+    "term": "take into account",
+    "translation": "учитывать",
+    "phonetic": "/teɪk ɪntə əˈkaʊnt/",
+    "definition": "To include an important fact when you make a decision.",
+    "example": "We need to take into account the cost of travel.",
+    "collocations": [
+      "take costs into account",
+      "take someone's needs into account"
+    ],
+    "synonyms": [
+      "consider",
+      "allow for"
+    ],
+    "antonyms": [
+      "ignore",
+      "overlook"
+    ]
+  },
+  {
+    "term": "on time",
+    "translation": "вовремя, по расписанию",
+    "phonetic": "/ɒn ˈtaɪm/",
+    "definition": "At the planned time, without being late.",
+    "example": "The train arrived on time despite the snow.",
+    "collocations": [
+      "arrive on time",
+      "finish on time",
+      "be on time"
+    ],
+    "synonyms": [
+      "punctually"
+    ],
+    "antonyms": [
+      "late"
+    ]
+  },
+  {
+    "term": "in advance",
+    "translation": "заранее",
+    "phonetic": "/ɪn ədˈvɑːns/",
+    "definition": "Before something happens or before you need it.",
+    "example": "Buy your tickets in advance to save money.",
+    "collocations": [
+      "book in advance",
+      "pay in advance",
+      "well in advance"
+    ],
+    "synonyms": [
+      "beforehand",
+      "ahead of time"
+    ],
+    "antonyms": [
+      "at the last minute"
+    ]
+  },
+  {
+    "term": "as soon as possible",
+    "translation": "как можно скорее",
+    "phonetic": "/əz suːn əz ˈpɒsəbəl/",
+    "definition": "At the earliest time that you can manage.",
+    "example": "Please send me the address as soon as possible.",
+    "collocations": [
+      "reply as soon as possible",
+      "leave as soon as possible"
+    ],
+    "synonyms": [
+      "as soon as you can",
+      "ASAP"
+    ]
+  },
+  {
+    "term": "by the way",
+    "translation": "кстати",
+    "phonetic": "/baɪ ðə ˈweɪ/",
+    "definition": "Used when you want to add something or change the subject.",
+    "example": "By the way, did you find your keys?",
+    "collocations": [
+      "By the way, have you…?",
+      "Oh, by the way…"
+    ],
+    "synonyms": [
+      "incidentally"
+    ]
+  },
+  {
+    "term": "in my opinion",
+    "translation": "по моему мнению",
+    "phonetic": "/ɪn maɪ əˈpɪnjən/",
+    "definition": "Used to introduce what you personally think.",
+    "example": "In my opinion, the second ending is better.",
+    "collocations": [
+      "In my opinion, we should…",
+      "In my opinion, the best…"
+    ],
+    "synonyms": [
+      "in my view",
+      "as I see it"
+    ]
+  },
+  {
+    "term": "on the other hand",
+    "translation": "с другой стороны",
+    "phonetic": "/ɒn ði ˈʌðə hænd/",
+    "definition": "Used to introduce a different side of an issue.",
+    "example": "The flat is small. On the other hand, it's close to work.",
+    "collocations": [
+      "on the one hand … on the other hand",
+      "but on the other hand"
+    ],
+    "synonyms": [
+      "then again"
+    ]
+  },
+  {
+    "term": "at the moment",
+    "translation": "в данный момент",
+    "phonetic": "/ət ðə ˈməʊmənt/",
+    "definition": "At the present time.",
+    "example": "I'm working from home at the moment.",
+    "collocations": [
+      "busy at the moment",
+      "unavailable at the moment"
+    ],
+    "synonyms": [
+      "right now",
+      "currently"
+    ]
+  },
+  {
+    "term": "once in a while",
+    "translation": "время от времени",
+    "phonetic": "/wʌns ɪn ə ˈwaɪl/",
+    "definition": "Sometimes, with long gaps between occasions.",
+    "example": "Once in a while we have a picnic by the lake.",
+    "collocations": [
+      "every once in a while",
+      "only once in a while"
+    ],
+    "synonyms": [
+      "occasionally",
+      "now and then"
+    ],
+    "antonyms": [
+      "all the time"
+    ]
+  },
+  {
+    "term": "can",
+    "translation": "мочь, уметь",
+    "phonetic": "/kæn/",
+    "definition": "To have the ability or opportunity to do something.",
+    "example": "I can swim across the pool.",
+    "collocations": [
+      "can swim",
+      "can help"
+    ]
+  },
+  {
+    "term": "can",
+    "translation": "банка",
+    "phonetic": "/kæn/",
+    "definition": "A closed metal container for food or drink.",
+    "example": "She opened a can of beans.",
+    "collocations": [
+      "a can of soup",
+      "a drinks can"
+    ]
+  },
+  {
+    "term": "can",
+    "translation": "консервировать",
+    "phonetic": "/kæn/",
+    "definition": "To preserve food by sealing it in a container.",
+    "example": "We can tomatoes at the end of summer.",
+    "collocations": [
+      "can tomatoes",
+      "can fruit"
+    ]
+  },
+  {
+    "term": "get",
+    "translation": "получать, получить",
+    "phonetic": "/ɡet/",
+    "definition": "To receive something that someone gives or sends you.",
+    "example": "Did you get my message?",
+    "collocations": [
+      "get a letter",
+      "get a present"
+    ]
+  },
+  {
+    "term": "get",
+    "translation": "добираться",
+    "phonetic": "/ɡet/",
+    "definition": "To arrive at a place.",
+    "example": "How do I get to the station?",
+    "collocations": [
+      "get home",
+      "get to work"
+    ]
+  },
+  {
+    "term": "get",
+    "translation": "становиться",
+    "phonetic": "/ɡet/",
+    "definition": "To start to be in a different state.",
+    "example": "You might get cold without a coat.",
+    "collocations": [
+      "get better",
+      "get ready"
+    ]
+  }
+]

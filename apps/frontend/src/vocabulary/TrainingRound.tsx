@@ -4,6 +4,8 @@ import { ApiError, requestId } from "../api";
 import { Panda, type PandaHandle } from "../Panda";
 import { dateLabel, errorText, Message } from "../studio";
 import { Definition, Examples } from "./EntryCard";
+import Pronounce from "./Pronounce";
+import WordGuide from "./WordGuide";
 import {
   followUps,
   grade,
@@ -56,7 +58,10 @@ function Answer({ word, example }: { word: Entry; example?: number }) {
   if (example) examples.unshift(...examples.splice(example, 1));
   return (
     <div className="train-answer" aria-live="polite">
-      <strong lang="en">{word.term}</strong>
+      <div className="voc-spoken">
+        <strong lang="en">{word.term}</strong>
+        <Pronounce term={word.term} />
+      </div>
       {word.translation && <p>{word.translation}</p>}
       {!!word.aliases?.length && (
         <p className="ui-sub">
@@ -65,6 +70,7 @@ function Answer({ word, example }: { word: Entry; example?: number }) {
       )}
       {word.definition && <Definition value={word.definition} />}
       {!!examples.length && <Examples key={word.id} values={examples} />}
+      <WordGuide term={word.term} />
     </div>
   );
 }

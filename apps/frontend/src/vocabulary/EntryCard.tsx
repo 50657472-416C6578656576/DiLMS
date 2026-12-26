@@ -4,6 +4,8 @@ import { api, ApiError } from "../api";
 import { SaveForLater } from "../bookmarks";
 import { errorText, Message, useSubmit } from "../studio";
 import type { Lesson } from "../types";
+import Pronounce from "./Pronounce";
+import WordGuide from "./WordGuide";
 import {
   AliasField,
   DefinitionField,
@@ -411,7 +413,10 @@ export default function EntryCard(props: Props) {
       {!props.missing && (
         <div className="voc-info">
           <div className="voc-head">
-            <h3 lang="en">{entry.term}</h3>
+            <div className="voc-spoken">
+              <h3 lang="en">{entry.term}</h3>
+              {editor?.action !== "edit" && <Pronounce term={entry.term} />}
+            </div>
             {!editor && !props.archived && (teacher || mine) && (
               <div className="ui-editors">
                 <button
@@ -482,6 +487,7 @@ export default function EntryCard(props: Props) {
                   : "От преподавателя"}
             </span>
           </div>
+          {editor?.action !== "edit" && <WordGuide term={entry.term} />}
         </div>
       )}
       {editor ? (

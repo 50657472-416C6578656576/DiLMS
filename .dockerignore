@@ -5,6 +5,8 @@
 !apps/
 !apps/backend/
 !apps/backend/**/*.py
+!apps/backend/studio/wikdict.zip
+!apps/backend/studio/lexicon_seed.json
 !apps/frontend/
 !apps/frontend/package.json
 !apps/frontend/package-lock.json

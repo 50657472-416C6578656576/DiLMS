@@ -151,7 +151,7 @@
   font-size: 14px;
 }
 .train-question h3,
-.train-answer > strong,
+.train-answer .voc-spoken > strong,
 .train-summary h3 {
   font-size: clamp(20px, 4.8vw, 25px);
   letter-spacing: -0.025em;
@@ -220,7 +220,7 @@
   gap: 6px;
   line-height: 1.48;
 }
-.train-answer > strong {
+.train-answer .voc-spoken > strong {
   color: var(--pine);
 }
 .train-answer :is(.voc-quotes, .voc-definition) {

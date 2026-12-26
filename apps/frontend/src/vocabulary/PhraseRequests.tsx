@@ -9,6 +9,7 @@ import { ApiError, requestId } from "../api";
 import { Message, useSubmit } from "../studio";
 import type { Lesson } from "../types";
 import type { PhraseRequest, useVocabulary } from "./useVocabulary";
+import Pronounce from "./Pronounce";
 import "./phrase-requests.css";
 
 type LessonVersion = Pick<Lesson, "id" | "title" | "revision">;
@@ -125,6 +126,7 @@ function Question({
                 }}
               />
             )}
+            {teacher && answer && <Pronounce term={answer.term} />}
             {!archived && (
               <button
                 type="submit"

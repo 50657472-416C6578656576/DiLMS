@@ -12,6 +12,7 @@ import {
   type Entry,
 } from "./useVocabulary";
 import EntryCard from "./EntryCard";
+import { LexiconProvider } from "./WordGuide";
 import ArchivedWords from "./ArchivedWords";
 import PhraseRequests from "./PhraseRequests";
 import ReviewCards from "./ReviewCards";
@@ -47,10 +48,11 @@ type Props = {
 
 export default function Vocabulary(props: Props) {
   return (
-    <Dictionary
+    <LexiconProvider
       key={`${props.studentId}/${props.lessonId}/${props.teacher}/${props.focusId}/${props.quick}`}
-      {...props}
-    />
+    >
+      <Dictionary {...props} />
+    </LexiconProvider>
   );
 }
 

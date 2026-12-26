@@ -1,0 +1,117 @@
+.voc-term {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+}
+.voc-term label,
+.voc-term .voc-speech {
+  grid-area: 1 / 1;
+}
+.voc-term .voc-speech {
+  justify-self: end;
+  margin: 0 2px 1px 0;
+  min-height: 43px;
+  min-width: 42px;
+}
+.ui-form .voc-term input[name="term"] {
+  padding-right: 44px;
+}
+.voc-spoken {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.voc-spoken .voc-speech {
+  margin-block: -5px;
+}
+.voc-speech.ui-icon {
+  color: var(--pine);
+}
+.voc-speech-note {
+  flex-basis: 100%;
+  margin-top: 5px;
+  line-height: 1.4;
+}
+.voc-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.voc-fields + .voc-guide {
+  margin-top: 10px;
+}
+.voc-guide .ui-link {
+  min-height: 36px;
+}
+.voc-guide-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+}
+.voc-guide-action:has(.voc-guide-info) .ui-link {
+  max-width: calc(100% - 44px);
+  text-align: left;
+}
+.voc-guide-info {
+  display: contents;
+}
+.voc-guide-info .ui-icon[aria-expanded="true"] {
+  color: var(--pine);
+  background: var(--tint);
+}
+.voc-guide-info .ui-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.voc-guide-info small {
+  flex-basis: 100%;
+  margin: 3px 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.voc-guide-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.voc-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 0 12px;
+  flex-wrap: wrap;
+}
+.voc-meaning {
+  width: 100%;
+  border-left: 3px solid #a9d8bd;
+  padding-left: 12px;
+  margin-block: 4px;
+  display: grid;
+  gap: 5px;
+}
+.voc-meaning p {
+  margin: 0;
+}
+.voc-model span {
+  font-style: italic;
+}
+.voc-guide a {
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.voc-external {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 3px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  width: 100%;
+}

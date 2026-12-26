@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
+import { stopPronunciation } from "./pronunciation";
 import { ArrowRight, BookOpenCheck, Layers, Play } from "lucide-react";
 import { Modal, useStudio } from "../studio";
 import type { Entry, useVocabulary } from "./useVocabulary";
@@ -78,6 +79,9 @@ export default function ReviewCards({
     limit: quick ? 5 : 10,
   });
   const scheduled = !teacher && dialog === "scheduled";
+  useLayoutEffect(() => {
+    if (dialog) stopPronunciation();
+  }, [dialog]);
   const source = scheduled ? queue : available;
   const [questions, start] = useState<Question[] | undefined>(() =>
     dialog ? buildDeck(index, source, settings, scheduled) : undefined,

@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import { Plus, X } from "lucide-react";
 import type { Draft } from "./useVocabulary";
+import Pronounce from "./Pronounce";
+import WordGuide from "./WordGuide";
 import "./word-details.css";
 
 type Props = {
@@ -12,44 +14,60 @@ type Props = {
 
 export function WordFields({ draft, update, focus, readOnly }: Props) {
   return (
-    <div className="voc-fields">
-      <label>
-        Слово или фраза
-        <input
-          required
-          autoFocus={focus}
-          name="term"
-          readOnly={readOnly}
-          lang="en"
-          maxLength={160}
-          placeholder="catch up"
-          value={draft.term}
-          onChange={(e) => update({ ...draft, term: e.target.value })}
+    <>
+      <div className="voc-fields">
+        <div className="voc-term">
+          <label>
+            Слово или фраза
+            <input
+              required
+              autoFocus={focus}
+              name="term"
+              readOnly={readOnly}
+              lang="en"
+              maxLength={160}
+              placeholder="catch up"
+              value={draft.term}
+              onChange={(e) => update({ ...draft, term: e.target.value })}
+            />
+          </label>
+          <Pronounce term={draft.term} />
+        </div>
+        <label>
+          Перевод
+          <input
+            name="translation"
+            readOnly={readOnly}
+            maxLength={500}
+            placeholder="наверстать"
+            value={draft.translation}
+            onChange={(e) => update({ ...draft, translation: e.target.value })}
+          />
+        </label>
+        <label>
+          Тема
+          <input
+            name="topic"
+            readOnly={readOnly}
+            maxLength={80}
+            placeholder="Работа"
+            value={draft.topic}
+            onChange={(e) => update({ ...draft, topic: e.target.value })}
+          />
+        </label>
+      </div>
+      {!readOnly && (
+        <WordGuide
+          term={draft.term}
+          editing
+          onTranslation={
+            draft.translation.trim()
+              ? undefined
+              : (translation) => update({ ...draft, translation })
+          }
         />
-      </label>
-      <label>
-        Перевод
-        <input
-          name="translation"
-          readOnly={readOnly}
-          maxLength={500}
-          placeholder="наверстать"
-          value={draft.translation}
-          onChange={(e) => update({ ...draft, translation: e.target.value })}
-        />
-      </label>
-      <label>
-        Тема
-        <input
-          name="topic"
-          readOnly={readOnly}
-          maxLength={80}
-          placeholder="Работа"
-          value={draft.topic}
-          onChange={(e) => update({ ...draft, topic: e.target.value })}
-        />
-      </label>
-    </div>
+      )}
+    </>
   );
 }
 
