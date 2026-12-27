@@ -35,7 +35,7 @@ def main() -> None:
             finally:
                 conn.close()
 
-    root = Path("src/v2/frontend/dist")
+    root = Path("src/frontend/dist")
     html = get("/")
     assert html == (root / "index.html").read_bytes()
     assets = re.findall(r"/assets/[A-Za-z0-9._-]+", html.decode())

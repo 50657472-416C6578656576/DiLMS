@@ -25,3 +25,11 @@ work/
 # Machine-specific MCP paths and local configuration
 .codex/config.toml
 .tunnels.lock
+
+.mypy_cache/
+.import_linter_cache/
+*.tsbuildinfo
+.build/
+.runtime/
+
+!backend/modules/media/

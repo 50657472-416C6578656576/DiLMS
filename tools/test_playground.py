@@ -16,23 +16,26 @@ from PIL import Image
 
 
 def demo(root: Path) -> None:
-    source = playground.ROOT.parent
-    (root / "infra").mkdir()
+    source = playground.ROOT
+    (root / "legacy/infra").mkdir(parents=True)
     for name in ("dev.py", "seed_demo.py"):
-        shutil.copyfile(source / "infra" / name, root / "infra" / name)
-    shutil.copytree(source / "apps/backend/config", root / "apps/backend/config")
-    (root / "apps/backend/studio").symlink_to(source / "apps/backend/studio", target_is_directory=True)
+        shutil.copyfile(source / "legacy/infra" / name, root / "legacy/infra" / name)
+    shutil.copytree(source / "legacy/apps/backend/config", root / "legacy/apps/backend/config")
+    (root / "legacy/apps/backend/studio").symlink_to(
+        source / "legacy/apps/backend/studio", target_is_directory=True
+    )
     subprocess.run(
         [sys.executable, "-B", "-c", "from dev import prepare; prepare()"],
-        cwd=root / "infra",
+        cwd=root / "legacy/infra",
         env=playground.clean_env(),
         check=True,
     )
-    shutil.copytree(source / "v2/backend/config", root / "v2/backend/config")
-    shutil.copyfile(source / "v2/backend/manage.py", root / "v2/backend/manage.py")
+    shutil.copytree(source / "backend/config", root / "backend/config")
+    shutil.copyfile(source / "backend/manage.py", root / "backend/manage.py")
     for name in ("shared", "modules", "readmodels", "workflows", "transfer", "recovery"):
-        (root / "v2/backend" / name).symlink_to(source / "v2/backend" / name, target_is_directory=True)
-    (root / "v2/tools").symlink_to(source / "v2/tools", target_is_directory=True)
+        (root / "backend" / name).symlink_to(source / "backend" / name, target_is_directory=True)
+    (root / "tools").mkdir()
+    shutil.copyfile(source / "tools/export_v1.py", root / "tools/export_v1.py")
 
 
 class PlaygroundTest(unittest.TestCase):
@@ -40,8 +43,8 @@ class PlaygroundTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             demo(root)
-            source = root / ".local/playground"
-            target = root / "v2/.runtime/playground"
+            source = root / "legacy/.local/playground"
+            target = root / ".runtime/playground"
             picture = source / "media/picture.png"
             picture.parent.mkdir()
             Image.new("RGB", (4, 4), "navy").save(picture)
@@ -49,7 +52,7 @@ class PlaygroundTest(unittest.TestCase):
                 (source / name).unlink()
             ambient = {"V2_ENV": "production", "V2_REDIS_URL": "unused", "V2_POSTGRES_HOST": "unused"}
             with (
-                patch.object(playground, "ROOT", root / "v2"),
+                patch.object(playground, "ROOT", root),
                 patch.dict(os.environ, ambient),
                 closing(sqlite3.connect(source / "db.sqlite3")) as live,
             ):
@@ -96,12 +99,12 @@ class PlaygroundTest(unittest.TestCase):
     def test_refuse_unmarked_database(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            source = root / ".local/playground"
+            source = root / "legacy/.local/playground"
             source.mkdir(parents=True)
             (source / "db.sqlite3").touch()
             with (
-                patch.object(playground, "ROOT", root / "v2"),
+                patch.object(playground, "ROOT", root),
                 self.assertRaisesRegex(SystemExit, "marker"),
             ):
                 playground.prepare()
-            self.assertFalse((root / "v2/.runtime").exists())
+            self.assertFalse((root / ".runtime").exists())

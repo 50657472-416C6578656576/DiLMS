@@ -11,18 +11,18 @@
 
 ## До остановки V1
 
-Проверить [правила переноса](../../docs/architecture/migration.md). Для новой поставки собрать клиент из того же чистого коммита, которым отмечены сервер и импортёр. В корне проекта выполнить следующие команды.
+Проверить [правила переноса](../docs/architecture/migration.md). Для новой поставки собрать клиент из того же чистого коммита, которым отмечены сервер и импортёр. В корне проекта выполнить следующие команды.
 
 ```sh
 set -eu
-npm --prefix v2/frontend ci
-npm --prefix v2/frontend run build
+npm --prefix frontend ci
+npm --prefix frontend run build
 dest=$(mktemp -d)
-mkdir -p "$dest/src/v2/frontend"
-git archive HEAD v2/backend v2/pyproject.toml v2/uv.lock v2/mcp v2/deploy \
-  v2/tools/export_v1.py apps/backend/studio infra/nginx | tar -xf - -C "$dest/src"
+mkdir -p "$dest/src/frontend"
+git archive HEAD .dockerignore backend pyproject.toml uv.lock mcp deploy \
+  tools/export_v1.py legacy/apps/backend/studio | tar -xf - -C "$dest/src"
 git rev-parse HEAD > "$dest/src/REVISION"
-cp -R v2/frontend/dist "$dest/src/v2/frontend/"
+cp -R frontend/dist "$dest/src/frontend/"
 (cd "$dest" && COPYFILE_DISABLE=1 tar -czf release.tgz src && shasum -a 256 release.tgz)
 ```
 
@@ -31,11 +31,11 @@ cp -R v2/frontend/dist "$dest/src/v2/frontend/"
 ```sh
 set -eu
 umask 077
-cp src/v2/deploy/{*.py,*.sh,dilms-*.conf,compose.yaml} .
+cp src/deploy/{*.py,*.sh,dilms-*.conf,compose.yaml} .
 cp /opt/dilms/REVISION V1_REVISION
 tag=$(cut -c1-7 src/REVISION)
 for service in backend web mcp tunnels; do
-  docker build -f "src/v2/deploy/$service.Dockerfile" -t "dilms-v2-$service:$tag" src
+  docker build -f "src/deploy/$service.Dockerfile" -t "dilms-v2-$service:$tag" src
 done
 python3 prepare.py
 cp .env.preview .env

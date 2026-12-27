@@ -40,11 +40,13 @@ def manage(env: dict[str, str], *args: str) -> None:
 
 
 def export_demo(work: Path) -> tuple[Path, str]:
-    source = ROOT.parent / ".local" / "playground"
+    source = ROOT / "legacy" / ".local" / "playground"
     database = source / "db.sqlite3"
     media = source / "media"
     if not database.is_file() or database.resolve() != database or media.resolve() != media:
-        raise SystemExit("Expected the local V1 demo at .local/playground/db.sqlite3 (no symlinks).")
+        raise SystemExit(
+            "Expected the local V1 demo at legacy/.local/playground/db.sqlite3 (no symlinks)."
+        )
     snapshot = work / "snapshot.sqlite3"
     with (
         closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as live,

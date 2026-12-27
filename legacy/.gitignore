@@ -1,0 +1,27 @@
+.env
+.env.*
+!.env.example
+.venv/
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+*.sqlite3*
+media/
+data/
+backups/
+.coverage
+.pytest_cache/
+.ruff_cache/
+playwright-report/
+test-results/
+.DS_Store
+*.pem
+*.key
+work/
+
+.local/
+
+# Machine-specific MCP paths and local configuration
+.codex/config.toml
+.tunnels.lock

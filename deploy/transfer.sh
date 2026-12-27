@@ -53,7 +53,7 @@ service = Path("/tmp/pg_service.conf")
 service.write_text("[snapshot]\nhost=db\nuser=" + os.environ["V2_POSTGRES_USER"] +
                    "\ndbname=" + os.environ["COPY_DB"] + "\n")
 os.environ.update(PGSERVICEFILE=str(service), PGPASSWORD=os.environ["V2_POSTGRES_PASSWORD"])
-os.execv("/app/.venv/bin/python", ["python", "/source/v2/tools/export_v1.py", "--postgres-service",
+os.execv("/app/.venv/bin/python", ["python", "/source/tools/export_v1.py", "--postgres-service",
          "snapshot", "--media-root", str(media), "--output", "/snapshot/export"])
 PY
 cleanup

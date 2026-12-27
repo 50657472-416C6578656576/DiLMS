@@ -19,7 +19,7 @@ from uuid import uuid4
 import django
 from lab import studio
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 type Save = Callable[[int, str], Any]
 
 
@@ -37,7 +37,7 @@ def prepare(version: str, tmp: str, env: dict[str, str] | None) -> None:
         for key, value in env.items():
             if key.startswith("V2_POSTGRES_"):
                 os.environ[key if version == "v2" else key.removeprefix("V2_")] = value
-    sys.path.insert(0, str(ROOT / ("apps" if version == "v1" else "v2") / "backend"))
+    sys.path.insert(0, str(ROOT / ("legacy/apps/backend" if version == "v1" else "backend")))
     from django.conf import settings
 
     if env:

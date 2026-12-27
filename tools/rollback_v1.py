@@ -15,7 +15,7 @@ from django.core.management import call_command
 from django.db import connection
 from django.test import Client
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 EDIT = "Saved after return to V1"
 
 
@@ -64,7 +64,7 @@ def snapshot(directory: Path, run: UUID, resume: bool) -> None:
     else:
         folder.mkdir(mode=0o700, exist_ok=False)
         media.mkdir(mode=0o700)
-    sys.path[:0] = [str(ROOT / "apps/backend"), str(ROOT / "v2/backend")]
+    sys.path[:0] = [str(ROOT / "legacy/apps/backend"), str(ROOT / "backend")]
     settings.configure(
         SECRET_KEY=secrets.token_urlsafe(48),
         ALLOWED_HOSTS=["testserver"],

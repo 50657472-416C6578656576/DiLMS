@@ -1,7 +1,0 @@
-.mypy_cache/
-.import_linter_cache/
-*.tsbuildinfo
-.build/
-.runtime/
-
-!backend/modules/media/

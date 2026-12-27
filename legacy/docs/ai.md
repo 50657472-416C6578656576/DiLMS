@@ -18,7 +18,7 @@ DiLMS не вызывает платный API модели. Генерация 
 
 ### Локальные профили
 
-В другом терминале из корня проекта создайте ключи только для нужных вымышленных аккаунтов. Каждая команда заменяет прежний локальный ключ соответствующей роли и сбрасывает дополнительные разрешения.
+В другом терминале из каталога `legacy/` создайте ключи только для нужных вымышленных аккаунтов. Каждая команда заменяет прежний локальный ключ соответствующей роли и сбрасывает дополнительные разрешения.
 
 ```sh
 .venv/bin/python infra/connect_playground.py teacher --read-lessons
@@ -32,11 +32,11 @@ DiLMS не вызывает платный API модели. Генерация 
 ```toml
 [mcp_servers.dilms_teacher]
 command = "/absolute/path/to/node"
-args = ["/absolute/path/to/DiLMS/apps/mcp/desktop.mjs", "teacher"]
+args = ["/absolute/path/to/DiLMS/legacy/apps/mcp/desktop.mjs", "teacher"]
 
 [mcp_servers.dilms_admin]
 command = "/absolute/path/to/node"
-args = ["/absolute/path/to/DiLMS/apps/mcp/desktop.mjs", "admin"]
+args = ["/absolute/path/to/DiLMS/legacy/apps/mcp/desktop.mjs", "admin"]
 ```
 
 Перезапустите серверы в **Settings → MCP servers**. Если клиент ещё не подхватил настройки проекта, переоткройте его. Проверьте список инструментов по [инструкции Codex](https://developers.openai.com/codex/mcp/). Этот вариант использует stdio и работает только с локальной тестовой студией. Любой, у кого есть доступ к обоим профилям в этом проекте, может использовать оба тестовых аккаунта. Для реальных пользователей подключайте каждую роль отдельно.

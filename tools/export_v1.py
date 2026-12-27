@@ -20,7 +20,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
 from django.db.migrations.recorder import MigrationRecorder
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_FIELDS = {
     "User": ["id", "username", "password", "is_active", "date_joined"],
     "SupportAdmin": ["id", "user_id"],
@@ -145,8 +145,8 @@ def main() -> None:
         parser.error("Provide a local snapshot with --media-root")
     if args.synthetic and args.media_root:
         parser.error("Synthetic export has its own temporary media")
-    sys.path.insert(0, str(ROOT / "v2" / "backend"))
-    sys.path.insert(0, str(ROOT / "apps" / "backend"))
+    sys.path.insert(0, str(ROOT / "backend"))
+    sys.path.insert(0, str(ROOT / "legacy/apps/backend"))
     with tempfile.TemporaryDirectory(prefix="v1-synthetic-") as temp:
         media = Path(temp) if args.synthetic else args.media_root
         database: dict[str, Any] = {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
