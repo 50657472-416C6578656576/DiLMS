@@ -1,9 +1,17 @@
 import hashlib
 import secrets
+from collections import Counter
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.contrib.auth import SESSION_KEY, authenticate, login, update_session_auth_hash
+from django.contrib.auth import (
+    BACKEND_SESSION_KEY,
+    HASH_SESSION_KEY,
+    SESSION_KEY,
+    authenticate,
+    login,
+    update_session_auth_hash,
+)
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
@@ -18,7 +26,7 @@ from shared.events import revoked
 from shared.types import Actor
 
 from .models import Invitation, Student, Studio, SupportAdmin
-from .public import actor_for_user
+from .public import actor_for_user, resolve_actor
 
 
 def digest(secret: str) -> bytes:
@@ -72,8 +80,25 @@ def sign_in(request: HttpRequest, username: str, password: str) -> Actor:
     return start_session(request, current)
 
 
+def session_counts(users: list[User]) -> Counter[int]:
+    # Django stores the account id in the signed data. Scan once for the whole page.
+    accounts = {str(u.pk): u for u in users if u.is_active}
+    counts: Counter[int] = Counter()
+    if not accounts:
+        return counts
+    for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        data = row.get_decoded()
+        user = accounts.get(data.get(SESSION_KEY, ""))
+        if (
+            user is not None
+            and data.get(BACKEND_SESSION_KEY) in settings.AUTHENTICATION_BACKENDS
+            and constant_time_compare(data.get(HASH_SESSION_KEY, ""), user.get_session_auth_hash())
+        ):
+            counts[user.pk] += 1
+    return counts
+
+
 def revoke_sessions(user_id: int, keep: str | None = None) -> None:
-    # Django stores the account identifier inside each signed server session.
     keys = [
         row.pk
         for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator()
@@ -233,7 +258,12 @@ def redeem(request: HttpRequest, username: str, password: str, token: str) -> Ac
 
 def technical_role(user: User) -> str:
     try:
-        return actor_for_user(user).role
+        return resolve_actor(
+            user,
+            support=hasattr(user, "supportadmin"),
+            teacher=hasattr(user, "studio"),
+            student=getattr(user, "student", None),
+        ).role
     except Problem:
         return "disabled"
 

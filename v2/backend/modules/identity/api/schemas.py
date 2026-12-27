@@ -103,12 +103,15 @@ class Account(Schema):
     role: str
     active: bool
     last_login: datetime | None
+    session_count: int
 
 
 class Accounts(Schema):
     items: list[Account]
     next_cursor: str | None
     lesson_count: int
+    student_count: int
+    events_backend: Literal["memory", "redis"]
 
 
 class Expected(Input):

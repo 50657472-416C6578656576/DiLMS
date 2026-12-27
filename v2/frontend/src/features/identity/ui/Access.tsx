@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, Copy, ShieldCheck } from 'lucide-react';
-import { api, read, collectPage } from '../../../shared/api/client';
-import { useRead, useAccount, type Session } from '../../../shared/api/queries';
-import { Field, Zone, Form, value, Remote, ru } from '../../../shared/ui';
+import { api, read } from '../../../shared/api/client';
+import { type Session } from '../../../shared/api/queries';
+import { Field, Zone, Form, value } from '../../../shared/ui';
 import { dateLabel } from '../../../shared/lib/time';
 
 export function Access({ session, changed }: { session: Session; changed: () => void }) {
@@ -155,28 +155,56 @@ async function invite(student_id?: number) {
     : read(api.POST('/api/v2/admin/teacher-invitations'));
 }
 export function Invite({ id }: { id?: number }) {
+  const code = useRef<HTMLInputElement>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [token, setToken] = useState<Awaited<ReturnType<typeof invite>>>();
+  const [issued, setIssued] = useState(false);
   return (
     <div className="stack">
       <Form
-        label={token ? 'Перевыпустить код' : id ? 'Пригласить ученика' : 'Пригласить преподавателя'}
+        {...(issued ? { confirm: 'Новый код отменит предыдущий. Перевыпустить приглашение?' } : {})}
+        label={issued ? 'Перевыпустить код' : id ? 'Пригласить ученика' : 'Пригласить преподавателя'}
         refresh={false}
         run={async () => {
+          setCopyState('idle');
           setToken(undefined);
           setToken(await invite(id));
+          setIssued(true);
         }}
       />
       {token && (
         <div className="stack token">
           <b>Одноразовый код</b>
-          <output>{token.token}</output>
+          {copyState !== 'manual' && <output>{token.token}</output>}
+          {copyState === 'manual' && (
+            <label>
+              Скопируйте код вручную
+              <input
+                readOnly
+                ref={code}
+                value={token.token}
+                onFocus={(event) => event.target.select()}
+              />
+            </label>
+          )}
           <small>
             Действует до {dateLabel(token.expires_at, Intl.DateTimeFormat().resolvedOptions().timeZone)}.
             После закрытия страницы код исчезнет.
           </small>
           <div className="inline">
-            <button className="quiet" onClick={() => void navigator.clipboard.writeText(token.token)}>
-              <Copy size={16} /> Скопировать
+            <button
+              className="quiet"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(token.token);
+                  setCopyState('copied');
+                } catch {
+                  setCopyState('manual');
+                  requestAnimationFrame(() => code.current?.select());
+                }
+              }}
+            >
+              <Copy size={16} /> {copyState === 'copied' ? 'Скопировано' : 'Скопировать'}
             </button>
             <button className="link" onClick={() => setToken(undefined)}>
               Скрыть
@@ -185,55 +213,5 @@ export function Invite({ id }: { id?: number }) {
         </div>
       )}
     </div>
-  );
-}
-
-export function Admin({ session }: { session: Session }) {
-  const me = useAccount();
-  const accounts = useRead(['accounts'], (signal) =>
-    collectPage((cursor) =>
-      read(api.GET('/api/v2/admin/accounts', { signal, params: { query: cursor ? { cursor } : {} } })),
-    ),
-  );
-  return (
-    <main className="stack">
-      <div className="inline between">
-        <h1>Учётные записи</h1>
-        <a href="#connections">Подключения и предложения</a>
-        {session.setup_required && <Invite />}
-      </div>
-      <Remote query={accounts}>
-        {(data) => (
-          <section className="paper stack">
-            <p>Занятий в студии · {data.lesson_count}</p>
-            {data.items.map((row) => (
-              <div key={row.id} className="row">
-                <div>
-                  <h3>{row.username}</h3>
-                  <small>
-                    {row.role === 'student' || row.role === 'teacher' || row.role === 'support'
-                      ? ru.roles[row.role]
-                      : 'Неактивна'}{' '}
-                    · {row.active ? 'Активен' : 'Недоступен'} ·{' '}
-                    {row.last_login ? dateLabel(row.last_login, 'UTC') + ' UTC' : 'Входов пока нет'}
-                  </small>
-                </div>
-                <Form
-                  disabled={row.id === me.id}
-                  confirm="Завершить все сеансы этой учётной записи?"
-                  secondary
-                  label="Завершить сеансы"
-                  run={() =>
-                    api.POST('/api/v2/admin/accounts/{account_id}/revocations', {
-                      params: { path: { account_id: row.id } },
-                    })
-                  }
-                />
-              </div>
-            ))}
-          </section>
-        )}
-      </Remote>
-    </main>
   );
 }

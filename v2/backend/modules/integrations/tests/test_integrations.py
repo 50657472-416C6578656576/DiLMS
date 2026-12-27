@@ -239,6 +239,21 @@ class IntegrationsTests(TestCase):
         self.call(rotated["access_token"], "get_workspace", code=401)
         self.exchange(refresh | {"refresh_token": rotated["refresh_token"]}, 400)
 
+    def test_tunnel_configuration_is_distinct_from_an_empty_list(self) -> None:
+        url = ROOT + "/tunnels"
+        self.assertIsNone(self.client.get(url).json()["server_configured"])
+        self.assertEqual(self.pupil.get(url).status_code, 403)
+        self.assertIs(self.admin.get(url).json()["server_configured"], True)
+        for settings in [
+            {"TUNNEL_ENCRYPTION_KEY": ""},
+            {"TUNNEL_ENCRYPTION_KEY": "invalid"},
+            {"MCP_INTERNAL_TOKEN": ""},
+        ]:
+            with self.settings(**settings):
+                state = self.admin.get(url).json()
+                self.assertIs(state["server_configured"], False)
+                self.assertEqual(state["items"], [])
+
     def test_tunnel_version_revocation_heartbeat_and_recreation(self) -> None:
         token = self.connect(self.client, NONE)
         spec = {"name": "Test", "tunnel_id": ID, "api_key": "sk-" + "a" * 24}

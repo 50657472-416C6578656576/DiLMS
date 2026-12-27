@@ -1,0 +1,432 @@
+.admin-top .brand {
+  gap: 0.65rem;
+  font-size: 1.16rem;
+  letter-spacing: -0.025em;
+}
+.admin-top .brand img {
+  flex: none;
+}
+.admin-top .brand span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.admin-top nav,
+.admin-top form,
+.support-panda {
+  flex-shrink: 0;
+}
+.admin-top nav a {
+  min-height: 44px;
+}
+.admin-top form button {
+  border-color: transparent;
+  padding-inline: 0.55rem;
+}
+.admin-short {
+  display: none;
+}
+.support-panda,
+.support-panda:hover {
+  width: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.support-panda .panda-smile,
+.support-panda .panda-pads,
+.support-panda[data-wave='true'] .panda-eyes {
+  visibility: hidden;
+}
+.support-panda[data-wave='true'] .panda-smile,
+.support-panda[data-wave='true'] .panda-pads {
+  visibility: visible;
+}
+.support-panda[data-wave='true'] .panda-paw {
+  animation: admin-wave 0.28s ease-in-out 3;
+  transform-origin: 82px 98px;
+}
+@keyframes admin-wave {
+  50% {
+    transform: translateY(-12px) rotate(25deg);
+  }
+}
+@media (min-width: 1290px) {
+  .support-panda {
+    position: fixed;
+    right: 1.15rem;
+    bottom: 1.05rem;
+    width: 76px;
+  }
+}
+@media (max-width: 1289px) {
+  .admin-top .bar {
+    gap: 0.75rem;
+  }
+  .admin-top nav {
+    margin-inline: auto;
+  }
+}
+main.admin-panel {
+  padding-top: 2rem;
+  gap: 1.25rem;
+}
+.admin-panel .paper {
+  padding: 1.25rem 1.5rem;
+}
+.admin-panel h1 {
+  font-size: clamp(1.7rem, 3.2vw, 2.25rem);
+}
+.admin-panel h2 {
+  font-size: 1.3rem;
+}
+.admin-panel h2 svg {
+  color: var(--accent);
+}
+.admin-heading {
+  gap: 1rem;
+  margin-bottom: 0.18rem;
+}
+.admin-byline {
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--soft);
+  gap: 0.4rem;
+  margin-bottom: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.admin-actions {
+  align-self: flex-end;
+}
+.admin-actions .quiet {
+  font-size: 0.9rem;
+}
+.admin-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+.admin-metrics > div {
+  padding: 1.12rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.88rem;
+  row-gap: 0.15rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.admin-metrics dt {
+  color: var(--soft);
+  font-size: 0.875rem;
+  font-weight: 520;
+}
+.admin-metrics dd {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.3;
+  font-weight: 670;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.admin-metrics > div:nth-child(-n + 2) dd {
+  font-size: 1.09rem;
+  min-height: 1.95rem;
+  display: flex;
+  align-items: center;
+}
+.admin-symbol,
+.account-avatar {
+  background: var(--mint);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  aspect-ratio: 1;
+  border-radius: 13px;
+  grid-row: 1/3;
+}
+.admin-metrics > div:nth-child(2) .admin-symbol {
+  background: #e5f1fb;
+  color: #296287;
+}
+.admin-metrics > div:nth-child(3) .admin-symbol,
+.account-avatar[data-role='student'] {
+  background: #efebfc;
+  color: #644b9e;
+}
+.admin-metrics > div:nth-child(4) .admin-symbol,
+.account-avatar[data-role='teacher'] {
+  background: #fff0d6;
+  color: #8f570c;
+}
+.admin-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 550;
+}
+.admin-indicator[data-state='ok'] {
+  color: var(--accent);
+}
+.admin-indicator[data-state='error'] {
+  color: var(--error);
+}
+.admin-indicator[data-state='off'] {
+  color: var(--soft);
+}
+.admin-indicator::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.admin-indicator[data-state='ok']::before {
+  background: #22815d;
+}
+.admin-feedback {
+  padding: 0.8rem 1rem;
+  color: var(--accent);
+  background: var(--mint);
+  border-radius: 12px;
+}
+.admin-password .columns {
+  display: block;
+  max-width: 32rem;
+}
+.admin-accounts ul {
+  list-style: none;
+  padding: 0;
+}
+.account-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.84fr) minmax(0, 1.1fr) minmax(0, 0.56fr) 11rem;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.91rem;
+  padding: 0.86rem 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.account-columns {
+  border: 0;
+  font-weight: 570;
+  color: var(--soft);
+  font-size: 0.83rem;
+  padding: 0.1rem 0 0.62rem;
+}
+.account-grid:last-child {
+  padding-bottom: 0;
+}
+.account-grid .quiet {
+  font-size: 0.86rem;
+  padding: 0.6rem;
+}
+.account-login,
+.account-count {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.account-count {
+  font-variant-numeric: tabular-nums;
+}
+.account-count svg {
+  color: var(--soft);
+}
+.account-date span,
+.account-count span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.account-login strong {
+  font-size: 1rem;
+}
+.account-login small:last-child:not(.account-self) {
+  display: block;
+}
+.account-self {
+  font-size: 0.76rem;
+  margin-left: 0.45rem;
+  color: var(--accent);
+  background: var(--mint);
+  padding: 0.08rem 0.4rem;
+  border-radius: 6px;
+  font-weight: 620;
+}
+.account-avatar {
+  width: 39px;
+  border-radius: 50%;
+  font-weight: 680;
+  flex: none;
+}
+.admin-accounts dialog {
+  width: min(28rem, calc(100% - 2rem));
+  border: none;
+  color: var(--ink);
+  padding: 1.5rem;
+  border-radius: var(--r);
+  box-shadow: 0 12px 45px #0e332936;
+}
+.admin-accounts dialog::backdrop {
+  background: #102e286b;
+}
+.admin-accounts dialog .inline {
+  justify-content: flex-end;
+}
+.revoke-confirm {
+  background: var(--error);
+}
+.revoke-confirm:hover {
+  background: #712113;
+}
+
+@media (max-width: 1020px) {
+  .admin-top .bar {
+    flex-wrap: wrap;
+    padding-block: 0.65rem;
+    gap: 0.5rem;
+  }
+  .admin-top nav {
+    order: 3;
+    flex: 1 1 100%;
+    justify-content: center;
+    gap: 1rem;
+  }
+  .admin-top .brand {
+    flex: 1;
+  }
+  .admin-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 890px) {
+  .account-columns {
+    display: none;
+  }
+  .account-grid:not(.account-columns) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.68rem;
+  }
+  .account-date span,
+  .account-count span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    color: var(--soft);
+  }
+  .account-count {
+    justify-self: end;
+    gap: 0.35rem;
+  }
+  .account-count svg {
+    display: none;
+  }
+  .account-date span {
+    display: block;
+  }
+  .account-grid button {
+    grid-column: 1/-1;
+    justify-self: start;
+  }
+}
+@media (max-width: 680px) {
+  .admin-top .brand {
+    font-size: 1rem;
+    gap: 0.45rem;
+  }
+  .admin-top .brand img {
+    width: 31px;
+    height: 31px;
+  }
+  .admin-top .bar {
+    gap: 0.4rem;
+  }
+  .admin-top form button {
+    font-size: 0.85rem;
+    padding-inline: 0.35rem;
+  }
+  .admin-top nav a span:first-of-type {
+    display: none;
+  }
+  .admin-short {
+    display: inline;
+  }
+  .top.admin-top nav a {
+    font-size: 0.82rem;
+    flex: 1;
+  }
+  main.admin-panel {
+    padding-top: 1.25rem;
+    gap: 1rem;
+  }
+  .admin-heading {
+    gap: 0.8rem;
+    margin-bottom: 0;
+  }
+  .admin-actions {
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .admin-actions .quiet {
+    padding: 0.5rem;
+    flex: auto;
+    font-size: 0.85rem;
+  }
+  .admin-panel .paper {
+    padding: 1rem;
+  }
+  .admin-panel h2 {
+    font-size: 1.15rem;
+  }
+  .admin-metrics {
+    gap: 0.65rem;
+  }
+  .admin-metrics > div {
+    padding: 0.88rem;
+    column-gap: 0.38rem;
+    row-gap: 0.36rem;
+  }
+  .admin-metrics dt {
+    font-size: 0.82rem;
+  }
+  .admin-metrics dd {
+    grid-column: 1/-1;
+    font-size: 1.28rem;
+  }
+  .admin-metrics > div:nth-child(-n + 2) dd {
+    font-size: 0.98rem;
+    min-height: 1.66rem;
+  }
+  .admin-symbol {
+    grid-row: auto;
+    width: 28px;
+    border-radius: 8px;
+  }
+  .admin-symbol svg {
+    width: 17px;
+  }
+  .account-grid {
+    font-size: 0.855rem;
+  }
+  .account-grid .quiet {
+    width: 100%;
+  }
+  .account-avatar {
+    width: 33px;
+  }
+  .account-grid .admin-indicator {
+    max-width: 6.25rem;
+  }
+  .admin-accounts dialog button {
+    width: 100%;
+  }
+}

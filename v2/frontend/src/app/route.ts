@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { canLeave } from '../shared/lib/navigation';
 
 const monthPattern = /^\d{4}-(0[1-9]|1[012])$/;
-const sections = new Set(['today', 'settings', 'students', 'inbox', 'connections', 'quick']);
+const sections = new Set(['today', 'settings', 'students', 'inbox', 'connections', 'drafts', 'quick']);
 const home = { section: 'today', id: 0, block: 0, month: '' };
 function id(value?: string) {
   return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : 0;

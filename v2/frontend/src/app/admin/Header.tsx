@@ -1,0 +1,83 @@
+import { useEffect } from 'react';
+import { Files, LayoutDashboard, LogOut, Plug } from 'lucide-react';
+import { logout } from '../../features/identity';
+import type { Session } from '../../shared/api/queries';
+import { Form } from '../../shared/ui';
+import { SupportPanda } from './SupportPanda';
+import book from './book.svg';
+import './admin.css';
+
+const links = [
+  { to: 'today', label: 'Обзор', short: 'Обзор', Icon: LayoutDashboard },
+  { to: 'connections', label: 'Подключения MCP', short: 'MCP', Icon: Plug },
+  { to: 'drafts', label: 'Материалы из чата', short: 'Материалы', Icon: Files },
+];
+
+export function adminPage(section: string) {
+  return section === 'connections' || section === 'drafts' || section === 'settings' ? section : 'today';
+}
+
+export function AdminHeader({
+  section,
+  session,
+  changed,
+}: {
+  section: string;
+  session: Session;
+  changed: () => void;
+}) {
+  const page = adminPage(section);
+  const title =
+    page === 'settings'
+      ? 'Смена пароля'
+      : page === 'today'
+        ? 'Техническая панель'
+        : links.find((link) => link.to === page)?.label;
+  const name = session.name || 'DiLMS';
+  useEffect(() => {
+    const initial = document.title;
+    document.title = title + ' · ' + name;
+    return () => {
+      document.title = initial;
+    };
+  }, [title, name]);
+  return (
+    <header className="top admin-top">
+      <div className="bar">
+        <a className="brand" href="#today">
+          <img width="35" height="35" alt="" src={book} />
+          <span>{name}</span>
+        </a>
+        <nav aria-label="Разделы технической панели">
+          {links.map(({ to, label, short, Icon }) => (
+            <a
+              key={to}
+              href={'#' + to}
+              aria-label={label}
+              aria-current={page === to ? 'page' : undefined}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+              <span className="admin-short">{short}</span>
+            </a>
+          ))}
+        </nav>
+        {session.mascot && <SupportPanda />}
+        <Form
+          label={
+            <>
+              <LogOut size={18} />
+              Выйти
+            </>
+          }
+          secondary
+          refresh={false}
+          run={async () => {
+            await logout();
+            changed();
+          }}
+        />
+      </div>
+    </header>
+  );
+}

@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BookOpen,
   CalendarDays,
@@ -11,14 +11,17 @@ import {
   Settings,
   UsersRound,
 } from 'lucide-react';
-import { api, read } from '../shared/api/client';
+import { useHealth } from './health';
 import { Account, type Profile as User } from '../shared/api/queries';
 import { safeUrl } from '../shared/lib/navigation';
 import { Form, Waiting, Problem } from '../shared/ui';
-import { Access, Admin, Profile, StudentPage, Students, logout } from '../features/identity';
+import { Access, Profile, StudentPage, Students, logout } from '../features/identity';
 import { useRoute } from './route';
 import { useSession } from './session';
 import './theme.css';
+import { AdminHeader, adminPage } from './admin/Header';
+
+const Panel = lazy(() => import('./admin/Panel'));
 
 const Quick = lazy(() => import('../features/vocabulary').then((m) => ({ default: m.QuickWords })));
 const Study = lazy(() => import('./Study'));
@@ -48,20 +51,6 @@ class Boundary extends Component<{ children: ReactNode }, { error: boolean }> {
     );
   }
 }
-function Health() {
-  const check = useQuery({
-    queryKey: ['health'],
-    queryFn: ({ signal }) => read(api.GET('/api/v2/health', { signal })),
-    retry: false,
-    refetchInterval: 60_000,
-  });
-  if (check.isPending || check.data?.status === 'ok') return null;
-  return (
-    <div role="status" className="notice">
-      {check.data?.database ? 'Обновления могут приходить с задержкой.' : 'Студия временно недоступна.'}
-    </div>
-  );
-}
 function Panda({ role }: { role: User['role'] }) {
   const [happy, setHappy] = useState(false);
   useEffect(() => {
@@ -79,7 +68,7 @@ function Panda({ role }: { role: User['role'] }) {
       className={'panda ' + (happy ? 'happy' : '')}
       onClick={() => setHappy(true)}
     >
-      🐼<span>{happy ? '👋' : role === 'teacher' ? '📗' : role === 'support' ? '🎧' : '🎋'}</span>
+      🐼<span>{happy ? '👋' : role === 'teacher' ? '📗' : '🎋'}</span>
     </button>
   );
 }
@@ -91,19 +80,41 @@ function App() {
   const teacher = user?.role === 'teacher';
   const preview = teacher && section === 'preview' && !!id;
   const messenger = user && 'messenger_url' in user ? safeUrl(user.messenger_url) : undefined;
-  const nav = support
-    ? [{ to: 'today', label: 'Аккаунты', Icon: UsersRound }]
-    : [
-        { to: 'today', label: 'Сегодня', Icon: House },
-        ...(teacher ? [{ to: 'students', label: 'Ученики', Icon: UsersRound }] : []),
-        { to: 'calendar', label: teacher ? 'Календарь' : 'Уроки', Icon: CalendarDays },
-        { to: 'works', label: teacher ? 'Проверка' : 'Мои работы', Icon: ClipboardCheck },
-      ];
+  const health = useHealth();
+  const [passwordChanged, setPasswordChanged] = useState<number>();
+  useEffect(() => {
+    if (passwordChanged === undefined) return;
+    const timeout = setTimeout(() => setPasswordChanged(undefined), 7000);
+    return () => clearTimeout(timeout);
+  }, [passwordChanged]);
+  const nav = [
+    { to: 'today', label: 'Сегодня', Icon: House },
+    ...(teacher ? [{ to: 'students', label: 'Ученики', Icon: UsersRound }] : []),
+    { to: 'calendar', label: teacher ? 'Календарь' : 'Уроки', Icon: CalendarDays },
+    { to: 'works', label: teacher ? 'Проверка' : 'Мои работы', Icon: ClipboardCheck },
+  ];
   function screen() {
     if (!state || !user) return null;
-    if (section === 'settings') return <Profile changed={changed} refresh={verify} />;
+    if (section === 'settings')
+      return (
+        <Profile
+          changed={() => {
+            if (support) setPasswordChanged(user.id);
+            changed();
+          }}
+          refresh={verify}
+        />
+      );
     if (section === 'connections' && (teacher || support)) return <Connections />;
-    if (support) return <Admin session={state.session} />;
+    if (support)
+      return (
+        <Panel
+          drafts={section === 'drafts'}
+          session={state.session}
+          health={health}
+          passwordChanged={passwordChanged === user.id}
+        />
+      );
     if (section === 'quick' && user.role === 'student' && user.student_id)
       return <Quick student_id={user.student_id} />;
     if (section === 'words' || section === 'progress' || (section === 'billing' && teacher))
@@ -130,7 +141,17 @@ function App() {
   }
   return (
     <>
-      <Health />
+      {(!support || adminPage(section) !== 'today' || error != null) &&
+        !health.isPending &&
+        (health.isError || health.data.status !== 'ok') && (
+          <div role="status" className="notice">
+            {health.isError
+              ? 'Не удалось проверить состояние студии.'
+              : health.data.status === 'degraded'
+                ? 'Обновления могут приходить с задержкой.'
+                : 'Студия временно недоступна.'}
+          </div>
+        )}
       {error != null ? (
         <main>
           <Problem error={error} retry={() => void verify(true)} />
@@ -144,52 +165,56 @@ function App() {
       )}
       {state && (
         <div hidden={hidden || error != null} key={state.generation}>
-          {!preview && (
-            <header className="top">
-              <div className="bar">
-                <a className="brand" href="#today">
-                  <BookOpen size={23} />
-                  DiLMS
-                </a>
-                {user && (
-                  <>
-                    <nav aria-label="Разделы">
-                      {nav.map(({ to, label, Icon }) => (
-                        <a key={to} href={'#' + to} aria-current={section === to ? 'page' : undefined}>
-                          <Icon size={18} />
-                          {label}
+          {support ? (
+            <AdminHeader section={section} session={state.session} changed={changed} />
+          ) : (
+            !preview && (
+              <header className="top">
+                <div className="bar">
+                  <a className="brand" href="#today">
+                    <BookOpen size={23} />
+                    DiLMS
+                  </a>
+                  {user && (
+                    <>
+                      <nav aria-label="Разделы">
+                        {nav.map(({ to, label, Icon }) => (
+                          <a key={to} href={'#' + to} aria-current={section === to ? 'page' : undefined}>
+                            <Icon size={18} />
+                            {label}
+                          </a>
+                        ))}
+                      </nav>
+                      <div className="tools">
+                        {messenger && (
+                          <a
+                            href={messenger}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label="Написать преподавателю"
+                          >
+                            <MessageCircle size={20} />
+                          </a>
+                        )}
+                        <a href="#settings" aria-label="Настройки">
+                          <Settings size={19} />
+                          <span>{user.name}</span>
                         </a>
-                      ))}
-                    </nav>
-                    <div className="tools">
-                      {messenger && (
-                        <a
-                          href={messenger}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label="Написать преподавателю"
-                        >
-                          <MessageCircle size={20} />
-                        </a>
-                      )}
-                      <a href="#settings" aria-label="Настройки">
-                        <Settings size={19} />
-                        <span>{user.name}</span>
-                      </a>
-                      <Form
-                        label={<LogOut aria-label="Выйти" size={19} />}
-                        secondary
-                        refresh={false}
-                        run={async () => {
-                          await logout();
-                          changed();
-                        }}
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-            </header>
+                        <Form
+                          label={<LogOut aria-label="Выйти" size={19} />}
+                          secondary
+                          refresh={false}
+                          run={async () => {
+                            await logout();
+                            changed();
+                          }}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              </header>
+            )
           )}
           {user ? (
             <Account.Provider value={{ user, generation: state.generation }}>
@@ -204,7 +229,7 @@ function App() {
                   {screen()}
                 </Suspense>
               </Boundary>
-              {state.session.mascot && !preview && <Panda role={user.role} />}
+              {state.session.mascot && !support && !preview && <Panda role={user.role} />}
             </Account.Provider>
           ) : (
             <Access session={state.session} changed={changed} />

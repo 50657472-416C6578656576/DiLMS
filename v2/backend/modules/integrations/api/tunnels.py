@@ -50,6 +50,7 @@ class AdminTunnelView(TunnelView):
 
 
 class TunnelPage(Schema):
+    server_configured: bool | None
     items: list[AdminTunnelView | TunnelView]
     next_cursor: str | None = None
 
@@ -59,6 +60,13 @@ class TunnelSaved(Schema):
     version: int
 
 
+def tunnel_cipher() -> Fernet | None:
+    try:
+        return Fernet(settings.TUNNEL_ENCRYPTION_KEY)
+    except (ValueError, TypeError):
+        return None
+
+
 def seal(tunnel_id: str, key: str) -> bytes:
     require(
         bool(re.fullmatch(r"sk-[A-Za-z0-9_-]{16,509}", key)) and not key.startswith("sk-admin-"),
@@ -66,10 +74,9 @@ def seal(tunnel_id: str, key: str) -> bytes:
         "tunnel.key",
         "Нужен ограниченный ключ проекта",
     )
-    try:
-        cipher = Fernet(settings.TUNNEL_ENCRYPTION_KEY)
-    except (ValueError, TypeError) as exc:
-        raise Problem(503, "tunnel.config", "Хранилище ключей не настроено") from exc
+    cipher = tunnel_cipher()
+    if cipher is None:
+        raise Problem(503, "tunnel.config", "Хранилище ключей не настроено")
     return cipher.encrypt(f"{tunnel_id}:{key}".encode())
 
 
@@ -87,7 +94,13 @@ def view(row: OpenAITunnel, admin: bool) -> TunnelView:
 def list_tunnels(request: HttpRequest) -> TunnelPage:
     actor = browser(request)
     rows = OpenAITunnel.objects.defer("sealed_key").order_by("pk")
-    return TunnelPage(items=[view(row, actor.role == "support") for row in rows])
+    admin = actor.role == "support"
+    # Configuration is separate from connectivity, which requires a recent worker heartbeat.
+    configured = len(settings.MCP_INTERNAL_TOKEN) >= 48 and tunnel_cipher() is not None
+    return TunnelPage(
+        server_configured=configured if admin else None,
+        items=[view(row, admin) for row in rows],
+    )
 
 
 @router.post("/admin/tunnels", response={201: TunnelSaved}, openapi_extra=COMMAND)

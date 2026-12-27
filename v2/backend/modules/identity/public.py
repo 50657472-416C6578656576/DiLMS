@@ -23,17 +23,25 @@ __all__ = [
 ]
 
 
-def actor_for_user(user: User) -> Actor:
+def resolve_actor(user: User, *, support: bool, teacher: bool, student: Student | None) -> Actor:
     require(user.is_active, 401, "session.required", "Войдите в систему")
-    if SupportAdmin.objects.filter(user_id=user.pk).exists():
+    if support:
         return Actor(UserId(user.pk), "support")
-    teacher = Studio.objects.filter(owner_id=user.pk).exists()
-    student = Student.objects.filter(user_id=user.pk).first()
     if teacher and student is None:
         return Actor(UserId(user.pk), "teacher")
     if student and not teacher and not student.archived:
         return Actor(UserId(user.pk), "student", StudentId(student.pk))
     raise Problem(403, "account.disabled", "Кабинет недоступен")
+
+
+def actor_for_user(user: User) -> Actor:
+    support = SupportAdmin.objects.filter(user_id=user.pk).exists()
+    return resolve_actor(
+        user,
+        support=support,
+        teacher=not support and Studio.objects.filter(owner_id=user.pk).exists(),
+        student=None if support else Student.objects.filter(user_id=user.pk).first(),
+    )
 
 
 def actor_for(request: HttpRequest) -> Actor:

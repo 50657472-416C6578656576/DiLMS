@@ -1724,17 +1724,26 @@ export interface components {
             last_login: string | null;
             /** Role */
             role: string;
+            /** Session Count */
+            session_count: number;
             /** Username */
             username: string;
         };
         /** Accounts */
         Accounts: {
+            /**
+             * Events Backend
+             * @enum {string}
+             */
+            events_backend: "memory" | "redis";
             /** Items */
             items: components["schemas"]["Account"][];
             /** Lesson Count */
             lesson_count: number;
             /** Next Cursor */
             next_cursor: string | null;
+            /** Student Count */
+            student_count: number;
         };
         /** Action */
         Action: {
@@ -4501,6 +4510,8 @@ export interface components {
             items: (components["schemas"]["AdminTunnelView"] | components["schemas"]["TunnelView"])[];
             /** Next Cursor */
             next_cursor?: string | null;
+            /** Server Configured */
+            server_configured: boolean | null;
         };
         /** TunnelSaved */
         TunnelSaved: {

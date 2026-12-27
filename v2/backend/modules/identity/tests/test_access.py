@@ -6,10 +6,13 @@ from typing import Any, cast
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.core.management import call_command
-from django.db import close_old_connections, connections, transaction
+from django.db import close_old_connections, connection, connections, transaction
 from django.test import Client, TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from modules.content.public import create_material
@@ -145,6 +148,11 @@ class IdentityTests(TestCase):
             {"token": secret["token"], "username": "pupil", "password": PASSWORD},
         )
 
+    def accounts(self) -> dict[str, dict[str, Any]]:
+        result = self.support.get(ROOT + "/admin/accounts")
+        self.assertEqual(result.status_code, 200)
+        return {row["username"]: row for row in result.json()["items"]}
+
     def test_profile_roles_note_conflict_and_no_leaks(self) -> None:
         me = self.register()
         change = self.student.patch(
@@ -213,6 +221,8 @@ class IdentityTests(TestCase):
         )
         post(self.client, self.path + "/archive", {"expected_version": me["version"]}, 200, key)
         self.assertEqual(self.student.get(ROOT + "/me").status_code, 401)
+        row = self.accounts()["pupil"]
+        self.assertEqual((row["active"], row["role"], row["session_count"]), (True, "disabled", 0))
         future.refresh_from_db()
         past.refresh_from_db()
         self.assertEqual((future.status, future.class_until, future.epoch), ("cancelled", None, 1))
@@ -220,20 +230,80 @@ class IdentityTests(TestCase):
         post(self.client, self.path + "/restore", {"expected_version": archived["version"]}, 200)
         self.assertEqual(self.student.get(ROOT + "/me").status_code, 401)
         post(self.student, "/session", {"username": "pupil", "password": PASSWORD}, 200)
+        row = self.accounts()["pupil"]
+        self.assertEqual((row["role"], row["session_count"]), ("student", 1))
         future.refresh_from_db()
         self.assertEqual(future.status, "cancelled")
+
+    @override_settings(CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}})
+    def test_account_pages_include_studio_totals_and_only_technical_fields(self) -> None:
+        now = timezone.now()
+        Student.objects.create(name="Archived", archived=True, archived_at=now)
+        material = create_material(self.card["id"], "Private lesson", published=True)
+        for deleted_at in (None, now):
+            Lesson.objects.create(
+                student_id=self.card["id"], material=material, start=now, deleted_at=deleted_at
+            )
+        url = ROOT + "/admin/accounts"
+        with CaptureQueriesContext(connection) as small:
+            first = self.support.get(url, {"limit": 1}).json()
+        with CaptureQueriesContext(connection) as large:
+            full = self.support.get(url).json()
+        self.assertEqual(len(small), len(large))
+        second = self.support.get(url, {"cursor": first["next_cursor"]}).json()
+        self.assertEqual(first["items"] + second["items"], full["items"])
+        self.assertIsNone(second["next_cursor"])
+        for page in (first, second, full):
+            self.assertEqual(
+                set(page), {"items", "next_cursor", "lesson_count", "student_count", "events_backend"}
+            )
+            self.assertEqual(page["lesson_count"], 1)
+            self.assertEqual(page["student_count"], 2)  # Includes the profile without a login.
+            self.assertEqual(page["events_backend"], "memory")
+        self.assertEqual([row["role"] for row in full["items"]], ["teacher", "support", "student"])
+        for row in full["items"]:
+            self.assertEqual(
+                set(row), {"id", "username", "active", "role", "last_login", "session_count"}
+            )
+            self.assertTrue(row["active"])
+            self.assertIsNotNone(row["last_login"])
+            self.assertEqual(row["session_count"], 1)
+        with override_settings(
+            CHANNEL_LAYERS={"default": {"BACKEND": "channels_redis.core.RedisChannelLayer"}}
+        ):
+            self.assertEqual(self.support.get(url).json()["events_backend"], "redis")
+
+    def test_only_valid_web_sessions_are_counted(self) -> None:
+        expired = Client()
+        expired.force_login(self.teacher)
+        Session.objects.filter(pk=expired.session.session_key).update(expire_date=timezone.now())
+        for field in (HASH_SESSION_KEY, BACKEND_SESSION_KEY):
+            stale = Client()
+            stale.force_login(self.teacher)
+            session = stale.session
+            session[field] = "stale"
+            session.save()
+        guest = Client().session
+        guest["support_code"] = "pending"
+        guest.save()
+        self.assertEqual(self.accounts()["teacher"]["session_count"], 1)
+        User.objects.filter(pk=self.teacher.pk).update(is_active=False)
+        row = self.accounts()["teacher"]
+        self.assertEqual((row["active"], row["role"], row["session_count"]), (False, "disabled", 0))
 
     def test_support_priority_staff_and_overlapping_roles(self) -> None:
         self.studio.owner = self.admin
         self.studio.save()
         self.assertEqual(self.support.get(ROOT + "/me").json()["role"], "support")
         self.assertEqual(self.support.get(ROOT + "/lessons").status_code, 403)
+        self.assertEqual(self.accounts()["tech"]["role"], "support")
         other = self.other_profile.user
         assert other is not None
         self.studio.owner = other
         self.studio.save()
         self.assertEqual(self.other.get(ROOT + "/me").status_code, 403)
         self.assertEqual(self.other.get(ROOT + "/lessons").status_code, 403)
+        self.assertEqual(self.accounts()["other"]["role"], "disabled")
 
     def test_revoke_only_named_user_and_scope_cursor(self) -> None:
         me = self.register()
@@ -244,9 +314,26 @@ class IdentityTests(TestCase):
             self.client.get(ROOT + "/students", {"cursor": cursor, "archived": True}).status_code, 422
         )
         self.assertEqual(self.client.get(ROOT + "/students?limit=101").status_code, 422)
-        post(self.client, f"/admin/accounts/{me['id']}/revocations", status=403)
+        another = Client()
+        post(another, "/session", {"username": "pupil", "password": PASSWORD}, 200)
+        for client, status in [
+            (Client(), 401),
+            (self.client, 403),
+            (self.student, 403),
+            (self.other, 403),
+        ]:
+            self.assertEqual(client.get(ROOT + "/admin/accounts").status_code, status)
+            post(client, f"/admin/accounts/{me['id']}/revocations", status=status)
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.admin)
+        post(csrf, f"/admin/accounts/{me['id']}/revocations", status=403)
+        post(self.support, f"/admin/accounts/{self.admin.pk}/revocations", status=403)
+        post(self.support, "/admin/accounts/0/revocations", status=404)
+        self.assertEqual(self.accounts()["pupil"]["session_count"], 2)
         post(self.support, f"/admin/accounts/{me['id']}/revocations", status=204)
+        self.assertEqual(self.accounts()["pupil"]["session_count"], 0)
         self.assertEqual(self.student.get(ROOT + "/me").status_code, 401)
+        self.assertEqual(another.get(ROOT + "/me").status_code, 401)
         self.assertEqual(self.other.get(ROOT + "/me").status_code, 200)
         self.assertTrue(User.objects.get(pk=me["id"]).is_active)
 

@@ -30,8 +30,18 @@ test('support cannot start a lesson from a direct link', async ({ page }) => {
           version: 0,
         },
       });
+    if (path === '/api/v2/tunnels')
+      return route.fulfill({ json: { items: [], next_cursor: null, server_configured: false } });
     if (path === '/api/v2/admin/accounts')
-      return route.fulfill({ json: { items: [], lesson_count: 1, next_cursor: null } });
+      return route.fulfill({
+        json: {
+          items: [],
+          lesson_count: 1,
+          student_count: 0,
+          events_backend: 'memory',
+          next_cursor: null,
+        },
+      });
     forbidden.push(path);
     return route.fulfill({ status: 403, json: { code: 'denied', message: 'Нет доступа', details: {} } });
   });

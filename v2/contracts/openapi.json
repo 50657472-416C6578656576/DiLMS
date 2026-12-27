@@ -27,6 +27,10 @@
             "title": "Role",
             "type": "string"
           },
+          "session_count": {
+            "title": "Session Count",
+            "type": "integer"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -37,13 +41,22 @@
           "username",
           "role",
           "active",
-          "last_login"
+          "last_login",
+          "session_count"
         ],
         "title": "Account",
         "type": "object"
       },
       "Accounts": {
         "properties": {
+          "events_backend": {
+            "enum": [
+              "memory",
+              "redis"
+            ],
+            "title": "Events Backend",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Account"
@@ -65,12 +78,18 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "student_count": {
+            "title": "Student Count",
+            "type": "integer"
           }
         },
         "required": [
           "items",
           "next_cursor",
-          "lesson_count"
+          "lesson_count",
+          "student_count",
+          "events_backend"
         ],
         "title": "Accounts",
         "type": "object"
@@ -8499,9 +8518,21 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "server_configured": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Configured"
           }
         },
         "required": [
+          "server_configured",
           "items"
         ],
         "title": "TunnelPage",

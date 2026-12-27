@@ -138,6 +138,7 @@ export const api = createClient<StudioPaths>({
     const signal = AbortSignal.any([current.signal, request.signal, AbortSignal.timeout(45_000)]);
     const response = await fetch(request, { signal });
     signal.throwIfAborted();
+    if (path === '/api/v2/health' && response.status === 503) return response;
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => null);
       signal.throwIfAborted();

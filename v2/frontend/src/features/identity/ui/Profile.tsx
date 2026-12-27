@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react';
 import { api } from '../../../shared/api/client';
 import { useAccount } from '../../../shared/api/queries';
 import { Zone, Field, Form, value, number, ru } from '../../../shared/ui';
@@ -6,9 +7,14 @@ export function Profile({ refresh, changed }: { refresh: () => Promise<void>; ch
   const user = useAccount();
   const studio = 'studio' in user ? user.studio : null;
   return (
-    <main className="stack">
-      <h1>Настройки</h1>
-      {user.role !== 'student' && <a href="#connections">Подключения и предложения →</a>}
+    <main className={user.role === 'support' ? 'stack admin-password' : 'stack'}>
+      {user.role === 'support' && (
+        <a href="#today" className="inline">
+          <ArrowLeft size={17} />К технической панели
+        </a>
+      )}
+      <h1>{user.role === 'support' ? 'Смена пароля' : 'Настройки'}</h1>
+      {user.role === 'teacher' && <a href="#connections">Подключения и предложения →</a>}
       <div className="columns">
         <div className="stack">
           {user.role === 'student' && (
@@ -34,7 +40,7 @@ export function Profile({ refresh, changed }: { refresh: () => Promise<void>; ch
             </section>
           )}
           <section className="paper stack">
-            <h2>Пароль</h2>
+            {user.role !== 'support' && <h2>Пароль</h2>}
             <p>После смены пароля другие сеансы завершатся.</p>
             <Form
               label="Сменить пароль"

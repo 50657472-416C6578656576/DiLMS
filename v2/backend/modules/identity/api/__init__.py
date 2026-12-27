@@ -1,5 +1,6 @@
 from typing import cast
 
+from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.models import User
 from django.db import transaction
@@ -181,9 +182,23 @@ def list_accounts(request: HttpRequest, limit: int = 25, cursor: str | None = No
 
     actor = actor_for(request)
     require(actor.role == "support")
-    users, after = page(
-        User.objects.order_by("pk"), scope=f"accounts:{actor.user_id}", limit=limit, cursor=cursor
+    accounts = (
+        User.objects.select_related("supportadmin", "studio", "student")
+        .only(
+            "id",
+            "username",
+            "last_login",
+            "is_active",
+            "password",
+            "supportadmin__id",
+            "studio__id",
+            "student__id",
+            "student__archived",
+        )
+        .order_by("pk")
     )
+    users, after = page(accounts, scope=f"accounts:{actor.user_id}", limit=limit, cursor=cursor)
+    counts = app.session_counts(users)
     items = [
         s.Account(
             id=u.pk,
@@ -191,11 +206,20 @@ def list_accounts(request: HttpRequest, limit: int = 25, cursor: str | None = No
             role=app.technical_role(u),
             active=u.is_active,
             last_login=u.last_login,
+            session_count=counts[u.pk],
         )
         for u in users
     ]
     return s.Accounts(
-        items=items, next_cursor=after, lesson_count=Lesson.objects.filter(deleted_at=None).count()
+        items=items,
+        next_cursor=after,
+        lesson_count=Lesson.objects.filter(deleted_at=None).count(),
+        student_count=Student.objects.filter(archived=False).count(),
+        events_backend=(
+            "redis"
+            if settings.CHANNEL_LAYERS["default"]["BACKEND"] == "channels_redis.core.RedisChannelLayer"
+            else "memory"
+        ),
     )
 
 
