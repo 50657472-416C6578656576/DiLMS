@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { Account, type Profile } from '../../../shared/api/queries';
 import type { Assignment, Attempt } from '../api';
+import { api } from '../../../shared/api/client';
 import { Practice } from './Review';
 
 afterEach(cleanup);
@@ -103,20 +104,21 @@ function history(
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData([1, user.id, user.role, 'history', work.id], [work]);
   client.setQueryData([1, user.id, user.role, 'attempts', work.id], [attempt, main]);
-  render(
+  const view = (item: Assignment) => (
     <QueryClientProvider client={client}>
       <Account.Provider value={{ user, generation: 1 }}>
-        <Practice work={work} voice={() => null} priority={null} />
+        <Practice work={item} voice={() => null} priority={null} />
       </Account.Provider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(view(work));
   fireEvent.click(screen.getByText('История работы'));
   const history = screen.getByRole('heading', { name: /Редакция 19/ }).parentElement;
   if (!history) throw Error('Missing history');
   const rows = history.querySelectorAll<HTMLElement>('.attempt');
   const first = rows.item(0);
   const last = rows.item(1);
-  return { first, last };
+  return { first, last, work, main, client, update: (next: Assignment) => rerender(view(next)) };
 }
 it.each(['gap', 'choice'] as const)(
   'shows a completed step with its own options after a main %s question',
@@ -148,5 +150,107 @@ it.each([true, false])(
       draft_cleared ? '' : 'something',
     );
     expect(last.querySelector('.answer')?.textContent).toBe('something');
+  },
+);
+
+it('keeps unsent feedback attached to the original attempt across a draft and resubmission', async () => {
+  const { work, main, update } = history(teacher, 'gap');
+  fireEvent.click(screen.getByText('Скрыть историю'));
+  const first = { ...work, status: 'incorrect' as const, version: 24 };
+  update(first);
+  fireEvent.click(screen.getByText('Проверить ответ'));
+  fireEvent.change(screen.getByLabelText('Комментарий к попытке'), {
+    target: { value: 'Original comment' },
+  });
+  fireEvent.change(screen.getByLabelText('Пояснение'), { target: { value: 'Original decision' } });
+  update({ ...first, status: 'draft', version: 25 });
+  expect(screen.getByDisplayValue('Original decision')).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Подтвердить решение' }).disabled).toBe(
+    true,
+  );
+  update({ ...first, status: 'submitted', version: 26, attempts: [{ ...main, id: 18, number: 2 }] });
+  expect(screen.getByText(/черновик к попытке 1/)).toBeTruthy();
+  const earlier = screen.getByDisplayValue('Original comment').closest('.attempt')!;
+  expect(earlier.textContent).toContain('Попытка 1');
+  expect(screen.getByDisplayValue('Original decision').closest('.attempt')).toBe(earlier);
+  expect(
+    screen
+      .getByText(/Попытка 2/)
+      .closest('.attempt')
+      ?.querySelector('textarea')?.value,
+  ).toBe('');
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() });
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: {
+      items: [
+        { ...main, feedback: [{ id: 12, kind: 'comment', version: 3, body: 'Original comment' }] },
+      ],
+      next_cursor: null,
+    },
+    response: new Response(),
+  });
+  const old = within(earlier as HTMLElement);
+  fireEvent.click(old.getByRole('button', { name: 'Оставить комментарий' }));
+  await old.findByText('Original comment', { selector: 'p' });
+  fireEvent.change(old.getByLabelText('Комментарий к попытке'), {
+    target: { value: 'Revised comment' },
+  });
+  fireEvent.click(old.getByRole('button', { name: 'Оставить комментарий' }));
+  expect(post.mock.calls.at(-1)?.[1]).toMatchObject({
+    params: { path: { attempt_id: main.id } },
+    body: { expected_feedback_version: 3, body: 'Revised comment' },
+  });
+  expect(screen.getByDisplayValue('Original decision')).toBeTruthy();
+});
+
+it.each([false, true])(
+  'keeps unsent step text while the main answer is returned (composing %s)',
+  async (composing) => {
+    const { work, update } = history(pupil, 'gap');
+    fireEvent.click(screen.getByText('Скрыть историю'));
+    const returned: Assignment = {
+      ...work,
+      status: 'returned',
+      version: 26,
+      adaptation: {
+        completed: 0,
+        released: 1,
+        version: 3,
+        explanation: null,
+        current: {
+          kind: 'gap',
+          step: 1,
+          prompt: 'Second question',
+          options: [],
+          draft: null,
+          draft_cleared: false,
+        },
+      },
+    };
+    update(returned);
+    expect(screen.queryByText('Second question')).toBeNull();
+    expect(screen.getAllByLabelText('Ваш ответ')).toHaveLength(1);
+
+    const accepted: Assignment = { ...returned, status: 'correct', version: 27 };
+    update(accepted);
+    const local = 'Unsent step text';
+    const save = vi
+      .spyOn(api, 'PUT')
+      .mockResolvedValue({ data: { version: 4 }, response: new Response() });
+    if (composing) fireEvent.compositionStart(screen.getByLabelText('Ваш ответ'));
+    fireEvent.change(screen.getByLabelText('Ваш ответ'), { target: { value: local } });
+    update({ ...returned, version: 28 });
+    expect(screen.queryByText('Second question')).toBeNull();
+    expect(screen.getByText(local)).toBeTruthy();
+    expect(screen.getAllByLabelText('Ваш ответ')).toHaveLength(1);
+    update({ ...accepted, version: 29 });
+    expect(screen.getByDisplayValue(local)).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить мой вариант' }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]?.[1]).toMatchObject({
+      params: { path: { assignment_id: work.id, step: 1 } },
+      body: { answer: { type: 'text', value: local } },
+    });
   },
 );

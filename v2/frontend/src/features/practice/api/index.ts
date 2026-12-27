@@ -1,5 +1,5 @@
 import { api, collect, multipart, read, withKey, type Read } from '../../../shared/api/client';
-import { useRead } from '../../../shared/api/queries';
+import { useAccount, useRead } from '../../../shared/api/queries';
 import type { Command, Snapshot } from '../model/editor';
 
 export type Assignment = Read<'/api/v2/assignments/{assignment_id}'>;
@@ -7,16 +7,23 @@ export type Answer = NonNullable<Assignment['draft']>;
 export type Attempt = Assignment['attempts'][number];
 export type Question = Pick<Assignment, 'kind' | 'prompt' | 'options'>;
 export const editable = (status: string) => ['draft', 'incorrect', 'returned'].includes(status);
+export function currentStep(work: Assignment) {
+  return work.status === 'correct' || work.status === 'accepted' ? work.adaptation?.current : undefined;
+}
 export function useWork(student_id: number) {
-  return useRead(['works', student_id], (signal) =>
-    collect((cursor) =>
-      read(
-        api.GET('/api/v2/students/{student_id}/assignments', {
-          signal,
-          params: { path: { student_id }, query: cursor ? { cursor } : {} },
-        }),
+  const student = useAccount().role === 'student';
+  return useRead(
+    ['works', student_id],
+    (signal) =>
+      collect((cursor) =>
+        read(
+          api.GET('/api/v2/students/{student_id}/assignments', {
+            signal,
+            params: { path: { student_id }, query: cursor ? { cursor } : {} },
+          }),
+        ),
       ),
-    ),
+    student ? 30_000 : undefined,
   );
 }
 export const assignment = (assignment_id: number, signal?: AbortSignal) =>
@@ -58,7 +65,7 @@ export function snapshot(work: Assignment, step = 0): Snapshot<Answer | null> {
     question.draft_cleared && question.kind === 'order' ? { type: 'order', value: [] } : empty(question);
   return {
     version: step ? (branch?.version ?? 0) : work.version,
-    editable: !work.retired && (step ? current?.step === step : editable(work.status)),
+    editable: !work.retired && (step ? currentStep(work)?.step === step : editable(work.status)),
     value: question.draft_cleared ? initial : (question.draft ?? previous ?? initial),
     receipts: work.attempts.flatMap((attempt) =>
       'receipt' in attempt && attempt.receipt ? [attempt.receipt] : [],

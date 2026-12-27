@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { BookOpen, Eye, LibraryBig, SlidersHorizontal, X } from 'lucide-react';
 import { api, withKey } from '../../../shared/api/client';
 import { Field, Note, Form, Private, value } from '../../../shared/ui';
 import { context, snapshot, type Teacher } from '../api';
@@ -6,6 +8,8 @@ import { Library } from './Library';
 import { Builder } from './Builder';
 import { useAccount } from '../../../shared/api/queries';
 import { LessonTimer } from './LessonTimer';
+import './Tools.css';
+
 export function Publish({ room }: { room: Teacher }) {
   const { lesson } = room;
   const visible = room.blocks.filter((block) => block.visible).map(snapshot);
@@ -71,14 +75,17 @@ function Notes({
     </Form>
   );
 }
-export function Tools({ room }: { room: Teacher }) {
-  const [show, setShow] = useState(false);
+function ToolGroups({ room }: { room: Teacher }) {
+  const [show, setShow] = useState<boolean>();
   const teacher = useAccount();
   const { lesson } = room;
   return (
-    <aside className="stack">
+    <div className="lesson-tool-groups stack">
       <LessonTimer key={lesson.id} teacher={teacher.id} lesson={lesson.id} minutes={lesson.duration} />
-      <section className="paper stack">
+      <section className="paper lesson-materials">
+        <h3 className="eyebrow">
+          <BookOpen size={16} aria-hidden /> Материалы урока
+        </h3>
         <details>
           <summary>
             План · {room.blocks.reduce((sum, b) => sum + b.minutes, 0)} из {lesson.duration} мин
@@ -104,10 +111,20 @@ export function Tools({ room }: { room: Teacher }) {
           <summary>Добавить блок</summary>
           <Builder room={room} />
         </details>
-        <button className="link" aria-expanded={show} onClick={() => setShow(!show)}>
-          Библиотека
+        <button className="link" type="button" aria-expanded={!!show} onClick={() => setShow(!show)}>
+          <LibraryBig size={17} aria-hidden /> Библиотека
         </button>
-        {show && <Library room={room} />}
+        {show !== undefined && (
+          <div hidden={!show}>
+            <Library room={room} />
+          </div>
+        )}
+      </section>
+      <section className="paper stack">
+        <div className="eyebrow">
+          <Eye size={16} aria-hidden />
+          {lesson.published ? 'Видно ученику' : 'Ученику после публикации'}
+        </div>
         <Notes room={room} field="summary" />
       </section>
       <Private>
@@ -115,6 +132,79 @@ export function Tools({ room }: { room: Teacher }) {
         <Notes room={room} field="revision" />
         <Notes room={room} field="private_note" />
       </Private>
-    </aside>
+    </div>
+  );
+}
+
+export function Tools({ room }: { room: Teacher }) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  // Keep the forms (including file inputs) and the running clock mounted through layout changes.
+  const [host] = useState(() => document.createElement('div'));
+
+  useLayoutEffect(() => {
+    const narrow = window.matchMedia('(max-width: 900px)');
+    const button = trigger.current!;
+    const aside = sidebar.current!;
+    const panel = dialog.current!;
+    function placeTools() {
+      const active = document.activeElement;
+      const editing = active instanceof HTMLElement && host.contains(active);
+      if (panel.open) panel.close();
+      button.hidden = !narrow.matches;
+      aside.hidden = narrow.matches;
+      (narrow.matches ? panel : aside).append(host);
+      if (editing) {
+        if (narrow.matches) panel.showModal();
+        active.focus();
+      }
+    }
+    placeTools();
+    narrow.addEventListener('change', placeTools);
+    return () => {
+      narrow.removeEventListener('change', placeTools);
+      host.remove();
+    };
+  }, [host]);
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className="lesson-tools-trigger"
+        aria-haspopup="dialog"
+        aria-controls={id}
+        onClick={() => dialog.current?.showModal()}
+      >
+        <SlidersHorizontal size={18} aria-hidden /> Инструменты
+      </button>
+      <dialog
+        ref={dialog}
+        id={id}
+        className="lesson-tools-panel"
+        aria-labelledby={id + '-title'}
+        onClose={() => {
+          if (!trigger.current?.hidden && !dialog.current?.open)
+            trigger.current?.focus({ preventScroll: true });
+        }}
+      >
+        <header className="inline between">
+          <h2 id={id + '-title'}>Инструменты</h2>
+          <button
+            type="button"
+            className="quiet"
+            aria-label="Закрыть инструменты"
+            onClick={() => dialog.current?.close()}
+          >
+            <X size={20} aria-hidden />
+          </button>
+        </header>
+      </dialog>
+      <aside className="lesson-tools-sidebar" aria-label="Инструменты" ref={sidebar} />
+      {createPortal(<ToolGroups room={room} />, host)}
+    </>
   );
 }

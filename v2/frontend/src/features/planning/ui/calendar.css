@@ -1,0 +1,128 @@
+.calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-areas:
+    'month list'
+    'create list';
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 1.35rem;
+}
+.calendar-picker {
+  grid-area: month;
+}
+.calendar-picker .month a {
+  justify-content: center;
+  align-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 0.65rem;
+}
+.calendar-picker .month input {
+  flex: 1;
+  text-align: center;
+  font-weight: 600;
+}
+.calendar-picker .month a:hover,
+.calendar-month button:hover {
+  color: var(--accent);
+  background: var(--mint);
+}
+.calendar-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.calendar-month > span {
+  color: var(--soft);
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding-block: 0.2rem;
+}
+.calendar-month button {
+  flex-direction: column;
+  background: transparent;
+  color: var(--ink);
+  gap: 0.1rem;
+  padding: 0.28rem 0;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-month [aria-current='date'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 750;
+}
+.calendar-month [aria-pressed='true'],
+.calendar-month [aria-pressed='true']:hover {
+  color: white;
+  background: var(--accent);
+}
+.calendar-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 0.75rem;
+  gap: 0.15rem;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.calendar-month [aria-pressed='true'] .calendar-dots {
+  color: inherit;
+}
+.calendar-dots i {
+  width: 0.28rem;
+  height: 0.28rem;
+  background: currentColor;
+  border-radius: 50%;
+}
+.calendar-list {
+  grid-area: list;
+}
+.calendar-list .entry h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.calendar-list .entry h3 a:hover {
+  text-decoration: underline;
+}
+.calendar-lesson {
+  position: relative;
+}
+.calendar-lesson h3 a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.calendar-create {
+  grid-area: create;
+  scroll-margin-top: 6rem;
+}
+@media (max-width: 860px) {
+  .calendar-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  .calendar-intent .calendar-create {
+    order: -1;
+  }
+  .calendar-create {
+    scroll-margin-top: 1rem;
+  }
+}
+@media (max-width: 520px) {
+  .calendar-actions {
+    width: 100%;
+  }
+  .calendar-actions button:not(.link) {
+    flex: 1 1 11rem;
+  }
+  .calendar-month {
+    gap: 0.1rem;
+  }
+}

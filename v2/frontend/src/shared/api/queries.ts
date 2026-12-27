@@ -19,10 +19,12 @@ export function useRead<T>(
   key: readonly unknown[],
   fetcher: (signal: AbortSignal) => Promise<T>,
   interval?: number,
+  enabled = true,
 ) {
   const scope = useScope();
   return useQuery({
     queryKey: [...scope, ...key],
+    enabled,
     queryFn: ({ signal }) => fetcher(signal),
     refetchInterval: (query) =>
       query.state.error instanceof RequestError && query.state.error.denied

@@ -579,34 +579,8 @@ details.private,
 .notice {
   text-align: center;
 }
-.panda {
-  position: fixed;
-  right: 0.65rem;
-  bottom: 0.4rem;
-  background: none;
-  font-size: 2rem;
-  padding: 0.1rem;
-  gap: 0;
-  z-index: 3;
-}
-.panda:hover {
-  background: none;
-}
-.panda span {
-  font-size: 1rem;
-  align-self: end;
-  margin-left: -0.6rem;
-}
-.happy span {
-  animation: wave 0.28s alternate 4;
-}
 .spinner {
   animation: turn 1.1s linear infinite;
-}
-@keyframes wave {
-  to {
-    transform: rotate(32deg);
-  }
 }
 @keyframes turn {
   to {
@@ -629,14 +603,6 @@ details.private,
   }
   .tools span {
     display: none;
-  }
-  .panda {
-    position: absolute;
-    top: 0.8rem;
-    right: 9.6rem;
-    bottom: auto;
-    font-size: 1.4rem;
-    min-height: 36px;
   }
 }
 @media (max-width: 680px) {
@@ -691,9 +657,6 @@ details.private,
   }
   .row {
     padding-top: 0.7rem;
-  }
-  .panda {
-    right: 8.6rem;
   }
   .phrase {
     font-size: 1.35rem;

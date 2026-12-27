@@ -1,23 +1,64 @@
-import { Schedule } from '../features/planning';
+import { Schedule, usePlans } from '../features/planning';
 import { listStudents } from '../features/identity';
 import { useAccount, useRead } from '../shared/api/queries';
-import { Remote } from '../shared/ui';
+import { Empty, Remote } from '../shared/ui';
 import { today } from '../shared/lib/time';
 
-export default function Calendar({ month, studentId }: { month: string; studentId: number }) {
+function MonthGoal({ studentId, month }: { studentId: number; month: string }) {
+  const plans = usePlans(studentId);
+  return (
+    <Remote query={plans}>
+      {(items) => {
+        const goal = items.find((item) => item.month === month)?.goal.trim();
+        return goal ? (
+          <div className="hint">
+            <h2 className="eyebrow">Цель месяца</h2>
+            {goal}
+          </div>
+        ) : null;
+      }}
+    </Remote>
+  );
+}
+
+export default function Calendar({
+  month,
+  studentId,
+  action = '',
+}: {
+  month: string;
+  studentId: number;
+  action?: string;
+}) {
   const user = useAccount();
+  const teacher = user.role === 'teacher';
+  const period = month || today(user.timezone).slice(0, 7);
   const people = useRead(['students', false], (signal) =>
-    user.role === 'teacher' ? listStudents(signal) : Promise.resolve([]),
+    teacher ? listStudents(signal) : Promise.resolve([]),
   );
   return (
     <Remote query={people}>
-      {(items) => (
-        <Schedule
-          people={items}
-          month={month || today(user.timezone).slice(0, 7)}
-          studentId={studentId}
-        />
-      )}
+      {(items) =>
+        teacher && studentId && !items.some((student) => student.id === studentId) ? (
+          <main>
+            <Empty>
+              Ученик недоступен. <a href="#calendar">Вернуться к расписанию</a>
+            </Empty>
+          </main>
+        ) : (
+          <Schedule
+            key={[studentId, period, action].join('/')}
+            people={items}
+            month={period}
+            studentId={teacher ? studentId : 0}
+            action={teacher ? action : ''}
+          >
+            {user.role === 'student' && user.student_id && (
+              <MonthGoal studentId={user.student_id} month={period} />
+            )}
+          </Schedule>
+        )
+      }
     </Remote>
   );
 }

@@ -1,0 +1,35 @@
+.pupil-dictionary .phrase {
+  padding: 0.85rem 1rem;
+  background: var(--mint);
+  border-radius: 12px;
+}
+.pupil-dictionary .entry {
+  gap: 0.45rem;
+}
+.pupil-dictionary .entry > .row {
+  flex-wrap: nowrap;
+}
+.pupil-dictionary .entry > .row button {
+  flex: none;
+  padding: 0.66rem;
+}
+.pupil-dictionary input[type='search'] {
+  scroll-margin-block: 6rem;
+}
+@media (min-width: 681px) {
+  .pupil-dictionary {
+    grid-template-rows: auto 1fr;
+  }
+  .pupil-dictionary > .word-entries {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+}
+@media (max-width: 520px) {
+  .pupil-dictionary .inline.between {
+    gap: 0.5rem;
+  }
+  .pupil-dictionary .inline.between button {
+    font-size: 0.875rem;
+    padding-inline: 0.65rem;
+  }
+}

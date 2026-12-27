@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
-import { Volume2 } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Search, Volume2 } from 'lucide-react';
 import { api, read, withKey, collect, type Read } from '../../../shared/api/client';
 import { useRead, useAccount } from '../../../shared/api/queries';
 import { Form, Remote, Empty, Note, Field, value } from '../../../shared/ui';
 import { PracticeWords, Batch } from './Training';
+import './words.css';
 
 type Vocabulary = Read<'/api/v2/students/{student_id}/vocabulary'>;
 export type Entry = Vocabulary['items'][number];
@@ -135,7 +136,6 @@ function Word({ item, bookmark }: { item: Entry; bookmark: ReactNode }) {
                 История примеров
               </button>
               {history && <History id={item.id} />}
-              {bookmark}
             </>
           )}
           {full && (
@@ -152,6 +152,7 @@ function Word({ item, bookmark }: { item: Entry; bookmark: ReactNode }) {
           )}
         </div>
       </details>
+      {!item.archived && bookmark}
     </article>
   );
 }
@@ -236,30 +237,68 @@ export function Words({
   const teacher = useAccount().role === 'teacher';
   const [archived, setArchived] = useState(false);
   const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const add = useRef<HTMLDetailsElement>(null);
   const list = useRead(
     ['words', student_id, archived],
     (signal) => vocabulary(student_id, archived, signal),
     room ? 10000 : undefined,
   );
   const context = room ? { lesson_id: room.lesson.id, lesson_version: room.lesson.version } : {};
+  const empty = !archived && list.isSuccess && !list.data.items.length;
   return (
-    <Remote query={list}>
-      {({ items, questions }) => {
-        const visible = items.filter((item) =>
-          [item.term, item.translation, item.topic].some((text) =>
-            text.toLowerCase().includes(query.trim().toLowerCase()),
-          ),
-        );
-        return (
-          <div className="columns">
-            <section className="paper stack">
+    <div className={teacher ? 'columns' : 'columns pupil-dictionary'}>
+      {!teacher && (
+        <section className="paper stack">
+          <div className="inline between">
+            <h2>Практика слов</h2>
+            {!empty && (
+              <button
+                className="quiet"
+                disabled={!list.isSuccess}
+                onClick={() => search.current?.focus()}
+              >
+                <Search size={16} /> К списку слов
+              </button>
+            )}
+          </div>
+          {empty ? (
+            <>
+              <p>Добавьте первое слово, чтобы начать повторение.</p>
+              <button
+                onClick={() => {
+                  if (!add.current) return;
+                  add.current.open = true;
+                  add.current.querySelector('input')?.focus();
+                }}
+              >
+                Добавить первое слово
+              </button>
+            </>
+          ) : (
+            <PracticeWords student_id={student_id} />
+          )}
+        </section>
+      )}
+      <Remote query={list}>
+        {({ items, questions }) => {
+          const visible = items.filter((item) =>
+            [item.term, item.translation, item.topic].some((text) =>
+              text.toLowerCase().includes(query.trim().toLowerCase()),
+            ),
+          );
+          const entries = (
+            <section className="paper stack word-entries">
               <div className="inline between">
-                <h2>Слова · {items.length}</h2>
+                <h2>
+                  {!teacher && archived ? 'Архив' : 'Слова'} · {items.length}
+                </h2>
                 <button className="quiet" onClick={() => setArchived(!archived)}>
                   {archived ? 'Активные' : 'Архив'}
                 </button>
               </div>
               <Field
+                ref={search}
                 name="filter"
                 label="Слово, перевод или тема"
                 type="search"
@@ -272,85 +311,90 @@ export function Words({
                 <Empty>Нет слов в этой подборке.</Empty>
               )}
             </section>
-            <div className="stack">
-              <section className="paper stack">
-                <h2>{room ? 'Словарь урока' : 'Практика слов'}</h2>
-                {!teacher && (
-                  <Form
-                    reset
-                    label="Задать вопрос"
-                    run={(data, key) =>
-                      api.POST('/api/v2/phrase-requests', {
-                        headers: withKey(key),
-                        body: { student_id, phrase: value(data, 'phrase'), ...context },
-                      })
-                    }
-                  >
-                    <Field name="phrase" label="Как это сказать?" required />
-                  </Form>
-                )}
-                {questions.map((question) => (
-                  <div key={question.id} className="stack">
-                    <b>{question.phrase}</b>
+          );
+          return (
+            <>
+              {teacher && entries}
+              <div className="stack">
+                <section className="paper stack">
+                  <h2>{room ? 'Словарь урока' : teacher ? 'Практика слов' : 'Вопросы и новые слова'}</h2>
+                  {!teacher && (
                     <Form
-                      label={teacher ? 'Ответить и сохранить' : 'Отозвать вопрос'}
-                      secondary
-                      run={async (data, key) => {
-                        const lesson = question.lesson_id
-                          ? await read(
-                              api.GET('/api/v2/lessons/{lesson_id}', {
-                                params: { path: { lesson_id: question.lesson_id } },
-                              }),
-                            )
-                          : null;
-                        await api.POST('/api/v2/phrase-requests/{request_id}/resolutions', {
+                      reset
+                      label="Задать вопрос"
+                      run={(data, key) =>
+                        api.POST('/api/v2/phrase-requests', {
                           headers: withKey(key),
-                          params: { path: { request_id: question.id } },
-                          body: {
-                            expected_version: question.version,
-                            action: teacher ? 'answer' : 'withdraw',
-                            term: teacher ? value(data, 'term') : null,
-                            lesson_version: lesson?.version ?? null,
-                          },
-                        });
-                      }}
+                          body: { student_id, phrase: value(data, 'phrase'), ...context },
+                        })
+                      }
                     >
-                      {teacher && <Field name="term" label="Как сказать по-английски" required />}
+                      <Field name="phrase" label="Как это сказать?" required />
                     </Form>
-                  </div>
-                ))}
-                <Lookup />
-                <details>
-                  <summary>Добавить слово</summary>
-                  <Form
-                    label="Добавить"
-                    reset
-                    run={(data, key) =>
-                      api.POST('/api/v2/students/{student_id}/vocabulary', {
-                        headers: withKey(key),
-                        params: { path: { student_id } },
-                        body: {
-                          ...fields(data),
-                          term: value(data, 'term'),
-                          translation: value(data, 'translation'),
-                          aliases: lines(value(data, 'aliases')),
-                          topic: value(data, 'topic'),
-                          ...context,
-                        },
-                      })
-                    }
-                  >
-                    <WordFields />
-                  </Form>
-                </details>
-                {!teacher && <PracticeWords student_id={student_id} />}
-                {room?.role === 'teacher' && !archived && <Batch items={items} room={room} />}
-                {teacher && !room && <small>Откройте словарь в уроке для выдачи упражнений.</small>}
-              </section>
-            </div>
-          </div>
-        );
-      }}
-    </Remote>
+                  )}
+                  {questions.map((question) => (
+                    <div key={question.id} className="stack">
+                      <b>{question.phrase}</b>
+                      <Form
+                        label={teacher ? 'Ответить и сохранить' : 'Отозвать вопрос'}
+                        secondary
+                        run={async (data, key) => {
+                          const lesson = question.lesson_id
+                            ? await read(
+                                api.GET('/api/v2/lessons/{lesson_id}', {
+                                  params: { path: { lesson_id: question.lesson_id } },
+                                }),
+                              )
+                            : null;
+                          await api.POST('/api/v2/phrase-requests/{request_id}/resolutions', {
+                            headers: withKey(key),
+                            params: { path: { request_id: question.id } },
+                            body: {
+                              expected_version: question.version,
+                              action: teacher ? 'answer' : 'withdraw',
+                              term: teacher ? value(data, 'term') : null,
+                              lesson_version: lesson?.version ?? null,
+                            },
+                          });
+                        }}
+                      >
+                        {teacher && <Field name="term" label="Как сказать по-английски" required />}
+                      </Form>
+                    </div>
+                  ))}
+                  <Lookup />
+                  <details ref={add}>
+                    <summary>Добавить слово</summary>
+                    <Form
+                      label="Добавить"
+                      reset
+                      run={(data, key) =>
+                        api.POST('/api/v2/students/{student_id}/vocabulary', {
+                          headers: withKey(key),
+                          params: { path: { student_id } },
+                          body: {
+                            ...fields(data),
+                            term: value(data, 'term'),
+                            translation: value(data, 'translation'),
+                            aliases: lines(value(data, 'aliases')),
+                            topic: value(data, 'topic'),
+                            ...context,
+                          },
+                        })
+                      }
+                    >
+                      <WordFields />
+                    </Form>
+                  </details>
+                  {room?.role === 'teacher' && !archived && <Batch items={items} room={room} />}
+                  {teacher && !room && <small>Откройте словарь в уроке для выдачи упражнений.</small>}
+                </section>
+              </div>
+              {!teacher && entries}
+            </>
+          );
+        }}
+      </Remote>
+    </div>
   );
 }

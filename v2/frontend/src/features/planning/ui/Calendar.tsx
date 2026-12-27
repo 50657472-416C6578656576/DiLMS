@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Temporal } from '@js-temporal/polyfill';
+import { ChevronLeft, ChevronRight, CalendarDays, Plus, Trash2 } from 'lucide-react';
 import { api, collect, read, withKey, type Body } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
-import { go } from '../../../shared/lib/navigation';
-import { local, asZoned, monthAt, dateLabel } from '../../../shared/lib/time';
+import { canLeave, go } from '../../../shared/lib/navigation';
+import { local, asZoned, monthAt, dateLabel, today } from '../../../shared/lib/time';
 import { Field, Form, Empty, Remote, statusName, value, number } from '../../../shared/ui';
 import { useLessons, type Lesson, type TeacherLesson, type People } from '../api';
 import { Create } from './Create';
+import './calendar.css';
 
 function History({ id, zone }: { id: number; zone: string }) {
   const query = useRead(['lesson-history', id], (signal) =>
@@ -35,7 +37,30 @@ function History({ id, zone }: { id: number; zone: string }) {
   );
 }
 const statuses = ['planned', 'completed', 'missed', 'cancelled'] as const;
-function Edit({ lesson, others, zone }: { lesson: TeacherLesson; others: Lesson[]; zone: string }) {
+export function MoveToTrash({ lesson, compact = false }: { lesson: TeacherLesson; compact?: boolean }) {
+  const title = lesson.title || 'Без темы';
+  return (
+    <Form
+      label={compact ? <Trash2 size={16} aria-label={'В корзину · ' + title} /> : 'В корзину'}
+      confirm={'Переместить занятие «' + title + '» в корзину?'}
+      secondary
+      run={() =>
+        api.DELETE('/api/v2/lessons/{lesson_id}', {
+          params: { path: { lesson_id: lesson.id }, query: { expected_version: lesson.version } },
+        })
+      }
+    />
+  );
+}
+export function EditLesson({
+  lesson,
+  others,
+  zone,
+}: {
+  lesson: TeacherLesson;
+  others: Lesson[];
+  zone: string;
+}) {
   const [history, setHistory] = useState(false);
   const path = { lesson_id: lesson.id };
   const version = lesson.version;
@@ -109,16 +134,7 @@ function Edit({ lesson, others, zone }: { lesson: TeacherLesson; others: Lesson[
         <button className="link" onClick={() => setHistory(!history)}>
           История
         </button>
-        <Form
-          label="В корзину"
-          confirm="Переместить занятие в корзину?"
-          secondary
-          run={() =>
-            api.DELETE('/api/v2/lessons/{lesson_id}', {
-              params: { path, query: { expected_version: version } },
-            })
-          }
-        />
+        <MoveToTrash lesson={lesson} />
       </div>
       {history && <History id={lesson.id} zone={zone} />}
     </div>
@@ -301,32 +317,123 @@ function Trash({ zone }: { zone: string }) {
     </Remote>
   );
 }
+const dayFormat = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'long',
+});
+function MonthGrid({
+  month,
+  current,
+  selected,
+  counts,
+  pick,
+}: {
+  month: string;
+  current: string;
+  selected: string;
+  counts: Map<string, number> | null;
+  pick: (day: string) => void;
+}) {
+  const first = Temporal.PlainDate.from(month + '-01');
+  return (
+    <div className="calendar-month" role="group" aria-label="Выбор дня">
+      {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
+        <span key={day}>{day}</span>
+      ))}
+      {Array.from({ length: first.daysInMonth }, (_, i) => {
+        const date = first.with({ day: i + 1 }).toString();
+        const count = counts?.get(date) ?? 0;
+        const label = dayFormat.format(new Date(date));
+        return (
+          <button
+            key={date}
+            style={i === 0 ? { gridColumnStart: first.dayOfWeek } : undefined}
+            aria-label={counts ? label + ', занятий ' + count : label}
+            aria-pressed={selected === date}
+            aria-current={date === current ? 'date' : undefined}
+            onClick={() => pick(selected === date ? '' : date)}
+          >
+            {i + 1}
+            <span className="calendar-dots" aria-hidden="true">
+              {count > 3 ? count : Array.from({ length: count }, (_, n) => <i key={n} />)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Schedule({
   studentId,
   month,
   people,
+  action,
+  children,
 }: {
   studentId: number;
   month: string;
   people: People;
+  action: string;
+  children?: ReactNode;
 }) {
   const { timezone: zone, role } = useAccount();
   const lessons = useLessons(studentId, zone, month);
   const [editing, setEditing] = useState<number>();
   const [trash, setTrash] = useState(false);
+  const [day, setDay] = useState('');
+  const [mode, setMode] = useState({ series: action === 'series', focus: !!action });
   const teacher = role === 'teacher';
   const route = (m: string, id = studentId) => 'calendar/' + id + '/0/' + m;
+  const current = today(zone);
+  const counts = new Map<string, number>();
+  if (lessons.isSuccess) {
+    for (const item of lessons.data) {
+      if (item.status === 'cancelled') continue;
+      const date = local(item.start, zone).slice(0, 10);
+      counts.set(date, (counts.get(date) ?? 0) + 1);
+    }
+  }
+  function changeMode(series: boolean) {
+    if (series === mode.series || canLeave()) setMode({ series, focus: true });
+  }
+  function pick(date: string) {
+    if (editing && !canLeave()) return;
+    setEditing(undefined);
+    setDay(date);
+  }
   return (
     <main className="stack">
       <div className="inline between">
         <div>
+          <div className="eyebrow">{zone}</div>
           <h1>{teacher ? 'Календарь' : 'Уроки'}</h1>
-          <p>{zone}</p>
         </div>
         {teacher && (
-          <button className="quiet" onClick={() => setTrash(!trash)}>
-            {trash ? 'К расписанию' : 'Корзина'}
-          </button>
+          <div className="inline calendar-actions">
+            <button
+              className="link"
+              onClick={() => {
+                if (canLeave()) {
+                  setTrash(!trash);
+                  setEditing(undefined);
+                }
+              }}
+            >
+              {trash ? 'К расписанию' : 'Корзина'}
+            </button>
+            {!trash && !!people.length && (
+              <>
+                <button className="quiet" onClick={() => changeMode(true)}>
+                  <CalendarDays size={17} /> План на месяц
+                </button>
+                <button onClick={() => changeMode(false)}>
+                  <Plus size={17} /> Новое занятие
+                </button>
+              </>
+            )}
+          </div>
         )}
       </div>
       {trash ? (
@@ -335,55 +442,83 @@ export function Schedule({
           <Trash zone={zone} />
         </section>
       ) : (
-        <div className={teacher ? 'workspace' : 'stack'}>
-          <section className="paper stack">
-            <div className="inline between">
-              <div className="inline month">
-                <a href={'#' + route(monthAt(month, -1))} aria-label="Предыдущий месяц">
-                  <ChevronLeft />
-                </a>
-                <input
-                  aria-label="Месяц"
-                  type="month"
-                  value={month}
-                  onChange={(event) => {
-                    if (event.target.value) go(route(event.target.value));
-                  }}
-                />
-                <a href={'#' + route(monthAt(month, 1))} aria-label="Следующий месяц">
-                  <ChevronRight />
-                </a>
-              </div>
-              {teacher && (
-                <select
-                  aria-label="По ученику"
-                  value={studentId}
-                  onChange={(event) => go(route(month, Number(event.target.value)))}
-                >
-                  <option value="0">Все ученики</option>
-                  {people.map((person) => (
-                    <option key={person.id} value={person.id}>
-                      {person.name}
-                    </option>
-                  ))}
-                </select>
-              )}
+        <div className={'calendar-layout' + (mode.focus ? ' calendar-intent' : '')}>
+          <section aria-label="Календарь на месяц" className="paper stack calendar-picker">
+            <div className="inline month between">
+              <a href={'#' + route(monthAt(month, -1))} aria-label="Предыдущий месяц">
+                <ChevronLeft />
+              </a>
+              <input
+                aria-label="Месяц"
+                type="month"
+                value={month}
+                onChange={(event) => {
+                  if (event.target.value) go(route(event.target.value));
+                }}
+              />
+              <a href={'#' + route(monthAt(month, 1))} aria-label="Следующий месяц">
+                <ChevronRight />
+              </a>
             </div>
+            {teacher && !!people.length && (
+              <select
+                aria-label="По ученику"
+                value={studentId}
+                onChange={(event) => go(route(month, Number(event.target.value)))}
+              >
+                <option value="0">Все ученики</option>
+                {people.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <MonthGrid
+              month={month}
+              current={current}
+              selected={day}
+              counts={lessons.isSuccess ? counts : null}
+              pick={pick}
+            />
+            <div className="inline between">
+              {current.startsWith(month) ? (
+                <button className="link" onClick={() => pick(current)}>
+                  Сегодня
+                </button>
+              ) : (
+                <a href={'#' + route(current.slice(0, 7))}>Текущий месяц</a>
+              )}
+              <button className="link" onClick={() => pick('')}>
+                Весь месяц
+              </button>
+            </div>
+            {children}
+          </section>
+          <section className="paper stack calendar-list" aria-label="Список занятий">
             <Remote query={lessons}>
               {(items) => {
+                const shown = day
+                  ? items.filter((item) => local(item.start, zone).startsWith(day))
+                  : items;
                 const series = new Map<number, TeacherLesson[]>();
                 for (const item of items)
                   if ('series_id' in item && item.series_id)
                     series.set(item.series_id, [...(series.get(item.series_id) ?? []), item]);
                 return (
                   <>
-                    {!items.length && (
+                    <div className="inline between" aria-live="polite">
+                      <h2>{day ? dayFormat.format(new Date(day)) : 'Занятия за месяц'}</h2>
+                      <span className="badge">{shown.length}</span>
+                    </div>
+                    {!shown.length && (
                       <Empty>
-                        <CalendarDays /> В этом месяце пока нет уроков.
+                        <CalendarDays />{' '}
+                        {day ? 'На этот день занятий нет.' : 'В этом месяце пока нет уроков.'}
                       </Empty>
                     )}
-                    {items.map((item) => (
-                      <article key={item.id} className="entry">
+                    {shown.map((item) => (
+                      <article key={item.id} className={teacher ? 'entry' : 'entry calendar-lesson'}>
                         <div className="row">
                           <div>
                             <small>
@@ -393,26 +528,32 @@ export function Schedule({
                               <a href={'#lesson/' + item.id}>{item.title || 'Без темы'}</a>
                             </h3>
                             <small>
-                              {people.find((person) => person.id === item.student_id)?.name} ·{' '}
-                              {statusName(item.status)}{' '}
-                              {'published' in item && !item.published && ' · Скрыто'}
+                              {[
+                                people.find((person) => person.id === item.student_id)?.name,
+                                statusName(item.status),
+                                'published' in item && !item.published && 'Скрыто',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             </small>
                           </div>
                           {teacher ? (
                             <button
                               className="quiet"
-                              onClick={() => setEditing(editing === item.id ? undefined : item.id)}
+                              aria-expanded={editing === item.id}
+                              onClick={() => {
+                                if (!editing || canLeave())
+                                  setEditing(editing === item.id ? undefined : item.id);
+                              }}
                             >
                               {editing === item.id ? 'Закрыть' : 'Изменить'}
                             </button>
                           ) : (
-                            <a className="button" href={'#lesson/' + item.id}>
-                              Открыть урок
-                            </a>
+                            <ChevronRight size={17} />
                           )}
                         </div>
                         {editing === item.id && 'published' in item && (
-                          <Edit lesson={item} zone={zone} others={items} />
+                          <EditLesson lesson={item} zone={zone} others={items} />
                         )}
                       </article>
                     ))}
@@ -428,7 +569,14 @@ export function Schedule({
             </Remote>
           </section>
           {teacher && (
-            <Create people={people} studentId={studentId} month={month} key={studentId + '-' + month} />
+            <Create
+              people={people}
+              studentId={studentId}
+              month={month}
+              day={day}
+              mode={mode}
+              changeMode={changeMode}
+            />
           )}
         </div>
       )}

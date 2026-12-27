@@ -272,3 +272,23 @@ test('a failed refresh after a successful revocation keeps a neutral confirmatio
   await expect(accounts.getByRole('status')).toContainText('«teacher» завершены');
   expect(state.revoked).toEqual(['test-csrf']);
 });
+
+test('the original support panda keeps its footprint on hover and during the wave', async ({ page }) => {
+  const state = await openPanel(page);
+  const panda = page.getByRole('button', { name: 'Помахать панде' });
+  await expect(panda).toHaveAttribute('data-role', 'admin');
+  for (const width of [1440, 1290, 1024, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.mouse.move(0, 0);
+    await expect(panda).toBeVisible();
+    const box = await panda.boundingBox();
+    expect(box?.width).toBe(width >= 1290 ? 76 : 44);
+    await panda.hover();
+    expect(await panda.boundingBox()).toEqual(box);
+    await panda.click();
+    await expect(panda).toHaveAttribute('data-action', 'wave');
+    expect(await panda.boundingBox()).toEqual(box);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  expect(state.unexpected).toEqual([]);
+});

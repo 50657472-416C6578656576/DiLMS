@@ -2,8 +2,18 @@ import { useEffect, useState } from 'react';
 import { canLeave } from '../shared/lib/navigation';
 
 const monthPattern = /^\d{4}-(0[1-9]|1[012])$/;
-const sections = new Set(['today', 'settings', 'students', 'inbox', 'connections', 'drafts', 'quick']);
-const home = { section: 'today', id: 0, block: 0, month: '' };
+const sections = new Set([
+  'today',
+  'settings',
+  'students',
+  'inbox',
+  'connections',
+  'drafts',
+  'quick',
+  'practice',
+  'bookmarks',
+]);
+const home = { section: 'today', id: 0, block: 0, month: '', action: '' };
 function id(value?: string) {
   return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : 0;
 }
@@ -13,7 +23,24 @@ export function parseRoute(hash: string) {
   const target = id(raw);
   if (extra !== undefined) return home;
   if (sections.has(section) && raw === undefined) return { ...home, section };
-  if (section === 'student' && target && fourth === undefined && (!third || monthPattern.test(third)))
+  if (section === 'work' && target && id(third) && fourth === undefined)
+    return { ...home, section, id: target, block: id(third) };
+  if (
+    section === 'works' &&
+    target &&
+    third &&
+    ['pending', 'all', 'homework'].includes(third) &&
+    fourth === undefined
+  )
+    return { ...home, section, id: target, action: third };
+  if (section === 'works' && raw && ['done', 'all', 'homework'].includes(raw) && third === undefined)
+    return { ...home, section, action: raw };
+  if (
+    (section === 'student' || section === 'progress') &&
+    target &&
+    fourth === undefined &&
+    (!third || monthPattern.test(third))
+  )
     return { ...home, section, id: target, month: third || '' };
   if (
     (section === 'lesson' || section === 'preview') &&
@@ -25,10 +52,16 @@ export function parseRoute(hash: string) {
   if (
     section === 'calendar' &&
     (!raw || target || raw === '0') &&
-    (!third || third === '0') &&
+    (!third || ['0', 'new', 'series'].includes(third)) &&
     (!fourth || monthPattern.test(fourth))
   )
-    return { ...home, section, id: target, month: fourth || '' };
+    return {
+      ...home,
+      section,
+      id: target,
+      month: fourth || '',
+      action: third === 'new' || third === 'series' ? third : '',
+    };
   if (
     ['works', 'words', 'progress', 'billing'].includes(section) &&
     (!raw || target) &&
@@ -40,7 +73,14 @@ export function parseRoute(hash: string) {
 export function normalizeHash(hash: string) {
   return parseRoute(hash).section === 'today' && hash !== '#today' ? '' : hash;
 }
+function workOrigin(value: unknown) {
+  if (typeof value !== 'string' || !value.startsWith('#')) return;
+  const { section } = parseRoute(value);
+  return section === 'works' || section === 'practice' ? value : undefined;
+}
+
 export function useRoute() {
+  const [back, setBack] = useState(() => workOrigin(history.state?.workOrigin) ?? '#works');
   const [hash, setHash] = useState(() => normalizeHash(location.hash));
   useEffect(() => {
     const navigate = () => {
@@ -48,17 +88,33 @@ export function useRoute() {
       const next = parseRoute(nextHash);
       const prev = parseRoute(hash);
       if (
-        (prev.section !== next.section || prev.id !== next.id || prev.month !== next.month) &&
+        (prev.section !== next.section ||
+          prev.id !== next.id ||
+          prev.month !== next.month ||
+          prev.action !== next.action ||
+          (prev.section === 'work' && prev.block !== next.block)) &&
         !canLeave()
       ) {
-        history.replaceState(null, '', location.pathname + hash);
+        history.replaceState(
+          prev.section === 'work' ? { workOrigin: back } : null,
+          '',
+          location.pathname + hash,
+        );
         return;
       }
       if (nextHash !== location.hash) history.replaceState(null, '', location.pathname + nextHash);
+      if (next.section === 'work') {
+        const origin = workOrigin(history.state?.workOrigin) ?? workOrigin(hash) ?? '#works';
+        history.replaceState({ workOrigin: origin }, '');
+        setBack(origin);
+      }
       setHash(nextHash);
-      if (!next.block) window.scrollTo({ top: 0 });
+      if (!next.block || next.section === 'work') window.scrollTo({ top: 0 });
     };
-    const reset = () => setHash('');
+    const reset = () => {
+      setBack('#works');
+      setHash('');
+    };
     if (!hash && location.hash) history.replaceState(null, '', location.pathname);
     window.addEventListener('hashchange', navigate);
     window.addEventListener('reset-route', reset);
@@ -66,6 +122,6 @@ export function useRoute() {
       window.removeEventListener('hashchange', navigate);
       window.removeEventListener('reset-route', reset);
     };
-  }, [hash]);
-  return parseRoute(hash);
+  }, [hash, back]);
+  return { ...parseRoute(hash), back };
 }

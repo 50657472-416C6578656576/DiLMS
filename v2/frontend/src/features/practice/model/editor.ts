@@ -116,11 +116,18 @@ export class Editor<A> {
   };
   synchronize = (next: Snapshot<A>) => {
     if (this.disposed || next.version < this.base.version) return;
+    // A suspended step removes the input before the browser can deliver compositionend.
+    if (!next.editable) this.composing = false;
     if (this.current) {
       if (!this.waiting || next.version >= this.waiting.version) this.waiting = next;
       return;
     }
-    if (next.version === this.base.version && next.editable === this.base.editable) return;
+    const known = this.state.other ?? this.base;
+    if (
+      next.version < known.version ||
+      (next.version === known.version && next.editable === known.editable)
+    )
+      return;
     if (this.state.unsaved) {
       this.submitRequested = false;
       this.clearTimers();

@@ -3,8 +3,8 @@ import { Files, LayoutDashboard, LogOut, Plug } from 'lucide-react';
 import { logout } from '../../features/identity';
 import type { Session } from '../../shared/api/queries';
 import { Form } from '../../shared/ui';
-import { SupportPanda } from './SupportPanda';
-import book from './book.svg';
+import { Panda } from '../shell/Panda';
+import book from '../shell/book.svg';
 import './admin.css';
 
 const links = [
@@ -62,7 +62,7 @@ export function AdminHeader({
             </a>
           ))}
         </nav>
-        {session.mascot && <SupportPanda />}
+        {session.mascot && <Panda role="admin" />}
         <Form
           label={
             <>

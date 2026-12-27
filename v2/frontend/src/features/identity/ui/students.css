@@ -1,0 +1,58 @@
+.student-fields,
+.student-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: center;
+}
+.student-summary {
+  flex: 1;
+  grid-template-columns: 1fr auto;
+}
+.student-directory .avatar {
+  flex: 0 0 44px;
+  height: 44px;
+  padding: 0;
+}
+.student-summary .badge {
+  margin-left: 0.5rem;
+  padding-block: 0.12rem;
+}
+.student-summary small {
+  font-weight: 450;
+}
+.student-search {
+  position: relative;
+  width: min(100%, 22rem);
+}
+.student-search > svg {
+  position: absolute;
+  left: 0.8rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--soft);
+}
+.student-search input {
+  padding-left: 2.4rem;
+}
+@media (max-width: 680px) {
+  .student-fields,
+  .student-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .student-summary {
+    gap: 0.2rem;
+  }
+  .student-summary .student-meeting {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .student-directory .segments,
+  .student-search {
+    width: 100%;
+  }
+  .student-actions .button {
+    flex: 1 1 8rem;
+    padding-inline: 0.6rem;
+  }
+}

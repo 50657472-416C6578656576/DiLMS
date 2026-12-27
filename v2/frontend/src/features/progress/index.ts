@@ -1,1 +1,1 @@
-export { Progress, Bookmark, Warmups } from './ui/Progress';
+export { Progress, Bookmark, Bookmarks, Warmups } from './ui/Progress';

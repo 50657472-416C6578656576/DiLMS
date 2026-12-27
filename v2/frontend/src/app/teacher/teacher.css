@@ -1,0 +1,158 @@
+.desk-row {
+  flex-wrap: nowrap;
+  font-weight: 450;
+  line-height: 1.4;
+  text-decoration: none;
+  color: var(--ink);
+}
+.desk-row-copy {
+  flex: 1;
+  display: grid;
+  gap: 0.36rem;
+}
+.desk-row-copy strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 620;
+}
+.desk-row > time {
+  flex: 0 0 5.2rem;
+  font-size: 0.94rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.desk-row > time small {
+  font-weight: 450;
+}
+.desk-difference {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.04rem 0.35rem;
+  border-radius: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  white-space: nowrap;
+}
+.desk-row .desk-detail,
+.desk-status {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.desk-row .desk-detail {
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+}
+.desk-status::before {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: #6ca68e;
+}
+.desk-status[data-status='submitted']::before {
+  background: #d59927;
+}
+.desk-status:is([data-status='incorrect'], [data-status='missed'], [data-status='returned'])::before {
+  background: var(--error);
+}
+.desk-row:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.desk-row > svg {
+  color: var(--soft);
+}
+.teacher-tools {
+  column-gap: 1.5rem;
+}
+.teacher-more,
+.teacher-planning > a:not(.button),
+.teacher-tools a {
+  min-height: 44px;
+  gap: 0.4rem;
+  text-decoration: none;
+  font-size: 0.93rem;
+}
+.teacher-planning > a:not(.button) {
+  display: inline-flex;
+  align-items: center;
+}
+.review-filter {
+  width: min(100%, 20rem);
+}
+@media (max-width: 520px) {
+  .teacher-planning {
+    width: 100%;
+  }
+  .teacher-planning .button {
+    flex: 1 1 11rem;
+  }
+  .desk-row > time {
+    flex-basis: 4.1rem;
+    font-size: 0.88rem;
+  }
+  .desk-row {
+    gap: 0.5rem;
+  }
+}
+.desk-lesson + .desk-lesson {
+  margin-top: 0;
+}
+.row.desk-lesson-line {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+}
+.desk-lesson-line .desk-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex: 1;
+}
+.desk-lesson-line .desk-row:hover strong {
+  text-decoration: underline;
+}
+.desk-lesson-line .desk-row time small {
+  display: block;
+}
+.quick-lesson-actions {
+  display: flex;
+  align-items: center;
+}
+.studio-shell .quick-lesson-actions button.quiet {
+  background: transparent;
+  color: var(--soft);
+  border: 0;
+  padding: 0.3rem;
+  min-width: 40px;
+  min-height: 44px;
+}
+.studio-shell .quick-lesson-actions button.quiet:hover {
+  background: #e5f2ea;
+  color: var(--ink);
+}
+.quick-lesson-actions form:has(.problem) {
+  position: relative;
+}
+.quick-lesson-actions form .problem {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  width: min(270px, 75vw);
+  z-index: 2;
+}
+@media (max-width: 600px) {
+  .quick-lesson-actions form {
+    display: none;
+  }
+  .desk-lesson-line .desk-row {
+    gap: 0.4rem;
+  }
+  .desk-lesson .desk-row-copy strong {
+    -webkit-line-clamp: 3;
+  }
+}

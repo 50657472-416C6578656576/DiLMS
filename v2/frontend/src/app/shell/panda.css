@@ -1,0 +1,155 @@
+/* In compact layouts the panda has its own slot, never a layer over a task. */
+button.studio-panda {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  align-self: flex-end;
+  width: 48px;
+  min-height: 44px;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 45% 45% 4px 4px;
+  margin: 0;
+  touch-action: manipulation;
+  user-select: none;
+}
+button.studio-panda > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+}
+.studio-panda .panda-head {
+  transform-origin: 56px 66px;
+}
+.studio-panda .panda-paw {
+  transform-origin: 91px 91px;
+}
+.studio-panda .panda-sparkles {
+  transform-origin: 56px 8px;
+}
+.panda-smile,
+.panda-sparkles,
+.panda-pads {
+  opacity: 0;
+}
+.studio-panda[data-action] .panda-eyes {
+  opacity: 0;
+}
+.studio-panda[data-action] :is(.panda-smile, .panda-pads),
+.studio-panda[data-action='cheer'] .panda-sparkles {
+  opacity: 1;
+}
+
+/* No idle loop. The short response uses only opacity and transforms. */
+@media (prefers-reduced-motion: no-preference) {
+  .studio-panda[data-action] .panda-paw {
+    animation: panda-wave 800ms ease-in-out;
+  }
+  .studio-panda[data-action] .panda-head {
+    animation: panda-nod 780ms ease-in-out;
+  }
+  .studio-panda[data-action='cheer'] .panda-body {
+    animation: panda-hop 660ms ease-out;
+  }
+  .studio-panda[data-action='cheer'] .panda-sparkles {
+    animation: panda-twinkle 820ms ease-out both;
+  }
+}
+@keyframes panda-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  31% {
+    transform: translateY(-9px);
+  }
+  62% {
+    transform: translateY(0);
+  }
+  80% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes panda-nod {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-8deg);
+  }
+  64% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes panda-wave {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  23%,
+  62% {
+    transform: translate(-2px, -20px) rotate(-23deg);
+  }
+  43%,
+  79% {
+    transform: translate(3px, -17px) rotate(18deg);
+  }
+}
+@keyframes panda-twinkle {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.5);
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.05);
+  }
+  63% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-15px) scale(0.95);
+  }
+}
+
+button.studio-panda:hover,
+button.studio-panda:active {
+  background: transparent;
+  transform: none;
+}
+button.studio-panda {
+  width: 44px;
+  align-self: center;
+  align-items: center;
+}
+@media (min-width: 721px) {
+  .studio-nav[data-today] .studio-panda {
+    display: none;
+  }
+  .studio-nav .studio-panda {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    width: clamp(44px, max(4.4vw, 50vw - 610px), 96px);
+  }
+}
+@media (min-width: 1290px) {
+  .admin-top .studio-panda {
+    position: fixed;
+    right: 1.15rem;
+    bottom: 1.05rem;
+    width: 76px;
+  }
+}
+@media (min-width: 561px) and (max-width: 720px) {
+  .studio-nav[data-today] .studio-panda {
+    display: none;
+  }
+}

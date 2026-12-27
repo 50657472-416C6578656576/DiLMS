@@ -1,0 +1,92 @@
+.lesson-tools-sidebar {
+  position: sticky;
+  top: 0.3rem;
+  max-height: calc(100dvh - 0.6rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.lesson-tool-groups > .paper {
+  padding: 1rem;
+}
+.lesson-materials > .eyebrow {
+  margin-bottom: 0.6rem;
+}
+.lesson-materials > details > summary {
+  min-height: 44px;
+}
+.lesson-materials > details[open] {
+  padding-bottom: 0.9rem;
+}
+.lesson-materials > .link {
+  width: 100%;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.lesson-materials > .link[aria-expanded='true'] {
+  margin-bottom: 0.5rem;
+}
+.lesson-tool-groups .private > form + form {
+  padding-top: 1rem;
+  border-top: 1px solid #efdda7;
+}
+
+.lesson-tools-trigger {
+  position: fixed;
+  z-index: 3;
+  right: 4.5rem;
+  bottom: 1rem;
+  border-radius: 2rem;
+  box-shadow: 0 3px 12px #18312c33;
+}
+html:has(.lesson-tools-trigger:not([hidden])) {
+  scroll-padding-bottom: 5rem;
+}
+@media (max-width: 720px) {
+  .lesson-tools-trigger {
+    right: 1rem;
+    bottom: calc(72px + env(safe-area-inset-bottom) + 0.65rem);
+  }
+  html:has(.lesson-tools-trigger:not([hidden])) {
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom) + 4.5rem);
+  }
+  .workspace:has(> .lesson-tools-trigger) {
+    padding-bottom: 4rem;
+  }
+}
+
+html:has(.lesson-tools-panel[open]) {
+  overflow: hidden;
+}
+.lesson-tools-panel {
+  width: min(100%, 32rem);
+  max-width: 100%;
+  max-height: calc(100dvh - max(0.75rem, env(safe-area-inset-top)));
+  margin: auto auto 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--r) var(--r) 0 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+.lesson-tools-panel[open] {
+  display: flex;
+  flex-direction: column;
+}
+.lesson-tools-panel::backdrop {
+  background: #18312c72;
+}
+.lesson-tools-panel > header {
+  flex-shrink: 0;
+  padding: 0.65rem 1rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.lesson-tools-panel > header button {
+  padding: 0.65rem;
+}
+.lesson-tools-panel > div {
+  padding: 0.8rem 0.8rem calc(1rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

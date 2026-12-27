@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   api,
   read,
@@ -9,6 +8,7 @@ import {
   type Read,
 } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
+import { go } from '../../../shared/lib/navigation';
 import { today } from '../../../shared/lib/time';
 import { Field, Form, Note, Remote, Empty, Private, value } from '../../../shared/ui';
 
@@ -184,7 +184,7 @@ export function Bookmark({
     />
   );
 }
-function Bookmarks({ student_id }: { student_id: number }) {
+export function Bookmarks({ student_id }: { student_id: number }) {
   const teacher = useAccount().role === 'teacher';
   const query = useRead(['bookmarks', student_id], (signal) =>
     collectPage((cursor) =>
@@ -253,9 +253,15 @@ function Bookmarks({ student_id }: { student_id: number }) {
 function outcome(value: boolean | null) {
   return value === null ? 'ручная проверка' : value ? 'верно' : 'с ошибкой';
 }
-export function Progress({ student_id }: { student_id: number }) {
+export function Progress({
+  student_id,
+  initialMonth = '',
+}: {
+  student_id: number;
+  initialMonth?: string;
+}) {
   const user = useAccount();
-  const [month, setMonth] = useState(today(user.timezone).slice(0, 7));
+  const month = initialMonth || today(user.timezone).slice(0, 7);
   const path = { student_id, month };
   const progress = useRead(['progress', student_id, month], (signal) =>
     read(
@@ -285,7 +291,7 @@ export function Progress({ student_id }: { student_id: number }) {
             label="Месяц"
             value={month}
             onChange={(event) => {
-              if (event.target.value) setMonth(event.target.value);
+              if (event.target.value) go('progress/' + student_id + '/' + event.target.value);
             }}
           />
           <Remote query={progress}>

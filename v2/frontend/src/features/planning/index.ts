@@ -1,3 +1,3 @@
-export { useLessons, type People, type Lesson } from './api';
+export { useLessons, usePlans, type People, type Lesson } from './api';
 export { Program } from './ui/Create';
-export { Schedule } from './ui/Calendar';
+export { Schedule, EditLesson, MoveToTrash } from './ui/Calendar';

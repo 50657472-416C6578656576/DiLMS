@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api, read, withKey, type Body } from '../../../shared/api/client';
 import { useAccount } from '../../../shared/api/queries';
-import { go } from '../../../shared/lib/navigation';
+import { go, useWarnOnLeave } from '../../../shared/lib/navigation';
 import { asZoned, dateLabel, today } from '../../../shared/lib/time';
 import { Field, Form, Note, Remote, value, number } from '../../../shared/ui';
 import { usePlans, type People } from '../api';
@@ -39,36 +39,75 @@ export function Create({
   people,
   studentId,
   month,
+  day,
+  mode,
+  changeMode,
 }: {
   people: People;
   studentId: number;
   month: string;
+  day: string;
+  mode: { series: boolean; focus: boolean };
+  changeMode: (series: boolean) => void;
 }) {
   const user = useAccount();
   const zone = user.timezone;
   const [student, setStudent] = useState(studentId || people[0]?.id || 0);
-  const [series, setSeries] = useState(false);
+  const { series } = mode;
+  const panel = useRef<HTMLElement>(null);
+  const revision = useRef(0);
+  const [dateChanged, setDateChanged] = useState(false);
   const [preview, setPreview] = useState<Body<'/api/v2/lesson-series'>>();
   const current = today(zone);
   const base = (current.startsWith(month) ? current : month + '-01') + 'T10:00';
+  const [startTime, setStartTime] = useState(base);
+  useWarnOnLeave(!!preview);
+  useEffect(() => {
+    if (!mode.focus || !panel.current) return;
+    panel.current.scrollIntoView?.({ block: 'start' });
+    const target = studentId ? 'input[name="start"]' : 'select[name="student"]';
+    panel.current.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+  }, [mode, studentId]);
+  useLayoutEffect(() => {
+    if (day) setStartTime((value) => day + (value.slice(10) || 'T10:00'));
+    setPreview(undefined);
+    // The calendar can change the date or unmount this panel while a request is pending.
+    return () => {
+      revision.current++;
+    };
+  }, [day, series]);
   function show(start: string) {
     setPreview(undefined);
     go('calendar/' + student + '/0/' + start.slice(0, 7));
   }
-  if (!people.length) return <a href="#students">Сначала добавьте ученика →</a>;
+  if (!people.length)
+    return (
+      <a className="calendar-create" href="#students">
+        Сначала добавьте ученика →
+      </a>
+    );
   return (
-    <section className="paper stack">
+    <section className="paper stack calendar-create" ref={panel} aria-label="Запланировать">
       <h2>Запланировать</h2>
       <div className="segments">
-        <button className={!series ? 'selected' : ''} onClick={() => setSeries(false)}>
+        <button
+          className={!series ? 'selected' : ''}
+          aria-pressed={!series}
+          onClick={() => changeMode(false)}
+        >
           Урок
         </button>
-        <button className={series ? 'selected' : ''} onClick={() => setSeries(true)}>
+        <button
+          className={series ? 'selected' : ''}
+          aria-pressed={series}
+          onClick={() => changeMode(true)}
+        >
           Серия
         </button>
       </div>
       <Form
         key={String(series)}
+        commandScope={startTime}
         label={
           series ? (
             'Проверить даты'
@@ -79,10 +118,16 @@ export function Create({
             </>
           )
         }
-        onEdit={() => setPreview(undefined)}
+        onEdit={() => {
+          revision.current++;
+          setDateChanged(false);
+          setPreview(undefined);
+        }}
         reset={!series}
         refresh={!series}
         run={async (data, key) => {
+          setDateChanged(false);
+          const requested = revision.current;
           const start = value(data, 'start');
           const duration = number(data, 'duration');
           if (!series) {
@@ -98,7 +143,7 @@ export function Create({
                 material_id,
               },
             });
-            show(start);
+            if (requested === revision.current) show(start);
           } else {
             const topics = value(data, 'titles').split('\n');
             const dates = recurrence(
@@ -112,14 +157,20 @@ export function Create({
               title: topics[index]?.trim() || 'Урок ' + (index + 1),
             }));
             const body = { student_id: student, timezone: zone, dates };
-            const { confirmed } = await read(api.POST('/api/v2/lesson-series/previews', { body }));
-            setPreview({ ...body, confirmed });
+            try {
+              const { confirmed } = await read(api.POST('/api/v2/lesson-series/previews', { body }));
+              if (requested === revision.current) setPreview({ ...body, confirmed });
+            } catch (cause) {
+              if (requested === revision.current) throw cause;
+            }
+            if (requested !== revision.current) setDateChanged(true);
           }
         }}
       >
         <label>
           Ученик
           <select
+            name="student"
             value={student}
             required
             onChange={(event) => setStudent(Number(event.currentTarget.value))}
@@ -136,7 +187,8 @@ export function Create({
           type="datetime-local"
           label={'Дата и время · ' + zone}
           required
-          defaultValue={base}
+          value={startTime}
+          onChange={(event) => setStartTime(event.currentTarget.value)}
         />
         <Field
           name="duration"
@@ -190,12 +242,14 @@ export function Create({
           </>
         )}
       </Form>
+      {series && dateChanged && <p role="alert">Дата изменилась. Проверьте даты ещё раз.</p>}
       {series && preview && (
         <Form
           label="Подтвердить серию"
           run={async (_, key) => {
+            const requested = revision.current;
             await api.POST('/api/v2/lesson-series', { body: preview, headers: withKey(key) });
-            show(preview.dates[0]?.start ?? base);
+            if (requested === revision.current) show(preview.dates[0]?.start ?? base);
           }}
         >
           <ol>
@@ -213,7 +267,7 @@ export function Create({
 
 export function Program({ studentId, initialMonth }: { studentId: number; initialMonth: string }) {
   const zone = useAccount().timezone;
-  const [month, setMonth] = useState(initialMonth || today(zone).slice(0, 7));
+  const month = initialMonth || today(zone).slice(0, 7);
   const plans = usePlans(studentId);
   return (
     <section className="paper stack">
@@ -224,7 +278,7 @@ export function Program({ studentId, initialMonth }: { studentId: number; initia
         type="month"
         value={month}
         onChange={(event) => {
-          if (event.target.value) setMonth(event.target.value);
+          if (event.target.value) go('student/' + studentId + '/' + event.target.value);
         }}
       />
       <Remote query={plans}>

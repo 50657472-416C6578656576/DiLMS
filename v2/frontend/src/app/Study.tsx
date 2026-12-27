@@ -8,9 +8,11 @@ import { Words } from '../features/vocabulary';
 export default function Study({
   section,
   id,
+  month,
 }: {
   section: 'words' | 'progress' | 'billing';
   id: number;
+  month: string;
 }) {
   const user = useAccount();
   const teacher = user.role === 'teacher';
@@ -42,7 +44,7 @@ export default function Study({
                 </label>
               )}
               {section === 'progress' ? (
-                <Progress key={student_id} student_id={student_id} />
+                <Progress key={student_id + '-' + month} initialMonth={month} student_id={student_id} />
               ) : section === 'billing' && teacher ? (
                 <Ledger key={student_id} student_id={student_id} />
               ) : (

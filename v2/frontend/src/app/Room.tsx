@@ -9,6 +9,7 @@ import {
   type Room as LessonRoom,
 } from '../features/content';
 import { useEvents, Classroom } from '../features/classroom';
+import { listStudents } from '../features/identity';
 import { Homework, Practice } from '../features/practice';
 import { Words } from '../features/vocabulary';
 import { Warmups, Bookmark } from '../features/progress';
@@ -76,18 +77,70 @@ function Navigation({ room, id }: { room: LessonRoom; id: number }) {
     </div>
   );
 }
-function Lesson({ room, id, connected }: { room: LessonRoom; id: number; connected: boolean }) {
+// Both roles observe the same confirmed attempts, even if the submit response was lost.
+function useAnswerReaction(room: LessonRoom, focused: boolean, id: number) {
+  type Result = { attempt: number; completed: number };
+  const lastAttempts = useRef<Map<number, Result> | null>(null);
+  useEffect(() => {
+    if (room.role === 'preview') return;
+    const previous = lastAttempts.current;
+    const latest = new Map<number, Result>();
+    let celebrate = false;
+    for (const block of room.blocks) {
+      const work = block.assignment;
+      if (!work || (focused && block.id !== id)) continue;
+      const last = previous?.get(work.id);
+      const completed = work.adaptation?.completed ?? 0;
+      if (
+        last &&
+        (completed > last.completed ||
+          work.attempts.some((attempt) => attempt.id > last.attempt && attempt.correct))
+      )
+        celebrate = true;
+      latest.set(work.id, {
+        attempt: Math.max(last?.attempt ?? 0, ...work.attempts.map((attempt) => attempt.id)),
+        completed: Math.max(last?.completed ?? 0, completed),
+      });
+    }
+    lastAttempts.current = latest;
+    if (celebrate && !document.hidden) window.dispatchEvent(new Event('answer-correct'));
+  }, [room, focused, id]);
+}
+
+function WorkOwner({ id }: { id: number }) {
+  const students = useRead(['students', false], (signal) => listStudents(signal));
+  const owner = students.data?.find((person) => person.id === id);
+  return owner ? <strong>{owner.name} · </strong> : null;
+}
+
+function Lesson({
+  room,
+  id,
+  connected,
+  focused,
+  back,
+}: {
+  room: LessonRoom;
+  id: number;
+  connected: boolean;
+  focused: boolean;
+  back: string;
+}) {
   const { timezone } = useAccount();
   const [panel, setPanel] = useState('');
+  const [opened, setOpened] = useState<string[]>([]);
   const { lesson } = room;
   const teacher = room.role === 'teacher';
   const preview = room.role === 'preview';
+  useAnswerReaction(room, focused, id);
   const call = 'call_url' in lesson ? safeUrl(lesson.call_url) : null;
   const priority = room.blocks.find((block) => block.assignment?.priority)?.assignment?.id ?? null;
   return (
     <main className="stack">
       <div className="inline between">
-        {preview ? (
+        {focused ? (
+          <a href={back}>{teacher ? '← К проверке' : '← Мои работы'}</a>
+        ) : preview ? (
           <a href={'#lesson/' + lesson.id}>← Вернуться к редактору</a>
         ) : (
           <a href="#calendar">← Уроки</a>
@@ -101,18 +154,25 @@ function Lesson({ room, id, connected }: { room: LessonRoom; id: number; connect
       </div>
       <div className="inline between">
         <div>
+          {focused && <div className="eyebrow">{teacher ? 'Проверка работы' : 'Домашняя работа'}</div>}
           <h1>{lesson.title || 'Без темы'}</h1>
           <p>
+            {focused && teacher && <WorkOwner id={lesson.student_id} />}
             {dateLabel(lesson.start, timezone)} · {lesson.duration} мин
           </p>
         </div>
         <div className="inline">
-          {call && (
+          {focused && (
+            <a className="button quiet" href={'#lesson/' + lesson.id + '/' + id}>
+              Открыть урок
+            </a>
+          )}
+          {!focused && call && (
             <a className="button quiet" target="_blank" rel="noreferrer" href={call}>
               Внешний звонок <ExternalLink size={16} />
             </a>
           )}
-          {teacher && (
+          {teacher && !focused && (
             <>
               <a className="inline" href={'#preview/' + lesson.id}>
                 <Eye size={16} />
@@ -124,41 +184,59 @@ function Lesson({ room, id, connected }: { room: LessonRoom; id: number; connect
           {preview && <span className="badge">Предпросмотр</span>}
         </div>
       </div>
-      {!preview && (
+      {!focused && !preview && (
         <div className="inline">
           {(teacher ? ['Словарь', 'Предложения', 'Разминка'] : ['Словарь']).map((label) => (
             <button
               className="quiet"
               key={label}
               aria-expanded={panel === label}
-              onClick={() => setPanel(panel === label ? '' : label)}
+              onClick={() => {
+                if (!opened.includes(label)) setOpened([...opened, label]);
+                setPanel(panel === label ? '' : label);
+              }}
             >
               {label}
             </button>
           ))}
         </div>
       )}
-      {!preview && panel === 'Словарь' && (
-        <Words
-          room={room}
-          student_id={lesson.student_id}
-          bookmark={(entry_id) =>
-            teacher ? null : <Bookmark student_id={lesson.student_id} source={{ entry_id }} />
-          }
-        />
+      {!preview && opened.includes('Словарь') && (
+        <div hidden={panel !== 'Словарь'}>
+          <Words
+            room={room}
+            student_id={lesson.student_id}
+            bookmark={(entry_id) =>
+              teacher ? null : <Bookmark student_id={lesson.student_id} source={{ entry_id }} />
+            }
+          />
+        </div>
       )}
-      {teacher && panel === 'Предложения' && <Drafts room={room} />}
-      {teacher && panel === 'Разминка' && (
-        <section className="paper private stack">
+      {teacher && opened.includes('Предложения') && (
+        <div hidden={panel !== 'Предложения'}>
+          <Drafts room={room} />
+        </div>
+      )}
+      {teacher && opened.includes('Разминка') && (
+        <section hidden={panel !== 'Разминка'} className="paper private stack">
           <h2>Разминка · Только мне</h2>
           <Warmups room={room} />
         </section>
       )}
-      {!preview && <Classroom room={room} connected={connected} />}
-      <div className={teacher ? 'workspace' : 'reading'}>
+      {!focused && !preview && <Classroom room={room} connected={connected} />}
+      <div className={teacher && !focused ? 'workspace' : 'reading'}>
         <div className="stack">
-          <Navigation room={room} id={id} />
-          {!room.blocks.length && (
+          {!focused && <Navigation room={room} id={id} />}
+          {focused &&
+            !room.blocks.some(
+              (block) =>
+                block.id === id && block.assignment?.mode === 'homework' && !block.assignment.retired,
+            ) && (
+              <Empty>
+                Домашнее задание больше недоступно. <a href={back}>К списку работ</a>
+              </Empty>
+            )}
+          {!focused && !room.blocks.length && (
             <Empty>
               {teacher
                 ? 'Добавьте текст или упражнение в конструкторе.'
@@ -166,6 +244,11 @@ function Lesson({ room, id, connected }: { room: LessonRoom; id: number; connect
             </Empty>
           )}
           {room.blocks.map((block, index) => {
+            if (
+              focused &&
+              (block.id !== id || block.assignment?.mode !== 'homework' || block.assignment.retired)
+            )
+              return null;
             const editable = teacher ? room.blocks[index] : undefined;
             const link = safeUrl(block.url);
             return (
@@ -229,7 +312,7 @@ function Lesson({ room, id, connected }: { room: LessonRoom; id: number; connect
                   )}
                 {editable && teacher && (
                   <>
-                    <Controls room={room} block={editable} />
+                    {!focused && <Controls room={room} block={editable} />}
                     {(!!editable.answer_key.length || !!editable.hint) && (
                       <details className="private">
                         <summary>Ключ и подсказка · Только мне</summary>
@@ -241,12 +324,13 @@ function Lesson({ room, id, connected }: { room: LessonRoom; id: number; connect
                         <p>{editable.hint}</p>
                       </details>
                     )}
-                    <Homework room={room} block={editable} />
+                    {!focused && <Homework room={room} block={editable} />}
                   </>
                 )}
                 {!preview && block.assignment && (
                   <Practice
                     key={block.assignment.id}
+                    focused={focused}
                     work={block.assignment}
                     priority={priority}
                     voice={(file, attach) => <Voice file={file} attach={attach} />}
@@ -255,14 +339,14 @@ function Lesson({ room, id, connected }: { room: LessonRoom; id: number; connect
               </article>
             );
           })}
-          {room.summary && (
+          {!focused && room.summary && (
             <section className="paper stack">
               <h2>Общий конспект</h2>
               <p className="answer">{room.summary}</p>
             </section>
           )}
         </div>
-        {teacher && <Tools room={room} key={lesson.material_id} />}
+        {teacher && !focused && <Tools room={room} key={lesson.material_id} />}
       </div>
     </main>
   );
@@ -271,10 +355,14 @@ export default function Room({
   id,
   preview,
   blockId,
+  focused = false,
+  back = '#works',
 }: {
   id: number;
   preview: boolean;
   blockId: number;
+  focused?: boolean;
+  back?: string;
 }) {
   const user = useAccount();
   const query = useRead(
@@ -295,7 +383,7 @@ export default function Room({
     <Remote query={query}>
       {(room) =>
         room.role === (preview ? 'preview' : user.role) ? (
-          <Lesson room={room} id={blockId} connected={connected} />
+          <Lesson focused={focused} back={back} room={room} id={blockId} connected={connected} />
         ) : (
           <p role="alert">Закрыто для вашей роли</p>
         )

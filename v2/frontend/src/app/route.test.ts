@@ -25,3 +25,29 @@ it.each([
 ])('discards obsolete or malformed links %s', (hash) => {
   expect(normalizeHash(hash)).toBe('');
 });
+it('keeps actionable links for assignments, lesson forms, reports and filtered queues', () => {
+  expect(parseRoute('#work/23/45')).toMatchObject({ section: 'work', id: 23, block: 45 });
+  expect(parseRoute('#calendar/0/new')).toMatchObject({ section: 'calendar', id: 0, action: 'new' });
+  expect(parseRoute('#calendar/2/series/2028-04')).toMatchObject({
+    section: 'calendar',
+    id: 2,
+    month: '2028-04',
+    action: 'series',
+  });
+  expect(parseRoute('#works/5/homework')).toMatchObject({ section: 'works', id: 5, action: 'homework' });
+  expect(parseRoute('#works/done')).toMatchObject({ section: 'works', id: 0, action: 'done' });
+  expect(parseRoute('#progress/5/2028-04')).toMatchObject({
+    section: 'progress',
+    id: 5,
+    month: '2028-04',
+  });
+});
+it.each([
+  '#work/1/0',
+  '#work/1',
+  '#work/1/2/token',
+  '#works/3/token',
+  '#works/done/token',
+  '#calendar/1/private',
+  '#progress/1/2028-13',
+])('drops invalid activity routes %s', (hash) => expect(normalizeHash(hash)).toBe(''));

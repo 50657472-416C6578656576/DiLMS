@@ -1,6 +1,30 @@
-import { api, read, collect, withKey } from '../../../shared/api/client';
-import { useRead } from '../../../shared/api/queries';
+import { api, read, collect, withKey, type Read } from '../../../shared/api/client';
+import { useAccount, useRead } from '../../../shared/api/queries';
 import { Form, Remote, Empty } from '../../../shared/ui';
+
+type Notice = Read<'/api/v2/notifications'>['items'][number];
+
+export function useHome() {
+  return useRead(['home'], (signal) => read(api.GET('/api/v2/home', { signal })), 30000);
+}
+
+function NoticeTitle({ item }: { item: Notice }) {
+  const user = useAccount();
+  if (item.kind === 'report' && user.role === 'student') {
+    const month = item.report_month;
+    const target =
+      user.student_id && month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+        ? '#progress/' + user.student_id + '/' + month
+        : '#progress';
+    return <a href={target}>{item.title}</a>;
+  }
+  if (!item.lesson_id) return <span>{item.title}</span>;
+  const target = item.block_id
+    ? '#work/' + item.lesson_id + '/' + item.block_id
+    : '#lesson/' + item.lesson_id;
+  return <a href={target}>{item.title}</a>;
+}
+
 export function Inbox() {
   const query = useRead(['notifications'], (signal) =>
     collect((cursor) =>
@@ -16,11 +40,7 @@ export function Inbox() {
             items.length ? (
               items.map((item) => (
                 <div key={item.key} className="row">
-                  {item.lesson_id ? (
-                    <a href={'#lesson/' + item.lesson_id}>{item.title}</a>
-                  ) : (
-                    <span>{item.title}</span>
-                  )}
+                  <NoticeTitle item={item} />
                   {!item.read && (
                     <Form
                       secondary
@@ -45,7 +65,7 @@ export function Inbox() {
   );
 }
 export function Summary() {
-  const home = useRead(['home'], (signal) => read(api.GET('/api/v2/home', { signal })), 30000);
+  const home = useHome();
   return (
     <Remote query={home}>
       {(data) => (
@@ -59,7 +79,7 @@ export function Summary() {
             .slice(0, 3)
             .map((item) => (
               <div key={item.key}>
-                {item.lesson_id ? <a href={'#lesson/' + item.lesson_id}>{item.title}</a> : item.title}
+                <NoticeTitle item={item} />
               </div>
             ))}
         </section>

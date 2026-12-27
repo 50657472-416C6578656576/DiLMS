@@ -34,21 +34,21 @@ function Metadata({ item }: { item?: Item }) {
     </>
   );
 }
-export function Library({ room }: { room: Teacher }) {
+export function Library({ room }: { room?: Teacher }) {
   const library = useRead(['library'], (signal) =>
     collect((cursor) =>
       read(api.GET('/api/v2/library/items', { signal, params: { query: cursor ? { cursor } : {} } })),
     ),
   );
-  const { material_id, material_version } = room.lesson;
-  const selected = room.blocks.filter((block) => !['link', 'file', 'listening'].includes(block.kind));
+  const selected =
+    room?.blocks.filter((block) => !['link', 'file', 'listening'].includes(block.kind)) ?? [];
   return (
     <div className="stack">
-      {!!selected.length && (
+      {room && !!selected.length && (
         <details>
           <summary>Сохранить в библиотеку</summary>
           <Form
-            version={material_version}
+            version={room.lesson.material_version}
             reset
             label="Создать шаблон"
             run={(data, key) =>
@@ -56,7 +56,7 @@ export function Library({ room }: { room: Teacher }) {
                 headers: withKey(key),
                 body: {
                   ...metadata(data),
-                  material_id,
+                  material_id: room.lesson.material_id,
                   blocks: selected.filter((block) => data.has('block' + block.id)).map(snapshot),
                 },
               })
@@ -82,29 +82,37 @@ export function Library({ room }: { room: Teacher }) {
                 <summary>
                   {item.title} · {item.level} {item.folder}
                 </summary>
-                <Form
-                  label="Добавить скрытые копии"
-                  version={material_version + '/' + item.version}
-                  run={(data, key) =>
-                    api.POST('/api/v2/library/copies', {
-                      headers: withKey(key),
-                      body: {
-                        ...context(room),
-                        material_id,
-                        item_id: item.id,
-                        item_version: item.version,
-                        indices: data.getAll('index').map(Number),
-                      },
-                    })
-                  }
-                >
-                  {item.blocks.map((block, i) => (
-                    <label key={i}>
-                      <input type="checkbox" name="index" value={i} />
-                      {block.prompt}
-                    </label>
-                  ))}
-                </Form>
+                {room ? (
+                  <Form
+                    label="Добавить скрытые копии"
+                    version={room.lesson.material_version + '/' + item.version}
+                    run={(data, key) =>
+                      api.POST('/api/v2/library/copies', {
+                        headers: withKey(key),
+                        body: {
+                          ...context(room),
+                          material_id: room.lesson.material_id,
+                          item_id: item.id,
+                          item_version: item.version,
+                          indices: data.getAll('index').map(Number),
+                        },
+                      })
+                    }
+                  >
+                    {item.blocks.map((block, i) => (
+                      <label key={i}>
+                        <input type="checkbox" name="index" value={i} />
+                        {block.prompt}
+                      </label>
+                    ))}
+                  </Form>
+                ) : (
+                  <ol>
+                    {item.blocks.map((block, i) => (
+                      <li key={i}>{block.prompt}</li>
+                    ))}
+                  </ol>
+                )}
                 <details>
                   <summary>Параметры шаблона</summary>
                   <Form

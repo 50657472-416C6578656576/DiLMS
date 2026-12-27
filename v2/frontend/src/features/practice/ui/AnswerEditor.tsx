@@ -4,7 +4,7 @@ import { useRefresh } from '../../../shared/api/queries';
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { Form, ru } from '../../../shared/ui';
 import { Attach } from '../../../shared/ui/Assets';
-import { assignment, send, snapshot, empty, type Assignment } from '../api';
+import { assignment, send, snapshot, empty, currentStep, type Assignment } from '../api';
 import { Editor } from '../model/editor';
 import { AnswerField, display } from './AnswerField';
 
@@ -25,11 +25,8 @@ export function AnswerEditor({
       new Editor(snapshot(work, step), {
         write: (command) => send(work.id, step, command),
         check: async () => snapshot(await assignment(work.id), step),
-        saved: (attempt, correct) => {
-          if (attempt) {
-            if (correct) window.dispatchEvent(new Event('answer-correct'));
-            void refresh();
-          }
+        saved: (attempt) => {
+          if (attempt) void refresh();
         },
         denied: () => {
           setDenied(true);
@@ -60,6 +57,19 @@ export function AnswerEditor({
   if (!state.value || !empty(question))
     return <p role="alert">Обновите приложение для этого типа ответа.</p>;
   if (state.phase === 'closed') return null;
+  if (step && !currentStep(work))
+    return state.unsaved ? (
+      <div role="status" className="conflict stack">
+        <strong>Закрепление приостановлено</strong>
+        <p>Сначала исправьте основной ответ. Ваш черновик шага {step} остался в этой вкладке.</p>
+        <p className="answer">{display(state.value, question)}</p>
+        {state.other && (
+          <button className="quiet" type="button" onClick={() => editor.resolve(false)}>
+            Отменить несохранённые изменения шага
+          </button>
+        )}
+      </div>
+    ) : null;
   return (
     <section className="stack">
       {step > 0 && <h3>Закрепление · {step}</h3>}

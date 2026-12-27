@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode, type ComponentProps } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type ComponentProps,
+} from 'react';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { CircleAlert, LoaderCircle, LockKeyhole } from 'lucide-react';
 import { RequestError, message } from '../api/client';
@@ -121,8 +128,10 @@ interface FormProps {
   reset?: boolean;
   track?: boolean;
   version?: string | number | null;
+  commandScope?: string;
   compare?: ReactNode;
   onEdit?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 export function Form({
   run,
@@ -135,14 +144,20 @@ export function Form({
   reset,
   track = true,
   version,
+  commandScope,
   compare,
   onEdit,
+  onDirtyChange,
 }: FormProps) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<unknown>();
   const [dirty, setDirty] = useState(false);
+  function markDirty(next: boolean) {
+    if (dirty !== next) onDirtyChange?.(next);
+    setDirty(next);
+  }
   const [revision, setRevision] = useState(0);
   const original = useRef(version);
   const initial = useRef(version);
@@ -151,6 +166,15 @@ export function Form({
   const locked = useRef(false);
   const stale = dirty && version !== original.current;
   const snapshot = useRef<(() => Promise<unknown>) | null>(null);
+  const activeScope = useRef(commandScope);
+  // Controls outside the form can change the command even while its fieldset is disabled.
+  useLayoutEffect(() => {
+    if (activeScope.current === commandScope) return;
+    activeScope.current = commandScope;
+    snapshot.current = null;
+    setDone(false);
+    setError(undefined);
+  }, [commandScope]);
   useWarnOnLeave(track && dirty);
   useEffect(() => {
     if (!retryAt) return;
@@ -159,7 +183,7 @@ export function Form({
   }, [retryAt]);
   const clear = () => {
     setRevision((v) => v + 1);
-    setDirty(false);
+    markDirty(false);
     setError(undefined);
     snapshot.current = null;
   };
@@ -168,7 +192,7 @@ export function Form({
       className="command"
       onChange={() => {
         if (!dirty) original.current = initial.current = version;
-        setDirty(true);
+        markDirty(true);
         setDone(false);
         setError(undefined);
         snapshot.current = null;
@@ -189,16 +213,18 @@ export function Form({
         try {
           await command();
           snapshot.current = null;
-          setDirty(false);
-          setDone(true);
-          if (reset) {
-            form.reset();
-            setRevision((v) => v + 1);
+          if (commandScope === activeScope.current) {
+            markDirty(false);
+            setDone(true);
+            if (reset) {
+              form.reset();
+              setRevision((v) => v + 1);
+            }
           }
           if (refresh) await client.invalidateQueries();
         } catch (cause) {
-          setError(cause);
-          if (cause instanceof RequestError) {
+          if (commandScope === activeScope.current) setError(cause);
+          if (commandScope === activeScope.current && cause instanceof RequestError) {
             if (cause.retryAfter) setRetryAt(Date.now() + cause.retryAfter);
             if (cause.fields.length) {
               const input = form.elements.namedItem(cause.fields[0] ?? '');
@@ -210,7 +236,11 @@ export function Form({
             (!(cause instanceof RequestError) || cause.uncertain || cause.status === 409 || cause.denied)
           )
             await client.invalidateQueries();
-          if (refresh && (!(cause instanceof RequestError) || cause.uncertain))
+          if (
+            commandScope === activeScope.current &&
+            refresh &&
+            (!(cause instanceof RequestError) || cause.uncertain)
+          )
             snapshot.current = command;
         } finally {
           locked.current = false;
@@ -232,7 +262,7 @@ export function Form({
               <button type="button" className="quiet" onClick={clear}>
                 Загрузить с сервера
               </button>
-              {compare && (
+              {compare && !disabled && (
                 <button
                   type="button"
                   className="quiet"
