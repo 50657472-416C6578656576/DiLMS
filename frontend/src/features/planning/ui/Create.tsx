@@ -1,12 +1,84 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Temporal } from '@js-temporal/polyfill';
 import { Plus } from 'lucide-react';
 import { api, read, withKey, type Body } from '../../../shared/api/client';
 import { useAccount } from '../../../shared/api/queries';
 import { go, useWarnOnLeave } from '../../../shared/lib/navigation';
 import { asZoned, dateLabel, today } from '../../../shared/lib/time';
-import { Field, Form, Note, Remote, value, number } from '../../../shared/ui';
+import { Field, Form, Note, Remote, value, number, ru } from '../../../shared/ui';
 import { usePlans, type People } from '../api';
-import { recurrence } from '../model/recurrence';
+import { localDates, recurrence } from '../model/recurrence';
+import { MonthPicker } from '../../../shared/ui/MonthPicker';
+
+const dateOptions = { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' } as const;
+
+function SeriesDates({ start }: { start: string }) {
+  const [extras, setExtras] = useState<number[]>();
+  const [count, setCount] = useState('8');
+  const firstDay = /^\d{4}-/.test(start) ? Temporal.PlainDateTime.from(start).dayOfWeek : 0;
+  const weekdays = extras ?? (firstDay ? [((firstDay + 2) % 7) + 1] : []);
+  const size = Number(count);
+  const dates =
+    firstDay && Number.isInteger(size) && size >= 2 && size <= 52
+      ? localDates(start, [firstDay, ...weekdays], size)
+      : [];
+  const first = dates[0];
+  const last = dates.at(-1);
+  return (
+    <>
+      <fieldset className="series-days">
+        <legend>Дни занятий каждую неделю</legend>
+        <small>
+          Чтобы изменить первый день, поменяйте дату начала. Остальные дни можно снять или добавить.
+        </small>
+        <input type="hidden" name="weekday" value={firstDay} />
+        <div className="days">
+          {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day, i) => {
+            const weekday = i + 1;
+            return (
+              <label key={day}>
+                <input
+                  type="checkbox"
+                  name="weekday"
+                  value={weekday}
+                  disabled={weekday === firstDay}
+                  checked={weekday === firstDay || weekdays.includes(weekday)}
+                  onChange={(event) =>
+                    setExtras(
+                      event.target.checked
+                        ? [...weekdays, weekday]
+                        : weekdays.filter((value) => value !== weekday),
+                    )
+                  }
+                />
+                {day}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      <Field
+        name="count"
+        label="Количество занятий"
+        type="number"
+        min={2}
+        max={52}
+        required
+        value={count}
+        onChange={(event) => setCount(event.target.value)}
+      />
+      {first && last && (
+        <div className="series-range" aria-live="polite">
+          <div>Начало · {first.toLocaleString('ru-RU', dateOptions)}</div>
+          <div>Последнее занятие · {last.toLocaleString('ru-RU', dateOptions)}</div>
+          {(first.month !== last.month || first.year !== last.year) && (
+            <strong>Серия продолжится в следующем месяце.</strong>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 
 function Topics({ id }: { id: number }) {
   const plans = usePlans(id);
@@ -21,9 +93,9 @@ function Topics({ id }: { id: number }) {
               (item) =>
                 'items' in item && (
                   <optgroup key={item.id} label={item.month}>
-                    {item.items.map((topic) => (
+                    {item.items.map((topic, index) => (
                       <option key={topic.material_id} value={topic.material_id}>
-                        {topic.title}
+                        {topic.title.trim() || 'Тема без названия №' + (index + 1)}
                       </option>
                     ))}
                   </optgroup>
@@ -58,10 +130,12 @@ export function Create({
   const revision = useRef(0);
   const [dateChanged, setDateChanged] = useState(false);
   const [preview, setPreview] = useState<Body<'/api/v2/lesson-series'>>();
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const current = today(zone);
   const base = (current.startsWith(month) ? current : month + '-01') + 'T10:00';
   const [startTime, setStartTime] = useState(base);
-  useWarnOnLeave(!!preview);
+  // Checking dates clears the form's dirty flag, but the series is still a draft.
+  useWarnOnLeave(series && unconfirmed);
   useEffect(() => {
     if (!mode.focus || !panel.current) return;
     panel.current.scrollIntoView?.({ block: 'start' });
@@ -70,6 +144,10 @@ export function Create({
   }, [mode, studentId]);
   useLayoutEffect(() => {
     if (day) setStartTime((value) => day + (value.slice(10) || 'T10:00'));
+    if (!series) {
+      setUnconfirmed(false);
+      setDateChanged(false);
+    } else if (preview) setDateChanged(true);
     setPreview(undefined);
     // The calendar can change the date or unmount this panel while a request is pending.
     return () => {
@@ -77,6 +155,7 @@ export function Create({
     };
   }, [day, series]);
   function show(start: string) {
+    setUnconfirmed(false);
     setPreview(undefined);
     go('calendar/' + student + '/0/' + start.slice(0, 7));
   }
@@ -108,6 +187,7 @@ export function Create({
       <Form
         key={String(series)}
         commandScope={startTime}
+        success={series ? !!preview && 'Даты проверены' : ru.actions.saved}
         label={
           series ? (
             'Проверить даты'
@@ -145,6 +225,7 @@ export function Create({
             });
             if (requested === revision.current) show(start);
           } else {
+            setUnconfirmed(true);
             const topics = value(data, 'titles').split('\n');
             const dates = recurrence(
               start,
@@ -185,7 +266,7 @@ export function Create({
         <Field
           name="start"
           type="datetime-local"
-          label={'Дата и время · ' + zone}
+          label={(series ? 'Дата и время первого занятия · ' : 'Дата и время · ') + zone}
           required
           value={startTime}
           onChange={(event) => setStartTime(event.currentTarget.value)}
@@ -200,33 +281,20 @@ export function Create({
         />
         {series ? (
           <>
-            <div className="days">
-              {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day, i) => (
-                <label key={day}>
-                  <input
-                    name="weekday"
-                    type="checkbox"
-                    value={i + 1}
-                    defaultChecked={i === 1 || i === 3}
-                  />
-                  {day}
-                </label>
-              ))}
-            </div>
-            <Field
-              name="count"
-              label="Количество занятий"
-              type="number"
-              min={2}
-              max={52}
-              required
-              defaultValue={8}
-            />
+            <SeriesDates start={startTime} />
             <Note
               name="titles"
               label="Темы по одной на строку"
               placeholder="Урок 1&#10;Урок 2"
             />
+            <small>
+              Серия создаёт занятия в календаре. До публикации их видите только вы. Цель и список тем
+              редактируются отдельно в{' '}
+              <a href={'#student/' + student + '/' + (startTime.slice(0, 7) || month)}>
+                программе месяца
+              </a>
+              .
+            </small>
           </>
         ) : (
           <>
@@ -252,7 +320,12 @@ export function Create({
             if (requested === revision.current) show(preview.dates[0]?.start ?? base);
           }}
         >
-          <ol>
+          <h3>
+            {people.find((person) => person.id === preview.student_id)?.name} · занятий{' '}
+            {preview.dates.length}
+          </h3>
+          <p>Занятия появятся в календаре после подтверждения.</p>
+          <ol aria-label="Даты занятий">
             {preview.dates.map((date) => (
               <li key={date.start}>
                 {dateLabel(date.start, zone)} · {date.title}
@@ -271,16 +344,8 @@ export function Program({ studentId, initialMonth }: { studentId: number; initia
   const plans = usePlans(studentId);
   return (
     <section className="paper stack">
-      <h2>Программа</h2>
-      <Field
-        name="month"
-        label="Месяц"
-        type="month"
-        value={month}
-        onChange={(event) => {
-          if (event.target.value) go('student/' + studentId + '/' + event.target.value);
-        }}
-      />
+      <h2>Программа месяца</h2>
+      <MonthPicker month={month} route={(period) => 'student/' + studentId + '/' + period} />
       <Remote query={plans}>
         {(items) => {
           const plan = items.find((item) => item.month === month || item.month === month + '-01');
@@ -309,16 +374,22 @@ export function Program({ studentId, initialMonth }: { studentId: number; initia
                 });
               }}
             >
-              <Note name="goal" label="Цель месяца" defaultValue={plan?.goal} />
+              <Note name="goal" label="Цель месяца" defaultValue={plan?.goal} maxLength={4000} />
+              <small>После сохранения ученик увидит цель в своём календаре.</small>
+              <h3>Темы месяца</h3>
+              <small>
+                Список тем виден только вам. Чтобы ученик увидел тему, выберите её при создании урока и
+                опубликуйте урок.
+              </small>
               {topics.length > 0 && (
                 <>
-                  <h3>Темы месяца</h3>
-                  {topics.map((topic) => (
+                  {topics.map((topic, index) => (
                     <label key={topic.material_id}>
-                      <input type="checkbox" name={'remove' + topic.material_id} /> Убрать «{topic.title}
-                      »
+                      <input type="checkbox" name={'remove' + topic.material_id} />
+                      Убрать из программы тему №{index + 1} «{topic.title.trim() || 'Без названия'}»
                     </label>
                   ))}
+                  <small>Уже созданные уроки сохранятся.</small>
                 </>
               )}
               <Note name="topics" label="Добавить темы по одной на строку" />

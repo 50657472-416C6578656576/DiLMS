@@ -26,8 +26,19 @@ function History({ id, homework }: { id: number; homework: boolean }) {
 
 const filters = { pending: 'На проверке', homework: 'На дом', all: 'Все' } as const;
 
-function ReviewQueue({ id, filter }: { id: number; filter: string }) {
-  const [pages, setPages] = useState<string[]>([]);
+type QueuePosition = { initialPages?: string[]; remember?: (pages: string[]) => void };
+
+function ReviewQueue({
+  id,
+  filter,
+  initialPages,
+  remember,
+}: { id: number; filter: string } & QueuePosition) {
+  const [pages, update] = useState<string[]>(initialPages ?? []);
+  function setPages(next: string[]) {
+    update(next);
+    remember?.(next);
+  }
   const queue = useReviewQueue(id, pages.at(-1));
   const count = queue.isSuccess ? ' · ' + queue.data.total : '';
   const selected = id && (filter === 'homework' || filter === 'all') ? filter : 'pending';
@@ -85,7 +96,11 @@ function ReviewQueue({ id, filter }: { id: number; filter: string }) {
   );
 }
 
-export default function Works({ studentId, filter = '' }: { studentId: number; filter?: string }) {
+export default function Works({
+  studentId,
+  filter = '',
+  ...position
+}: { studentId: number; filter?: string } & QueuePosition) {
   const students = useRead(['students', false], (signal) => listStudents(signal));
   return (
     <main className="stack">
@@ -121,14 +136,14 @@ export default function Works({ studentId, filter = '' }: { studentId: number; f
       {studentId ? (
         students.isSuccess &&
         (students.data.some((person) => person.id === studentId) ? (
-          <ReviewQueue id={studentId} filter={filter} key={studentId} />
+          <ReviewQueue {...position} id={studentId} filter={filter} key={studentId} />
         ) : (
           <Empty>
             Ученик недоступен. <a href="#works">Вернуться к общей очереди</a>
           </Empty>
         ))
       ) : (
-        <ReviewQueue id={0} filter="" key={0} />
+        <ReviewQueue {...position} id={0} filter="" key={0} />
       )}
     </main>
   );

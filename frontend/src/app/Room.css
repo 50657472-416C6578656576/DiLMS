@@ -1,0 +1,55 @@
+.block-nav .numbers {
+  position: relative;
+}
+.block-nav .numbers button {
+  flex-basis: var(--target);
+}
+.block-nav .numbers button[aria-current] {
+  background: var(--accent);
+  color: var(--paper);
+}
+.block-nav .numbers button[aria-current].hidden-block {
+  border-color: var(--sun);
+}
+.block-nav select {
+  min-width: 6rem;
+}
+.classroom .badge.closed {
+  color: var(--soft);
+  background: var(--bg);
+}
+.classroom .quiet[aria-expanded='true'] {
+  background: var(--mint);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.call {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  gap: var(--space-2);
+}
+.call label {
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-control);
+}
+.call label:has(input:checked) {
+  color: var(--accent);
+  background: var(--mint);
+}
+.call label:has(input:disabled) {
+  color: var(--soft);
+  cursor: default;
+}
+.call .leave-call {
+  background: var(--error);
+}
+.call .leave-call:hover {
+  text-decoration: underline;
+}
+@media (max-width: 680px) {
+  .call .inline > :is(button, label) {
+    flex-grow: 1;
+    justify-content: center;
+  }
+}

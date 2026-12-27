@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Account, type Profile } from '../../../shared/api/queries';
 import type { Assignment, Attempt } from '../api';
 import { api } from '../../../shared/api/client';
+import { canLeave } from '../../../shared/lib/navigation';
 import { Practice } from './Review';
 
 afterEach(cleanup);
@@ -104,10 +105,10 @@ function history(
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData([1, user.id, user.role, 'history', work.id], [work]);
   client.setQueryData([1, user.id, user.role, 'attempts', work.id], [attempt, main]);
-  const view = (item: Assignment) => (
+  const view = (item: Assignment, priority: number | null = null) => (
     <QueryClientProvider client={client}>
       <Account.Provider value={{ user, generation: 1 }}>
-        <Practice work={item} voice={() => null} priority={null} />
+        <Practice work={item} voice={() => null} priority={priority} />
       </Account.Provider>
     </QueryClientProvider>
   );
@@ -118,8 +119,85 @@ function history(
   const rows = history.querySelectorAll<HTMLElement>('.attempt');
   const first = rows.item(0);
   const last = rows.item(1);
-  return { first, last, work, main, client, update: (next: Assignment) => rerender(view(next)) };
+  return {
+    first,
+    last,
+    work,
+    main,
+    client,
+    update: (next: Assignment, priority?: number) => rerender(view(next, priority)),
+  };
 }
+
+it('guards a cleared deadline when another task becomes the priority without changing this version', async () => {
+  const { work, update } = history(teacher, 'gap');
+  fireEvent.click(screen.getByText('Скрыть историю'));
+  const dated = { ...work, due: '2037-02-20', version: 23 };
+  update(dated, 12);
+  fireEvent.click(screen.getByText('Срок и приоритет'));
+  const patch = vi.spyOn(api, 'PATCH').mockResolvedValue({ data: {}, response: new Response() });
+  vi.spyOn(window, 'confirm').mockReturnValue(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Убрать срок' }));
+  expect(screen.getByLabelText<HTMLInputElement>('Срок').value).toBe('');
+  expect(canLeave()).toBe(false);
+  update(dated, 14);
+  expect(screen.getByRole('alert').textContent).toContain('Данные изменились');
+  expect(screen.getByText(/Главное задание изменилось/)).toBeTruthy();
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Сохранить' });
+  expect(save.disabled).toBe(true);
+  fireEvent.click(save);
+  expect(patch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Загрузить с сервера' }));
+  expect(screen.queryByText(/Главное задание изменилось/)).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>('Срок').value).toBe(dated.due);
+  fireEvent.click(screen.getByRole('button', { name: 'Убрать срок' }));
+  fireEvent.click(screen.getByLabelText('Сделать главным вместо предыдущего задания'));
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+  await screen.findByText('Сохранено');
+  expect(patch.mock.calls[0]?.[1]).toMatchObject({
+    body: { expected_version: dated.version, previous_priority: 14, priority: true, due: null },
+  });
+});
+
+it('shows teacher feedback above the retry editor without losing the previous submission or history', () => {
+  const { work, main, update, last } = history(pupil, 'gap');
+  update({
+    ...work,
+    status: 'returned',
+    version: 23,
+    attempts: [
+      { ...main, feedback: [{ id: 8, version: 1, kind: 'returned', body: 'Check the tense' }] },
+    ],
+  });
+  const feedback = screen.getByText(/Check the tense/);
+  const editor = screen.getByLabelText('Ваш ответ');
+  expect(feedback.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByDisplayValue('something')).toBe(editor);
+  expect(last.querySelector('.answer')?.textContent).toBe('something');
+  expect(screen.getByText('Скрыть историю')).toBeTruthy();
+});
+
+it('keeps the review decision first and separate from comments and grading', async () => {
+  const { main, work } = history(teacher, 'gap');
+  fireEvent.click(screen.getByText('Скрыть историю'));
+  fireEvent.click(screen.getByText('Проверить ответ'));
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() });
+  const grade = vi.spyOn(api, 'PUT');
+  const decision = screen.getByRole('button', { name: 'Подтвердить решение' });
+  const comment = screen.getByRole('button', { name: 'Оставить комментарий' });
+  expect(decision.compareDocumentPosition(comment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(comment.classList.contains('quiet')).toBe(true);
+  expect(screen.getByText(/Баллы можно поставить отдельно/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Решение'), { target: { value: 'returned' } });
+  fireEvent.change(screen.getByLabelText('Пояснение'), { target: { value: 'Try again' } });
+  fireEvent.click(decision);
+  await screen.findByText('Сохранено');
+  expect(post.mock.calls[0]?.[1]).toMatchObject({
+    params: { path: { attempt_id: main.id } },
+    body: { kind: 'returned', body: 'Try again', expected_version: work.version },
+  });
+  expect(grade).not.toHaveBeenCalled();
+});
 it.each(['gap', 'choice'] as const)(
   'shows a completed step with its own options after a main %s question',
   (kind) => {

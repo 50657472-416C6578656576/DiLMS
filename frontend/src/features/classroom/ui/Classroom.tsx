@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { MessagesSquare, Presentation } from 'lucide-react';
 import { api, read, withKey, type Body } from '../../../shared/api/client';
 import { useRead, useRefresh, useScope } from '../../../shared/api/queries';
 import { Form, Remote, Note, Field, value, Problem, Empty } from '../../../shared/ui';
@@ -21,7 +22,7 @@ function ChatPanel({ room, connected }: Props) {
     classroom: { epoch, open },
   } = room;
   const client = useQueryClient();
-  const key = ['lesson', lesson_id, 'chat'];
+  const key = ['lesson', lesson_id, 'chat', epoch];
   const full = [...useScope(), ...key];
   const chat = useRead(
     key,
@@ -239,7 +240,7 @@ function Canvas({ room, data }: { room: Live; data: Board }) {
 function BoardPanel({ room, connected }: Props) {
   const client = useQueryClient();
   const path = { lesson_id: room.lesson.id };
-  const key = ['lesson', room.lesson.id, 'board'];
+  const key = ['lesson', room.lesson.id, 'board', room.classroom.epoch];
   const full = [...useScope(), ...key];
   const query = useRead(
     key,
@@ -259,12 +260,16 @@ function BoardPanel({ room, connected }: Props) {
 }
 export function Classroom({ room, connected }: Props) {
   const { lesson, classroom } = room;
+  const session = [...useScope(), lesson.id, classroom.epoch].join('-');
   const [panel, setPanel] = useState('');
+  const [visitedChat, setVisitedChat] = useState(false);
   if (!lesson.published) return null;
   return (
-    <section className="paper stack">
+    <section className="paper stack classroom" key={session} aria-label="Виртуальный класс">
       <div className="inline">
-        <span className="badge">{classroom.open ? 'Класс открыт' : 'Класс закрыт'}</span>
+        <span className={'badge' + (classroom.open ? '' : ' closed')}>
+          {classroom.open ? 'Класс открыт' : 'Класс закрыт'}
+        </span>
         {room.role === 'teacher' && (
           <Form
             label={classroom.open ? 'Закрыть класс' : 'Открыть класс'}
@@ -285,15 +290,28 @@ export function Classroom({ room, connected }: Props) {
           <button
             className="quiet"
             key={name}
-            onClick={() => setPanel(panel === name ? '' : name)}
+            onClick={() => {
+              if (name === 'Чат') setVisitedChat(true);
+              setPanel(panel === name ? '' : name);
+            }}
             aria-expanded={panel === name}
           >
+            {name === 'Чат' ? (
+              <MessagesSquare size={18} aria-hidden />
+            ) : (
+              <Presentation size={18} aria-hidden />
+            )}
             {name}
           </button>
         ))}
       </div>
-      {classroom.open && <Call room={room} key={classroom.epoch} />}
-      {panel === 'Чат' && <ChatPanel room={room} connected={connected} />}
+      {classroom.open && <Call room={room} />}
+      {!classroom.open && panel && <small>История доступна только для чтения.</small>}
+      {visitedChat && (
+        <div hidden={panel !== 'Чат'}>
+          <ChatPanel room={room} connected={connected} />
+        </div>
+      )}
       {panel === 'Доска' && <BoardPanel room={room} connected={connected} />}
     </section>
   );

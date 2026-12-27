@@ -1,16 +1,12 @@
-import {
-  api,
-  read,
-  collect,
-  collectPage,
-  withKey,
-  RequestError,
-  type Read,
-} from '../../../shared/api/client';
+import { MonthPicker } from '../../../shared/ui/MonthPicker';
+import { Bookmark, Bookmarks } from './Bookmarks';
+import { ReportEditor } from './ReportEditor';
+import { api, read, collect, withKey, RequestError, type Read } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
-import { go } from '../../../shared/lib/navigation';
 import { today } from '../../../shared/lib/time';
-import { Field, Form, Note, Remote, Empty, Private, value } from '../../../shared/ui';
+import { Field, Form, Note, Remote, Private, value } from '../../../shared/ui';
+
+export { Bookmark, Bookmarks };
 
 type Mistake = Read<'/api/v2/students/{student_id}/mistakes'>['items'][number];
 type Teacher = Extract<Read<'/api/v2/lessons/{lesson_id}/room'>, { role: 'teacher' }>;
@@ -164,92 +160,6 @@ function Journal({ id }: { id: number }) {
     </Private>
   );
 }
-export function Bookmark({
-  student_id,
-  source,
-}: {
-  student_id: number;
-  source: { entry_id: number } | { block_revision_id: number; fragment: string };
-}) {
-  return (
-    <Form
-      secondary
-      label="В закладки"
-      run={(_, key) =>
-        api.POST('/api/v2/bookmarks', {
-          headers: withKey(key),
-          body: { student_id, fragment: '', ...source },
-        })
-      }
-    />
-  );
-}
-export function Bookmarks({ student_id }: { student_id: number }) {
-  const teacher = useAccount().role === 'teacher';
-  const query = useRead(['bookmarks', student_id], (signal) =>
-    collectPage((cursor) =>
-      read(
-        api.GET('/api/v2/students/{student_id}/bookmarks', {
-          signal,
-          params: { path: { student_id }, query: cursor ? { cursor } : {} },
-        }),
-      ),
-    ),
-  );
-  return (
-    <section className="paper stack">
-      <h2>{teacher ? 'Предложено к обсуждению' : 'Мои закладки'}</h2>
-      <Remote query={query}>
-        {({ items, teacher_id }) =>
-          items.length ? (
-            items.map((item) => {
-              const path = { bookmark_id: item.id };
-              const visible = 'shared' in item;
-              return (
-                <div key={item.id} className="stack">
-                  <p>{visible ? item.fragment : 'Источник недоступен'}</p>
-                  {!teacher && (
-                    <div className="inline">
-                      {visible && (
-                        <Form
-                          secondary
-                          label={item.shared ? 'Отозвать доступ' : 'Обсудить с преподавателем'}
-                          run={() =>
-                            api.PATCH('/api/v2/bookmarks/{bookmark_id}', {
-                              params: { path },
-                              body: {
-                                expected_version: item.version,
-                                shared: !item.shared,
-                                ...(item.shared
-                                  ? {}
-                                  : { recipient_id: teacher_id, source_version: item.source_version }),
-                              },
-                            })
-                          }
-                        />
-                      )}
-                      <Form
-                        secondary
-                        label="Удалить закладку"
-                        run={() =>
-                          api.DELETE('/api/v2/bookmarks/{bookmark_id}', {
-                            params: { path, query: { expected_version: item.version } },
-                          })
-                        }
-                      />
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          ) : (
-            <Empty>Нет закладок</Empty>
-          )
-        }
-      </Remote>
-    </section>
-  );
-}
 function outcome(value: boolean | null) {
   return value === null ? 'ручная проверка' : value ? 'верно' : 'с ошибкой';
 }
@@ -285,15 +195,19 @@ export function Progress({
     <div className="columns">
       <div className="stack">
         <section className="paper stack">
-          <Field
-            name="month"
-            type="month"
-            label="Месяц"
-            value={month}
-            onChange={(event) => {
-              if (event.target.value) go('progress/' + student_id + '/' + event.target.value);
-            }}
-          />
+          <MonthPicker month={month} route={(period) => 'progress/' + student_id + '/' + period} />
+          {user.role === 'student' && (
+            <section className="stack">
+              <h2>Отчёт за месяц</h2>
+              <Remote query={report}>
+                {(result) => (
+                  <p className="answer">
+                    {'missing' in result ? 'Отчёт пока не опубликован.' : result.text}
+                  </p>
+                )}
+              </Remote>
+            </section>
+          )}
           <Remote query={progress}>
             {(data) => (
               <>
@@ -305,18 +219,19 @@ export function Progress({
                   {data.homework}.
                 </p>
                 <p>
-                  Верных ответов — {data.correct} из {data.attempts}. Самостоятельно —{' '}
-                  {data.independent_correct}. С помощью — {data.assisted}.
+                  Верных ответов — {data.correct} из {data.attempts}. Верно без подсказки —{' '}
+                  {data.independent_correct}. Всего попыток с подсказкой — {data.assisted}.
                 </p>
                 <p>
                   Словарь · {data.vocabulary_correct} из {data.vocabulary_attempts}
                 </p>
                 {data.average_score !== null && <p>Средний балл · {data.average_score.toFixed(1)}</p>}
+                {!!data.comparisons.length && <h3>Первые попытки в разных заданиях</h3>}
                 {data.comparisons.map((pair) => (
                   <div key={pair.before_id} className="row">
                     <b>{pair.skill}</b>
                     <span>
-                      {outcome(pair.before_correct)} → {outcome(pair.after_correct)}
+                      Раньше — {outcome(pair.before_correct)}. Позже — {outcome(pair.after_correct)}.
                     </span>
                   </div>
                 ))}
@@ -324,54 +239,20 @@ export function Progress({
             )}
           </Remote>
         </section>
-        <section className="paper stack">
-          <h2>Отчёт за месяц</h2>
-          <Remote query={report}>
-            {(result) => {
-              const item = 'missing' in result ? null : result;
-              if (user.role === 'student')
-                return <p className="answer">{item?.text || 'Отчёт пока не опубликован.'}</p>;
-              return (
-                <>
-                  <Form
-                    key={month}
-                    label="Сохранить черновик"
-                    version={item?.version ?? null}
-                    compare={<p>{item?.text}</p>}
-                    run={(data) =>
-                      api.PUT('/api/v2/students/{student_id}/reports/{month}', {
-                        params: { path },
-                        body: { expected_version: item?.version ?? null, text: value(data, 'text') },
-                      })
-                    }
-                  >
-                    <Note name="text" label="Комментарий к результатам" defaultValue={item?.text} />
-                  </Form>
-                  {item && (
-                    <div className="inline">
-                      {[true, false]
-                        .filter((on) => on || item.published)
-                        .map((on) => (
-                          <Form
-                            key={String(on)}
-                            secondary
-                            label={on ? 'Опубликовать' : 'Скрыть отчёт'}
-                            run={(_, key) =>
-                              api.POST('/api/v2/reports/{report_id}/publications', {
-                                params: { path: { report_id: item.id } },
-                                headers: withKey(key),
-                                body: { expected_version: item.version, published: on },
-                              })
-                            }
-                          />
-                        ))}
-                    </div>
-                  )}
-                </>
-              );
-            }}
-          </Remote>
-        </section>
+        {user.role === 'teacher' && (
+          <section className="paper stack">
+            <h2>Отчёт за месяц</h2>
+            <Remote query={report}>
+              {(result) => (
+                <ReportEditor
+                  key={student_id + '-' + month}
+                  path={path}
+                  report={'missing' in result ? null : result}
+                />
+              )}
+            </Remote>
+          </section>
+        )}
       </div>
       <div className="stack">
         <Bookmarks student_id={student_id} />

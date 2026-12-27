@@ -120,7 +120,7 @@ function AccountLine({
         </div>
       </div>
       <span className="admin-indicator" data-state={active ? 'ok' : 'off'}>
-        {active ? 'Активна' : 'Доступ закрыт'}
+        {active ? 'Доступ открыт' : 'Доступ закрыт'}
       </span>
       <div className="account-date">
         <span>Последний вход</span>
@@ -130,7 +130,7 @@ function AccountLine({
           'Нет данных'
         )}
       </div>
-      <div className="account-count">
+      <div className={row.session_count ? 'account-count has-sessions' : 'account-count'}>
         <MonitorSmartphone size={17} aria-hidden="true" />
         <span>Сеансы</span> {row.session_count}
       </div>
@@ -208,6 +208,7 @@ function AccountList({
 }) {
   const me = useAccount();
   const [target, setTarget] = useState<AccountRow>();
+  const [sessionsOnly, setSessionsOnly] = useState(false);
   const selected =
     target &&
     items.find(
@@ -229,8 +230,18 @@ function AccountList({
     }
   }, [selected, target]);
   if (!items.length) return <p>Пока нет учётных записей.</p>;
+  const visible = sessionsOnly ? items.filter((row) => row.session_count > 0) : items;
   return (
     <div>
+      <label>
+        <input
+          type="checkbox"
+          checked={sessionsOnly}
+          onChange={(event) => setSessionsOnly(event.target.checked)}
+        />
+        Только с сеансами
+      </label>
+      {!visible.length && <p role="status">Открытых сеансов нет.</p>}
       <div className="account-grid account-columns" aria-hidden="true">
         <span>Логин и роль</span>
         <span>Статус</span>
@@ -238,7 +249,7 @@ function AccountList({
         <span>Сеансы</span>
       </div>
       <ul>
-        {items.map((row) => (
+        {visible.map((row) => (
           <AccountLine
             key={row.id}
             row={row}

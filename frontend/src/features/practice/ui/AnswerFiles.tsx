@@ -1,0 +1,73 @@
+import { useRef } from 'react';
+import { Paperclip } from 'lucide-react';
+
+const formats = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+const mib = 1024 * 1024;
+const maxCount = 5;
+const maxSize = 10 * mib;
+
+export function attachmentIssue(files: File[]) {
+  if (files.length > maxCount) return 'Оставьте не больше пяти файлов.';
+  if (files.some((file) => !file.size)) return 'Уберите пустые файлы.';
+  if (
+    files.some((file) =>
+      file.type ? !formats.includes(file.type) : !/\.(pdf|jpe?g|png|webp)$/i.test(file.name),
+    )
+  )
+    return 'Уберите файлы других форматов. Подойдут JPG, PNG, WebP и PDF.';
+  if (files.reduce((total, file) => total + file.size, 0) > maxSize)
+    return 'Вложения больше 10 МиБ. Уберите часть файлов.';
+  return '';
+}
+
+export function AnswerFiles({ files, attach }: { files: File[]; attach: (files: File[]) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="stack">
+      <div className="inline">
+        <button
+          type="button"
+          className="quiet"
+          disabled={files.length >= maxCount}
+          onClick={() => input.current?.click()}
+        >
+          <Paperclip aria-hidden size={16} /> Добавить фото или PDF
+        </button>
+        <input
+          ref={input}
+          aria-label="Вложения"
+          hidden
+          name="attachments"
+          type="file"
+          multiple
+          accept={formats.join(',')}
+          onChange={(event) => {
+            const picker = event.currentTarget;
+            if (picker.files?.length) attach([...files, ...picker.files]);
+            picker.value = '';
+          }}
+        />
+        <small>До пяти файлов, всего до 10 МиБ</small>
+      </div>
+      {!!files.length && (
+        <ul aria-label="Файлы к ответу">
+          {files.map((file, index) => (
+            <li className="inline between" key={index}>
+              <span>
+                {file.name} · {Math.ceil(file.size / 1024)} КиБ
+              </span>
+              <button
+                type="button"
+                className="link"
+                aria-label={'Убрать ' + file.name}
+                onClick={() => attach(files.filter((_, position) => position !== index))}
+              >
+                Убрать
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -4,6 +4,7 @@ import { api, read, withKey, collect, type Read } from '../../../shared/api/clie
 import { useRead, useAccount } from '../../../shared/api/queries';
 import { Form, Remote, Empty, Note, Field, value } from '../../../shared/ui';
 import { PracticeWords, Batch } from './Training';
+import { Lookup, fillTranslation } from './Lookup';
 import './words.css';
 
 type Vocabulary = Read<'/api/v2/students/{student_id}/vocabulary'>;
@@ -183,48 +184,6 @@ async function vocabulary(student_id: number, archived: boolean, signal: AbortSi
   }
   return page;
 }
-async function lookup(data: FormData) {
-  return read(
-    api.POST('/api/v2/lexicon/lookups', {
-      body: { term: value(data, 'term'), external: data.has('external') },
-    }),
-  );
-}
-function Lookup() {
-  const [matches, setMatches] = useState<Awaited<ReturnType<typeof lookup>>>();
-  return (
-    <details>
-      <summary>Подобрать перевод</summary>
-      <Form
-        label="Найти"
-        track={false}
-        refresh={false}
-        run={async (data) => setMatches(await lookup(data))}
-      >
-        <Field required name="term" label="Английское слово" />
-        <label>
-          <input type="checkbox" name="external" /> Разрешить поиск этого слова во внешнем словаре
-        </label>
-      </Form>
-      {matches &&
-        (!matches.items.length ? (
-          <Empty>Подсказок нет</Empty>
-        ) : (
-          matches.items.map((row, i) => (
-            <div className="row" key={i}>
-              <b>
-                {row.term} {row.phonetic}
-              </b>
-              <p>
-                {row.translation} {row.definition} {row.example}
-              </p>
-              <small>{row.source}</small>
-            </div>
-          ))
-        ))}
-    </details>
-  );
-}
 export function Words({
   student_id,
   room,
@@ -239,6 +198,7 @@ export function Words({
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const add = useRef<HTMLDetailsElement>(null);
+  const [notice, setNotice] = useState('');
   const list = useRead(
     ['words', student_id, archived],
     (signal) => vocabulary(student_id, archived, signal),
@@ -362,11 +322,17 @@ export function Words({
                       </Form>
                     </div>
                   ))}
-                  <Lookup />
+                  <Lookup
+                    onPick={(term, translation) =>
+                      setNotice(fillTranslation(add.current, term, translation))
+                    }
+                  />
                   <details ref={add}>
                     <summary>Добавить слово</summary>
                     <Form
                       label="Добавить"
+                      onEdit={() => setNotice('')}
+                      onDirtyChange={() => setNotice('')}
                       reset
                       run={(data, key) =>
                         api.POST('/api/v2/students/{student_id}/vocabulary', {
@@ -383,6 +349,7 @@ export function Words({
                         })
                       }
                     >
+                      {notice && <small role="alert">{notice}</small>}
                       <WordFields />
                     </Form>
                   </details>

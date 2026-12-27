@@ -278,8 +278,16 @@ export function StudentPage({
                   <h1>{student.name}</h1>
                   <p>{[student.level, student.timezone, student.goal].filter(Boolean).join(' · ')}</p>
                 </div>
-                {!student.linked && <Invite id={id} />}
               </div>
+              {!student.linked && (
+                <section className="paper inline between">
+                  <div>
+                    <h2>Приглашение в студию</h2>
+                    <p>У ученика ещё нет аккаунта.</p>
+                  </div>
+                  <Invite key={id} id={id} />
+                </section>
+              )}
               <div className="inline student-actions">
                 <a className="button quiet" href={'#works/' + id}>
                   <ClipboardCheck size={17} /> Работы ученика

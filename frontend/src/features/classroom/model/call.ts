@@ -62,11 +62,14 @@ export function parseFrame(value: unknown) {
   return undefined;
 }
 
+export type MediaState = { mic: boolean; camera: boolean; screen: boolean };
+type Device = keyof MediaState;
+
 export class VideoCall {
   private socket?: WebSocket;
   private pc: RTCPeerConnection | undefined;
-  private device: MediaStream | undefined;
-  private share: MediaStream | undefined;
+  private tracks: Partial<Record<Device, MediaStreamTrack>> = {};
+  private joining: Pick<MediaState, 'mic' | 'camera'> | undefined;
   private remote: MediaStream | undefined;
   private peer: string | null = null;
   private config?: RTCConfiguration;
@@ -74,13 +77,12 @@ export class VideoCall {
   private release?: () => void;
   private timer?: number;
   private closed = false;
-  private mic = true;
-  private camera = true;
   constructor(
     private room: Live,
     private local: HTMLVideoElement,
     private other: HTMLVideoElement,
     private status: (value: string) => void,
+    private media: (state: MediaState) => void,
     private ended: () => void,
   ) {}
   private send(data: unknown) {
@@ -91,21 +93,16 @@ export class VideoCall {
     this.timer = window.setTimeout(() => this.close(), 20_000);
   }
   async start(audio: boolean, video: boolean) {
+    this.joining = { mic: audio, camera: video };
     this.release = await claimDevice();
     if (this.closed) {
       this.release();
       return;
     }
-    this.mic = audio;
-    this.camera = video;
-    if (audio || video) {
-      this.device = await navigator.mediaDevices.getUserMedia({ audio, video });
-      if (this.closed) {
-        stop(this.device);
-        return;
-      }
-      this.local.srcObject = this.device;
-    }
+    if (this.joining.mic || this.joining.camera) await this.acquire(this.joining);
+    if (this.closed) return;
+    this.joining = undefined;
+    this.broadcast();
     const { ticket, config } = await read(
       api.POST('/api/v2/lessons/{lesson_id}/calls/join', {
         params: { path: { lesson_id: this.room.lesson.id } },
@@ -152,8 +149,7 @@ export class VideoCall {
         // Reuse the transceivers from the offer. Locally pre-created transceivers
         // need separate media sections and cannot send in this answer.
         for (const channel of pc.getTransceivers()) {
-          const track =
-            channel.receiver.track.kind === 'video' ? this.video() : this.device?.getAudioTracks()[0];
+          const track = channel.receiver.track.kind === 'video' ? this.video() : this.tracks.mic;
           channel.direction = 'sendrecv';
           await channel.sender.replaceTrack(track ?? null);
         }
@@ -166,7 +162,7 @@ export class VideoCall {
         frame.screen
           ? 'Собеседник показывает экран'
           : frame.mic
-            ? 'На связи'
+            ? 'Звонок подключён'
             : 'Микрофон собеседника выключен',
       );
   }
@@ -196,15 +192,16 @@ export class VideoCall {
         this.send({ type: 'ice', peer, candidate: event.candidate.toJSON() });
     };
     pc.onconnectionstatechange = () => {
+      if (this.pc !== pc || this.closed) return;
       if (pc.connectionState === 'failed') this.close();
       if (pc.connectionState === 'connected') {
-        this.status('На связи');
+        this.status('Звонок подключён');
         this.broadcast();
       }
     };
     if (this.room.role === 'teacher') {
       for (const kind of ['audio', 'video']) {
-        const track = kind === 'video' ? this.video() : this.device?.getAudioTracks()[0];
+        const track = kind === 'video' ? this.video() : this.tracks.mic;
         pc.addTransceiver(track ?? kind, { direction: 'sendrecv' });
       }
       await pc.setLocalDescription(await pc.createOffer());
@@ -212,49 +209,79 @@ export class VideoCall {
     }
   }
   private video() {
-    return this.share?.getVideoTracks()[0] ?? this.device?.getVideoTracks()[0];
+    return this.tracks.screen ?? this.tracks.camera;
   }
   private broadcast() {
-    if (this.peer)
-      this.send({
-        type: 'media',
-        peer: this.peer,
-        mic: this.mic,
-        camera: this.camera,
-        screen: !!this.share,
-        sound: true,
-      });
+    if (this.closed) return;
+    const active = (track?: MediaStreamTrack) => track?.readyState === 'live' && track.enabled;
+    const state = {
+      mic: active(this.tracks.mic),
+      camera: active(this.tracks.camera),
+      screen: active(this.tracks.screen),
+    };
+    const video = this.video();
+    const preview = this.local.srcObject;
+    if (!(preview instanceof MediaStream) || preview.getVideoTracks()[0] !== video)
+      this.local.srcObject = video ? new MediaStream([video]) : null;
+    this.media(state);
+    if (this.peer) this.send({ type: 'media', peer: this.peer, ...state, sound: false });
   }
-  toggle(kind: 'mic' | 'camera', on: boolean) {
-    this[kind] = on;
-    const tracks = kind === 'mic' ? this.device?.getAudioTracks() : this.device?.getVideoTracks();
-    tracks?.forEach((track) => {
-      track.enabled = on;
-    });
-    this.broadcast();
-  }
-  async screen(on: boolean, stopped: () => void) {
-    if (on) {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-      if (this.closed) {
+  private async acquire(request: Partial<MediaState>) {
+    const stream = request.screen
+      ? await navigator.mediaDevices.getDisplayMedia({ video: true })
+      : await navigator.mediaDevices.getUserMedia({ audio: !!request.mic, video: !!request.camera });
+    if (this.closed) return stop(stream);
+    // Permission prompts can outlive a change of mind. Never attach a deselected track.
+    const selected: { kind: Device; track: MediaStreamTrack }[] = [];
+    for (const kind of ['mic', 'camera', 'screen'] as const) {
+      if (!request[kind]) continue;
+      const tracks = kind === 'mic' ? stream.getAudioTracks() : stream.getVideoTracks();
+      const track = tracks.find((track) => track.readyState === 'live' && track.enabled);
+      if (!track) {
         stop(stream);
-        return;
+        throw new Error('Missing media track');
       }
-      this.share = stream;
-      const track = stream.getVideoTracks()[0];
-      if (track)
-        track.onended = () => {
-          void this.screen(false, stopped);
-          stopped();
-        };
-    } else {
-      stop(this.share);
-      this.share = undefined;
+      selected.push({ kind, track });
     }
-    this.local.srcObject = this.share ?? this.device ?? null;
-    const video = this.pc?.getTransceivers().find((channel) => channel.receiver.track.kind === 'video');
-    await video?.sender.replaceTrack(this.video() ?? null);
-    this.broadcast();
+    for (const track of stream.getTracks())
+      if (!selected.some((item) => item.track === track)) track.stop();
+    for (const { kind, track } of selected) {
+      this.tracks[kind] = track;
+      track.onended = () => {
+        if (this.tracks[kind] !== track || this.closed) return;
+        void this.toggle(kind, false).catch(() => this.status('Проверьте доступ к устройствам.'));
+      };
+    }
+  }
+  private drop(kind: Device) {
+    this.tracks[kind]?.stop();
+    delete this.tracks[kind];
+  }
+  async toggle(kind: Device, on: boolean) {
+    if (this.closed) return;
+    if (this.joining) {
+      if (kind !== 'screen') this.joining[kind] = on;
+      return;
+    }
+    if (on === !!this.tracks[kind]) return;
+    if (on) await this.acquire({ [kind]: true });
+    else this.drop(kind);
+    if (this.closed) return;
+    const channel = kind === 'mic' ? 'audio' : 'video';
+    const sender = this.pc
+      ?.getTransceivers()
+      .find((item) => item.receiver.track.kind === channel)?.sender;
+    if (this.tracks.camera) this.tracks.camera.enabled = !this.tracks.screen;
+    try {
+      await sender?.replaceTrack((kind === 'mic' ? this.tracks.mic : this.video()) ?? null);
+    } catch (error) {
+      if (on) this.drop(kind);
+      if (kind === 'screen' && !on) this.drop('camera');
+      if (this.tracks.camera) this.tracks.camera.enabled = !this.tracks.screen;
+      throw error;
+    } finally {
+      this.broadcast();
+    }
   }
   close = () => {
     if (this.closed) return;
@@ -262,8 +289,7 @@ export class VideoCall {
     clearTimeout(this.timer);
     this.pc?.close();
     this.socket?.close();
-    stop(this.device);
-    stop(this.share);
+    for (const track of Object.values(this.tracks)) track.stop();
     stop(this.remote);
     this.local.srcObject = this.other.srcObject = null;
     this.release?.();

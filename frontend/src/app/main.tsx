@@ -10,7 +10,7 @@ import { useSession } from './session';
 import './theme.css';
 import { Header } from './shell/Header';
 import { Studio } from './shell/Studio';
-import book from './shell/book.svg';
+import { Illustration } from './shell/Illustration';
 import { AdminHeader, adminPage } from './admin/Header';
 
 const Panel = lazy(() => import('./admin/Panel'));
@@ -51,12 +51,17 @@ class Boundary extends Component<{ children: ReactNode }, { error: boolean }> {
 }
 function App() {
   const { state, error, hidden, verify, changed } = useSession();
-  const { section, id, block, month, action, back } = useRoute();
+  const { section, id, block, month, day, action, back } = useRoute();
   const user = state?.user;
   const support = user?.role === 'support';
   const teacher = user?.role === 'teacher';
   const preview = teacher && section === 'preview' && !!id;
   const health = useHealth();
+  const [reviewPosition, setReviewPosition] = useState<{
+    generation: number;
+    student: number;
+    pages: string[];
+  }>();
   const [passwordChanged, setPasswordChanged] = useState<number>();
   useEffect(() => {
     if (passwordChanged === undefined) return;
@@ -109,10 +114,26 @@ function App() {
         </main>
       );
     if (section === 'calendar')
-      return <Calendar studentId={teacher ? id : 0} month={month} action={teacher ? action : ''} />;
+      return (
+        <Calendar
+          studentId={teacher ? id : 0}
+          day={teacher ? '' : day}
+          month={month}
+          action={teacher ? action : ''}
+        />
+      );
     if (section === 'works')
       return teacher ? (
-        <TeacherWorks studentId={id} filter={action} />
+        <TeacherWorks
+          studentId={id}
+          filter={action}
+          initialPages={
+            reviewPosition?.generation === state.generation && reviewPosition.student === id
+              ? reviewPosition.pages
+              : []
+          }
+          remember={(pages) => setReviewPosition({ generation: state.generation, student: id, pages })}
+        />
       ) : (
         <StudentWorks key={section} initial={action} studentId={user.student_id ?? 0} />
       );
@@ -165,7 +186,7 @@ function App() {
                 {support ? (
                   <AdminHeader section={section} session={state.session} changed={changed} />
                 ) : (
-                  !preview && <Header section={section} changed={changed} />
+                  !preview && <Header section={section} />
                 )}
                 <Boundary key={section}>
                   <Suspense
@@ -181,17 +202,11 @@ function App() {
               </Studio.Provider>
             </Account.Provider>
           ) : (
-            <>
-              <header className="top">
-                <div className="bar">
-                  <a className="brand" href="#today">
-                    <img src={book} alt="" width="34" height="34" />
-                    {state.session.name || 'DiLMS'}
-                  </a>
-                </div>
-              </header>
-              <Access session={state.session} changed={changed} />
-            </>
+            <Access
+              session={state.session}
+              changed={changed}
+              illustration={<Illustration mascot={state.session.mascot} />}
+            />
           )}
         </div>
       )}

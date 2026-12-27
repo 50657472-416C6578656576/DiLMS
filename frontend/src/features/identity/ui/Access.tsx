@@ -1,15 +1,50 @@
-import { useRef, useState } from 'react';
-import { ArrowRight, Copy, ShieldCheck } from 'lucide-react';
-import { api, read } from '../../../shared/api/client';
+import { type ReactNode, useRef, useState } from 'react';
+import { ArrowRight, Copy, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { api, read, RequestError } from '../../../shared/api/client';
 import { type Session } from '../../../shared/api/queries';
 import { Field, Zone, Form, value } from '../../../shared/ui';
 import { dateLabel } from '../../../shared/lib/time';
 
-export function Access({ session, changed }: { session: Session; changed: () => void }) {
+import './access.css';
+
+function Password({ login }: { login: boolean }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="password-field">
+      <Field
+        name="password"
+        type={shown ? 'text' : 'password'}
+        required
+        autoComplete={login ? 'current-password' : 'new-password'}
+      />
+      <button
+        type="button"
+        className="quiet"
+        title={shown ? 'Скрыть пароль' : 'Показать пароль'}
+        onClick={() => setShown(!shown)}
+      >
+        {shown ? <EyeOff size={19} /> : <Eye size={19} />}
+      </button>
+    </div>
+  );
+}
+
+export function Access({
+  session,
+  changed,
+  illustration,
+}: {
+  session: Session;
+  changed: () => void;
+  illustration: ReactNode;
+}) {
   const [mode, setMode] = useState<'login' | 'teacher' | 'register' | 'support'>(
     session.setup_required ? 'teacher' : 'login',
   );
   const [code, setCode] = useState('');
+  const [approved, setApproved] = useState(false);
+  const [copy, setCopy] = useState('');
+  const supportCode = useRef<HTMLInputElement>(null);
   const submit = {
     login: 'Войти',
     teacher: 'Создать студию',
@@ -19,109 +54,144 @@ export function Access({ session, changed }: { session: Session; changed: () => 
   return (
     <main className="welcome">
       <section className="intro stack">
-        <div className="eyebrow">
-          <span className="dot" /> Учебная студия
-        </div>
+        <span className="eyebrow">Учебная студия</span>
         <h1>{session.name || 'DiLMS'}</h1>
-        <p>{session.slogan || 'Ваши занятия, материалы и практика в одной тетради.'}</p>
-        <svg viewBox="0 0 360 152" aria-hidden="true">
-          <path
-            d="M37 114 Q115 83 180 119 Q246 83 323 114 L315 136 Q242 111 180 143 Q118 111 45 136Z"
-            fill="#175b49"
-          />
-          <path
-            d="M180 119 Q115 79 40 104 L51 15 Q116 -6 180 30 Q243 -6 310 15 L321 104 Q247 79 180 119Z"
-            fill="white"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
-          <path
-            d="M180 30V119 M68 39Q106 24 154 44 M66 60Q106 45 154 65 M65 81Q105 67 124 76 M205 78Q247 60 290 74"
-            fill="none"
-            stroke="#719a87"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <path
-            d="M225 43l12 10 26-31"
-            fill="none"
-            stroke="#175b49"
-            strokeWidth="7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M299 104l39-83 12 6-40 83-14 12Z"
-            fill="#f3bf52"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
-        </svg>
+        {session.slogan && <p>{session.slogan}</p>}
+        {illustration}
       </section>
-      <section className="paper stack">
+      <section className="paper stack access-form">
         <h2>{mode === 'login' ? 'Вход в студию' : submit[mode]}</h2>
-        {mode === 'support' && (
+        {mode === 'register' && <p>Введите код, который вам прислали, и придумайте логин и пароль.</p>}
+        {mode === 'teacher' && <p>Код настройки выдаёт тот, кто установил студию.</p>}
+        {mode === 'support' && !approved && (
           <>
             <p>
-              Запросите код и передайте его оператору. После подтверждения завершите настройку в этой
-              вкладке.
+              Передайте код оператору. Заявка действует 15 минут с момента выдачи кода. После одобрения
+              завершите настройку в этом браузере за 10 минут, пока действует заявка.
             </p>
+            {code && (
+              <div className="stack token">
+                <label>
+                  Код для оператора
+                  <input
+                    ref={supportCode}
+                    readOnly
+                    value={code}
+                    onFocus={(event) => event.target.select()}
+                  />
+                </label>
+                <button
+                  className="quiet"
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(code);
+                      setCopy('Скопировано');
+                    } catch {
+                      supportCode.current?.select();
+                      setCopy('Скопируйте выделенный код вручную');
+                    }
+                  }}
+                >
+                  <Copy size={16} /> Скопировать код
+                </button>
+                {copy && <small role="status">{copy}</small>}
+              </div>
+            )}
             <Form
-              label="Запросить код"
-              secondary
+              label={code ? 'Запросить новый код' : 'Запросить код'}
+              secondary={!!code}
+              {...(code ? { confirm: 'Предыдущий код станет недействительным. Заменить его?' } : {})}
               refresh={false}
-              run={async () => setCode((await read(api.POST('/api/v2/setup/requests'))).code)}
+              run={async () => {
+                setCode((await read(api.POST('/api/v2/setup/requests'))).code);
+                setCopy('');
+              }}
             />
-            {code && <output>{code}</output>}
+            <button type="button" className={code ? '' : 'link'} onClick={() => setApproved(true)}>
+              Мне подтвердили доступ
+            </button>
           </>
         )}
-        <Form
-          key={mode}
-          label={
-            <>
-              {submit[mode]} <ArrowRight size={17} />
-            </>
-          }
-          track={false}
-          refresh={false}
-          run={async (form) => {
-            const credentials = { username: value(form, 'username'), password: value(form, 'password') };
-            const token = value(form, 'token');
-            if (mode === 'login') await api.POST('/api/v2/session', { body: credentials });
-            if (mode === 'support') await api.POST('/api/v2/setup/support', { body: credentials });
-            if (mode === 'register')
-              await api.POST('/api/v2/invitations/redeem', { body: { ...credentials, token } });
-            if (mode === 'teacher')
-              await api.POST('/api/v2/setup/teacher', {
-                body: {
-                  ...credentials,
-                  token,
-                  name: value(form, 'name'),
-                  studio_name: value(form, 'studio_name'),
-                  timezone: value(form, 'timezone'),
-                },
-              });
-            changed();
-          }}
-        >
-          {mode === 'teacher' && (
-            <>
-              <Field name="studio_name" required />
-              <Field name="name" required />
-              <Zone />
-            </>
-          )}
-          {(mode === 'teacher' || mode === 'register') && (
-            <Field name="token" autoComplete="off" type="password" required />
-          )}
-          <Field name="username" required autoComplete="username" />
-          <Field
-            name="password"
-            type="password"
-            required
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-          />
-        </Form>
+        {(mode !== 'support' || approved) && (
+          <Form
+            key={mode}
+            success={false}
+            label={
+              <>
+                {submit[mode]} <ArrowRight size={17} />
+              </>
+            }
+            track={false}
+            refresh={false}
+            run={async (form) => {
+              const credentials = {
+                username: value(form, 'username'),
+                password: value(form, 'password'),
+              };
+              const token = value(form, 'token');
+              if (mode === 'login') await api.POST('/api/v2/session', { body: credentials });
+              if (mode === 'support') await api.POST('/api/v2/setup/support', { body: credentials });
+              if (mode === 'register') {
+                try {
+                  await api.POST('/api/v2/invitations/redeem', { body: { ...credentials, token } });
+                } catch (error) {
+                  if (error instanceof RequestError && error.code === 'invitation.invalid') {
+                    throw new RequestError(
+                      error.status,
+                      error.code,
+                      'Код не подошёл. Проверьте его или попросите новое приглашение.',
+                      0,
+                      ['token'],
+                    );
+                  }
+                  throw error;
+                }
+              }
+              if (mode === 'teacher')
+                await api.POST('/api/v2/setup/teacher', {
+                  body: {
+                    ...credentials,
+                    token,
+                    name: value(form, 'name'),
+                    studio_name: value(form, 'studio_name'),
+                    timezone: value(form, 'timezone'),
+                  },
+                });
+              changed();
+            }}
+          >
+            {mode === 'teacher' && (
+              <>
+                <Field name="studio_name" required />
+                <Field name="name" required />
+                <Zone />
+              </>
+            )}
+            {(mode === 'teacher' || mode === 'register') && (
+              <Field
+                name="token"
+                label={mode === 'teacher' ? 'Код настройки' : 'Код приглашения'}
+                autoComplete="off"
+                type="password"
+                required
+              />
+            )}
+            <Field
+              name="username"
+              required
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            <Password login={mode === 'login'} />
+          </Form>
+        )}
+        {mode === 'support' && approved && (
+          <button type="button" className="link" onClick={() => setApproved(false)}>
+            Вернуться к коду
+          </button>
+        )}
         <div className="inline switches">
           {mode !== 'login' && (
             <button type="button" className="link" onClick={() => setMode('login')}>
@@ -162,7 +232,7 @@ export function Invite({ id }: { id?: number }) {
   return (
     <div className="stack">
       <Form
-        {...(issued ? { confirm: 'Новый код отменит предыдущий. Перевыпустить приглашение?' } : {})}
+        confirm="Новый код отменит предыдущий, если он ещё действует. Выпустить приглашение?"
         label={issued ? 'Перевыпустить код' : id ? 'Пригласить ученика' : 'Пригласить преподавателя'}
         refresh={false}
         run={async () => {
@@ -175,6 +245,12 @@ export function Invite({ id }: { id?: number }) {
       {token && (
         <div className="stack token">
           <b>Одноразовый код</b>
+          {id && (
+            <p>
+              Отправьте ученику адрес студии и код отдельно. На странице входа нужно выбрать «У меня есть
+              приглашение».
+            </p>
+          )}
           {copyState !== 'manual' && <output>{token.token}</output>}
           {copyState === 'manual' && (
             <label>

@@ -81,7 +81,7 @@ function renderList(items: Assignment[], detail?: Assignment, header = false) {
   render(
     <QueryClientProvider client={client}>
       <Account.Provider value={{ user, generation: 1 }}>
-        {header && <Header section="works" changed={() => undefined} />}
+        {header && <Header section="works" />}
         <RoutedWorks />
       </Account.Provider>
     </QueryClientProvider>,
@@ -126,7 +126,7 @@ it.each(['correct', 'accepted'] as const)(
     expect(screen.getByText('Закрепление · шаг 2')).toBeTruthy();
     expect(screen.getByText('Сохранено · morning')).toBeTruthy();
     expect(screen.queryByText(/old draft/)).toBeNull();
-    for (const name of [/Продолжить/, 'У меня пять минут'])
+    for (const name of [/Продолжить/, 'У меня пять минут · главное задание'])
       expect(screen.getByRole('link', { name }).getAttribute('href')).toBe('#work/9/12');
   },
 );

@@ -24,6 +24,26 @@ test('a lost success and reconnect keep the round and count a retry once', async
       answer: { type: 'text', value: 'word' },
     });
   }
+  await pupil.goto('/#lesson/' + lesson);
+  const navigation = pupil.getByRole('navigation', { name: 'Блоки урока' });
+  const first = pupil.locator('article.block').first();
+  await expect(first).toBeVisible();
+  for (const width of [860, 360]) {
+    await pupil.setViewportSize({ width, height: 800 });
+    await pupil.evaluate(() => window.scrollTo(0, 0));
+    const top = await first.evaluate((element) => element.getBoundingClientRect().top);
+    expect(
+      await navigation.evaluate((element) => element.getBoundingClientRect().bottom),
+    ).toBeLessThanOrEqual(top);
+    await pupil.locator('article.block').nth(4).scrollIntoViewIfNeeded();
+    await expect(navigation).toBeInViewport({ ratio: 1 });
+  }
+  await pupil.getByRole('link', { name: '← Уроки' }).click();
+  await expect(pupil.getByRole('button', { name: '21 марта, занятий 1' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(pupil.getByLabel('Месяц', { exact: true })).toHaveValue('2039-03');
   const path = '/api/v2/students/' + student + '/independent';
   const attempts = '/api/v2/independent/attempts';
   const keys: string[] = [];
@@ -64,5 +84,12 @@ test('a lost success and reconnect keep the round and count a retry once', async
   expect(keys[0]).toBeTruthy();
   expect(keys).toEqual([keys[0], keys[0]]);
   expect((await (await pupil.request.get(path)).json()).history.total).toBe(1);
+  await pupil.getByRole('button', { name: 'Ответить ещё раз' }).click();
+  await expect(inputs.first()).toHaveValue('word');
+  await check.click();
+  await expect(pupil.getByText('Верно · 2 из 2. С подсказкой · 0.')).toBeVisible();
+  expect(keys).toHaveLength(3);
+  expect(keys[2]).toBeTruthy();
+  expect(keys[2]).not.toBe(keys[0]);
   await pupil.close();
 });

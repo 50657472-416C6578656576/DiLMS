@@ -1,11 +1,51 @@
-import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
+import { logout } from '../api';
+import { canLeave } from '../../../shared/lib/navigation';
+import { ArrowLeft, LogOut } from 'lucide-react';
 import { api } from '../../../shared/api/client';
 import { useAccount } from '../../../shared/api/queries';
 import { Zone, Field, Form, value, number, ru } from '../../../shared/ui';
 
 export function Profile({ refresh, changed }: { refresh: () => Promise<void>; changed: () => void }) {
   const user = useAccount();
+  const [editing, setEditing] = useState(false);
   const studio = 'studio' in user ? user.studio : null;
+  const passwordForm = (
+    <section className={user.role === 'support' ? 'paper stack' : 'stack'}>
+      <p>После смены пароля другие сеансы завершатся.</p>
+      <Form
+        label="Сменить пароль"
+        disabled={editing}
+        track={false}
+        refresh={false}
+        reset
+        run={async (form) => {
+          await api.POST('/api/v2/me/password', {
+            body: {
+              current_password: value(form, 'current_password'),
+              new_password: value(form, 'new_password'),
+            },
+          });
+          changed();
+        }}
+      >
+        <Field
+          name="current_password"
+          label="Текущий пароль"
+          type="password"
+          required
+          autoComplete="current-password"
+        />
+        <Field
+          name="new_password"
+          label="Новый пароль"
+          type="password"
+          required
+          autoComplete="new-password"
+        />
+      </Form>
+    </section>
+  );
   return (
     <main className={user.role === 'support' ? 'stack admin-password' : 'stack'}>
       {user.role === 'support' && (
@@ -16,68 +56,34 @@ export function Profile({ refresh, changed }: { refresh: () => Promise<void>; ch
       <h1>{user.role === 'support' ? 'Смена пароля' : 'Настройки'}</h1>
       {user.role === 'teacher' && <a href="#connections">Подключения и предложения →</a>}
       <div className="columns">
-        <div className="stack">
-          {user.role === 'student' && (
-            <section className="paper stack">
-              <h2>Профиль</h2>
-              <p>{ru.roles[user.role]}</p>
-              <Form
-                version={user.version}
-                run={async (form) => {
-                  await api.PATCH('/api/v2/me', {
-                    body: {
-                      expected_version: user.version,
-                      name: value(form, 'name'),
-                      timezone: value(form, 'timezone'),
-                    },
-                  });
-                  await refresh();
-                }}
-              >
-                <Field name="name" defaultValue={user.name} required />
-                <Zone zone={user.timezone} />
-              </Form>
-            </section>
-          )}
+        {user.role === 'student' && (
           <section className="paper stack">
-            {user.role !== 'support' && <h2>Пароль</h2>}
-            <p>После смены пароля другие сеансы завершатся.</p>
+            <h2>Профиль</h2>
+            <p>{ru.roles[user.role]}</p>
             <Form
-              label="Сменить пароль"
-              track={false}
-              refresh={false}
-              reset
+              onDirtyChange={setEditing}
+              version={user.version}
               run={async (form) => {
-                await api.POST('/api/v2/me/password', {
+                await api.PATCH('/api/v2/me', {
                   body: {
-                    current_password: value(form, 'current_password'),
-                    new_password: value(form, 'new_password'),
+                    expected_version: user.version,
+                    name: value(form, 'name'),
+                    timezone: value(form, 'timezone'),
                   },
                 });
-                changed();
+                await refresh();
               }}
             >
-              <Field
-                name="current_password"
-                label="Текущий пароль"
-                type="password"
-                required
-                autoComplete="current-password"
-              />
-              <Field
-                name="new_password"
-                label="Новый пароль"
-                type="password"
-                required
-                autoComplete="new-password"
-              />
+              <Field name="name" defaultValue={user.name} required />
+              <Zone zone={user.timezone} />
             </Form>
           </section>
-        </div>
+        )}
         {studio && (
           <section className="paper stack">
             <h2>Моя студия</h2>
             <Form
+              onDirtyChange={setEditing}
               version={studio.version}
               run={async (form) => {
                 await api.PATCH('/api/v2/studio', {
@@ -108,6 +114,7 @@ export function Profile({ refresh, changed }: { refresh: () => Promise<void>; ch
                 placeholder="https://"
                 defaultValue={studio.messenger_url}
               />
+              <small>Ученики увидят ссылку в шапке студии. Чтобы убрать её, оставьте поле пустым.</small>
               <Field
                 name="duration"
                 label="Продолжительность урока, мин"
@@ -117,6 +124,7 @@ export function Profile({ refresh, changed }: { refresh: () => Promise<void>; ch
                 required
                 defaultValue={studio.duration}
               />
+              <small>Для новых занятий. Расписание уже созданных уроков не изменится.</small>
               <Field
                 name="voice_minutes"
                 label="Лимит голосового ответа, мин"
@@ -132,6 +140,33 @@ export function Profile({ refresh, changed }: { refresh: () => Promise<void>; ch
             </Form>
           </section>
         )}
+        <div className="stack">
+          {user.role === 'support' ? (
+            passwordForm
+          ) : (
+            <>
+              <details className="paper">
+                <summary>Сменить пароль</summary>
+                {editing && <p role="status">Сначала сохраните изменения в настройках.</p>}
+                {passwordForm}
+              </details>
+              <Form
+                label={
+                  <>
+                    <LogOut size={18} /> Выйти из аккаунта
+                  </>
+                }
+                secondary
+                refresh={false}
+                run={async () => {
+                  if (!canLeave()) return;
+                  await logout();
+                  changed();
+                }}
+              />
+            </>
+          )}
+        </div>
       </div>
     </main>
   );

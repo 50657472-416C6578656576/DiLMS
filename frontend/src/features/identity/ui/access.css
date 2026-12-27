@@ -1,0 +1,102 @@
+@media (min-width: 721px) {
+  div:has(> main.welcome) {
+    display: grid;
+    min-height: 100dvh;
+    align-items: center;
+  }
+}
+main.welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.94fr);
+  width: min(94%, 1000px);
+  margin: 2rem auto;
+  padding: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-cover);
+}
+.welcome .intro,
+.welcome .access-form {
+  justify-content: center;
+  padding: clamp(1.75rem, 4vw, 3.5rem);
+}
+.welcome .intro {
+  background: var(--cover);
+  color: var(--cover-ink);
+  border-radius: var(--radius-cover) 0 0 var(--radius-cover);
+}
+.welcome .intro .eyebrow {
+  color: var(--cover-label);
+  letter-spacing: 0.16em;
+  font-size: 0.7rem;
+}
+.welcome .intro h1 {
+  font: 500 clamp(2.1rem, 4.1vw, 3.45rem) / 1.08 var(--font-display);
+  letter-spacing: -0.035em;
+}
+.welcome .intro p {
+  color: var(--cover-soft);
+  font-size: 1.06rem;
+}
+.welcome .intro .studio-art {
+  width: min(100%, 352px);
+  align-self: center;
+  margin-top: var(--space-4);
+}
+.welcome .access-form {
+  border: none;
+  gap: var(--space-5);
+}
+.welcome h2 {
+  font-size: clamp(1.42rem, 2.4vw, 1.85rem);
+}
+.access-form .command button[type='submit'] {
+  width: 100%;
+}
+.access-form .switches {
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.password-field {
+  position: relative;
+}
+.password-field input {
+  padding-right: calc(var(--target) + var(--space-1));
+}
+.password-field button {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  width: var(--target);
+  height: var(--target);
+  min-height: var(--target);
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+@media (max-width: 720px) {
+  main.welcome {
+    grid-template-columns: minmax(0, 1fr);
+    width: calc(100% - 2rem);
+    max-width: 28rem;
+    margin-block: var(--space-4);
+  }
+  .welcome .intro,
+  .welcome .access-form {
+    padding: var(--space-5);
+    gap: var(--space-3);
+  }
+  .welcome .intro {
+    border-radius: var(--radius-cover) var(--radius-cover) 0 0;
+    gap: var(--space-2);
+  }
+  .welcome .intro h1 {
+    font-size: 1.75rem;
+  }
+  .welcome .intro p {
+    font-size: 0.94rem;
+  }
+  .welcome .intro .studio-art {
+    display: none;
+  }
+}

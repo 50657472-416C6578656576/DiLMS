@@ -29,7 +29,7 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   await page.getByLabel('Название студии').fill('Синтетическая студия');
   await page.getByLabel('Имя', { exact: true }).fill('Преподаватель');
   await page.getByLabel('Часовой пояс').fill('Europe/Moscow');
-  await page.getByLabel('Код приглашения').fill(token);
+  await page.getByLabel('Код настройки').fill(token);
   await page.getByLabel('Логин').fill('test_teacher');
   await page.getByLabel('Пароль').fill(password);
   await page.getByRole('button', { name: 'Создать студию' }).click();
@@ -40,7 +40,10 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   await page.getByRole('button', { name: 'Пригласить ученика' }).click();
   const invitation = await page.locator('output').innerText();
   await student.goto('/');
+  await fits(student);
+  await expect(student.getByRole('button', { name: 'У меня есть приглашение' })).toBeInViewport();
   await student.getByRole('button', { name: 'У меня есть приглашение' }).click();
+  await fits(student);
   await student.getByLabel('Код приглашения').fill(invitation);
   await student.getByLabel('Логин').fill('test_pupil');
   await student.getByLabel('Пароль').fill(password);
@@ -115,7 +118,8 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   await homework(page, student);
   await secondLesson(page, student);
   await report(page, student);
-  await student.getByRole('button', { name: 'Выйти' }).click();
+  await student.getByRole('link', { name: 'Настройки' }).click();
+  await student.getByRole('button', { name: 'Выйти из аккаунта' }).click();
   await expect(student.getByRole('heading', { name: 'Вход в студию' })).toBeVisible();
   expect(errors).toEqual([]);
   await student.close();
@@ -150,7 +154,7 @@ async function homework(teacher: Page, student: Page) {
   await teacher.getByRole('button', { name: 'Выдать задание' }).click();
   await expect(student.getByText('До отправки ответ виден только вам')).toBeVisible();
   await student.getByRole('navigation').getByRole('link', { name: 'Сегодня' }).click();
-  await student.getByRole('link', { name: 'У меня пять минут', exact: true }).click();
+  await student.getByRole('link', { name: 'У меня пять минут · главное задание', exact: true }).click();
   await expect(student.getByText('До отправки ответ виден только вам')).toBeVisible();
   await expect(student).toHaveURL(/#work\/\d+\/\d+$/);
   await expect(student.locator('article.block')).toHaveCount(1);
@@ -162,10 +166,9 @@ async function homework(teacher: Page, student: Page) {
     buffer: Buffer.from('%PDF-1.4'),
   });
   const question = student.waitForEvent('dialog');
-  await student.getByRole('button', { name: 'Выйти' }).click();
+  await student.getByRole('link', { name: 'Настройки' }).click();
   expect((await question).message()).toContain('несохранённые изменения');
-  await expect(files).toHaveValue(/test.pdf/);
-  await files.setInputFiles([]);
+  await student.getByRole('button', { name: 'Убрать test.pdf' }).click();
   await student.getByLabel('Ваш ответ').fill('PRIVATE_MARKER');
   await expect(student.getByRole('status').filter({ hasText: 'Сохранено' })).toBeVisible();
   const check = teacher.waitForResponse((response) => response.url().endsWith('/room'));
@@ -290,9 +293,28 @@ async function report(teacher: Page, student: Page) {
   await teacher.getByLabel('Стоимость занятия').fill('25.00');
   await teacher.getByLabel('Валюта').fill('EUR');
   await teacher.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  await teacher.getByLabel(/Сумма в EUR/).fill('100');
+  await teacher.getByLabel('Операция').selectOption('adjustment');
+  await expect(teacher.getByLabel(/Сумма в EUR/)).toHaveCount(0);
+  await teacher.getByLabel('Изменение числа занятий').fill('-1');
+  await expect(teacher.getByText('Останется занятий · -1')).toBeVisible();
+  await teacher.getByLabel('Операция').selectOption('payment');
   await teacher.getByLabel('Изменение числа занятий').fill('4');
+  await expect(teacher.getByLabel(/Сумма в EUR/)).toHaveValue('100.00');
+  await teacher.getByLabel(/Сумма в EUR/).fill('75');
+  const entries = '**/students/*/entries';
+  await teacher.route(entries, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  const discounted = teacher.waitForRequest(entries);
   await teacher.getByRole('button', { name: 'Внести запись' }).click();
+  await expect(teacher.getByRole('button', { name: 'Повторить отправку' })).toBeVisible();
+  await teacher.getByRole('button', { name: /По тарифу/ }).click();
+  await expect(teacher.getByLabel(/Сумма в EUR/)).toHaveValue('100.00');
+  const restored = teacher.waitForRequest(entries);
+  await teacher.getByRole('button', { name: 'Внести запись' }).click();
+  expect((await discounted).postDataJSON().amount).toBe('75.00');
+  expect((await restored).postDataJSON().amount).toBe('100.00');
+  expect((await restored).headers()['idempotency-key']).not.toBe(
+    (await discounted).headers()['idempotency-key'],
+  );
   await expect(teacher.getByText('Осталось занятий · 4')).toBeVisible();
   await teacher.goto('/#calendar/0/0/2037-02');
   for (const title of ['Presentation skills', 'Урок 2']) {
@@ -311,7 +333,14 @@ async function report(teacher: Page, student: Page) {
   await expect(teacher.getByRole('heading', { name: '2 занятий · 120 мин' })).toBeVisible();
   await teacher.getByLabel('Комментарий к результатам').fill('Two lessons completed');
   await teacher.getByRole('button', { name: 'Сохранить черновик' }).click();
-  await expect(teacher.getByRole('button', { name: 'Опубликовать', exact: true })).toBeVisible();
+  const preview = teacher.getByRole('button', { name: 'Предпросмотр отчёта' });
+  await expect(preview).toBeEnabled();
+  await teacher.getByLabel('Комментарий к результатам').fill('Two lessons completed, well done!');
+  await expect(preview).toBeDisabled();
+  await expect(teacher.getByRole('button', { name: 'Опубликовать', exact: true })).toHaveCount(0);
+  await teacher.getByRole('button', { name: 'Сохранить черновик' }).click();
+  await preview.click();
+  await expect(teacher.getByText('Two lessons completed, well done!')).toBeVisible();
   await student.goto('/#progress');
   await student.getByLabel('Месяц', { exact: true }).fill('2037-02');
   await expect(student.getByText('Отчёт пока не опубликован.')).toBeVisible();
@@ -319,6 +348,6 @@ async function report(teacher: Page, student: Page) {
   await expect(teacher.getByRole('button', { name: 'Скрыть отчёт' })).toBeVisible();
   await student.reload();
   await student.getByLabel('Месяц', { exact: true }).fill('2037-02');
-  await expect(student.getByText('Two lessons completed')).toBeVisible();
+  await expect(student.getByText('Two lessons completed, well done!')).toBeVisible();
   await fits(student);
 }

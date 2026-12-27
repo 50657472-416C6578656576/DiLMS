@@ -64,7 +64,7 @@ function Desk({ id }: { id: number }) {
           </MeetingBanner>
         )
       )}
-      <div className="desk-grid">
+      <div className="desk-grid" data-priority={!!first || undefined}>
         <section className="paper stack" aria-label="Расписание">
           <div className="inline between">
             <h2>{daily.length ? 'Расписание на сегодня' : 'Ближайшие уроки'}</h2>
@@ -138,10 +138,9 @@ export default function Today() {
   const user = useAccount();
   return (
     <main className="stack studio-today">
-      <DayHeading>
-        <LearningLinks practice />
-      </DayHeading>
+      <DayHeading />
       {user.student_id ? <Desk id={user.student_id} /> : <Empty>Профиль ученика недоступен.</Empty>}
+      <LearningLinks practice />
     </main>
   );
 }

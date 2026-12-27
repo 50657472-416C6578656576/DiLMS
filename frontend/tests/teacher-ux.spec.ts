@@ -246,3 +246,28 @@ test('mobile directory keeps an enrolment draft and opens the pupil’s lesson h
   await fits(page);
   expect(unexpected).toEqual([]);
 });
+
+test('returning to review restores the cursor and rereads the remaining answers', async ({ page }) => {
+  await studio(page);
+  let pageTwo = 'На второй странице';
+  await page.route('**/api/v2/review-queue*', (route) => {
+    const next = new URL(route.request().url()).searchParams.get('cursor') === 'more';
+    return route.fulfill({
+      json: {
+        items: next ? [{ ...queue[0], prompt: pageTwo }] : [queue[0]],
+        total: 26,
+        next_cursor: next ? null : 'more',
+      },
+    });
+  });
+  await page.goto('/#works');
+  await page.getByRole('button', { name: 'Следующие работы' }).click();
+  await expect(page.getByText('На второй странице')).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Ученики' }).click();
+  await expect(page.getByRole('heading', { name: 'Ученики', exact: true })).toBeVisible();
+  pageTwo = 'Следующий ответ';
+  await page.goBack();
+  await expect(page.getByText('Следующий ответ')).toBeVisible();
+  await page.getByRole('button', { name: 'Назад' }).click();
+  await expect(page.getByRole('button', { name: 'Следующие работы' })).toBeVisible();
+});

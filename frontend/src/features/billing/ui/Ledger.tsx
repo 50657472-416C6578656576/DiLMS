@@ -1,3 +1,4 @@
+import { MonthPicker } from '../../../shared/ui/MonthPicker';
 import { useState } from 'react';
 import { api, read, withKey, RequestError } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
@@ -15,9 +16,99 @@ function amount(data: FormData, key: string) {
   const [whole, fraction = ''] = money.split('.');
   return whole + '.' + fraction.padEnd(2, '0');
 }
+function EntryFields({
+  price,
+  currency,
+  balance,
+  onRestoreRate,
+}: {
+  price: string;
+  currency: string;
+  balance: number;
+  onRestoreRate: () => void;
+}) {
+  const [adjustment, setAdjustment] = useState(false);
+  const [lessons, setLessons] = useState('');
+  const [custom, setCustom] = useState<string>();
+  const count = Number(lessons);
+  const valid =
+    Number.isInteger(count) && count !== 0 && (adjustment || count > 0) && Math.abs(count) <= 999;
+  const total = valid ? ((Math.round(Number(price) * 100) * count) / 100).toFixed(2) : '';
+  return (
+    <>
+      <label>
+        Операция
+        <select
+          name="kind"
+          value={adjustment ? 'adjustment' : 'payment'}
+          onChange={(event) => {
+            setAdjustment(event.target.value === 'adjustment');
+            setLessons('');
+            setCustom(undefined);
+          }}
+        >
+          <option value="payment">Оплата пакета</option>
+          <option value="adjustment">Корректировка остатка</option>
+        </select>
+      </label>
+      <Field
+        key={String(adjustment)}
+        name="lessons"
+        label="Изменение числа занятий"
+        type="number"
+        min={adjustment ? -999 : 1}
+        max={999}
+        required
+        value={lessons}
+        onChange={(event) => setLessons(event.target.value)}
+        onInput={(event) =>
+          event.currentTarget.setCustomValidity(
+            event.currentTarget.valueAsNumber === 0 ? 'Укажите изменение, отличное от нуля.' : '',
+          )
+        }
+      />
+      {adjustment ? (
+        <small>Например, −1 спишет одно занятие. Доход студии не изменится.</small>
+      ) : (
+        <>
+          <Field
+            name="amount"
+            label={'Сумма в ' + currency}
+            inputMode="decimal"
+            required
+            value={custom ?? total}
+            onChange={(event) => setCustom(event.target.value)}
+          />
+          {custom !== undefined && valid ? (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setCustom(undefined);
+                onRestoreRate();
+              }}
+            >
+              По тарифу · {total} {currency}
+            </button>
+          ) : (
+            <small>Сумма рассчитана по тарифу. Для скидки введите другую сумму.</small>
+          )}
+        </>
+      )}
+      {valid && (
+        <p className="hint" role="status">
+          Останется занятий · {balance + count}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function Ledger({ student_id }: { student_id: number }) {
   const { timezone } = useAccount();
   const [month, setMonth] = useState(today(timezone).slice(0, 7));
+  // Restoring a tariff changes the pending amount without a native input change.
+  const [rateRevision, setRateRevision] = useState(0);
   const path = { student_id };
   const ledger = useRead(['ledger', student_id], async (signal) => {
     const first = await read(
@@ -78,6 +169,7 @@ export function Ledger({ student_id }: { student_id: number }) {
               {account && (
                 <Form
                   version={account.version}
+                  commandScope={String(rateRevision)}
                   label="Внести запись"
                   reset
                   run={(data, key) =>
@@ -87,33 +179,18 @@ export function Ledger({ student_id }: { student_id: number }) {
                       body: {
                         expected_version: account.version,
                         kind: data.get('kind') === 'payment' ? 'payment' : 'adjustment',
-                        amount: amount(data, 'amount'),
+                        amount: data.get('kind') === 'adjustment' ? '0.00' : amount(data, 'amount'),
                         lessons: number(data, 'lessons'),
                         note: value(data, 'note'),
                       },
                     })
                   }
                 >
-                  <label>
-                    Операция
-                    <select name="kind">
-                      <option value="payment">Оплата пакета</option>
-                      <option value="adjustment">Корректировка остатка</option>
-                    </select>
-                  </label>
-                  <Field
-                    name="amount"
-                    label={'Сумма в ' + account.currency + ' · 0 для корректировки'}
-                    inputMode="decimal"
-                    required
-                  />
-                  <Field
-                    name="lessons"
-                    label="Изменение числа занятий"
-                    type="number"
-                    min={-999}
-                    max={999}
-                    required
+                  <EntryFields
+                    price={account.price}
+                    currency={account.currency}
+                    balance={balance}
+                    onRestoreRate={() => setRateRevision((value) => value + 1)}
                   />
                   <Note name="note" label="Комментарий" />
                 </Form>
@@ -135,9 +212,11 @@ export function Ledger({ student_id }: { student_id: number }) {
                     </b>
                     <p>{item.note}</p>
                   </div>
-                  <span>
-                    {item.amount} {item.currency}
-                  </span>
+                  {item.kind === 'payment' && (
+                    <span>
+                      {item.amount} {item.currency}
+                    </span>
+                  )}
                 </div>
               ))}
             </>
@@ -146,15 +225,7 @@ export function Ledger({ student_id }: { student_id: number }) {
       </section>
       <section className="paper stack">
         <h2>Доход студии</h2>
-        <Field
-          name="month"
-          label="Месяц"
-          type="month"
-          value={month}
-          onChange={(event) => {
-            if (event.target.value) setMonth(event.target.value);
-          }}
-        />
+        <MonthPicker month={month} onChange={setMonth} />
         <Remote query={income}>
           {({ income }) =>
             Object.keys(income).length ? (

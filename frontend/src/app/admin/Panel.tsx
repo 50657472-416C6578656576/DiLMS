@@ -127,7 +127,7 @@ function Overview({
             }}
           >
             <RefreshCw className={updating ? 'spinner' : ''} size={16} />
-            Обновить
+            Обновить всё
           </button>
         </div>
       </div>
@@ -137,6 +137,14 @@ function Overview({
         </p>
       )}
       <Summary health={health} accounts={accounts} />
+      {health.dataUpdatedAt > 0 && (
+        <small className="last-check">
+          {health.isError ? 'Последняя успешная проверка' : 'Проверка служб'} ·{' '}
+          <time dateTime={new Date(health.dataUpdatedAt).toISOString()}>
+            {new Date(health.dataUpdatedAt).toLocaleTimeString('ru-RU')}
+          </time>
+        </small>
+      )}
       {session.setup_required && (
         <section className="paper stack">
           <h2>Приглашение преподавателю</h2>

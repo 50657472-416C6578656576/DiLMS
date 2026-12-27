@@ -122,7 +122,7 @@ test.use({ timezoneId: 'Asia/Shanghai' });
 test('overview distinguishes unavailable checks from the last successful response', async ({ page }) => {
   const state = await openPanel(page);
   const summary = page.getByLabel('Состояние студии');
-  const refresh = page.getByRole('button', { name: 'Обновить', exact: true });
+  const refresh = page.getByRole('button', { name: 'Обновить всё', exact: true });
   await expect(summary).toContainText('Подключена');
   await expect(summary).toContainText('Redis');
   await expect(summary).toContainText('Ученики5');
@@ -157,9 +157,14 @@ test('revocation targets one login, supports keyboard cancellation and reports t
   await expect(accounts.getByRole('listitem')).toHaveCount(3);
   await expect(accounts.getByText('02.03.2026, 06:35')).toBeVisible();
   await expect(accounts.getByText('Доступ закрыт')).toBeVisible();
-  await expect(accounts.getByText('Активна', { exact: true })).toHaveCount(2);
+  await expect(accounts.getByText('Доступ открыт', { exact: true })).toHaveCount(2);
   await expect(accounts.getByText('Вы', { exact: true })).toBeVisible();
   await expect(accounts.getByRole('button')).toHaveCount(1);
+  const sessionsOnly = accounts.getByLabel('Только с сеансами');
+  await sessionsOnly.check();
+  await expect(accounts.getByRole('listitem')).toHaveCount(2);
+  await sessionsOnly.uncheck();
+  await expect(accounts.getByRole('listitem')).toHaveCount(3);
   const action = accounts.getByRole('button', { name: 'Завершить сеансы пользователя teacher' });
   const dialog = page.getByRole('dialog', { name: /teacher/ });
   await action.focus();
@@ -180,7 +185,7 @@ test('revocation targets one login, supports keyboard cancellation and reports t
   await expect(accounts.getByRole('status')).toContainText('«teacher» завершены');
   await expect(action).toHaveCount(0);
   expect(state.revoked).toEqual(['test-csrf', 'test-csrf']);
-  const refresh = page.getByRole('button', { name: 'Обновить', exact: true });
+  const refresh = page.getByRole('button', { name: 'Обновить всё', exact: true });
   state.access = false;
   await refresh.click();
   await expect(accounts.getByRole('alert')).toBeVisible();
@@ -227,6 +232,7 @@ test('teacher invitation remains usable without clipboard permission and warns o
 }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
   const state = await openPanel(page, true);
+  page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: 'Пригласить преподавателя' }).click();
   await page.getByRole('button', { name: 'Скопировать', exact: true }).click();
   const code = page.getByLabel('Скопируйте код вручную');
@@ -239,6 +245,13 @@ test('teacher invitation remains usable without clipboard permission and warns o
   expect(dialog.message()).toContain('отменит предыдущий');
   await dialog.dismiss();
   await reissue;
+  await page.reload();
+  const afterReload = page.waitForEvent('dialog');
+  const issue = page.getByRole('button', { name: 'Пригласить преподавателя' }).click();
+  const replacement = await afterReload;
+  expect(replacement.message()).toContain('отменит предыдущий');
+  await replacement.dismiss();
+  await issue;
   await expect(page.getByText('Одноразовый код', { exact: true })).toHaveCount(0);
   expect(state.unexpected).toEqual([]);
 });
@@ -268,7 +281,7 @@ test('a failed refresh after a successful revocation keeps a neutral confirmatio
   await expect(accounts.getByRole('status')).toContainText('Завершение сеансов подтверждено');
   await expect(accounts).not.toContainText('teacher');
   state.failReadAfterRevoke = false;
-  await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+  await page.getByRole('button', { name: 'Обновить всё', exact: true }).click();
   await expect(accounts.getByRole('status')).toContainText('«teacher» завершены');
   expect(state.revoked).toEqual(['test-csrf']);
 });

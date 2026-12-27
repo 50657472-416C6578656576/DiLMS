@@ -1,5 +1,5 @@
 import { api, read, collect, type Read } from '../../../shared/api/client';
-import { useAccount, useRead } from '../../../shared/api/queries';
+import { useRead } from '../../../shared/api/queries';
 import { monthRange } from '../../../shared/lib/time';
 
 export type Lesson = Read<'/api/v2/lessons'>['items'][number];
@@ -9,7 +9,6 @@ export type People = Pick<
   'id' | 'name' | 'timezone' | 'call_url'
 >[];
 export function useLessons(student: number, zone: string, month = '') {
-  const pupil = useAccount().role === 'student';
   return useRead(
     ['lessons', student, zone, month],
     (signal) =>
@@ -24,7 +23,7 @@ export function useLessons(student: number, zone: string, month = '') {
             )
           : read(api.GET('/api/v2/lessons', { params: { query }, signal }));
       }),
-    pupil ? 30_000 : undefined,
+    30_000,
   );
 }
 export function usePlans(student_id: number) {

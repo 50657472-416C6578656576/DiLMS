@@ -1,6 +1,7 @@
 import { api, read, withKey, collect, type Read } from '../../../shared/api/client';
 import { useRead } from '../../../shared/api/queries';
-import { Form, Note, Field, value, Remote, Empty, kindName } from '../../../shared/ui';
+import { Form, Note, value, Remote, Empty, kindName } from '../../../shared/ui';
+import { DraftSelection, confirmDraft } from './DraftSelection';
 import { imported } from '../model/import';
 
 type Teacher = Extract<Read<'/api/v2/lessons/{lesson_id}/room'>, { role: 'teacher' }>;
@@ -63,9 +64,9 @@ export function Drafts({ room }: { room?: Teacher }) {
                   )}
                   {lesson && (
                     <Form
-                      version={item.version + '/' + lesson.material_version}
+                      version={[item.version, lesson.version, lesson.material_version].join('/')}
                       label="Применить выбранное"
-                      confirm={'Подтвердить добавление в урок «' + lesson.title + '»?'}
+                      confirm={(data) => confirmDraft(data, lesson.title, item.blocks.length)}
                       run={(data, key) =>
                         api.POST('/api/v2/drafts/{draft_id}/applications', {
                           headers: withKey(key),
@@ -83,25 +84,7 @@ export function Drafts({ room }: { room?: Teacher }) {
                         })
                       }
                     >
-                      {item.blocks.map((block, i) => (
-                        <label key={i}>
-                          <input type="checkbox" name="index" value={i} />
-                          {i + 1}. {block.prompt.slice(0, 90)}
-                        </label>
-                      ))}
-                      <label>
-                        Назначение
-                        <select name="mode" defaultValue={item.mode}>
-                          <option value="lesson">Скрытые блоки урока</option>
-                          <option value="homework">Выдать на дом</option>
-                        </select>
-                      </label>
-                      <Field
-                        label="Срок домашней работы"
-                        name="due"
-                        type="date"
-                        defaultValue={item.due ?? ''}
-                      />
+                      <DraftSelection item={item} published={lesson.published} />
                     </Form>
                   )}
                   <Form

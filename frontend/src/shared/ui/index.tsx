@@ -121,8 +121,9 @@ interface FormProps {
   run: (data: FormData, key: string) => Promise<unknown>;
   label?: ReactNode;
   children?: ReactNode;
-  confirm?: string;
+  confirm?: string | ((data: FormData) => string);
   secondary?: boolean;
+  success?: string | false;
   disabled?: boolean;
   refresh?: boolean;
   reset?: boolean;
@@ -139,6 +140,7 @@ export function Form({
   children,
   confirm,
   secondary,
+  success = ru.actions.saved,
   disabled,
   refresh = true,
   reset,
@@ -164,6 +166,13 @@ export function Form({
   const [, redraw] = useState(0);
   const [retryAt, setRetryAt] = useState(0);
   const locked = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    // A disabled fieldset cannot receive focus until the command has settled.
+    if (busy || !(error instanceof RequestError) || !error.fields[0]) return;
+    const field = formRef.current?.elements.namedItem(error.fields[0]);
+    if (field instanceof HTMLElement) field.focus();
+  }, [busy, error]);
   const stale = dirty && version !== original.current;
   const snapshot = useRef<(() => Promise<unknown>) | null>(null);
   const activeScope = useRef(commandScope);
@@ -189,6 +198,7 @@ export function Form({
   };
   return (
     <form
+      ref={formRef}
       className="command"
       onChange={() => {
         if (!dirty) original.current = initial.current = version;
@@ -200,10 +210,10 @@ export function Form({
       }}
       onSubmit={async (event) => {
         event.preventDefault();
-        if (locked.current || retryAt || stale || disabled || (confirm && !window.confirm(confirm)))
-          return;
+        if (locked.current || retryAt || stale || disabled) return;
         const form = event.currentTarget;
         const data = new FormData(form);
+        if (confirm && !window.confirm(typeof confirm === 'string' ? confirm : confirm(data))) return;
         const key = crypto.randomUUID();
         const command = snapshot.current ?? (() => run(data, key));
         locked.current = true;
@@ -226,10 +236,6 @@ export function Form({
           if (commandScope === activeScope.current) setError(cause);
           if (commandScope === activeScope.current && cause instanceof RequestError) {
             if (cause.retryAfter) setRetryAt(Date.now() + cause.retryAfter);
-            if (cause.fields.length) {
-              const input = form.elements.namedItem(cause.fields[0] ?? '');
-              if (input instanceof HTMLElement) input.focus();
-            }
           }
           if (
             refresh &&
@@ -294,7 +300,9 @@ export function Form({
                   ? 'Повторить отправку'
                   : label}
           </button>
-          {done && !stale && children && <small role="status">{ru.actions.saved}</small>}
+          {done && !stale && success && (children || success !== ru.actions.saved) && (
+            <small role="status">{success}</small>
+          )}
         </div>
       </fieldset>
     </form>

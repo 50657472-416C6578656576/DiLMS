@@ -90,7 +90,11 @@ test('320px pupil can resume a private draft without a meeting and find feedback
   await expect(page.getByRole('heading', { name: 'Время для практики' })).toBeVisible();
   for (const name of ['Открыть задание', 'У меня пять минут', /Продолжить/])
     await expect(page.getByRole('link', { name })).toHaveAttribute('href', '#work/8/2');
-  await expect(page.getByText('Сдать сегодня')).toBeVisible();
+  const deadline = page.getByText('Сдать сегодня');
+  await expect(deadline).toBeInViewport({ ratio: 1 });
+  const menu = page.getByRole('navigation', { name: 'Основное меню' });
+  const bottom = await deadline.evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(bottom).toBeLessThanOrEqual(await menu.evaluate((el) => el.getBoundingClientRect().top));
   await expect(page.getByText('Сохранено · A private draft')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Прогресс и отчёты' })).toHaveAttribute(
     'href',
@@ -227,7 +231,10 @@ test('notification opens the published report month rather than the current mont
     'href',
     '#work/8/15',
   );
+  await page.route('**/api/v2/notifications/read', (route) => route.fulfill({ json: {} }));
+  const read = page.waitForRequest('**/api/v2/notifications/read');
   await page.getByRole('link', { name: 'Опубликован отчёт · 2038-02' }).press('Enter');
+  expect((await read).postDataJSON()).toEqual({ keys: ['report'] });
   await expect(page.getByLabel('Месяц', { exact: true })).toHaveValue('2038-02');
   await expect(page.getByText('February report')).toBeVisible();
   await page.getByLabel('Месяц', { exact: true }).fill('2038-03');

@@ -1,7 +1,30 @@
-.pupil-dictionary .phrase {
+.word-review.stack {
+  gap: var(--space-2);
+}
+.review-settings > summary {
+  min-height: var(--target);
+  border: 1px solid var(--control-line);
+  color: var(--accent);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--size-label);
+}
+.review-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2);
+}
+.lookup-option.stack {
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.word-review .phrase {
   padding: 0.85rem 1rem;
   background: var(--mint);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
 }
 .pupil-dictionary .entry {
   gap: 0.45rem;
@@ -26,7 +49,7 @@
 }
 @media (max-width: 520px) {
   .pupil-dictionary .inline.between {
-    gap: 0.5rem;
+    gap: var(--space-2);
   }
   .pupil-dictionary .inline.between button {
     font-size: 0.875rem;

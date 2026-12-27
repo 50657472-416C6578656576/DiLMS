@@ -4,9 +4,10 @@ import { useAccount, useRead } from '../../../shared/api/queries';
 import { dateLabel, today } from '../../../shared/lib/time';
 import { Form, Note, Field, Remote, value, number, statusName, Empty } from '../../../shared/ui';
 import { Assets } from '../../../shared/ui/Assets';
-import { type Assignment, type Attempt } from '../api';
+import { editable, type Assignment, type Attempt } from '../api';
 import { AnswerEditor, type VoiceControl } from './AnswerEditor';
 import { display } from './AnswerField';
+import { HomeworkOptions } from './HomeworkOptions';
 
 type Part = 'comment' | 'decision' | 'grade';
 type Draft = { attempt: Attempt; parts: Set<Part> };
@@ -30,25 +31,6 @@ function Review({
     <details open={expanded}>
       <summary>Проверить ответ</summary>
       <div className="stack">
-        <Form
-          label="Оставить комментарий"
-          onDirtyChange={(dirty) => onDirty?.('comment', dirty)}
-          version={comment?.version ?? null}
-          compare={<p>{comment?.body || 'Пусто'}</p>}
-          run={(form, key) =>
-            api.POST('/api/v2/attempts/{attempt_id}/feedback', {
-              params,
-              headers: withKey(key),
-              body: {
-                kind: 'comment',
-                body: value(form, 'comment'),
-                expected_feedback_version: comment?.version ?? null,
-              },
-            })
-          }
-        >
-          <Note name="comment" label="Комментарий к попытке" defaultValue={comment?.body} />
-        </Form>
         {decisionPending && !canDecide && (
           <p role="status">
             Ответ изменился. Текст пояснения сохранён в этой вкладке. Решение можно отправить только для
@@ -83,6 +65,26 @@ function Review({
             <Note name="body" label="Пояснение" />
           </Form>
         )}
+        <Form
+          label="Оставить комментарий"
+          secondary
+          onDirtyChange={(dirty) => onDirty?.('comment', dirty)}
+          version={comment?.version ?? null}
+          compare={<p>{comment?.body || 'Пусто'}</p>}
+          run={(form, key) =>
+            api.POST('/api/v2/attempts/{attempt_id}/feedback', {
+              params,
+              headers: withKey(key),
+              body: {
+                kind: 'comment',
+                body: value(form, 'comment'),
+                expected_feedback_version: comment?.version ?? null,
+              },
+            })
+          }
+        >
+          <Note name="comment" label="Комментарий к попытке" defaultValue={comment?.body} />
+        </Form>
         {attempt.step === 0 && (
           <Form
             label="Поставить оценку"
@@ -100,6 +102,7 @@ function Review({
               })
             }
           >
+            <small>Баллы можно поставить отдельно. Они не меняют статус работы.</small>
             <Field
               name="score"
               label="Баллы из 100"
@@ -300,6 +303,8 @@ export function Practice({
   const { role, timezone } = useAccount();
   const teacher = role === 'teacher';
   const params = { path: { assignment_id: work.id } };
+  const resubmitting = !teacher && editable(work.status) && !!work.attempts[0]?.feedback.length;
+  const attempts = <CurrentAttempts work={work} focused={focused} />;
   // The step editor protects unsent input if the main answer is returned mid-edit.
   const step = work.adaptation?.current;
   return (
@@ -326,6 +331,12 @@ export function Practice({
       {teacher && work.mode === 'classwork' && work.draft && (
         <p className="answer">Текущий ответ · {display(work.draft, work)}</p>
       )}
+      {resubmitting && (
+        <>
+          <h3>Отзыв преподавателя</h3>
+          {attempts}
+        </>
+      )}
       {!teacher && <AnswerEditor key={work.id} work={work} voice={voice} />}
       {work.hint && <div className="hint">{work.hint}</div>}
       {work.adaptation?.explanation && <p className="hint">{work.adaptation.explanation}</p>}
@@ -336,7 +347,7 @@ export function Practice({
         <details>
           <summary>Срок и приоритет</summary>
           <Form
-            version={work.version}
+            version={[work.version, priority].join('/')}
             run={(form) =>
               api.PATCH('/api/v2/assignments/{assignment_id}', {
                 params,
@@ -349,15 +360,11 @@ export function Practice({
               })
             }
           >
-            <Field name="due" label="Срок" type="date" defaultValue={work.due ?? ''} />
-            <label>
-              <input type="checkbox" name="priority" defaultChecked={work.priority} /> Главное задание
-              урока
-            </label>
+            <HomeworkOptions work={work} priority={priority} />
           </Form>
         </details>
       )}
-      <CurrentAttempts work={work} focused={focused} />
+      {!resubmitting && attempts}
       <button className="link" onClick={() => setHistory(!history)} aria-expanded={history}>
         {history ? 'Скрыть историю' : 'История работы'}
       </button>

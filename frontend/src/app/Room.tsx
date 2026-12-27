@@ -8,7 +8,7 @@ import {
   Publish,
   type Room as LessonRoom,
 } from '../features/content';
-import { useEvents, Classroom } from '../features/classroom';
+import { useEvents, BlockNavigation, Classroom } from '../features/classroom';
 import { listStudents } from '../features/identity';
 import { Homework, Practice } from '../features/practice';
 import { Words } from '../features/vocabulary';
@@ -17,66 +17,12 @@ import { Drafts } from '../features/integrations';
 import { Voice } from '../features/media';
 import { useAccount, useRead } from '../shared/api/queries';
 import { RequestError } from '../shared/api/client';
-import { go, safeUrl } from '../shared/lib/navigation';
-import { dateLabel } from '../shared/lib/time';
+import { safeUrl } from '../shared/lib/navigation';
+import { dateLabel, local } from '../shared/lib/time';
 import { Assets } from '../shared/ui/Assets';
 import { Remote, Empty, kindName } from '../shared/ui';
+import './Room.css';
 
-function Navigation({ room, id }: { room: LessonRoom; id: number }) {
-  const bar = useRef<HTMLDivElement>(null);
-  const url = (room.role === 'preview' ? 'preview/' : 'lesson/') + room.lesson.id + '/';
-  const selected = room.blocks.findIndex((block) => block.id === id);
-  useEffect(() => {
-    if (!id) return;
-    const element = document.getElementById('block-' + id);
-    if (element) {
-      element.scrollIntoView({ block: 'start' });
-      element.focus({ preventScroll: true });
-    }
-  }, [id, room.lesson.id]);
-  if (room.blocks.length < 2) return null;
-  return (
-    <div className="block-nav">
-      <div
-        className="numbers"
-        ref={bar}
-        onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-          const buttons = Array.from(bar.current?.querySelectorAll('button') ?? []);
-          const index = buttons.findIndex((button) => button === event.target);
-          const delta = event.key === 'ArrowRight' ? 1 : -1;
-          buttons[(index + delta + buttons.length) % buttons.length]?.focus();
-          event.preventDefault();
-        }}
-      >
-        {room.blocks.map((block, index) => (
-          <button
-            key={block.id}
-            onClick={() => go(url + block.id)}
-            className={'quiet ' + ('visible' in block && !block.visible ? 'hidden-block' : '')}
-            aria-current={index === Math.max(0, selected) ? 'step' : undefined}
-          >
-            {index + 1}
-          </button>
-        ))}
-      </div>
-      <select
-        aria-label="Блоки"
-        value={selected < 0 ? '' : id}
-        onChange={(event) => go(url + event.currentTarget.value)}
-      >
-        <option value="" disabled>
-          Блоки
-        </option>
-        {room.blocks.map((block, index) => (
-          <option value={block.id} key={block.id}>
-            {index + 1}. {block.prompt.slice(0, 50)}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
 // Both roles observe the same confirmed attempts, even if the submit response was lost.
 function useAnswerReaction(room: LessonRoom, focused: boolean, id: number) {
   type Result = { attempt: number; completed: number };
@@ -143,12 +89,22 @@ function Lesson({
         ) : preview ? (
           <a href={'#lesson/' + lesson.id}>← Вернуться к редактору</a>
         ) : (
-          <a href="#calendar">← Уроки</a>
+          <a
+            href={teacher ? '#calendar' : '#calendar/day/' + local(lesson.start, timezone).slice(0, 10)}
+          >
+            ← Уроки
+          </a>
         )}
         {!preview && (
           <span className="eyebrow">
             <span className={'dot ' + (connected ? '' : 'muted')} />
-            {connected ? 'На связи' : 'Сверяем по сети'}
+            {connected ? (
+              <>
+                Сервер <span>На связи</span>
+              </>
+            ) : (
+              'Сверяем по сети'
+            )}
           </span>
         )}
       </div>
@@ -226,7 +182,13 @@ function Lesson({
       {!focused && !preview && <Classroom room={room} connected={connected} />}
       <div className={teacher && !focused ? 'workspace' : 'reading'}>
         <div className="stack">
-          {!focused && <Navigation room={room} id={id} />}
+          {!focused && (
+            <BlockNavigation
+              blocks={room.blocks}
+              id={id}
+              path={(preview ? 'preview/' : 'lesson/') + lesson.id + '/'}
+            />
+          )}
           {focused &&
             !room.blocks.some(
               (block) =>
@@ -297,7 +259,7 @@ function Lesson({
                     student_id={lesson.student_id}
                     source={{
                       block_revision_id: block.revision_id,
-                      fragment: block.prompt.slice(0, 500),
+                      fragment: block.prompt,
                     }}
                   />
                 )}

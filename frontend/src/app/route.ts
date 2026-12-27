@@ -13,7 +13,7 @@ const sections = new Set([
   'practice',
   'bookmarks',
 ]);
-const home = { section: 'today', id: 0, block: 0, month: '', action: '' };
+const home = { section: 'today', day: '', id: 0, block: 0, month: '', action: '' };
 function id(value?: string) {
   return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : 0;
 }
@@ -49,6 +49,12 @@ export function parseRoute(hash: string) {
     (!third || id(third))
   )
     return { ...home, section, id: target, block: id(third) };
+  if (section === 'calendar' && raw === 'day' && third && fourth === undefined) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(third)) return home;
+    const date = new Date(third);
+    if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== third) return home;
+    return { ...home, section, day: third, month: third.slice(0, 7) };
+  }
   if (
     section === 'calendar' &&
     (!raw || target || raw === '0') &&
@@ -91,6 +97,7 @@ export function useRoute() {
         (prev.section !== next.section ||
           prev.id !== next.id ||
           prev.month !== next.month ||
+          prev.day !== next.day ||
           prev.action !== next.action ||
           (prev.section === 'work' && prev.block !== next.block)) &&
         !canLeave()

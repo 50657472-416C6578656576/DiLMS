@@ -3,6 +3,7 @@ import { api, withKey, multipart, type Read } from '../../../shared/api/client';
 import { Field, Form, files, value, Note } from '../../../shared/ui';
 import { Attach } from '../../../shared/ui/Assets';
 import { editable } from '../api';
+import { HomeworkOptions } from './HomeworkOptions';
 
 type TeacherRoom = Extract<Read<'/api/v2/lessons/{lesson_id}/room'>, { role: 'teacher' }>;
 export function Homework({ room, block }: { room: TeacherRoom; block: TeacherRoom['blocks'][number] }) {
@@ -84,10 +85,7 @@ export function Homework({ room, block }: { room: TeacherRoom; block: TeacherRoo
           </select>
         </label>
         {carry && <small>При продолжении перенесём подтверждённый ответ и отметку о помощи.</small>}
-        <Field name="due" type="date" label="Срок сдачи" />
-        <label>
-          <input type="checkbox" name="priority" /> Главное задание
-        </label>
+        <HomeworkOptions priority={previous} />
         <Attach />
         {['gap', 'choice'].includes(block.kind) && (
           <label>

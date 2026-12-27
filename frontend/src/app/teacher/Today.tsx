@@ -67,9 +67,11 @@ function NextLesson({
       title={lesson.title || 'Без темы'}
       detail={
         <>
-          <strong>
-            <StudentName lesson={lesson} roster={roster} zone={zone} />
-          </strong>
+          {roster.has(lesson.student_id) && (
+            <a className="meeting-pupil" href={'#student/' + lesson.student_id}>
+              <StudentName lesson={lesson} roster={roster} zone={zone} />
+            </a>
+          )}
           <span className="inline">
             <Clock3 size={17} /> {meetingTime(lesson, zone, today(zone))}
           </span>
@@ -102,6 +104,11 @@ export default function Today() {
   const current = today(zone);
   const roster = new Map(students.data?.map((student) => [student.id, student]));
   const upcoming = upcomingLessons(lessons.data ?? [], now);
+  const nextId = upcoming[0]?.student_id;
+  const reviewFirst =
+    queue.isSuccess &&
+    queue.data.total > 0 &&
+    !upcoming.some((item) => local(item.start, zone).startsWith(current));
   const daily =
     lessons.data?.filter(
       (lesson) => lesson.status !== 'cancelled' && local(lesson.start, zone).startsWith(current),
@@ -126,7 +133,7 @@ export default function Today() {
       {students.isSuccess && lessons.isSuccess && (
         <NextLesson lesson={upcoming[0]} zone={zone} roster={roster} now={now} />
       )}
-      <div className="desk-grid">
+      <div className="desk-grid" data-priority={reviewFirst || undefined}>
         <section className="paper stack" aria-label="Расписание">
           <div className="inline between">
             <h2>{daily.length ? 'Расписание на сегодня' : 'Ближайшие уроки'}</h2>
@@ -166,14 +173,14 @@ export default function Today() {
         </section>
       </div>
       <div className="inline teacher-tools">
-        <a className="inline" href="#words">
+        <a className="inline" href={nextId ? '#words/' + nextId : '#words'}>
           <BookMarked size={17} /> Словарь
         </a>
-        <a className="inline" href="#progress">
+        <a className="inline" href={nextId ? '#progress/' + nextId : '#progress'}>
           <ChartNoAxesCombined size={17} /> Прогресс
         </a>
         <a className="inline" href="#connections">
-          <Plug size={17} /> Подключения
+          <Plug size={17} /> ChatGPT и MCP
         </a>
       </div>
     </main>

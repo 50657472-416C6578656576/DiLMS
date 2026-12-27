@@ -5,18 +5,15 @@ import {
   CalendarDays,
   Files,
   House,
-  LogOut,
   MessageCircleMore,
   NotebookPen,
   Settings,
   UsersRound,
 } from 'lucide-react';
-import { logout } from '../../features/identity';
 import { useWork } from '../../features/practice';
 import { useHome } from '../../features/notifications';
 import { useAccount } from '../../shared/api/queries';
-import { canLeave, safeUrl } from '../../shared/lib/navigation';
-import { Form } from '../../shared/ui';
+import { safeUrl } from '../../shared/lib/navigation';
 import { isActiveWork } from '../student/work';
 import { useReviewQueue } from '../teacher/queue';
 import { Panda } from './Panda';
@@ -26,17 +23,22 @@ import './studio.css';
 
 function TeacherCount() {
   const queue = useReviewQueue();
-  return queue.isSuccess && queue.data.total > 0 ? <b>{queue.data.total}</b> : null;
+  return queue.isSuccess && queue.data.total > 0 ? <b id="nav-count">{queue.data.total}</b> : null;
 }
 function StudentCount({ id }: { id: number }) {
   const work = useWork(id);
   const count = work.isSuccess ? work.data.filter(isActiveWork).length : 0;
-  return count > 0 ? <b>{count}</b> : null;
+  return count > 0 ? <b id="nav-count">{count}</b> : null;
 }
 function NoticeDot() {
   const home = useHome();
   return home.isSuccess && home.data.unread > 0 ? (
-    <span className="notice-dot" aria-label={'Непрочитанных уведомлений: ' + home.data.unread} />
+    <span
+      id="nav-unread"
+      className="notice-dot"
+      role="img"
+      aria-label={'Непрочитанных уведомлений: ' + home.data.unread}
+    />
   ) : null;
 }
 function activeSection(section: string, teacher: boolean) {
@@ -47,7 +49,7 @@ function activeSection(section: string, teacher: boolean) {
   if (teacher && section === 'connections') return 'drafts';
   return section;
 }
-export function Header({ section, changed }: { section: string; changed: () => void }) {
+export function Header({ section }: { section: string }) {
   const user = useAccount();
   const teacher = user.role === 'teacher';
   const { name, mascot } = useStudio();
@@ -94,6 +96,7 @@ export function Header({ section, changed }: { section: string; changed: () => v
               href={'#' + to}
               aria-current={current === to ? 'page' : undefined}
               aria-label={label}
+              aria-describedby={to === 'works' && !room ? 'nav-count' : undefined}
             >
               <Icon size={18} />
               <span>{label}</span>
@@ -113,6 +116,7 @@ export function Header({ section, changed }: { section: string; changed: () => v
             href="#inbox"
             title="Уведомления"
             aria-label="Уведомления"
+            aria-describedby={!room ? 'nav-unread' : undefined}
             aria-current={section === 'inbox' ? 'page' : undefined}
           >
             <Bell size={18} />
@@ -138,16 +142,6 @@ export function Header({ section, changed }: { section: string; changed: () => v
             <span>{user.name}</span>
             <Settings size={19} />
           </a>
-          <Form
-            label={<LogOut aria-label="Выйти" size={18} />}
-            secondary
-            refresh={false}
-            run={async () => {
-              if (!canLeave()) return;
-              await logout();
-              changed();
-            }}
-          />
         </div>
       </div>
     </header>

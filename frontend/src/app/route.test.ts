@@ -16,6 +16,8 @@ it('preserves V1 lesson and profile links and keeps a stable revision-independen
 });
 it.each([
   '#invite/token',
+  '#calendar/day/2030-02-29',
+  '#calendar/day/invalid',
   '#student/0',
   '#student/123/2027-99',
   '#lesson/9007199254740992',

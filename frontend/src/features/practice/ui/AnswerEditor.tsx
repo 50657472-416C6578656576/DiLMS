@@ -3,10 +3,10 @@ import { api, withKey } from '../../../shared/api/client';
 import { useRefresh } from '../../../shared/api/queries';
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { Form, ru } from '../../../shared/ui';
-import { Attach } from '../../../shared/ui/Assets';
 import { assignment, send, snapshot, empty, currentStep, type Assignment } from '../api';
 import { Editor } from '../model/editor';
 import { AnswerField, display } from './AnswerField';
+import { AnswerFiles, attachmentIssue } from './AnswerFiles';
 
 export type VoiceControl = (file: File | undefined, attach: (files: File[]) => void) => ReactNode;
 export function AnswerEditor({
@@ -57,6 +57,15 @@ export function AnswerEditor({
   if (!state.value || !empty(question))
     return <p role="alert">Обновите приложение для этого типа ответа.</p>;
   if (state.phase === 'closed') return null;
+  const isVoice = state.value.type === 'voice';
+  const issue = !isVoice && attachmentIssue(state.files);
+  const localStatus = isVoice
+    ? state.files.length
+      ? 'Запись пока только в этой вкладке. При перезагрузке она исчезнет.'
+      : 'Запишите ответ или выберите аудиофайл.'
+    : state.files.length
+      ? 'Файлы пока только в этой вкладке. Они отправятся вместе с ответом.'
+      : ru.editor.clean;
   if (step && !currentStep(work))
     return state.unsaved ? (
       <div role="status" className="conflict stack">
@@ -78,26 +87,39 @@ export function AnswerEditor({
         <p className="hint">{work.adaptation.current.hint}</p>
       )}
       <small>
-        {work.mode === 'homework'
-          ? 'До отправки ответ виден только вам'
-          : 'Преподаватель видит ваш ввод'}
+        {isVoice
+          ? 'Преподаватель услышит запись только после отправки.'
+          : work.mode === 'homework'
+            ? 'До отправки ответ виден только вам'
+            : 'Преподаватель видит ваш ввод'}
       </small>
-      <fieldset className="stack" disabled={state.blocked} onBlur={() => void editor.flush()}>
+      <fieldset
+        className="stack"
+        disabled={state.blocked || editor.awaitingReceipt}
+        onBlur={() => void editor.flush()}
+      >
         <AnswerField
           question={question}
           answer={state.value}
           edit={editor.edit}
           compose={editor.compose}
         />
-        {state.value.type === 'voice'
+        {isVoice
           ? voice(state.files[0], editor.attach)
-          : !step && work.mode === 'homework' && <Attach onSelect={editor.attach} />}
+          : !step &&
+            work.mode === 'homework' && <AnswerFiles files={state.files} attach={editor.attach} />}
+        {issue && (
+          <small className="problem" role="alert">
+            {issue}
+          </small>
+        )}
         <div className="inline">
           <button
             disabled={
               (state.value.type === 'choice' && !state.value.value) ||
               (state.value.type === 'order' && state.value.value.length !== question.options.length) ||
-              (state.value.type === 'voice' && !state.files.length) ||
+              (isVoice && !state.files.length) ||
+              !!issue ||
               !!state.other ||
               state.phase === 'unknown' ||
               state.phase === 'offline'
@@ -106,11 +128,7 @@ export function AnswerEditor({
           >
             {work.mode === 'homework' && !step ? 'Сдать' : 'Проверить'}
           </button>
-          <small role="status">
-            {state.files.length && state.phase === 'clean'
-              ? 'Ответ сохранён без файлов'
-              : ru.editor[state.phase]}
-          </small>
+          <small role="status">{state.phase === 'clean' ? localStatus : ru.editor[state.phase]}</small>
         </div>
       </fieldset>
       {!step && !work.hint && (
@@ -142,9 +160,17 @@ export function AnswerEditor({
         </div>
       ) : (
         ['unknown', 'offline', 'error'].includes(state.phase) && (
-          <button className="quiet" onClick={() => void editor.retry()}>
-            Проверить и повторить
-          </button>
+          <>
+            {editor.awaitingReceipt && (
+              <p className="hint">
+                Отправка пока не подтверждена. Сначала проверим, дошёл ли ответ. При необходимости
+                повторим отправку с тем же текстом и вложениями.
+              </p>
+            )}
+            <button className="quiet" onClick={() => void editor.retry()}>
+              Проверить и повторить
+            </button>
+          </>
         )
       )}
     </section>

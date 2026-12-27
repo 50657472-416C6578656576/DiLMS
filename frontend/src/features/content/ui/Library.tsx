@@ -1,13 +1,15 @@
+import { useState, type ComponentProps } from 'react';
 import { api, read, withKey, collect, type Read } from '../../../shared/api/client';
 import { useRead } from '../../../shared/api/queries';
-import { Field, Form, Remote, Empty, value } from '../../../shared/ui';
-import { context, snapshot, type Teacher } from '../api';
+import { Field, Form, Remote, Empty, kindName, value } from '../../../shared/ui';
+import { context, snapshot, type Block, type Teacher } from '../api';
+import './selection.css';
 
 type Item = Read<'/api/v2/library/items'>['items'][number];
 function metadata(data: FormData) {
   const category: Item['category'] = data.get('category') === 'lesson' ? 'lesson' : 'exercise';
   return {
-    title: value(data, 'title'),
+    title: value(data, 'title').trim(),
     level: value(data, 'level'),
     folder: value(data, 'folder'),
     tags: value(data, 'tags')
@@ -20,7 +22,13 @@ function metadata(data: FormData) {
 function Metadata({ item }: { item?: Item }) {
   return (
     <>
-      <Field name="title" label="Название шаблона" defaultValue={item?.title} required />
+      <Field
+        name="title"
+        label="Название шаблона"
+        defaultValue={item?.title}
+        pattern=".*\S.*"
+        required
+      />
       <label>
         Категория
         <select name="category" defaultValue={item?.category}>
@@ -34,42 +42,191 @@ function Metadata({ item }: { item?: Item }) {
     </>
   );
 }
+function BlockSelection({
+  blocks,
+  children,
+  ...props
+}: Pick<ComponentProps<typeof Form>, 'label' | 'version' | 'run' | 'children'> & {
+  blocks: Pick<Block, 'kind' | 'prompt'>[];
+}) {
+  const [count, setCount] = useState(0);
+  return (
+    <Form
+      {...props}
+      reset
+      disabled={!count || count > 100}
+      onDirtyChange={(dirty) => {
+        if (!dirty) setCount(0);
+      }}
+    >
+      {children}
+      <fieldset className="content-selection">
+        <legend>Выберите блоки</legend>
+        {blocks.map((block, index) => (
+          <label key={index}>
+            <input
+              type="checkbox"
+              name="index"
+              value={index}
+              onChange={(event) =>
+                setCount(new FormData(event.currentTarget.form!).getAll('index').length)
+              }
+            />
+            <span>
+              <small>
+                {index + 1} · {kindName(block.kind)}
+              </small>
+              {block.prompt}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <small aria-live="polite">
+        Выбрано блоков · {count} из {blocks.length}
+        {count > 100 && '. Выберите не более 100 блоков.'}
+      </small>
+    </Form>
+  );
+}
+
+function Templates({ items, room }: { items: Item[]; room: Teacher | undefined }) {
+  const [search, setSearch] = useState('');
+  const words = search.toLowerCase().trim().split(/\s+/);
+  const matches = new Set(
+    items.filter((item) => {
+      const text = [item.title, item.folder, item.level, ...(item.tags ?? [])].join(' ').toLowerCase();
+      return words.every((word) => text.includes(word));
+    }),
+  );
+  return (
+    <>
+      <Field
+        name="library-search"
+        label="Поиск по библиотеке"
+        type="search"
+        placeholder="Название, папка, метка или уровень"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      {!matches.size && <Empty>Шаблоны не найдены. Измените запрос.</Empty>}
+      <div>
+        {items.map((item) => (
+          <details className="library-template" key={item.id} hidden={!matches.has(item)}>
+            <summary>
+              {item.title}
+              <small>
+                {[
+                  item.category === 'lesson' ? 'Урок' : 'Упражнение',
+                  item.level,
+                  item.folder,
+                  'Блоков · ' + item.blocks.length,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+              {!!item.tags?.length && <small>{item.tags.join(', ')}</small>}
+            </summary>
+            {room ? (
+              <BlockSelection
+                blocks={item.blocks}
+                label="Добавить скрытые копии"
+                version={room.lesson.material_version + '/' + item.version}
+                run={(data, key) =>
+                  api.POST('/api/v2/library/copies', {
+                    headers: withKey(key),
+                    body: {
+                      ...context(room),
+                      material_id: room.lesson.material_id,
+                      item_id: item.id,
+                      item_version: item.version,
+                      indices: data.getAll('index').map(Number),
+                    },
+                  })
+                }
+              >
+                <small>
+                  Копии появятся в этом уроке скрытыми. Ученику видны только открытые блоки
+                  опубликованного урока.
+                </small>
+              </BlockSelection>
+            ) : (
+              <ol>
+                {item.blocks.map((block, i) => (
+                  <li key={i}>{block.prompt}</li>
+                ))}
+              </ol>
+            )}
+            <details>
+              <summary>Параметры шаблона</summary>
+              <Form
+                version={item.version}
+                run={(data) =>
+                  api.PATCH('/api/v2/library/items/{item_id}', {
+                    params: { path: { item_id: item.id } },
+                    body: { expected_version: item.version, ...metadata(data) },
+                  })
+                }
+              >
+                <Metadata item={item} />
+              </Form>
+              <Form
+                secondary
+                label="Удалить шаблон"
+                confirm="Удалить шаблон из библиотеки?"
+                run={() =>
+                  api.DELETE('/api/v2/library/items/{item_id}', {
+                    params: {
+                      path: { item_id: item.id },
+                      query: { expected_version: item.version },
+                    },
+                  })
+                }
+              />
+            </details>
+          </details>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function Library({ room }: { room?: Teacher }) {
   const library = useRead(['library'], (signal) =>
     collect((cursor) =>
       read(api.GET('/api/v2/library/items', { signal, params: { query: cursor ? { cursor } : {} } })),
     ),
   );
-  const selected =
+  const available =
     room?.blocks.filter((block) => !['link', 'file', 'listening'].includes(block.kind)) ?? [];
   return (
     <div className="stack">
-      {room && !!selected.length && (
+      {room && !!room.blocks.length && !available.length && (
+        <small>Для шаблона нужен хотя бы один блок без ссылок, файлов или аудирования.</small>
+      )}
+      {room && !!available.length && (
         <details>
           <summary>Сохранить в библиотеку</summary>
-          <Form
+          <BlockSelection
+            blocks={available}
             version={room.lesson.material_version}
-            reset
             label="Создать шаблон"
-            run={(data, key) =>
-              api.POST('/api/v2/library/items', {
+            run={(data, key) => {
+              const indices = data.getAll('index').map(Number);
+              return api.POST('/api/v2/library/items', {
                 headers: withKey(key),
                 body: {
                   ...metadata(data),
                   material_id: room.lesson.material_id,
-                  blocks: selected.filter((block) => data.has('block' + block.id)).map(snapshot),
+                  blocks: available.filter((_, index) => indices.includes(index)).map(snapshot),
                 },
-              })
-            }
+              });
+            }}
           >
             <Metadata />
-            {selected.map((block) => (
-              <label key={block.id}>
-                <input type="checkbox" name={'block' + block.id} />
-                {block.prompt.slice(0, 90)}
-              </label>
-            ))}
-          </Form>
+            {available.length !== room.blocks.length && (
+              <small>Ссылки, файлы и аудирование нельзя сохранить в шаблон.</small>
+            )}
+          </BlockSelection>
         </details>
       )}
       <Remote query={library}>
@@ -77,71 +234,7 @@ export function Library({ room }: { room?: Teacher }) {
           !items.length ? (
             <Empty>Сохранённых шаблонов пока нет</Empty>
           ) : (
-            items.map((item) => (
-              <details key={item.id}>
-                <summary>
-                  {item.title} · {item.level} {item.folder}
-                </summary>
-                {room ? (
-                  <Form
-                    label="Добавить скрытые копии"
-                    version={room.lesson.material_version + '/' + item.version}
-                    run={(data, key) =>
-                      api.POST('/api/v2/library/copies', {
-                        headers: withKey(key),
-                        body: {
-                          ...context(room),
-                          material_id: room.lesson.material_id,
-                          item_id: item.id,
-                          item_version: item.version,
-                          indices: data.getAll('index').map(Number),
-                        },
-                      })
-                    }
-                  >
-                    {item.blocks.map((block, i) => (
-                      <label key={i}>
-                        <input type="checkbox" name="index" value={i} />
-                        {block.prompt}
-                      </label>
-                    ))}
-                  </Form>
-                ) : (
-                  <ol>
-                    {item.blocks.map((block, i) => (
-                      <li key={i}>{block.prompt}</li>
-                    ))}
-                  </ol>
-                )}
-                <details>
-                  <summary>Параметры шаблона</summary>
-                  <Form
-                    version={item.version}
-                    run={(data) =>
-                      api.PATCH('/api/v2/library/items/{item_id}', {
-                        params: { path: { item_id: item.id } },
-                        body: { expected_version: item.version, ...metadata(data) },
-                      })
-                    }
-                  >
-                    <Metadata item={item} />
-                  </Form>
-                  <Form
-                    secondary
-                    label="Удалить шаблон"
-                    confirm="Удалить шаблон из библиотеки?"
-                    run={() =>
-                      api.DELETE('/api/v2/library/items/{item_id}', {
-                        params: {
-                          path: { item_id: item.id },
-                          query: { expected_version: item.version },
-                        },
-                      })
-                    }
-                  />
-                </details>
-              </details>
-            ))
+            <Templates items={items} room={room} />
           )
         }
       </Remote>

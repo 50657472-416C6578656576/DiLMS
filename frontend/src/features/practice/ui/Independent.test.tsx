@@ -107,14 +107,41 @@ it('distinguishes all skills, a named skill and exercises without a skill', asyn
     await screen.findByText('Listen and complete');
   };
   await change('Time · 1');
+  expect(screen.getByText('За всё время по выбранному навыку')).toBeTruthy();
   await change('Без навыка · 1');
   await change('Все навыки');
+  expect(screen.getByText('За всё время по всем навыкам')).toBeTruthy();
   expect(network.GET.mock.calls.map(([, init]) => init.params.query)).toEqual([
     {},
     { skill: 'Time' },
     { skill: '' },
     { selection: [9] },
   ]);
+});
+
+it('returns focus to the failed answer and counts only the last check per card in this round', async () => {
+  network.GET.mockResolvedValue({ data: pool });
+  network.POST.mockResolvedValueOnce({
+    data: { id: 5, correct: false, assisted: false },
+  }).mockResolvedValueOnce({ data: { id: 6, correct: true, assisted: false } });
+  show();
+  const first = await screen.findByLabelText('What time?');
+  fireEvent.change(first, { target: { value: 'night' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить себя' }));
+  const retry = await screen.findByRole('button', { name: 'Исправить ответ' });
+  expect(screen.getByText('Проверено 1 из 1 · Верно 0')).toBeTruthy();
+  fireEvent.click(retry);
+  const field = screen.getByDisplayValue('night');
+  expect(document.activeElement).toBe(field);
+  expect(network.POST).toHaveBeenCalledOnce();
+  fireEvent.change(field, { target: { value: 'noon' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить себя' }));
+  await screen.findByText('Проверено 1 из 1 · Верно 1');
+  expect(network.POST.mock.calls[0]?.[1].headers).not.toEqual(network.POST.mock.calls[1]?.[1].headers);
+  expect(screen.getByText('Верно · 1 из 3. С подсказкой · 1.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить подборку' }));
+  await screen.findByText('Проверено 0 из 1 · Верно 0');
+  expect(screen.getByLabelText<HTMLInputElement>('What time?').value).toBe('');
 });
 
 it('keeps entered text and the retry key when reconnecting to a round', async () => {

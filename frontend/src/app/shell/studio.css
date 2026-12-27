@@ -1,10 +1,5 @@
 .studio-shell {
-  --r: 19px;
-  --soft: #526c63;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   font-size: 15px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
 }
 .studio-shell main,
 .studio-bar {
@@ -19,29 +14,12 @@
 .studio-shell main.stack {
   gap: 1.35rem;
 }
-.studio-shell h1 {
-  font-size: clamp(1.9rem, 3.8vw, 2.52rem);
-  font-weight: 690;
-  letter-spacing: -0.043em;
-}
-.studio-shell h2 {
-  font-size: 1.31rem;
-  letter-spacing: -0.027em;
-}
 .studio-shell a:not(.button) {
   text-decoration: none;
 }
 .studio-shell a:not(.button):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.studio-shell :is(button, .button) {
-  font-size: 0.89rem;
-  font-weight: 580;
-  border-radius: 11px;
-}
-.studio-shell .paper {
-  padding: clamp(18px, 2.35vw, 28px);
 }
 .studio-shell .empty:not(:only-child),
 .studio-shell .paper .empty {
@@ -97,7 +75,7 @@
   padding: 0.62rem 0.92rem;
   gap: 0.52rem;
   border-radius: 12px;
-  min-height: 44px;
+  min-height: var(--target);
 }
 .studio-nav a b {
   font-weight: 600;
@@ -118,15 +96,14 @@
 .studio-actions a span:not(.notice-dot) {
   max-width: 9rem;
 }
-.studio-actions a,
-.studio-actions form button.quiet {
+.studio-actions a {
   position: relative;
   color: var(--soft);
   font-size: 0.89rem;
   font-weight: 480;
   padding: 0.62rem;
-  min-height: 44px;
-  min-width: 40px;
+  min-height: var(--target);
+  min-width: var(--target);
   justify-content: center;
   gap: 0.6rem;
   border: 0;
@@ -141,16 +118,6 @@
 .studio-actions a.studio-contact {
   color: var(--accent);
 }
-.studio-actions form button.quiet:hover {
-  color: var(--hover);
-}
-.studio-actions form .problem {
-  position: absolute;
-  top: 4.7rem;
-  right: 4%;
-  z-index: 5;
-  max-width: min(24rem, 92%);
-}
 .notice-dot {
   position: absolute;
   top: 8px;
@@ -163,7 +130,7 @@
 }
 .day-heading {
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-4);
   flex-wrap: wrap;
   margin-bottom: 0.16rem;
 }
@@ -181,12 +148,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-4);
   min-height: 260px;
-  background: #143f36;
-  color: #fffef4;
+  background: var(--cover);
+  color: var(--cover-ink);
   padding: clamp(26px, 3.7vw, 44px);
-  border-radius: 22px;
+  border-radius: var(--radius-cover);
   overflow: hidden;
 }
 .meeting-copy {
@@ -197,33 +164,36 @@
   gap: 18px;
 }
 .next-meeting .studio-kicker {
-  color: #b4dfca;
+  color: var(--cover-label);
 }
 .studio-shell .next-meeting h2 {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--font-display);
   font-weight: 500;
   font-size: clamp(30px, 3.6vw, 43px);
   line-height: 1.09;
   letter-spacing: -0.036em;
 }
 .next-meeting .meeting-detail {
-  color: #d9ecde;
+  color: var(--cover-soft);
   gap: 12px 20px;
   font-size: 1rem;
 }
-.meeting-detail strong {
-  color: white;
+.studio-shell .meeting-detail a.meeting-pupil {
+  color: var(--cover-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--cover-label);
+  text-underline-offset: 0.25em;
 }
 .meeting-detail .inline {
   gap: 0.42rem;
 }
 .next-meeting .button {
-  background: var(--private);
+  background: var(--sun);
   color: var(--ink);
   padding: 0.76rem 1.05rem;
 }
 .next-meeting .button:hover {
-  background: #ffe5a0;
+  background: var(--sun-hover);
 }
 .next-meeting .button.quiet {
   border-color: #7c9f96;
@@ -312,10 +282,13 @@
 @media (max-width: 940px) {
   .desk-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    gap: var(--space-4);
   }
 }
 @media (max-width: 795px) {
+  .desk-grid[data-priority] > :last-child {
+    grid-row: 1;
+  }
   .desk-grid {
     grid-template-columns: 1fr;
   }
@@ -345,19 +318,14 @@
     gap: 0;
     margin-right: -0.4rem;
   }
-  .studio-actions a,
-  .studio-actions form button.quiet {
+  .studio-actions a {
     padding: 0.45rem;
-    min-width: 36px;
-  }
-  .studio-actions form .problem {
-    top: 4rem;
   }
   .studio-shell main {
     padding-block: 1.38rem calc(100px + env(safe-area-inset-bottom));
   }
   .studio-shell main.stack {
-    gap: 1rem;
+    gap: var(--space-4);
   }
   .studio-shell h1 {
     font-size: 1.85rem;
@@ -412,7 +380,7 @@
     font-size: 0.62rem;
   }
   .day-heading {
-    gap: 1rem;
+    gap: var(--space-4);
     margin-bottom: 0.22rem;
     align-items: flex-start;
   }
@@ -437,7 +405,7 @@
   }
   .next-meeting .meeting-detail {
     font-size: 0.95rem;
-    gap: 0.75rem;
+    gap: var(--space-3);
   }
   .next-meeting .studio-art {
     width: 35%;
@@ -475,9 +443,7 @@
     font-size: 0.58rem;
     padding-inline: 0;
   }
-  .studio-actions a,
-  .studio-actions form button.quiet {
-    min-width: 33px;
+  .studio-actions a {
     padding-inline: 0.28rem;
   }
   .studio-brand {

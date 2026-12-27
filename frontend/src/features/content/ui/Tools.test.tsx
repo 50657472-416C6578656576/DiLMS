@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { api, type Read } from '../../../shared/api/client';
 import { Account, type Profile } from '../../../shared/api/queries';
 import { clearTimers } from '../../../shared/lib/timers';
 import type { Teacher } from '../api';
+import { Library } from './Library';
 import { Tools } from './Tools';
 
 const user: Profile = {
@@ -55,6 +57,7 @@ const room: Teacher = {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   clearTimers();
 });
@@ -125,4 +128,134 @@ it('keeps a single focused block editor across sidebar and dialog layouts', () =
   expect(within(sidebar).getByDisplayValue('New block')).toBe(editor);
   expect(document.activeElement).toBe(editor);
   expect(screen.getAllByLabelText('Текст блока')).toHaveLength(1);
+});
+
+const sample: Teacher['blocks'][number] = {
+  id: 21,
+  revision_id: 22,
+  version: 23,
+  kind: 'text',
+  prompt: 'Warm up',
+  url: '',
+  visible: false,
+  minutes: 1,
+  options: [],
+  assets: [],
+  warmup: false,
+  skill: '',
+  hint: '',
+  answer_key: [],
+  assignment: null,
+};
+const template: Read<'/api/v2/library/items'>['items'][number] = {
+  id: 31,
+  version: 32,
+  category: 'lesson',
+  title: 'Plans',
+  folder: 'Grammar',
+  level: 'A2',
+  tags: ['Future', 'Время'],
+  blocks: [sample, { ...sample, prompt: 'Next year' }],
+};
+
+function library(lesson?: Teacher) {
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { items: [template], next_cursor: null },
+    response: new Response(),
+  });
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Account.Provider value={{ user, generation: 1 }}>
+        {lesson ? <Library room={lesson} /> : <Library />}
+      </Account.Provider>
+    </QueryClientProvider>,
+  );
+  return post;
+}
+
+it('searches title, folder, tags and level but does not offer copying outside a lesson', async () => {
+  library();
+  const search = await screen.findByRole('searchbox', { name: 'Поиск по библиотеке' });
+  const summary = screen.getByText('Plans');
+  expect(summary.textContent).toContain('Блоков · 2');
+  const item = summary.closest('details')!;
+  fireEvent.click(summary);
+  expect(screen.queryByText('Добавить скрытые копии')).toBeNull();
+  expect(screen.queryByText('Сохранить в библиотеку')).toBeNull();
+  fireEvent.change(search, { target: { value: 'absent' } });
+  expect(item.hidden).toBe(true);
+  expect(screen.getByText(/Шаблоны не найдены/)).toBeTruthy();
+  fireEvent.change(search, { target: { value: ' PLANS   grammar время A2 ' } });
+  expect(item.hidden).toBe(false);
+  expect(item.open).toBe(true);
+});
+
+it('requires a title and selected copyable lesson blocks, then clears the selection on save', async () => {
+  const post = library({
+    ...room,
+    blocks: [{ ...sample, id: 12, kind: 'file', prompt: 'File' }, sample],
+  });
+  await screen.findByText('Plans');
+  const summary = screen.getByText('Сохранить в библиотеку');
+  fireEvent.click(summary);
+  const form = within(summary.closest('details')!);
+  expect(form.queryByLabelText(/File/)).toBeNull();
+  const title = form.getByLabelText('Название шаблона');
+  const submit = form.getByRole<HTMLButtonElement>('button', { name: 'Создать шаблон' });
+  expect(submit.disabled).toBe(true);
+  fireEvent.submit(submit.form!);
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(form.getByRole('checkbox', { name: /Warm up/ }));
+  expect(form.getByText('Выбрано блоков · 1 из 1')).toBeTruthy();
+  fireEvent.change(title, { target: { value: '   ' } });
+  fireEvent.click(submit);
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(title, { target: { value: 'First steps' } });
+  fireEvent.click(submit);
+  await form.findByText('Сохранено');
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    '/api/v2/library/items',
+    expect.objectContaining({
+      body: expect.objectContaining({
+        material_id: 7,
+        title: 'First steps',
+        blocks: [{ id: 21, revision_id: 22, version: 23 }],
+      }),
+    }),
+  );
+  expect(form.getByText('Выбрано блоков · 0 из 1')).toBeTruthy();
+  expect(form.getByRole<HTMLButtonElement>('button', { name: 'Создать шаблон' }).disabled).toBe(true);
+});
+
+it('adds only selected indices as hidden copies from an open lesson', async () => {
+  const post = library(room);
+  fireEvent.click(await screen.findByText('Plans'));
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Добавить скрытые копии' });
+  expect(submit.disabled).toBe(true);
+  fireEvent.submit(submit.form!);
+  expect(post).not.toHaveBeenCalled();
+  const checkbox = screen.getByRole('checkbox', { name: /Next year/ });
+  fireEvent.click(checkbox);
+  expect(screen.getByText('Выбрано блоков · 1 из 2')).toBeTruthy();
+  fireEvent.click(checkbox);
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(checkbox);
+  fireEvent.click(submit);
+  await screen.findByText('Сохранено');
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    '/api/v2/library/copies',
+    expect.objectContaining({
+      body: {
+        lesson_id: 5,
+        lesson_version: 8,
+        expected_version: 9,
+        material_id: 7,
+        item_id: 31,
+        item_version: 32,
+        indices: [1],
+      },
+    }),
+  );
+  expect(screen.getByText('Выбрано блоков · 0 из 2')).toBeTruthy();
 });

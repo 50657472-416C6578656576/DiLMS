@@ -3,13 +3,11 @@ import { ArrowUp, ArrowDown } from 'lucide-react';
 import { api, withKey, multipart } from '../../../shared/api/client';
 import { Field, Note, Form, value, number, files, ru, kindName } from '../../../shared/ui';
 import { tableRows } from '../model/table';
+import { ChoiceOptions, splitLines } from './ChoiceOptions';
 import { identify, context, type Teacher, type Block } from '../api';
 
 function lines(data: FormData, key: string) {
-  return value(data, key)
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+  return splitLines(value(data, key));
 }
 const types = Object.keys(ru.kinds);
 function isKind(kind: string): kind is Block['kind'] {
@@ -17,11 +15,12 @@ function isKind(kind: string): kind is Block['kind'] {
 }
 export function Builder({ room, block }: { room: Teacher; block?: Block }) {
   const [kind, setKind] = useState<Block['kind']>(block?.kind ?? 'gap');
-  const options = ['choice', 'multi', 'order', 'match', 'listening'].includes(kind);
-  const numeric = ['choice', 'multi', 'order', 'match'].includes(kind);
+  const choice = kind === 'choice' || kind === 'multi';
+  const numeric = kind === 'order' || kind === 'match';
+  const options = numeric || kind === 'listening';
   const upload = kind === 'listening' || kind === 'file';
   const exercise = !['text', 'file', 'table', 'link'].includes(kind);
-  const key = exercise && !['open', 'voice'].includes(kind);
+  const key = exercise && !choice && !['open', 'voice'].includes(kind);
   const optionsText =
     block?.options.filter((item) => item.side !== 'right').map((item) => item.text) ?? [];
   const rights = block?.options.filter((item) => item.side === 'right') ?? [];
@@ -62,12 +61,14 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
           warmup: data.has('warmup'),
           minutes: number(data, 'minutes'),
           options: [...base, ...right],
-          answer_key: numeric
-            ? value(data, 'key')
-                .trim()
-                .split(/[,\s]+/)
-                .map((id) => Number(id) + (kind === 'match' ? base.length : 0))
-            : lines(data, 'key'),
+          answer_key: choice
+            ? data.getAll('key').map(Number)
+            : numeric
+              ? value(data, 'key')
+                  .trim()
+                  .split(/[,\s]+/)
+                  .map((id) => Number(id) + (kind === 'match' ? base.length : 0))
+              : lines(data, 'key'),
         };
         const attachments = files(data);
         const input = {
@@ -137,6 +138,9 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
           required={block?.kind !== kind}
         />
       )}
+      {choice && (
+        <ChoiceOptions multiple={kind === 'multi'} options={optionsText} answers={defaults ?? []} />
+      )}
       {options && (
         <Note
           name="options"
@@ -189,7 +193,8 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
       )}
       {!block && (
         <label>
-          <input type="checkbox" name="visible" /> Открыть ученику после публикации
+          <input type="checkbox" name="visible" />
+          {room.lesson.published ? 'Открыть ученику сразу' : 'Открыть ученику после публикации'}
         </label>
       )}
     </Form>

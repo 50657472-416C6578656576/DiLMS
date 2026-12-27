@@ -1,13 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
-import { ChevronLeft, ChevronRight, CalendarDays, Plus, Trash2 } from 'lucide-react';
-import { api, collect, read, withKey, type Body } from '../../../shared/api/client';
+import { ChevronRight, CalendarDays, Plus, Trash2 } from 'lucide-react';
+import { api, collect, read, RequestError, withKey, type Body } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
 import { canLeave, go } from '../../../shared/lib/navigation';
-import { local, asZoned, monthAt, dateLabel, today } from '../../../shared/lib/time';
+import { local, asZoned, dateLabel, today } from '../../../shared/lib/time';
 import { Field, Form, Empty, Remote, statusName, value, number } from '../../../shared/ui';
 import { useLessons, type Lesson, type TeacherLesson, type People } from '../api';
 import { Create } from './Create';
+import { MonthPicker } from '../../../shared/ui/MonthPicker';
 import './calendar.css';
 
 function History({ id, zone }: { id: number; zone: string }) {
@@ -140,50 +141,115 @@ export function EditLesson({
     </div>
   );
 }
-function SeriesMove({ series, items, zone }: { series: number; items: TeacherLesson[]; zone: string }) {
+function MoveDates({ items, zone }: { items: TeacherLesson[]; zone: string }) {
+  const [individual, setIndividual] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
   return (
-    <details>
-      <summary>Перенести серию · {items.length} в этом месяце</summary>
+    <>
+      <p>Перенесутся только отмеченные занятия этого месяца. Часовой пояс · {zone}.</p>
+      {items.some((item) => item.individual_time) && (
+        <label>
+          <input
+            type="checkbox"
+            name="individual"
+            checked={individual}
+            onChange={(event) => setIndividual(event.target.checked)}
+          />
+          Включить индивидуальные переносы
+        </label>
+      )}
+      {items.map((item) => {
+        const available = !item.individual_time || individual;
+        const checked = available && selected.includes(item.id);
+        const name = (item.title.trim() || 'Без темы') + ' · ' + dateLabel(item.start, zone);
+        return (
+          <div key={item.id} className="series-date">
+            <label>
+              <input
+                type="checkbox"
+                name={'move' + item.id}
+                disabled={!available}
+                checked={checked}
+                onChange={(event) =>
+                  setSelected(
+                    event.target.checked
+                      ? [...selected, item.id]
+                      : selected.filter((id) => id !== item.id),
+                  )
+                }
+              />
+              {name}
+              {item.individual_time ? ' · отдельный перенос' : ''}
+            </label>
+            <Field
+              name={'date' + item.id}
+              label="Новое время"
+              aria-label={'Новое время · ' + name}
+              type="datetime-local"
+              disabled={!checked}
+              required
+              defaultValue={local(item.start, zone)}
+            />
+          </div>
+        );
+      })}
+    </>
+  );
+}
+function SeriesMove({
+  series,
+  items,
+  zone,
+  people,
+}: {
+  series: number;
+  items: TeacherLesson[];
+  zone: string;
+  people: People;
+}) {
+  const first = items[0];
+  const last = items.at(-1);
+  if (!first || !last) return null;
+  const student =
+    people.find((person) => person.id === first.student_id)?.name || 'Ученик №' + first.student_id;
+  return (
+    <details className="series-move">
+      <summary>
+        Перенести серию №{series} · {student}
+        <small>
+          {dateLabel(first.start, zone)}
+          {first !== last && ' — ' + dateLabel(last.start, zone)}
+          {' · '}занятий в этом месяце {items.length}
+        </small>
+      </summary>
       <Form
         label="Подтвердить перенос"
-        version={items.map((item) => item.version).join(',')}
+        version={[first.series_version, ...items.map((item) => item.id + '/' + item.version)].join(',')}
         run={(form, key) => {
           const dates = items
-            .filter((item) => form.has('move' + item.id))
+            .filter(
+              (item) => form.has('move' + item.id) && (!item.individual_time || form.has('individual')),
+            )
             .map((item) => ({
               lesson_id: item.id,
               expected_version: item.version,
               start: asZoned(value(form, 'date' + item.id), zone),
             }));
+          if (!dates.length)
+            throw new RequestError(422, 'calendar.no_dates', 'Отметьте занятия для переноса.');
           return api.POST('/api/v2/lesson-series/{series_id}/moves', {
             params: { path: { series_id: series } },
             headers: withKey(key),
             body: {
               dates,
               timezone: zone,
-              expected_version: items[0]?.series_version ?? 0,
+              expected_version: first.series_version ?? 0,
               include_individual: form.has('individual'),
             },
           });
         }}
       >
-        {items.map((item) => (
-          <div key={item.id} className="stack">
-            <label>
-              <input type="checkbox" name={'move' + item.id} />
-              {item.title} {item.individual_time ? '· отдельный перенос' : ''}
-            </label>
-            <Field
-              name={'date' + item.id}
-              label="Новое время"
-              type="datetime-local"
-              defaultValue={local(item.start, zone)}
-            />
-          </div>
-        ))}
-        <label>
-          <input type="checkbox" name="individual" /> Включить индивидуальные переносы
-        </label>
+        <MoveDates items={items} zone={zone} />
       </Form>
     </details>
   );
@@ -322,6 +388,22 @@ const dayFormat = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
   month: 'long',
 });
+const weekdayFormat = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'UTC',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+
+function savedDay(userId: number, month: string, initialDay: string) {
+  if (history.state?.calendarDay === undefined) return initialDay;
+  const saved = history.state?.calendarDay;
+  const date: unknown = saved?.date;
+  if (saved?.userId !== userId || typeof date !== 'string' || !date.startsWith(month + '-')) return '';
+  const parsed = new Date(date);
+  return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date ? date : '';
+}
+
 function MonthGrid({
   month,
   current,
@@ -366,6 +448,7 @@ function MonthGrid({
 }
 
 export function Schedule({
+  initialDay = '',
   studentId,
   month,
   people,
@@ -376,13 +459,24 @@ export function Schedule({
   month: string;
   people: People;
   action: string;
+  initialDay?: string;
   children?: ReactNode;
 }) {
-  const { timezone: zone, role } = useAccount();
+  const { timezone: zone, role, id: userId } = useAccount();
   const lessons = useLessons(studentId, zone, month);
   const [editing, setEditing] = useState<number>();
   const [trash, setTrash] = useState(false);
-  const [day, setDay] = useState('');
+  const [day, setDay] = useState(() => (role === 'student' ? savedDay(userId, month, initialDay) : ''));
+  const agenda = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (
+      role === 'student' &&
+      day &&
+      lessons.isSuccess &&
+      window.matchMedia?.('(max-width: 860px)').matches
+    )
+      agenda.current?.querySelector('.entry, .empty')?.scrollIntoView?.({ block: 'nearest' });
+  }, [day, role, lessons.isSuccess]);
   const [mode, setMode] = useState({ series: action === 'series', focus: !!action });
   const teacher = role === 'teacher';
   const route = (m: string, id = studentId) => 'calendar/' + id + '/0/' + m;
@@ -400,6 +494,8 @@ export function Schedule({
   }
   function pick(date: string) {
     if (editing && !canLeave()) return;
+    if (role === 'student')
+      history.replaceState({ ...history.state, calendarDay: date ? { userId, date } : null }, '');
     setEditing(undefined);
     setDay(date);
   }
@@ -444,22 +540,7 @@ export function Schedule({
       ) : (
         <div className={'calendar-layout' + (mode.focus ? ' calendar-intent' : '')}>
           <section aria-label="Календарь на месяц" className="paper stack calendar-picker">
-            <div className="inline month between">
-              <a href={'#' + route(monthAt(month, -1))} aria-label="Предыдущий месяц">
-                <ChevronLeft />
-              </a>
-              <input
-                aria-label="Месяц"
-                type="month"
-                value={month}
-                onChange={(event) => {
-                  if (event.target.value) go(route(event.target.value));
-                }}
-              />
-              <a href={'#' + route(monthAt(month, 1))} aria-label="Следующий месяц">
-                <ChevronRight />
-              </a>
-            </div>
+            <MonthPicker month={month} route={route} />
             {teacher && !!people.length && (
               <select
                 aria-label="По ученику"
@@ -493,9 +574,8 @@ export function Schedule({
                 Весь месяц
               </button>
             </div>
-            {children}
           </section>
-          <section className="paper stack calendar-list" aria-label="Список занятий">
+          <section ref={agenda} className="paper stack calendar-list" aria-label="Список занятий">
             <Remote query={lessons}>
               {(items) => {
                 const shown = day
@@ -503,12 +583,12 @@ export function Schedule({
                   : items;
                 const series = new Map<number, TeacherLesson[]>();
                 for (const item of items)
-                  if ('series_id' in item && item.series_id)
+                  if (teacher && 'series_id' in item && item.series_id && item.status === 'planned')
                     series.set(item.series_id, [...(series.get(item.series_id) ?? []), item]);
                 return (
                   <>
                     <div className="inline between" aria-live="polite">
-                      <h2>{day ? dayFormat.format(new Date(day)) : 'Занятия за месяц'}</h2>
+                      <h2>{day ? weekdayFormat.format(new Date(day)) : 'Занятия за месяц'}</h2>
                       <span className="badge">{shown.length}</span>
                     </div>
                     {!shown.length && (
@@ -530,6 +610,10 @@ export function Schedule({
                             <small>
                               {[
                                 people.find((person) => person.id === item.student_id)?.name,
+                                teacher &&
+                                  'series_id' in item &&
+                                  item.series_id &&
+                                  'Серия №' + item.series_id,
                                 statusName(item.status),
                                 'published' in item && !item.published && 'Скрыто',
                               ]
@@ -558,7 +642,7 @@ export function Schedule({
                       </article>
                     ))}
                     {Array.from(series, ([id, rows]) => (
-                      <SeriesMove key={id} series={id} items={rows} zone={zone} />
+                      <SeriesMove key={id} series={id} items={rows} zone={zone} people={people} />
                     ))}
                     {teacher && !!studentId && people.length > 1 && !!items.length && (
                       <CopyProgram lessons={items} people={people} zone={zone} source={studentId} />
@@ -568,6 +652,7 @@ export function Schedule({
               }}
             </Remote>
           </section>
+          {children}
           {teacher && (
             <Create
               people={people}

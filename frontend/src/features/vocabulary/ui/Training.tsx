@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, read, collect, withKey, RequestError, type Body } from '../../../shared/api/client';
-import { useRead } from '../../../shared/api/queries';
+import { useAccount, useRead } from '../../../shared/api/queries';
+import { local } from '../../../shared/lib/time';
 import { Form, Remote, Empty, Field, value } from '../../../shared/ui';
 import type { Entry, Live } from './Words';
 
@@ -124,6 +125,10 @@ function modeOf(value: string): Review['mode'] {
     ? value
     : 'write';
 }
+function reviewKey(card: Pick<Review, 'entry_id' | 'meaning_version'> & { due_on: string | null }) {
+  // A tab can outlive a review interval, even when the meaning stays the same.
+  return [card.entry_id, card.meaning_version, card.due_on].join('/');
+}
 const quickLimit = 5;
 export function QuickWords({ student_id }: { student_id: number }) {
   return (
@@ -190,9 +195,8 @@ function FreeCards({ student_id }: { student_id: number }) {
   );
 }
 
-export function PracticeWords({ student_id, quick = false }: { student_id: number; quick?: boolean }) {
-  const [done, setDone] = useState<number[]>([]);
-  const query = useRead(['reviews', student_id, quick], async (signal) =>
+function useReviewQueue(student_id: number, quick: boolean) {
+  return useRead(['reviews', student_id, quick], async (signal) =>
     quick
       ? (
           await read(
@@ -211,20 +215,50 @@ export function PracticeWords({ student_id, quick = false }: { student_id: numbe
           ),
         ),
   );
+}
+
+export function PracticeWords({ student_id, quick = false }: { student_id: number; quick?: boolean }) {
+  const { timezone } = useAccount();
+  const query = useReviewQueue(student_id, quick);
+  // Start a new round only after refreshing the queue in the pupil's new local day.
+  const day = local(new Date(query.dataUpdatedAt).toISOString(), timezone).slice(0, 10);
+  return (
+    <ReviewRound
+      key={[student_id, quick, day].join('/')}
+      student_id={student_id}
+      quick={quick}
+      query={query}
+    />
+  );
+}
+
+function ReviewRound({
+  student_id,
+  quick,
+  query,
+}: {
+  student_id: number;
+  quick: boolean;
+  query: ReturnType<typeof useReviewQueue>;
+}) {
+  const [done, setDone] = useState(() => new Set<string>());
   const [mode, setMode] = useState<Review['mode']>('write');
   const [direction, setDirection] = useState<'en' | 'ru'>('en');
   const [result, setResult] = useState('');
-  const [show, setShow] = useState(false);
+  const [revealed, setRevealed] = useState<string>();
+  const [assisted, setAssisted] = useState(() => new Set<string>());
   return (
-    <section className="stack">
+    <section className="word-review stack">
       <h3>Повторение на сегодня</h3>
       {result && <p role="status">{result}</p>}
       <Remote query={query}>
         {(items) => {
-          const card = items.find((item) => !done.includes(item.entry_id));
-          if (quick && !card && !done.length) return <FreeCards student_id={student_id} />;
-          if (quick && (!card || done.length >= quickLimit))
-            return <p role="status">Повторение завершено. Слов пройдено · {done.length}.</p>;
+          const remaining = items.filter((item) => !done.has(reviewKey(item)));
+          const card = remaining[0];
+          const total = done.size + remaining.length;
+          if (quick && !card && !done.size) return <FreeCards student_id={student_id} />;
+          if (quick && (!card || done.size >= quickLimit))
+            return <p role="status">Повторение завершено. Слов пройдено · {done.size}.</p>;
           if (!card) return <Empty>Все слова на сегодня повторены.</Empty>;
           const en = mode === 'definition' || mode === 'context' || direction === 'en';
           const example = card.examples.findIndex((example) =>
@@ -243,52 +277,56 @@ export function PracticeWords({ student_id, quick = false }: { student_id: numbe
                   ? card.translation
                   : card.term;
           const choices = Array.from(
-            new Set(items.slice(0, 4).map((item) => (en ? item.term : item.translation))),
+            new Set(remaining.slice(0, 4).map((item) => (en ? item.term : item.translation))),
           ).sort();
           return (
             <>
-              {quick && (
-                <small>
-                  Слов пройдено · {done.length} из{' '}
-                  {Math.min(
-                    quickLimit,
-                    done.length + items.filter((item) => !done.includes(item.entry_id)).length,
+              <small>
+                Слов пройдено · {done.size} из {quick ? Math.min(quickLimit, total) : total}
+              </small>
+              <details className="review-settings">
+                <summary>
+                  {modes[mode]} · {en ? 'Английский' : 'Русский'}
+                </summary>
+                <div className="review-options">
+                  <label>
+                    Режим
+                    <select
+                      value={mode}
+                      onChange={(event) => {
+                        setMode(modeOf(event.target.value));
+                        setRevealed(undefined);
+                      }}
+                    >
+                      {Object.entries(modes).map(([id, title]) => (
+                        <option key={id} value={id}>
+                          {title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {mode !== 'context' && mode !== 'definition' && (
+                    <label>
+                      Язык ответа
+                      <select
+                        value={direction}
+                        onChange={(event) => {
+                          setDirection(event.target.value === 'ru' ? 'ru' : 'en');
+                          setRevealed(undefined);
+                        }}
+                      >
+                        <option value="en">Английский</option>
+                        <option value="ru">Русский</option>
+                      </select>
+                    </label>
                   )}
-                </small>
-              )}
-              <label>
-                Режим
-                <select
-                  value={mode}
-                  onChange={(event) => {
-                    setMode(modeOf(event.target.value));
-                    setShow(false);
-                  }}
-                >
-                  {Object.entries(modes).map(([id, title]) => (
-                    <option key={id} value={id}>
-                      {title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {mode !== 'context' && mode !== 'definition' && (
-                <label>
-                  Язык ответа
-                  <select
-                    value={direction}
-                    onChange={(event) => setDirection(event.target.value === 'ru' ? 'ru' : 'en')}
-                  >
-                    <option value="en">Английский</option>
-                    <option value="ru">Русский</option>
-                  </select>
-                </label>
-              )}
+                </div>
+              </details>
               {!clue ? (
                 <p>Для этого слова выберите другой режим.</p>
               ) : (
                 <Form
-                  key={card.entry_id + mode + direction}
+                  key={reviewKey(card) + mode + direction}
                   label="Проверить"
                   reset
                   run={async (form, key) => {
@@ -302,15 +340,12 @@ export function PracticeWords({ student_id, quick = false }: { student_id: numbe
                           mode,
                           direction: en ? 'en' : 'ru',
                           answer: value(form, 'answer'),
-                          assisted: show && mode !== 'cards',
+                          assisted: assisted.has(reviewKey(card)) && mode !== 'cards',
                           example_index: mode === 'context' ? example : null,
                         },
                       }),
                     );
-                    if (quick)
-                      setDone((current) =>
-                        current.includes(card.entry_id) ? current : [...current, card.entry_id],
-                      );
+                    setDone((current) => new Set(current).add(reviewKey(card)));
                     setResult(
                       (feedback.alternative
                         ? 'Верный вариант'
@@ -326,7 +361,7 @@ export function PracticeWords({ student_id, quick = false }: { student_id: numbe
                         ' · ' +
                         feedback.due_on,
                     );
-                    setShow(false);
+                    setRevealed(undefined);
                   }}
                 >
                   <p className="phrase">{clue}</p>
@@ -348,10 +383,18 @@ export function PracticeWords({ student_id, quick = false }: { student_id: numbe
                   ) : (
                     <Field name="answer" label="Ваш ответ" required />
                   )}
-                  {show ? (
+                  {revealed === reviewKey(card) ? (
                     <b>{en ? card.term : card.translation}</b>
                   ) : (
-                    <button type="button" className="link" onClick={() => setShow(true)}>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        const key = reviewKey(card);
+                        setRevealed(key);
+                        setAssisted((previous) => new Set(previous).add(key));
+                      }}
+                    >
                       Показать ответ
                     </button>
                   )}

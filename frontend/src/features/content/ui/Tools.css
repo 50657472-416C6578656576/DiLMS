@@ -6,28 +6,28 @@
   scrollbar-width: thin;
 }
 .lesson-tool-groups > .paper {
-  padding: 1rem;
+  padding: var(--space-4);
 }
 .lesson-materials > .eyebrow {
   margin-bottom: 0.6rem;
 }
 .lesson-materials > details > summary {
-  min-height: 44px;
+  min-height: var(--target);
 }
 .lesson-materials > details[open] {
   padding-bottom: 0.9rem;
 }
 .lesson-materials > .link {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--target);
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
 .lesson-materials > .link[aria-expanded='true'] {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-2);
 }
 .lesson-tool-groups .private > form + form {
-  padding-top: 1rem;
+  padding-top: var(--space-4);
   border-top: 1px solid #efdda7;
 }
 
@@ -65,7 +65,7 @@ html:has(.lesson-tools-panel[open]) {
   margin: auto auto 0;
   padding: 0;
   border: none;
-  border-radius: var(--r) var(--r) 0 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
   background: var(--bg);
   color: var(--ink);
 }

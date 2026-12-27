@@ -11,7 +11,7 @@ function MonthGoal({ studentId, month }: { studentId: number; month: string }) {
       {(items) => {
         const goal = items.find((item) => item.month === month)?.goal.trim();
         return goal ? (
-          <div className="hint">
+          <div className="hint calendar-goal">
             <h2 className="eyebrow">Цель месяца</h2>
             {goal}
           </div>
@@ -25,10 +25,12 @@ export default function Calendar({
   month,
   studentId,
   action = '',
+  day = '',
 }: {
   month: string;
   studentId: number;
   action?: string;
+  day?: string;
 }) {
   const user = useAccount();
   const teacher = user.role === 'teacher';
@@ -47,7 +49,8 @@ export default function Calendar({
           </main>
         ) : (
           <Schedule
-            key={[studentId, period, action].join('/')}
+            key={[studentId, period, action, day].join('/')}
+            initialDay={day}
             people={items}
             month={period}
             studentId={teacher ? studentId : 0}

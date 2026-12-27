@@ -34,15 +34,19 @@ export function LearningLinks({ practice = false }: { practice?: boolean }) {
 }
 
 function WordShortcut({ id }: { id: number }) {
-  const words = useRead(['word-shortcut', id], async (signal) => {
-    const page = await read(
-      api.GET('/api/v2/students/{student_id}/vocabulary', {
-        signal,
-        params: { path: { student_id: id }, query: { limit: 1 } },
-      }),
-    );
-    return page.items.length > 0;
-  });
+  const words = useRead(
+    ['word-shortcut', id],
+    async (signal) => {
+      const page = await read(
+        api.GET('/api/v2/students/{student_id}/vocabulary', {
+          signal,
+          params: { path: { student_id: id }, query: { limit: 1 } },
+        }),
+      );
+      return page.items.length > 0;
+    },
+    30_000,
+  );
   return (
     <Remote query={words}>
       {(available) =>
@@ -60,7 +64,7 @@ export function ShortSession({ id, active }: { id: number; active: Assignment[] 
   const first = active[0];
   return first?.priority ? (
     <a className="pupil-shortcut" href={workLink(first)}>
-      У меня пять минут <ArrowRight size={16} />
+      У меня пять минут · главное задание <ArrowRight size={16} />
     </a>
   ) : (
     <WordShortcut id={id} />

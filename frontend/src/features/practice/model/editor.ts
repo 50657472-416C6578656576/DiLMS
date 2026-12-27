@@ -71,6 +71,9 @@ export class Editor<A> {
     };
   };
   view = () => this.state;
+  get awaitingReceipt() {
+    return this.current?.kind === 'attempt';
+  }
   private update(patch: Partial<View<A>>) {
     if (this.disposed) return;
     this.state = { ...this.state, ...patch };

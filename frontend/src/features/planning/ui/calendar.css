@@ -11,20 +11,6 @@
 .calendar-picker {
   grid-area: month;
 }
-.calendar-picker .month a {
-  justify-content: center;
-  align-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 0.65rem;
-}
-.calendar-picker .month input {
-  flex: 1;
-  text-align: center;
-  font-weight: 600;
-}
-.calendar-picker .month a:hover,
 .calendar-month button:hover {
   color: var(--accent);
   background: var(--mint);
@@ -32,7 +18,7 @@
 .calendar-month {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 .calendar-month > span {
   color: var(--soft);
@@ -82,6 +68,13 @@
 .calendar-list {
   grid-area: list;
 }
+.calendar-goal {
+  grid-area: create;
+  overflow-wrap: anywhere;
+}
+.calendar-goal h2 {
+  margin-bottom: var(--space-2);
+}
 .calendar-list .entry h3 a {
   color: var(--ink);
   text-decoration: none;
@@ -101,15 +94,60 @@
   grid-area: create;
   scroll-margin-top: 6rem;
 }
+.series-days legend {
+  font-weight: 600;
+}
+.series-days .days {
+  margin-top: var(--space-2);
+}
+.series-days label {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  justify-content: center;
+}
+.series-days label:has(:checked) {
+  background: var(--mint);
+  border-color: var(--accent);
+}
+.series-days label:has(:disabled) {
+  cursor: default;
+}
+.series-range,
+.series-date {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+.series-range {
+  font-size: var(--size-label);
+}
+.series-range strong {
+  color: var(--accent);
+}
+.series-move summary small {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: 400;
+}
+.series-date:has(:checked) {
+  background: var(--mint);
+}
+.series-date input:disabled {
+  color: var(--soft);
+}
 @media (max-width: 860px) {
   .calendar-layout {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 1rem;
+    gap: var(--space-4);
   }
   .calendar-intent .calendar-create {
     order: -1;
+  }
+  .calendar-list .calendar-lesson,
+  .calendar-list .empty {
+    scroll-margin-block: 5rem;
   }
   .calendar-create {
     scroll-margin-top: 1rem;
