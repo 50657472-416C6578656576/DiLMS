@@ -131,7 +131,7 @@ def billing_summary(request: HttpRequest, month: str | None = None) -> Summary:
     return Summary(
         month=current,
         income={
-            item["currency"]: item["total"]
+            item["currency"]: item["total"].quantize(Decimal("0.01"))
             for item in entries.values("currency").annotate(total=Sum("amount"))
         },
     )
