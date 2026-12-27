@@ -1,0 +1,141 @@
+name: dilms-v2
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: 8m, max-file: "3"}
+  security_opt: [no-new-privileges:true]
+
+services:
+  objects:
+    <<: *service
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    command: [mini, -dir=/data, -admin.allowInsecureBind=false, -webdav.allowInsecureBind=false, -admin.ui=false, -webdav=false, -mq.broker=false, -vector=false, -master.telemetry=false, -s3.autoCreateBucket=false]
+    environment:
+      AWS_ACCESS_KEY_ID: ${OBJECT_ID:?}
+      AWS_SECRET_ACCESS_KEY: ${OBJECT_SECRET:?}
+      S3_BUCKET: dilms-v2
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 128MiB
+    mem_limit: 224m
+    volumes: [objects:/data]
+    networks: [objects]
+
+  storage:
+    <<: *service
+    image: dilms-v2-web:${RELEASE:?}
+    entrypoint: [nginx, -g, "daemon off;"]
+    volumes:
+      - ./src/v2/deploy/objects.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./tls:/tls:ro
+    networks: [objects, uploads]
+    depends_on: [objects]
+
+  backend:
+    <<: *service
+    image: dilms-v2-backend:${RELEASE:?}
+    environment:
+      V2_ENV: production
+      V2_INSTANCE: ${INSTANCE:?}
+      V2_SECRET_KEY: ${SECRET:?}
+      V2_HOSTS: "${SITE_HOST:?},localhost,127.0.0.1"
+      V2_ORIGINS: https://${SITE_HOST}:${HTTPS_PORT:?}
+      V2_POSTGRES_HOST: db
+      V2_POSTGRES_DB: ${DATABASE:?}
+      V2_POSTGRES_USER: ${DB_USER:?}
+      V2_POSTGRES_PASSWORD: ${DB_SECRET:?}
+      V2_REDIS_URL: redis://redis:6379/2
+      V2_S3_ENDPOINT: https://storage:9443
+      V2_S3_REGION: us-east-1
+      V2_S3_BUCKET: dilms-v2
+      V2_S3_ACCESS_KEY: ${OBJECT_ID}
+      V2_S3_SECRET_KEY: ${OBJECT_SECRET}
+      AWS_CA_BUNDLE: /app/storage.crt
+      V2_TURN_URLS: ${RTC_TURN_URLS:?}
+      V2_TURN_SECRET: ${RTC_TURN_SECRET:?}
+      V2_RTC_RELAY_ONLY: ${RTC_RELAY_ONLY:-1}
+      V2_VOCABULARY_PATH: /app/wikdict.zip
+      V2_MCP_ORIGIN: https://${SITE_HOST}:${HTTPS_PORT}
+      V2_MCP_INTERNAL_TOKEN: ${WORKER_SECRET:?}
+      V2_TUNNEL_ENCRYPTION_KEY: ${TUNNEL_KEY:?}
+    volumes:
+      - ./tls/server.crt:/app/storage.crt:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /app/v2/.runtime:uid=10001,gid=10001,mode=0700,size=1m
+    cap_drop: [ALL]
+    networks: [private, uploads, proxy]
+    depends_on: [storage]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u,json; r=u.Request('http://127.0.0.1:8011/api/v2/health',headers={'X-Forwarded-Proto':'https'}); assert json.load(u.urlopen(r,timeout=4))['status']=='ok'"]
+      interval: 15s
+      start_period: 12s
+      timeout: 6s
+      retries: 4
+
+  mcp:
+    <<: *service
+    image: dilms-v2-mcp:${RELEASE:?}
+    environment:
+      V2_MCP_ORIGIN: https://${SITE_HOST}:${HTTPS_PORT}
+      NODE_OPTIONS: --max-old-space-size=96
+    networks: [proxy]
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8012/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 20s
+      start_period: 10s
+      timeout: 4s
+      retries: 4
+
+  tunnels:
+    <<: *service
+    image: dilms-v2-tunnels:${RELEASE:?}
+    environment:
+      V2_MCP_ORIGIN: https://${SITE_HOST}:${HTTPS_PORT}
+      V2_MCP_INTERNAL_TOKEN: ${WORKER_SECRET}
+      V2_TUNNEL_ENCRYPTION_KEY: ${TUNNEL_KEY}
+    networks: [proxy]
+    read_only: true
+    init: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=24m,mode=1777"]
+    cap_drop: [ALL]
+    mem_limit: 256m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/v2-last-sync').st_mtime < 30"]
+      start_period: 15s
+      interval: 25s
+      timeout: 5s
+      retries: 3
+
+  web:
+    <<: *service
+    image: dilms-v2-web:${RELEASE:?}
+    environment:
+      SITE_HOST: ${SITE_HOST}
+      HTTPS_PORT: ${HTTPS_PORT}
+    ports:
+      - "${BIND_HTTP:-127.0.0.1:18080}:80"
+      - "${BIND_HTTPS:-127.0.0.1:18443}:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/letsencrypt:/var/www/letsencrypt:ro
+    networks: [proxy]
+    depends_on: [backend, mcp]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/_ready"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+
+networks:
+  proxy:
+  private: {external: true, name: dilms_private}
+  uploads: {internal: true}
+  objects: {internal: true}
+volumes:
+  objects:

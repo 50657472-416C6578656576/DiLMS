@@ -4,6 +4,8 @@
 
 [Проект R0](../docs/architecture/overview.md) · [Что проверено](acceptance.md) · [OpenAPI](contracts/openapi.json) · [Проверки CI](../.github/workflows/v2.yml)
 
+[Переход с V1 на VPS](deploy/README.md) описывает отдельный проект Compose, репетицию, смену порта привязки и резервное копирование.
+
 ## Путь запроса
 
 ```mermaid
