@@ -1,9 +1,10 @@
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from django.db import transaction
+from django.db.models import Case, F, Q, When
 from django.http import HttpRequest
-from ninja import Router, Status
+from ninja import Query, Router, Status
 from shared.contracts import upload_command
 from shared.errors import check_version, require
 from shared.pagination import page
@@ -14,13 +15,13 @@ from modules.identity.public import actor_for, recheck_session, student_for, tea
 from modules.media.public import prepare
 from modules.planning.public import lesson_for
 
-from ..access import assignment_for, available
+from ..access import assignment_for, assignment_room_id, available
 from ..commands import Homework, UpdateWork
 from ..dto import AssignmentView
 from ..homework import assign, edit_homework
 from ..projection import assignment_view, assignment_views, attempt_views
 from .answers import router as answers_router
-from .schemas import AssignmentPage, AttemptsPage, WorkResult
+from .schemas import AssignmentPage, AttemptsPage, ReviewQueueItem, ReviewQueuePage, WorkResult
 
 router = Router()
 
@@ -74,6 +75,47 @@ def change_homework(request: HttpRequest, assignment_id: int, data: UpdateWork) 
     work = assignment_for(teacher_for(request), assignment_id, lock=True)
     edit_homework(work, data)
     return WorkResult(id=work.pk, version=work.version, status=work.status)
+
+
+@router.get("/review-queue", response=ReviewQueuePage)
+def review_queue(
+    request: HttpRequest,
+    student_id: Annotated[int | None, Query(ge=1, le=9007199254740991)] = None,
+    limit: int = 25,
+    cursor: str | None = None,
+) -> ReviewQueuePage:
+    actor = teacher_for(request)
+    works = available(actor).filter(
+        mode="homework",
+        status__in=["submitted", "incorrect"],
+        released=True,
+        material__published=True,
+        block__visible=True,
+    )
+    if student_id is not None:
+        student_for(actor, student_id)
+        works = works.filter(student_id=student_id)
+    # V1 promotes a priority task only while the learner still has work to do.
+    active = Q(status="incorrect") | Q(adaptation__released__gt=F("adaptation__completed"))
+    priority = Case(When(active, priority=True, then=1), default=0)
+    rows = (
+        works.order_by(priority.desc(), F("due").asc(nulls_last=True), "pk")
+        .values("id", "student_id", "block_id", "status", "due")
+        .annotate(
+            student_name=F("student__name"),
+            lesson_title=F("material__title"),
+            prompt=F("block_revision__prompt"),
+            room_id=assignment_room_id(actor),
+        )
+    )
+    items, after = page(
+        rows, scope=f"review-queue:{actor.user_id}:{student_id}", limit=limit, cursor=cursor
+    )
+    return ReviewQueuePage(
+        items=[ReviewQueueItem.model_validate({**item, "lesson_id": item["room_id"]}) for item in items],
+        next_cursor=after,
+        total=works.count(),
+    )
 
 
 @router.get("/students/{student_id}/assignments", response=AssignmentPage)

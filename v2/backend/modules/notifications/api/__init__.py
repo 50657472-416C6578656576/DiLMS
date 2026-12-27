@@ -24,6 +24,8 @@ class NoticeView(Schema):
     kind: str
     title: str
     lesson_id: int | None
+    block_id: int | None
+    report_month: str | None
     read: bool
 
 

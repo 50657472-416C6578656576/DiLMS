@@ -10,7 +10,7 @@ from shared.types import Actor
 
 from modules.billing.public import low_balances
 from modules.planning.public import visible_lessons
-from modules.practice.public import Attempt, Feedback, available
+from modules.practice.public import Attempt, Feedback, assignment_room_id, available
 from modules.progress.public import MonthlyReport
 
 from .models import Notice
@@ -23,6 +23,8 @@ class Event:
     title: str
     lesson_id: int | None
     read: bool
+    block_id: int | None
+    report_month: str | None
 
 
 class Inbox:
@@ -34,9 +36,19 @@ class Inbox:
             for d in Notice.objects.filter(user_id=actor.user_id).values_list("event_digest", flat=True)
         }
 
-    def add(self, kind: str, source: int, version: int, title: str, lesson: int | None = None) -> None:
+    def add(
+        self,
+        kind: str,
+        source: int,
+        version: int,
+        title: str,
+        lesson: int | None = None,
+        *,
+        block_id: int | None = None,
+        report_month: str | None = None,
+    ) -> None:
         key = sha256(f"{self.actor.user_id}:{kind}:{source}:{version}".encode()).hexdigest()
-        self.events.append(Event(key, kind, title, lesson, key in self.read))
+        self.events.append(Event(key, kind, title, lesson, key in self.read, block_id, report_month))
 
     def schedule(self) -> None:
         actor = self.actor
@@ -52,12 +64,8 @@ class Inbox:
                 "Скоро занятие · " + lesson.material.title,
                 lesson.pk,
             )
-        links: dict[int, int] = {}
-        for material_id, lesson_id in lessons.values_list("material_id", "pk"):
-            links.setdefault(material_id, lesson_id)
-        self.homework(links)
 
-    def homework(self, links: dict[int, int]) -> None:
+    def homework(self) -> None:
         # A draft edit or due-date change increments the assignment version without a new event.
         if self.actor.role == "teacher":
             source = Subquery(
@@ -73,11 +81,14 @@ class Inbox:
                 .order_by("-pk")
                 .values("pk")[:1]
             )
-        works = available(self.actor).filter(mode="homework").select_related("material")
-        for work in works.annotate(event_id=source).order_by("-pk"):
-            link = links.get(work.material_id)
-            if link is None:
-                continue
+        works = (
+            available(self.actor)
+            .filter(mode="homework")
+            .select_related("material")
+            .annotate(event_id=source, room_id=assignment_room_id(self.actor))
+            .order_by("-pk")
+        )
+        for work in works:
             if self.actor.role == "teacher":
                 if work.status in ("submitted", "correct", "incorrect"):
                     self.add(
@@ -85,15 +96,28 @@ class Inbox:
                         work.pk,
                         work.event_id or 0,
                         "Сдано задание · " + work.material.title,
-                        link,
+                        work.room_id,
+                        block_id=work.block_id,
                     )
             elif work.status in ("accepted", "returned"):
                 title = "Нужна доработка" if work.status == "returned" else "Задание принято"
                 self.add(
-                    work.status, work.pk, work.event_id or 0, title + " · " + work.material.title, link
+                    work.status,
+                    work.pk,
+                    work.event_id or 0,
+                    title + " · " + work.material.title,
+                    work.room_id,
+                    block_id=work.block_id,
                 )
             elif work.status in ("draft", "incorrect"):
-                self.add("homework", work.pk, 0, "Домашняя работа · " + work.material.title, link)
+                self.add(
+                    "homework",
+                    work.pk,
+                    0,
+                    "Домашняя работа · " + work.material.title,
+                    work.room_id,
+                    block_id=work.block_id,
+                )
 
     def personal(self) -> None:
         actor = self.actor
@@ -107,8 +131,9 @@ class Inbox:
                 student_id=actor.student_id,
                 student__user_id=actor.user_id,
                 student__archived=False,
+                published__isnull=False,
                 published_at__isnull=False,
-            )
+            ).only("pk", "month", "published_at")
             for report in reports:
                 if report.published_at:
                     self.add(
@@ -116,12 +141,14 @@ class Inbox:
                         report.pk,
                         int(report.published_at.timestamp() * 1_000_000),
                         f"Опубликован отчёт · {report.month:%Y-%m}",
+                        report_month=report.month.strftime("%Y-%m"),
                     )
 
 
 def inbox(actor: Actor) -> list[Event]:
     box = Inbox(actor)
     box.schedule()
+    box.homework()
     box.personal()
     return box.events
 

@@ -1,4 +1,8 @@
+from datetime import date
+from typing import Literal
+
 from ninja import Schema
+from pydantic import Field
 
 from ..dto import AssignmentView, AttemptView, StudentAttempt
 
@@ -31,6 +35,24 @@ class WorkResult(ReviewResult):
 class AssignmentPage(Schema):
     items: list[AssignmentView]
     next_cursor: str | None
+
+
+class ReviewQueueItem(Schema):
+    id: int
+    student_id: int
+    student_name: str
+    lesson_id: int
+    lesson_title: str
+    block_id: int
+    prompt: str
+    status: Literal["submitted", "incorrect"]
+    due: date | None
+
+
+class ReviewQueuePage(Schema):
+    items: list[ReviewQueueItem]
+    next_cursor: str | None
+    total: int = Field(ge=0)
 
 
 class AttemptsPage(Schema):

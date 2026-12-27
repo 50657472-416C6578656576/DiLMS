@@ -1194,6 +1194,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/review-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Queue */
+        get: operations["modules_practice_api_assignments_review_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/session": {
         parameters: {
             query?: never;
@@ -3361,6 +3378,8 @@ export interface components {
         };
         /** NoticeView */
         NoticeView: {
+            /** Block Id */
+            block_id: number | null;
             /** Key */
             key: string;
             /** Kind */
@@ -3369,6 +3388,8 @@ export interface components {
             lesson_id: number | null;
             /** Read */
             read: boolean;
+            /** Report Month */
+            report_month: string | null;
             /** Title */
             title: string;
         };
@@ -3787,6 +3808,39 @@ export interface components {
             items: components["schemas"]["ReviewCard"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** ReviewQueueItem */
+        ReviewQueueItem: {
+            /** Block Id */
+            block_id: number;
+            /** Due */
+            due: string | null;
+            /** Id */
+            id: number;
+            /** Lesson Id */
+            lesson_id: number;
+            /** Lesson Title */
+            lesson_title: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "submitted" | "incorrect";
+            /** Student Id */
+            student_id: number;
+            /** Student Name */
+            student_name: string;
+        };
+        /** ReviewQueuePage */
+        ReviewQueuePage: {
+            /** Items */
+            items: components["schemas"]["ReviewQueueItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Total */
+            total: number;
         };
         /** ReviewResult */
         ReviewResult: {
@@ -6894,6 +6948,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportSaved"];
+                };
+            };
+        };
+    };
+    modules_practice_api_assignments_review_queue: {
+        parameters: {
+            query?: {
+                student_id?: number | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewQueuePage"];
                 };
             };
         };

@@ -1,4 +1,4 @@
-from .access import assignment_for, available
+from .access import assignment_for, assignment_room_id, available
 from .dto import AssignmentView, Branch, Option, Question
 from .homework import add_adaptation, branch_spec
 from .issuance import current, has_work, issue, issue_homework, release_classwork
@@ -22,6 +22,7 @@ __all__ = [
     "IndependentAttempt",
     "WorkGrade",
     "assignment_for",
+    "assignment_room_id",
     "available",
     "current",
     "has_work",

@@ -1,10 +1,10 @@
-from django.db.models import Exists, F, OuterRef, QuerySet
+from django.db.models import Case, Exists, F, OuterRef, Q, QuerySet, Subquery, When
 from shared.errors import missing, require
 from shared.types import Actor
 
 from modules.content.public import Block, Material
 from modules.identity.public import student_for
-from modules.planning.public import Lesson
+from modules.planning.public import Lesson, visible_lessons
 
 from .models import Assignment
 
@@ -16,6 +16,8 @@ def available(actor: Actor, *, history: bool = False) -> QuerySet[Assignment]:
     )
     rows = Assignment.objects.filter(
         Exists(meetings),
+        # A trashed lesson can share its material, but a mismatched link is never a fallback.
+        Q(lesson=None) | Q(lesson__student_id=F("student_id"), lesson__material_id=F("material_id")),
         student__archived=False,
         material__student_id=F("student_id"),
         block__material_id=F("material_id"),
@@ -35,6 +37,17 @@ def available(actor: Actor, *, history: bool = False) -> QuerySet[Assignment]:
             released=True,
         )
     return rows
+
+
+def assignment_room_id(actor: Actor) -> Case:
+    """Resolve available assignments as in the room projection, including imports and trash."""
+    meetings = visible_lessons(actor).filter(
+        student_id=OuterRef("student_id"), material_id=OuterRef("material_id")
+    )
+    return Case(
+        When(lesson_id__isnull=False, lesson__deleted_at=None, then="lesson_id"),
+        default=Subquery(meetings.values("pk")[:1]),
+    )
 
 
 def assignment_for(
