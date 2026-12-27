@@ -87,6 +87,7 @@ jobs:
       - name: Cross-process delivery, two installations and recovery
         run: |
           source .venv/bin/activate
+          python -m unittest discover -s tools -p test_playground.py
           python tools/isolation.py
           python tools/restore_drill.py
           python tools/draft_profile.py v1
