@@ -65,7 +65,9 @@ def main() -> None:
             sock = str(Path(tmp) / "test.sock")
             env.update(
                 V2_REDIS_URL="unix://" + sock,
-                V2_OUTAGE_REDIS=str(args.outage_redis.resolve(strict=True)),
+                # Debian's redis-server can be a symlink to a multi-call binary.
+                # Redis selects the server or file checker by its invocation name.
+                V2_OUTAGE_REDIS=str(args.outage_redis.absolute()),
                 V2_OUTAGE_SOCKET=sock,
             )
             task = "test:outage"

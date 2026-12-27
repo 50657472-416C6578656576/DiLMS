@@ -56,7 +56,7 @@ class LocalBroker {
         '--daemonize',
         'no',
       ],
-      { cwd: this.folder, stdio: 'ignore' },
+      { cwd: this.folder, stdio: ['ignore', 'inherit', 'inherit'] },
     );
     this.child = child;
     this.closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
