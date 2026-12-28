@@ -41,6 +41,7 @@ CSRF_TRUSTED_ORIGINS = (
 if LIVE and (len(SECRET_KEY) < 48 or any(not o.startswith("https://") for o in CSRF_TRUSTED_ORIGINS)):
     raise ImproperlyConfigured("Use a strong secret and HTTPS origins")
 ROOT_URLCONF = "config.urls"
+TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
 ASGI_APPLICATION = "config.asgi.application"
 INSTALLED_APPS = [
     "django.contrib.auth",

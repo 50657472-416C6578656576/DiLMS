@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
-export function CopyValue({ text, label }: { text: string; label: string }) {
+export function CopyValue({ text, label, preview }: { text: string; label: string; preview?: string }) {
   const code = useRef<HTMLElement>(null);
+  const details = useRef<HTMLDetailsElement>(null);
   const [status, setStatus] = useState<'ready' | 'copying' | 'copied' | 'manual'>('ready');
   useEffect(() => {
     if (status !== 'copied') return;
@@ -16,6 +17,7 @@ export function CopyValue({ text, label }: { text: string; label: string }) {
       await navigator.clipboard.writeText(text);
       setStatus('copied');
     } catch {
+      if (details.current) details.current.open = true;
       const selection = window.getSelection();
       if (code.current && selection) {
         const range = document.createRange();
@@ -27,15 +29,27 @@ export function CopyValue({ text, label }: { text: string; label: string }) {
     }
   }
 
+  const content = <code ref={code}>{text}</code>;
   return (
-    <div className="inline mcp-copy">
-      <code ref={code}>{text}</code>
-      <button type="button" className="link" disabled={status === 'copying'} onClick={copy}>
+    <div className={preview ? 'inline mcp-copy mcp-preview' : 'inline mcp-copy'}>
+      {!preview && content}
+      <button
+        type="button"
+        className={preview ? 'quiet' : 'link'}
+        disabled={status === 'copying'}
+        onClick={copy}
+      >
         {status === 'copied' ? <Check size={16} /> : <Copy size={16} />}
         <span aria-live="polite">{status === 'copied' ? 'Скопировано' : label}</span>
       </button>
       {status === 'manual' && (
         <small role="status">Браузер не разрешил копирование. Скопируйте текст вручную.</small>
+      )}
+      {preview && (
+        <details ref={details}>
+          <summary>{preview}</summary>
+          {content}
+        </details>
       )}
     </div>
   );

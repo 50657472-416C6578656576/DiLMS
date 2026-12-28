@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The proxy sets no-referrer globally. A same-origin form needs Origin for Django CSRF. -->
+  <meta name="referrer" content="same-origin">
+  <title>Подключение к DiLMS</title>
+  <style nonce="{{ nonce }}">
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f6f6f0; color: #18312c; font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif }
+    main { max-width: 34rem; margin: 5vh auto; padding: clamp(1rem, 5vw, 2rem); background: white; border-radius: 19px; overflow-wrap: anywhere }
+    :focus-visible { outline: 3px solid #a95408; outline-offset: 3px }
+    h1 { font-size: 1.5rem; line-height: 1.2; margin-top: 0 }
+    ul { padding-left: 1.25rem }
+    small { display: block; color: #526c63 }
+    form { display: grid; gap: .6rem; margin-top: 1.5rem }
+    a { color: #175b49 }
+    button { font: inherit; font-weight: 600; cursor: pointer; border: 1px solid #175b49; border-radius: 11px; min-height: 44px; background: white; color: #175b49; padding: .7rem }
+    button:first-of-type { background: #175b49; color: white }
+  </style>
+</head>
+<body>
+<main>
+{% if error %}
+  <h1>Подключение к DiLMS</h1>
+  <p>{{ error }}</p>
+  {% if login %}<p><a href="/#connections" target="_blank" rel="noreferrer">Откройте DiLMS</a> в этом браузере, войдите в нужный аккаунт и снова нажмите «Подключить» в ChatGPT.</p>{% endif %}
+{% else %}
+  <h1>Разрешить доступ к DiLMS?</h1>
+  <p>Вы вошли как <strong>{{ account }}</strong> · {{ role }}</p>
+  <small>Клиент {{ client }}</small>
+  <small>Ресурс {{ resource }}</small>
+  <p>Запрошенные разрешения</p>
+  <ul>
+    <li>Читать и создавать черновики</li>
+    {% if grants.read_lessons %}<li>Читать уроки и задания</li>{% endif %}
+    {% if grants.read_answers %}<li>Читать отправленные ответы</li>{% endif %}
+    {% if grants.read_notes %}<li>Читать личные заметки к урокам</li>{% endif %}
+    {% if grants.read_profile_notes %}<li>Читать личные заметки в карточках учеников</li>{% endif %}
+    {% if offline %}<li>Продлевать доступ без повторного входа в течение 30 дней</li>{% endif %}
+  </ul>
+  <p>Задания выдаёт только преподаватель. Отозвать доступ можно в разделе «Мои подключения».</p>
+  <form method="post" action="/oauth/authorize">
+    {% csrf_token %}
+    <input type="hidden" name="ticket" value="{{ ticket }}">
+    {% if grants.read_lessons or offline %}
+      <button name="decision" value="drafts">Только черновики</button>
+      <button name="decision" value="allow">Разрешить всё перечисленное</button>
+    {% else %}
+      <button name="decision" value="allow">Разрешить</button>
+    {% endif %}
+    <button name="decision" value="deny">Отказать</button>
+  </form>
+{% endif %}
+</main>
+</body>
+</html>

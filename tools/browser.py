@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -14,6 +15,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
+from cryptography.fernet import Fernet
 from lab import BACKEND, ROOT, WEB, studio
 from relay import local_relay
 
@@ -87,7 +89,18 @@ def main() -> None:
             client = port()
         web_url = f"http://127.0.0.1:{client}"
         origin = f"http://127.0.0.1:{api}"
-        env.update(V2_ORIGINS=web_url, V2_WEB_URL=web_url, V2_API_ORIGIN=origin)
+        # Exercise the real credential and OAuth routes without a worker or any external traffic.
+        env.update(
+            V2_ORIGINS=web_url,
+            V2_WEB_URL=web_url,
+            V2_API_ORIGIN=origin,
+            V2_MCP_ORIGIN="https://studio.example",
+            V2_MCP_REDIRECT_URIS=(
+                f"https://chatgpt.com/connector_platform_oauth_redirect,{web_url}/test-callback"
+            ),
+            V2_MCP_INTERNAL_TOKEN=secrets.token_urlsafe(48),
+            V2_TUNNEL_ENCRYPTION_KEY=Fernet.generate_key().decode(),
+        )
         backend = [
             sys.executable,
             "-B",

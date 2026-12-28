@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, KeyRound, Plug } from 'lucide-react';
 import { api, read, collect, RequestError, type Body } from '../../../shared/api/client';
 import { useAccount, useRead, useRefresh } from '../../../shared/api/queries';
@@ -55,16 +55,20 @@ async function connectionRequest<T>(request: Promise<T>, fallback: string) {
 export function Connections() {
   const user = useAccount();
   const teacher = user.role === 'teacher';
+  const draftImport = useRef<HTMLDetailsElement>(null);
   const [issued, setIssued] = useState<{ id: number; token: string } | null>(null);
   const [notice, setNotice] = useState('');
   const refresh = useRefresh();
-  const query = useRead(['connections'], (signal) =>
-    connectionRequest(
-      collect((cursor) =>
-        read(api.GET('/api/v2/connections', { signal, params: { query: cursor ? { cursor } : {} } })),
+  const query = useRead(
+    ['connections'],
+    (signal) =>
+      connectionRequest(
+        collect((cursor) =>
+          read(api.GET('/api/v2/connections', { signal, params: { query: cursor ? { cursor } : {} } })),
+        ),
+        'Не удалось обновить список подключений.',
       ),
-      'Не удалось обновить список подключений.',
-    ),
+    teacher ? 15_000 : undefined,
   );
   const denied = query.error instanceof RequestError && query.error.denied;
   useEffect(() => {
@@ -80,7 +84,8 @@ export function Connections() {
         <KeyRound size={21} /> Локальный доступ
       </h2>
       <p>
-        {teacher && 'По умолчанию доступны только предложения. '}
+        {teacher &&
+          'Для ChatGPT через туннель локальный токен не нужен. По умолчанию доступны только предложения. '}
         Токен для MCP-клиента действует 30 дней. DiLMS покажет его только один раз.
       </p>
       {issued && !denied ? (
@@ -143,7 +148,7 @@ export function Connections() {
       )}
       <Remote query={query}>
         {(items) =>
-          items.length ? (
+          teacher && query.isError ? null : items.length ? (
             <ul className="mcp-list">
               {items.map((item) => (
                 <li key={item.id} aria-label={item.name}>
@@ -154,6 +159,14 @@ export function Connections() {
                         {item.oauth ? 'OAuth · токен' : 'Локальный токен'} до{' '}
                         {dateLabel(item.expires_at, user.timezone)}
                       </p>
+                      {item.refresh_expires_at && (
+                        <p>Автопродление до {dateLabel(item.refresh_expires_at, user.timezone)}</p>
+                      )}
+                      {item.oauth && (
+                        <small>
+                          {item.tunnel_id ? `Через туннель ${item.tunnel_id}` : 'Прямое подключение'}
+                        </small>
+                      )}
                     </div>
                     <div className="mcp-danger">
                       <Form
@@ -230,6 +243,16 @@ export function Connections() {
         </div>
       )}
       <h1>{teacher ? 'Подключения' : 'Подключения MCP'}</h1>
+      {teacher && (
+        <Tunnels
+          connections={query.isSuccess ? query.data : undefined}
+          onImport={() => {
+            if (!draftImport.current) return;
+            draftImport.current.open = true;
+            draftImport.current.querySelector('textarea')?.focus();
+          }}
+        />
+      )}
       {!teacher && (
         <p>
           Здесь только ваши подключения. Они могут читать и создавать ваши черновики без доступа к
@@ -240,11 +263,10 @@ export function Connections() {
         {teacher ? (
           <>
             <div className="stack">
-              {local}
               {list}
-              <Tunnels />
+              {local}
             </div>
-            <Drafts />
+            <Drafts importRef={draftImport} />
           </>
         ) : (
           <>

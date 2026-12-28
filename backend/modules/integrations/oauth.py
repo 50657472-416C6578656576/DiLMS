@@ -1,4 +1,4 @@
-"""OAuth authorization code flow for the explicitly configured public MCP client."""
+"""OAuth authorization code flow with PKCE for ChatGPT and the configured public MCP client."""
 
 import base64
 import hashlib
@@ -11,9 +11,8 @@ from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
-from django.middleware.csrf import get_token
+from django.shortcuts import render
 from django.utils import timezone
-from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 from shared.errors import Problem, require
 from shared.types import Actor
@@ -28,11 +27,13 @@ from .access import (
     issue,
     origin,
     resource_allowed,
+    resource_binding,
     revoke,
 )
+from .chatgpt import CALLBACK, CLIENT, cimd_enabled, known_client, verify_chatgpt
 from .models import McpConnection, OAuthCode, OAuthRefreshToken
 
-SALT = "dilms.v2.mcp.consent"
+SALT = "dilms.v2.mcp.consent.binding"
 SCOPES = ["drafts", *FLAGS, "offline_access"]
 
 
@@ -53,6 +54,8 @@ def authorization_server(request: HttpRequest) -> JsonResponse:
     return JsonResponse(
         {
             "issuer": origin(),
+            "authorization_response_iss_parameter_supported": True,
+            "client_id_metadata_document_supported": cimd_enabled(),
             "authorization_endpoint": origin() + "/oauth/authorize",
             "token_endpoint": origin() + "/oauth/token",
             "revocation_endpoint": origin() + "/oauth/revoke",
@@ -75,7 +78,8 @@ def requested(params: dict[str, str], actor: Actor) -> Grants:
 
 def valid_request(params: dict[str, str]) -> bool:
     return bool(
-        params.get("client_id") == settings.MCP_CLIENT_ID
+        known_client(params.get("client_id"))
+        and (params["client_id"] != CLIENT or params.get("redirect_uri") == CALLBACK)
         and params.get("redirect_uri") in settings.MCP_REDIRECT_URIS
         and params.get("response_type") == "code"
         and params.get("code_challenge_method") == "S256"
@@ -90,47 +94,45 @@ def consent(request: HttpRequest, actor: Actor) -> HttpResponse:
         return JsonResponse({"error": "invalid_request"}, status=400)
     grants = requested(params, actor)
     params.setdefault("resource", origin() + "/mcp")
-    if not resource_allowed(params["resource"]):
+    binding = resource_binding(params["resource"], actor)
+    if binding is None:
         return JsonResponse({"error": "invalid_target"}, status=400)
+    offline = "offline_access" in params.get("scope", "").split()
+    if params["client_id"] == CLIENT:
+        verify_chatgpt(offline=offline)
     nonce = secrets.token_urlsafe(24)
     request.session[SALT] = nonce
-    ticket = signing.dumps([actor.user_id, actor.role, params, nonce], salt=SALT)
-    labels = ["создание предложений для проверки преподавателем"]
-    if grants.read_lessons:
-        labels.append("чтение уроков и заданий")
-    if grants.read_answers:
-        labels.append("чтение отправленных ответов")
-    if grants.read_notes:
-        labels.append("чтение личных заметок урока")
-    if grants.read_profile_notes:
-        labels.append("чтение личных заметок профиля")
-    if "offline_access" in params.get("scope", "").split():
-        labels.append("продление доступа без повторного входа в течение 30 дней")
-    html = format_html(
-        '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-        "<title>Подключение DiLMS</title><main><h1>Разрешить доступ к DiLMS?</h1><p>Клиент {} запрашивает {}</p>"
-        "<p>Ресурс {}</p><p>Задания выдаёт только преподаватель. Доступ можно отозвать в кабинете.</p>"
-        '<form method="post" action="/oauth/authorize"><input type="hidden" name="csrfmiddlewaretoken" value="{}">'
-        '<input type="hidden" name="ticket" value="{}"><button name="decision" value="deny">Отказать</button>'
-        '<button name="decision" value="allow">Разрешить</button></form></main></html>',
-        params["client_id"],
-        ", ".join(labels),
-        params["resource"],
-        get_token(request),
-        ticket,
-    )
-    return HttpResponse(
-        html,
-        headers={
-            "Content-Security-Policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'"
+    # Bind the consent page to the actual row, even if a deleted tunnel ID is reused.
+    ticket = signing.dumps([actor.user_id, actor.role, params, nonce, binding], salt=SALT)
+    return consent_page(
+        request,
+        {
+            "ticket": ticket,
+            "account": request.user.get_username(),
+            "role": "преподаватель" if actor.role == "teacher" else "технический администратор",
+            "client": params["client_id"],
+            "resource": params["resource"],
+            "grants": grants,
+            "offline": offline,
         },
     )
+
+
+def consent_page(request: HttpRequest, context: dict[str, object], status: int = 200) -> HttpResponse:
+    nonce = secrets.token_urlsafe(24)
+    response = render(request, "integrations/consent.html", {**context, "nonce": nonce}, status=status)
+    response["Content-Security-Policy"] = (
+        f"default-src 'none'; style-src 'nonce-{nonce}'; base-uri 'none'; "
+        "form-action 'self' https://chatgpt.com; frame-ancestors 'none'"
+    )
+    response["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @transaction.atomic
 def confirm(request: HttpRequest, actor: Actor) -> HttpResponse:
     try:
-        user_id, role, params, nonce = signing.loads(
+        user_id, role, params, nonce, binding = signing.loads(
             request.POST.get("ticket", ""), salt=SALT, max_age=300
         )
     except signing.BadSignature:
@@ -142,11 +144,15 @@ def confirm(request: HttpRequest, actor: Actor) -> HttpResponse:
     ) or not valid_request(params):
         return JsonResponse({"error": "invalid_request"}, status=400)
     grants = requested(params, actor)
-    out = {"state": params.get("state", "")}
-    if request.POST.get("decision") != "allow":
+    out = {"state": params.get("state", ""), "iss": origin()}
+    decision = request.POST.get("decision")
+    if decision not in {"allow", "drafts"}:
         out["error"] = "access_denied"
     else:
-        if not resource_allowed(params["resource"], lock=True):
+        if decision == "drafts":
+            params["scope"] = "drafts"
+            grants = requested(params, actor)
+        if resource_binding(params["resource"], actor, lock=True) != binding:
             return JsonResponse({"error": "invalid_target"}, status=400)
         code = secrets.token_urlsafe(36)
         OAuthCode.objects.create(
@@ -172,6 +178,8 @@ def authorize(request: HttpRequest) -> HttpResponse:
         actor = browser(request)
         return consent(request, actor) if request.method == "GET" else confirm(request, actor)
     except Problem as exc:
+        if request.method == "GET" and exc.status in {401, 503}:
+            return consent_page(request, {"error": exc.message, "login": exc.status == 401}, exc.status)
         return JsonResponse({"error": "access_denied"}, status=exc.status)
 
 
@@ -211,6 +219,8 @@ def exchange(data: dict[str, str], resource: str) -> JsonResponse:
     if not code or not secrets.compare_digest(challenge, code.challenge):
         return invalid()
     actor = authenticated(code)
+    if resource_binding(resource, actor) is None:
+        return invalid()
     code.used_at = timezone.now()
     code.save(update_fields=["used_at"])
     row, raw = issue(
@@ -246,7 +256,8 @@ def refresh(data: dict[str, str], resource: str) -> JsonResponse:
     if previous.used_at is not None:
         revoke(row)
         return invalid()
-    authenticated(row)
+    if resource_binding(resource, authenticated(row)) is None:
+        return invalid()
     if "scope" in data and set(data["scope"].split()) != set(
         grants_for(row).scopes() + ["offline_access"]
     ):
@@ -268,7 +279,7 @@ def token(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "invalid_request"}, status=400)
     data = request.POST.dict()
     resource = data.get("resource", origin() + "/mcp")
-    if data.get("client_id") != settings.MCP_CLIENT_ID:
+    if not known_client(data.get("client_id")):
         return invalid()
     try:
         with transaction.atomic():
@@ -286,10 +297,11 @@ def token(request: HttpRequest) -> JsonResponse:
 @require_POST
 @transaction.atomic
 def revoke_oauth(request: HttpRequest) -> HttpResponse:
-    if request.POST.get("client_id") != settings.MCP_CLIENT_ID:
+    client = request.POST.get("client_id")
+    if not known_client(client):
         return invalid()
     key = digest(request.POST.get("token", ""))
-    rows = McpConnection.objects.select_for_update().filter(client_id=settings.MCP_CLIENT_ID)
+    rows = McpConnection.objects.select_for_update().filter(client_id=client)
     row = rows.filter(digest=key).first()
     if row is None:
         pk = OAuthRefreshToken.objects.filter(digest=key).values_list("connection_id", flat=True).first()

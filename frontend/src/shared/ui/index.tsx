@@ -164,6 +164,13 @@ export function Form({
   const [, redraw] = useState(0);
   const [retryAt, setRetryAt] = useState(0);
   const locked = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    // A disabled fieldset cannot receive focus until the command has settled.
+    if (busy || !(error instanceof RequestError) || !error.fields[0]) return;
+    const field = formRef.current?.elements.namedItem(error.fields[0]);
+    if (field instanceof HTMLElement) field.focus();
+  }, [busy, error]);
   const stale = dirty && version !== original.current;
   const snapshot = useRef<(() => Promise<unknown>) | null>(null);
   const activeScope = useRef(commandScope);
@@ -189,6 +196,7 @@ export function Form({
   };
   return (
     <form
+      ref={formRef}
       className="command"
       onChange={() => {
         if (!dirty) original.current = initial.current = version;
@@ -226,10 +234,6 @@ export function Form({
           if (commandScope === activeScope.current) setError(cause);
           if (commandScope === activeScope.current && cause instanceof RequestError) {
             if (cause.retryAfter) setRetryAt(Date.now() + cause.retryAfter);
-            if (cause.fields.length) {
-              const input = form.elements.namedItem(cause.fields[0] ?? '');
-              if (input instanceof HTMLElement) input.focus();
-            }
           }
           if (
             refresh &&

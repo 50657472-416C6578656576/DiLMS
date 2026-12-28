@@ -203,6 +203,18 @@
             "title": "Online",
             "type": "boolean"
           },
+          "status": {
+            "enum": [
+              "online",
+              "pending",
+              "offline",
+              "error",
+              "disabled",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
           "tunnel_id": {
             "title": "Tunnel Id",
             "type": "string"
@@ -218,6 +230,7 @@
           "tunnel_id",
           "enabled",
           "online",
+          "status",
           "version"
         ],
         "title": "AdminTunnelView",
@@ -1669,6 +1682,29 @@
           "oauth": {
             "title": "Oauth",
             "type": "boolean"
+          },
+          "refresh_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh Expires At"
+          },
+          "tunnel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tunnel Id"
           }
         },
         "required": [
@@ -1676,7 +1712,9 @@
           "name",
           "grants",
           "expires_at",
-          "oauth"
+          "refresh_expires_at",
+          "oauth",
+          "tunnel_id"
         ],
         "title": "ConnectionView",
         "type": "object"
@@ -8617,6 +8655,14 @@
       },
       "TunnelPage": {
         "properties": {
+          "at_limit": {
+            "title": "At Limit",
+            "type": "boolean"
+          },
+          "chatgpt_cimd": {
+            "title": "Chatgpt Cimd",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "anyOf": [
@@ -8631,6 +8677,17 @@
             "title": "Items",
             "type": "array"
           },
+          "mcp_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcp Url"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -8643,19 +8700,15 @@
             "title": "Next Cursor"
           },
           "server_configured": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Server Configured"
+            "title": "Server Configured",
+            "type": "boolean"
           }
         },
         "required": [
           "server_configured",
+          "at_limit",
+          "chatgpt_cimd",
+          "mcp_url",
           "items"
         ],
         "title": "TunnelPage",
@@ -8697,6 +8750,18 @@
             "title": "Online",
             "type": "boolean"
           },
+          "status": {
+            "enum": [
+              "online",
+              "pending",
+              "offline",
+              "error",
+              "disabled",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
           "tunnel_id": {
             "title": "Tunnel Id",
             "type": "string"
@@ -8707,7 +8772,8 @@
           "name",
           "tunnel_id",
           "enabled",
-          "online"
+          "online",
+          "status"
         ],
         "title": "TunnelView",
         "type": "object"
@@ -14560,6 +14626,112 @@
           }
         },
         "summary": "List Tunnels"
+      },
+      "post": {
+        "operationId": "modules_integrations_api_tunnels_add_personal_tunnel",
+        "parameters": [
+          {
+            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TunnelSaved"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "Add Personal Tunnel"
+      }
+    },
+    "/api/v2/tunnels/{tunnel_id}": {
+      "delete": {
+        "operationId": "modules_integrations_api_tunnels_delete_personal_tunnel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tunnel_id",
+            "required": true,
+            "schema": {
+              "title": "Tunnel Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_version",
+            "required": true,
+            "schema": {
+              "title": "Expected Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "Delete Personal Tunnel"
+      },
+      "patch": {
+        "operationId": "modules_integrations_api_tunnels_update_personal_tunnel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tunnel_id",
+            "required": true,
+            "schema": {
+              "title": "Tunnel Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TunnelSaved"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update Personal Tunnel"
       }
     },
     "/api/v2/vocabulary/entries/{entry_id}": {

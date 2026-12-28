@@ -1635,11 +1635,30 @@ export interface paths {
         /** List Tunnels */
         get: operations["modules_integrations_api_tunnels_list_tunnels"];
         put?: never;
-        post?: never;
+        /** Add Personal Tunnel */
+        post: operations["modules_integrations_api_tunnels_add_personal_tunnel"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v2/tunnels/{tunnel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Personal Tunnel */
+        delete: operations["modules_integrations_api_tunnels_delete_personal_tunnel"];
+        options?: never;
+        head?: never;
+        /** Update Personal Tunnel */
+        patch: operations["modules_integrations_api_tunnels_update_personal_tunnel"];
         trace?: never;
     };
     "/api/v2/vocabulary/entries/{entry_id}": {
@@ -1811,6 +1830,11 @@ export interface components {
             name: string;
             /** Online */
             online: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "online" | "pending" | "offline" | "error" | "disabled" | "unknown";
             /** Tunnel Id */
             tunnel_id: string;
             /** Version */
@@ -2245,6 +2269,10 @@ export interface components {
             name: string;
             /** Oauth */
             oauth: boolean;
+            /** Refresh Expires At */
+            refresh_expires_at: string | null;
+            /** Tunnel Id */
+            tunnel_id: string | null;
         };
         /** ContentIn */
         ContentIn: {
@@ -4560,12 +4588,18 @@ export interface components {
         };
         /** TunnelPage */
         TunnelPage: {
+            /** At Limit */
+            at_limit: boolean;
+            /** Chatgpt Cimd */
+            chatgpt_cimd: boolean;
             /** Items */
             items: (components["schemas"]["AdminTunnelView"] | components["schemas"]["TunnelView"])[];
+            /** Mcp Url */
+            mcp_url: string | null;
             /** Next Cursor */
             next_cursor?: string | null;
             /** Server Configured */
-            server_configured: boolean | null;
+            server_configured: boolean;
         };
         /** TunnelSaved */
         TunnelSaved: {
@@ -4584,6 +4618,11 @@ export interface components {
             name: string;
             /** Online */
             online: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "online" | "pending" | "offline" | "error" | "disabled" | "unknown";
             /** Tunnel Id */
             tunnel_id: string;
         };
@@ -7745,6 +7784,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TunnelPage"];
+                };
+            };
+        };
+    };
+    modules_integrations_api_tunnels_add_personal_tunnel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TunnelCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TunnelSaved"];
+                };
+            };
+        };
+    };
+    modules_integrations_api_tunnels_delete_personal_tunnel: {
+        parameters: {
+            query: {
+                expected_version: number;
+            };
+            header?: never;
+            path: {
+                tunnel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    modules_integrations_api_tunnels_update_personal_tunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tunnel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TunnelEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TunnelSaved"];
                 };
             };
         };

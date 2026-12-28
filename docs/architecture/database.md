@@ -205,6 +205,7 @@ erDiagram
     auth_user ||--o{ notice : acknowledges
     auth_user ||--o{ command_receipt : requests
     auth_user ||--o{ teaching_draft : proposes
+    auth_user |o--o{ openai_tunnel : owns
     auth_user ||--o{ oauth_code : consents
     auth_user ||--o{ mcp_connection : authorizes
     mcp_connection ||--o{ oauth_refresh_token : rotates
@@ -246,11 +247,11 @@ CHECK журнала требует положительный тариф и о�
 | `mcp_connection` | `user_id → auth_user, role text, name text, digest hash, resource text, client_id text?, grants, created_at ts, expires_at ts, refresh_expires_at ts?, revoked_at ts?` | U(digest), I(user_id,expires_at), I(refresh_expires_at). Личное подключение без OAuth не получает refresh |
 | `oauth_code` | `digest hash, user_id → auth_user, role text, client_id text, redirect_uri text, challenge text, resource text, offline_access bool, grants, expires_at ts, used_at ts?` | U(digest), I(expires_at). Однократный обмен по PKCE с точным клиентом, адресом и ресурсом |
 | `oauth_refresh_token` | `connection_id → mcp_connection, digest hash, used_at ts?` | U(digest), U(connection_id) WHERE used_at IS NULL |
-| `openai_tunnel` | `name text, tunnel_id text, sealed_key bytea, enabled bool, revision uuid, last_seen ts?, v` | U(tunnel_id). Внешний идентификатор туннеля, ключ хранится зашифрованным, сообщение о доступности принимается только для актуальной ревизии |
+| `openai_tunnel` | `owner_id → auth_user?, name text, tunnel_id text, sealed_key bytea, enabled bool, revision uuid, last_seen ts?, last_status text, v` | U(tunnel_id). Внешний идентификатор туннеля, ключ хранится зашифрованным, сообщение о доступности принимается только для актуальной ревизии |
 
 В словаре `grants` раскрывается в четыре независимых столбца `read_lessons, read_answers, read_notes, read_profile_notes` типа boolean с исходным значением false. CHECK разрешает дополнительные флаги только при чтении уроков, само чтение — только роли преподавателя. Ответы означают сданные попытки, заметки урока и профиля требуют отдельных согласий. Техадминистратор может предложить собственный непривязанный черновик. Ученик не получает подключение. MCP не выдаёт задания, не открывает словарь, вложения, живой ввод или личные черновики. Доступ привязан к активному аккаунту, текущей роли и ресурсу. Обновление токена под блокировкой соединения гасит старый доступ и не расширяет права. Использованные отпечатки храним до истечения семейства. Повтор старого refresh отзывает это семейство.
 
-У `openai_tunnel` два разных маркера. Числовая `version` защищает административное изменение из браузера, `revision` адресует конкретную конфигурацию процессу туннелей. Смена ключа или состояния увеличивает версию и заменяет UUID. Сообщение о доступности меняет только `last_seen` после проверки текущего UUID. Запоздалое изменение или удаление с несовпадающей версией даёт 409 до каких-либо эффектов.
+У общих туннелей `owner_id` пустой, у личных указывает на преподавателя. При создании обоими путями блокируем единственную строку `support_admin` перед проверкой лимита студии. У `openai_tunnel` два разных маркера. Числовая `version` защищает изменение из браузера, `revision` адресует конкретную конфигурацию процессу туннелей. Смена ключа или состояния увеличивает версию и заменяет UUID. Сообщение о доступности обновляет `last_seen` и `last_status` после проверки текущего UUID. Через 30 секунд без обновлений статус неизвестен. Запоздалое изменение или удаление с несовпадающей версией даёт 409 до каких-либо эффектов.
 
 Для туннельного ресурса сериализуем выдачу и обмен кода, обновление подключения и удаление через блокировку соответствующего туннеля до блокировки кодов и подключений. При удалении в той же транзакции погашаем все коды этого `resource`, выставляем `revoked_at` его подключениям, аннулируем возможность обновления всех их семейств и удаляем туннель. Отозванная строка не может быть источником обмена или продления. Сохраняем использованные отпечатки до истечения, не возвращаем права при повторном создании. Прямые подключения студии и другие туннели остаются без изменений.
 

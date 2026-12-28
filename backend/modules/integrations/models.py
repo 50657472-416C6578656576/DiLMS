@@ -111,12 +111,14 @@ class OAuthRefreshToken(models.Model):
 
 
 class OpenAITunnel(models.Model):
+    owner = models.ForeignKey("auth.User", on_delete=models.PROTECT, null=True)
     name = models.CharField(max_length=60)
     tunnel_id = models.CharField(max_length=44, unique=True)
     sealed_key = models.BinaryField()
     enabled = models.BooleanField(default=True)
     revision = models.UUIDField(default=uuid4)
     last_seen = models.DateTimeField(null=True)
+    last_status = models.CharField(max_length=7, default="unknown")
     version = models.PositiveBigIntegerField(default=0)
 
     class Meta:
