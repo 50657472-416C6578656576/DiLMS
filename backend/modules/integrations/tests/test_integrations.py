@@ -241,7 +241,11 @@ class IntegrationsTests(TestCase):
 
     def test_tunnel_configuration_is_distinct_from_an_empty_list(self) -> None:
         url = ROOT + "/tunnels"
-        self.assertIsNone(self.client.get(url).json()["server_configured"])
+        state = self.client.get(url).json()
+        self.assertIs(state["server_configured"], True)
+        self.assertIs(state["at_limit"], False)
+        self.assertIs(state["chatgpt_cimd"], False)
+        self.assertEqual(state["mcp_url"], PUBLIC + "/mcp")
         self.assertEqual(self.pupil.get(url).status_code, 403)
         self.assertIs(self.admin.get(url).json()["server_configured"], True)
         for settings in [
@@ -253,6 +257,44 @@ class IntegrationsTests(TestCase):
                 state = self.admin.get(url).json()
                 self.assertIs(state["server_configured"], False)
                 self.assertEqual(state["items"], [])
+
+    def test_personal_tunnel_authorization_tracks_current_access_and_revokes_on_delete(self) -> None:
+        spec = {"name": "Private", "tunnel_id": ID, "api_key": "sk-" + "a" * 24}
+        tunnel = self.send(self.client, "/tunnels", spec)
+        path = f"/tunnels/{tunnel['id']}"
+        resource = resource_url(ID)
+        self.connect(self.client, NONE)
+        auth = self.exchange(self.code(resource))
+        unspent = self.code(resource)
+        refresh = {
+            "grant_type": "refresh_token",
+            "client_id": "demo",
+            "resource": resource,
+            "refresh_token": auth["refresh_token"],
+        }
+        connections = ROOT + "/connections"
+        self.assertEqual(
+            [r["tunnel_id"] for r in self.client.get(connections).json()["items"]], [ID, None]
+        )
+        self.call(auth["access_token"], "get_workspace")
+        for version, enabled in enumerate((False, True)):
+            data = {"expected_version": version, "enabled": enabled}
+            self.send(self.client, path, data, 200, method="patch")
+            self.call(auth["access_token"], "get_workspace", code=200 if enabled else 401)
+        # A previously issued grant must not bypass the owner check at exchange, refresh or use.
+        other = User.objects.create_user(username="other")
+        OpenAITunnel.objects.update(owner=other)
+        self.assertNotIn(ID, self.client.get(connections).content.decode())
+        self.call(auth["access_token"], "get_workspace", code=401)
+        self.exchange(unspent, 400)
+        self.exchange(refresh, 400)
+        OpenAITunnel.objects.update(owner=self.owner)
+        self.assertEqual(self.client.delete(ROOT + path + "?expected_version=2").status_code, 204)
+        self.send(self.client, "/tunnels", spec)
+        self.call(auth["access_token"], "get_workspace", code=401)
+        self.exchange(unspent, 400)
+        self.exchange(refresh, 400)
+        self.assertEqual(len(self.client.get(connections).json()["items"]), 1)
 
     def test_tunnel_version_revocation_heartbeat_and_recreation(self) -> None:
         token = self.connect(self.client, NONE)

@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { api, read, withKey, collect, type Read } from '../../../shared/api/client';
 import { useRead } from '../../../shared/api/queries';
 import { Form, Note, value, Remote, Empty, kindName } from '../../../shared/ui';
@@ -5,7 +6,7 @@ import { DraftSelection, confirmDraft } from './DraftSelection';
 import { imported } from '../model/import';
 
 type Teacher = Extract<Read<'/api/v2/lessons/{lesson_id}/room'>, { role: 'teacher' }>;
-export function Drafts({ room }: { room?: Teacher }) {
+export function Drafts({ room, importRef }: { room?: Teacher; importRef?: Ref<HTMLDetailsElement> }) {
   const drafts = useRead(['drafts'], (signal) =>
     collect((cursor) =>
       read(api.GET('/api/v2/drafts', { signal, params: { query: cursor ? { cursor } : {} } })),
@@ -16,7 +17,7 @@ export function Drafts({ room }: { room?: Teacher }) {
     <section className="paper stack">
       <h2>Предложения</h2>
       <p>Проверьте вопросы и ключи. Выдачу ученику подтверждает преподаватель в нужном уроке.</p>
-      <details>
+      <details ref={importRef}>
         <summary>Импортировать из чата</summary>
         <Form
           label="Добавить черновик"

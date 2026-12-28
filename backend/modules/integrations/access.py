@@ -2,8 +2,12 @@ import hashlib
 import re
 import secrets
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
+from django.db.models import Q, QuerySet
 from django.http import HttpRequest
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict
@@ -60,20 +64,49 @@ def origin() -> str:
     return str(settings.MCP_ORIGIN).rstrip("/").removesuffix(":443")
 
 
+def valid_origin(value: str) -> bool:
+    # Match the worker's HTTPS origin format. Credentials, paths and queries are never public.
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?", value):
+        return False
+    try:
+        URLValidator(schemes=["https"])(value)
+        return urlsplit(value).port != 0
+    except (ValueError, ValidationError):
+        return False
+
+
 def resource_url(tunnel_id: str) -> str:
     return f"{settings.TUNNEL_RESOURCE_ORIGIN.rstrip('/')}/v1/mcp/{tunnel_id}"
 
 
-def resource_allowed(resource: str, *, lock: bool = False) -> bool:
+def visible_tunnels(actor: Actor) -> QuerySet[OpenAITunnel]:
+    if actor.role == "teacher":
+        return OpenAITunnel.objects.filter(Q(owner=None) | Q(owner_id=actor.user_id))
+    if actor.role == "support":
+        return OpenAITunnel.objects.filter(owner=None)
+    return OpenAITunnel.objects.none()
+
+
+def _binding(resource: str, rows: QuerySet[OpenAITunnel], *, lock: bool) -> int | None:
     if resource == origin() + "/mcp":
-        return True
+        return 0
     tunnel_id = resource.rsplit("/", 1)[-1]
     if not TUNNEL_ID.fullmatch(tunnel_id) or resource != resource_url(tunnel_id):
-        return False
-    rows = OpenAITunnel.objects.filter(tunnel_id=tunnel_id, enabled=True)
+        return None
     if lock:
         rows = rows.select_for_update()
-    return rows.exists()
+    return rows.filter(tunnel_id=tunnel_id, enabled=True).values_list("pk", flat=True).first()
+
+
+def resource_binding(resource: str, actor: Actor, *, lock: bool = False) -> int | None:
+    if actor.role not in {"teacher", "support"}:
+        return None
+    return _binding(resource, visible_tunnels(actor), lock=lock)
+
+
+def resource_allowed(resource: str, *, lock: bool = False) -> bool:
+    # Lock the tunnel before the grant, as in revoke_resource. Check the actor after authentication.
+    return _binding(resource, OpenAITunnel.objects.all(), lock=lock) is not None
 
 
 def digest(secret: str) -> bytes:
@@ -139,9 +172,11 @@ def bearer(request: HttpRequest) -> tuple[Actor, Grants]:
     if not resource or not resource_allowed(resource, lock=True):
         raise denied
     row = rows.select_for_update(of=("self",)).select_related("user").first()
-    if not row or row.expires_at <= timezone.now():
+    if not row or row.resource != resource or row.expires_at <= timezone.now():
         raise denied
     actor = authenticated(row)
+    if resource_binding(resource, actor) is None:
+        raise denied
     grants = grants_for(row)
     grants.check(actor)
     return actor, grants

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Account, type Profile } from '../../../shared/api/queries';
-import { api, RequestError } from '../../../shared/api/client';
+import { api, RequestError, type Read } from '../../../shared/api/client';
 import { Connections, Tunnels } from '..';
 
 afterEach(() => {
@@ -21,27 +21,45 @@ const connection = {
   id: 21,
   name: 'Ноутбук',
   expires_at: '2027-01-23T09:00:00Z',
+  refresh_expires_at: null,
   oauth: false,
+  tunnel_id: null,
   grants,
 };
-const tunnel = {
+type TunnelPage = Read<'/api/v2/tunnels'>;
+const shared = {
   id: 7,
   name: 'Студия',
   tunnel_id: 'tunnel_' + 'a'.repeat(32),
-  version: 3,
   enabled: true,
   online: true,
-};
+  status: 'online',
+} satisfies TunnelPage['items'][number];
+const tunnel = { ...shared, version: 3 };
 const secret = 'sk-' + 'x'.repeat(20);
-const page = (items: (typeof tunnel | typeof connection)[]) => ({
-  data: { items, next_cursor: null, server_configured: true },
+const page = (
+  items: (TunnelPage['items'][number] | Read<'/api/v2/connections'>['items'][number])[],
+  at_limit = false,
+) => ({
+  data: {
+    items,
+    next_cursor: null,
+    server_configured: true,
+    at_limit,
+    chatgpt_cimd: true,
+    mcp_url: null,
+  },
   response: new Response(),
 });
 
-function mount(view: 'connections' | 'tunnels', role: 'support' | 'teacher' = 'support') {
+function mount(
+  view: 'connections' | 'tunnels',
+  role: 'support' | 'teacher' = 'support',
+  tunnels: Partial<TunnelPage> = {},
+) {
   const user: Profile = { id: 3, role, name: 'Пример', timezone: 'UTC', student_id: null, version: 1 };
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData([1, 3, role, 'tunnels'], { items: [tunnel], server_configured: true });
+  client.setQueryData([1, 3, role, 'tunnels'], { ...page([tunnel]).data, ...tunnels });
   if (role === 'teacher') {
     client.setQueryData([1, 3, role, 'connections'], [connection]);
     client.setQueryData([1, 3, role, 'drafts'], []);
@@ -162,16 +180,191 @@ it('checks the list instead of retrying an unconfirmed token issue', async () =>
   expect(screen.queryByText('Повторить отправку')).toBeNull();
 });
 
-it('keeps the teacher grants, draft import and read-only tunnel list', () => {
-  mount('connections', 'teacher');
+it('keeps teacher grants and draft import, with a copy-only shared tunnel at the server limit', () => {
+  mount('connections', 'teacher', { items: [shared], at_limit: true });
+  expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toContain('Подключить ChatGPT');
+  fireEvent.click(button('импортируйте JSON из чата'));
   expect(screen.getByText('Импортировать из чата')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText('Предложение в формате JSON'));
   fireEvent.click(screen.getByText('Разрешения'));
   expect(screen.getAllByRole('checkbox', { name: 'Сданные ответы' })).toHaveLength(2);
   expect(screen.getByText('Изменить разрешения')).toBeTruthy();
   expect(button('Скопировать ID')).toBeTruthy();
+  expect(screen.getByText('Общий')).toBeTruthy();
+  expect(screen.getByText(/Достигнут лимит/)).toBeTruthy();
+  expect(screen.queryByText('Отключить')).toBeNull();
   expect(screen.queryByText('Сменить ключ')).toBeNull();
   expect(screen.queryByText('Добавить туннель')).toBeNull();
   expect(screen.queryByText('Удалить')).toBeNull();
+});
+
+it('copies a fixed setup guide, reveals it on clipboard failure and never includes entered credentials', async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('blocked')).mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  mount('connections', 'teacher', { items: [] });
+  const label = 'Скопировать инструкцию для ChatGPT';
+  const details = screen.getByText('Показать текст').closest('details')!;
+  expect(details.open).toBe(false);
+  fireEvent.click(button(label));
+  await screen.findByText(/Скопируйте текст вручную/);
+  expect(details.open).toBe(true);
+  const text = window.getSelection()?.toString();
+  expect(text).toContain('Add custom MCP server');
+  expect(text).toContain('Tunnels Read + Use');
+  expect(text).toContain('только get_workspace');
+  expect(text).toContain('["drafts"]');
+  expect(text).toContain('Не проси и не считывай');
+  expect(text).not.toContain(connection.name);
+  fireEvent.click(button('Добавить туннель'));
+  fill('Название туннеля', 'Моя организация');
+  fill('ID туннеля', tunnel.tunnel_id);
+  fill('Ключ проекта OpenAI', secret);
+  fireEvent.click(button(label));
+  await screen.findByText('Скопировано');
+  expect(writeText.mock.calls).toEqual([[text], [text]]);
+  expect(text).not.toContain(tunnel.tunnel_id);
+  expect(text).not.toContain(secret);
+  expect(text).not.toContain('Моя организация');
+});
+
+it('creates a personal tunnel with a default name and shows transport separately from OAuth', async () => {
+  const created = { ...tunnel, name: 'Мой ChatGPT', online: false, status: 'pending' as const };
+  vi.spyOn(api, 'GET').mockResolvedValue(page([created]));
+  const create = vi.spyOn(api, 'POST').mockResolvedValue({
+    data: { id: tunnel.id, version: 3 },
+    response: new Response(null, { status: 201 }),
+  });
+  const client = mount('connections', 'teacher', { items: [] });
+  fireEvent.click(button('Добавить туннель'));
+  fill('ID туннеля', tunnel.tunnel_id);
+  const key = fill('Ключ проекта OpenAI', secret);
+  expect(key.type).toBe('password');
+  expect(key.hasAttribute('name')).toBe(false);
+  expect(Array.from(new FormData(key.form!).values())).not.toContain(secret);
+  fireEvent.submit(key.form!);
+  fireEvent.submit(key.form!);
+  expect(key.value).toBe('');
+  await screen.findByText('Подключается');
+  expect(create).toHaveBeenCalledExactlyOnceWith('/api/v2/tunnels', {
+    headers: { 'Idempotency-Key': expect.any(String) },
+    body: { name: created.name, tunnel_id: tunnel.tunnel_id, api_key: secret },
+  });
+  expect(screen.getByText('Личный')).toBeTruthy();
+  expect(screen.getByText(/У вас пока нет подключения OAuth/)).toBeTruthy();
+  expect(document.querySelector('input[type=password]')).toBeNull();
+  expect(JSON.stringify(client.getQueriesData({}))).not.toContain(secret);
+  expect(document.body.textContent).not.toContain(secret);
+});
+
+it('does not report success or replay a project key when creation returns an empty response', async () => {
+  const create = vi.spyOn(api, 'POST').mockResolvedValue({ data: null, response: new Response() });
+  vi.spyOn(api, 'GET').mockResolvedValue(page([]));
+  mount('connections', 'teacher', { items: [] });
+  fireEvent.click(button('Добавить туннель'));
+  fill('ID туннеля', tunnel.tunnel_id);
+  const key = fill('Ключ проекта OpenAI', secret);
+  fireEvent.click(button('Добавить'));
+  await screen.findByText(/Сервер не подтвердил изменение/);
+  expect(create).toHaveBeenCalledOnce();
+  expect(key.value).toBe('');
+  expect(screen.queryByText(/Туннель добавлен/)).toBeNull();
+  expect(screen.queryByText('Повторить отправку')).toBeNull();
+});
+
+it('refreshes OAuth evidence explicitly and drops it on errors even if a tunnel was online', async () => {
+  const oauth = { ...connection, oauth: true, tunnel_id: tunnel.tunnel_id, name: 'Мой плагин' };
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockResolvedValueOnce(page([tunnel]))
+    .mockResolvedValueOnce(page([oauth]))
+    .mockResolvedValueOnce(page([{ ...tunnel, status: 'error', online: false }]))
+    .mockRejectedValueOnce(new RequestError(503, 'unavailable', secret));
+  mount('connections', 'teacher');
+  expect(screen.getByText('В сети')).toBeTruthy();
+  expect(screen.getByText(/У вас пока нет подключения OAuth/)).toBeTruthy();
+  fireEvent.click(button('Обновить статус'));
+  await screen.findByText('Через туннель ' + tunnel.tunnel_id);
+  expect(screen.getByText(/Есть разрешение OAuth/)).toBeTruthy();
+  expect(get).toHaveBeenCalledWith('/api/v2/connections', expect.anything());
+  fireEvent.click(button('Обновить статус'));
+  await screen.findByText('Ошибка подключения');
+  expect(screen.getByText(/Проверьте ID и права ключа/)).toBeTruthy();
+  await screen.findByText('Не удалось обновить список подключений.');
+  expect(screen.queryByText(/Есть разрешение OAuth/)).toBeNull();
+  expect(screen.queryByText(oauth.name)).toBeNull();
+  expect(document.body.textContent).not.toContain(secret);
+});
+
+it('rotates, pauses and deletes only a personal tunnel with the observed version and reloads grants', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  const patch = vi
+    .spyOn(api, 'PATCH')
+    .mockResolvedValue({ data: { id: 7, version: 4 }, response: new Response() });
+  const remove = vi
+    .spyOn(api, 'DELETE')
+    .mockResolvedValue({ response: new Response(null, { status: 204 }) });
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockResolvedValueOnce(page([{ ...tunnel, version: 4 }]))
+    .mockResolvedValueOnce(
+      page([{ ...tunnel, version: 5, enabled: false, status: 'disabled', online: false }]),
+    )
+    .mockResolvedValueOnce(page([]))
+    .mockResolvedValueOnce(page([{ ...connection, oauth: true }]));
+  const client = mount('connections', 'teacher');
+  client.setQueryData(
+    [1, 3, 'teacher', 'connections'],
+    [{ ...connection, oauth: true, tunnel_id: tunnel.tunnel_id }],
+  );
+  await screen.findByText('Через туннель ' + tunnel.tunnel_id);
+  fireEvent.click(button('Сменить ключ'));
+  const key = fill('Новый ключ проекта OpenAI', secret);
+  fireEvent.click(button('Сохранить новый ключ'));
+  expect(key.value).toBe('');
+  await screen.findByText(/Ключ заменён/);
+  expect(patch).toHaveBeenCalledExactlyOnceWith('/api/v2/tunnels/{tunnel_id}', {
+    params: { path: { tunnel_id: 7 } },
+    body: { expected_version: 3, api_key: secret },
+  });
+  fireEvent.click(button('Отключить'));
+  expect(patch).toHaveBeenCalledOnce();
+  fireEvent.click(button('Отключить'));
+  await screen.findByText('Отключён');
+  expect(patch).toHaveBeenLastCalledWith('/api/v2/tunnels/{tunnel_id}', {
+    params: { path: { tunnel_id: 7 } },
+    body: { expected_version: 4, enabled: false },
+  });
+  expect(screen.getByText(/Есть разрешение OAuth/)).toBeTruthy();
+  fireEvent.click(button('Удалить'));
+  expect(confirm).toHaveBeenLastCalledWith(
+    expect.stringContaining('подключения OAuth через этот туннель отозваны'),
+  );
+  await screen.findByText('Прямое подключение');
+  expect(get).toHaveBeenCalledWith('/api/v2/connections', expect.anything());
+  expect(remove).toHaveBeenCalledExactlyOnceWith('/api/v2/tunnels/{tunnel_id}', {
+    params: { path: { tunnel_id: 7 }, query: { expected_version: 5 } },
+  });
+  expect(document.body.textContent).not.toContain(tunnel.tunnel_id);
+});
+
+it('keeps the guide and the direct HTTPS option without asking for keys if tunnels are unavailable', () => {
+  const mcp_url = 'https://studio.example/mcp';
+  mount('connections', 'teacher', { items: [], server_configured: false, mcp_url });
+  expect(button('Скопировать инструкцию для ChatGPT')).toBeTruthy();
+  expect(screen.getByText(/Туннели не настроены/)).toBeTruthy();
+  expect(screen.queryByText('Добавить туннель')).toBeNull();
+  fireEvent.click(screen.getByText('Без туннеля по HTTPS'));
+  expect(screen.getByText(mcp_url)).toBeTruthy();
+  expect(button('Скопировать URL')).toBeTruthy();
+  expect(document.querySelector('input[type=password]')).toBeNull();
+});
+
+it('explains unavailable CIMD and keeps existing controls without starting a new setup', () => {
+  mount('connections', 'teacher', { chatgpt_cimd: false });
+  expect(screen.getByText(/Попросите администратора DiLMS включить CIMD/)).toBeTruthy();
+  expect(screen.queryByText('Добавить туннель')).toBeNull();
+  expect(button('Отключить')).toBeTruthy();
+  expect(screen.queryByText('Скопировать URL')).toBeNull();
 });
 
 it('selects only the ID if clipboard access fails and marks stale status after a failed refresh', async () => {
@@ -198,9 +391,44 @@ it('selects only the ID if clipboard access fails and marks stale status after a
   expect(get).toHaveBeenCalledTimes(2);
 });
 
+it('updates the expiry and drops a revoked grant while the tunnel stays online', async () => {
+  vi.useFakeTimers();
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockImplementation(async (path) => (path === '/api/v2/tunnels' ? page([tunnel]) : page([])));
+  const client = mount('connections', 'teacher');
+  await act(async () => {
+    client.setQueryData(
+      [1, 3, 'teacher', 'connections'],
+      [
+        {
+          ...connection,
+          oauth: true,
+          tunnel_id: tunnel.tunnel_id,
+          refresh_expires_at: '2027-02-22T09:00:00Z',
+        },
+      ],
+    );
+    await vi.advanceTimersByTimeAsync(50);
+  });
+  expect(screen.getByText(/Есть разрешение OAuth/)).toBeTruthy();
+  expect(screen.getByText(/Автопродление до .*22 февраля/)).toBeTruthy();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_100);
+  });
+  expect(get).toHaveBeenCalledWith('/api/v2/connections', expect.anything());
+  expect(get).toHaveBeenCalledWith('/api/v2/tunnels', expect.anything());
+  expect(screen.getByText('В сети')).toBeTruthy();
+  expect(screen.getByText(/У вас пока нет подключения OAuth/)).toBeTruthy();
+  expect(screen.queryByText(/Автопродление до/)).toBeNull();
+  expect(screen.queryByText(/Есть разрешение OAuth/)).toBeNull();
+});
+
 it('periodically updates the online indicator and stops polling after unmount', async () => {
   vi.useFakeTimers();
-  const get = vi.spyOn(api, 'GET').mockResolvedValue(page([{ ...tunnel, online: false }]));
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockResolvedValue(page([{ ...tunnel, online: false, status: 'offline' }]));
   mount('tunnels');
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100);
@@ -250,7 +478,7 @@ it('closes the editor after creation and shows the studio limit after reloading 
     name: 'Студия ' + id,
     tunnel_id: 'tunnel_' + String(id).repeat(32),
   }));
-  vi.spyOn(api, 'GET').mockResolvedValue(page(items));
+  vi.spyOn(api, 'GET').mockResolvedValue(page(items, true));
   vi.spyOn(api, 'POST').mockResolvedValue({
     data: { id: 4, version: 0 },
     response: new Response(null, { status: 201 }),
@@ -278,7 +506,9 @@ it('requires re-entry on a version conflict and confirms versioned changes and d
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   vi.spyOn(api, 'GET')
     .mockResolvedValueOnce(page([{ ...tunnel, version: 5 }]))
-    .mockResolvedValueOnce(page([{ ...tunnel, version: 6, enabled: false }]))
+    .mockResolvedValueOnce(
+      page([{ ...tunnel, version: 6, enabled: false, status: 'disabled', online: false }]),
+    )
     .mockResolvedValueOnce(page([]));
   const client = mount('tunnels');
   fireEvent.click(button('Сменить ключ'));

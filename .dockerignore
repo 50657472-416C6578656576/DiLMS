@@ -5,6 +5,7 @@
 !backend/
 backend/**
 !backend/**/*.py
+!backend/modules/integrations/templates/integrations/consent.html
 !backend/modules/vocabulary/lexicon_seed.json
 !backend/modules/vocabulary/wikdict.zip
 !frontend/

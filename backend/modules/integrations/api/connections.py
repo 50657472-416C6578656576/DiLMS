@@ -10,7 +10,7 @@ from shared.errors import require
 from shared.pagination import page
 from shared.schemas import Input
 
-from ..access import Grants, browser, grants_for, issue, revoke
+from ..access import Grants, browser, grants_for, issue, resource_url, revoke, visible_tunnels
 from ..models import McpConnection
 
 router = Router()
@@ -31,7 +31,9 @@ class ConnectionView(Schema):
     name: str
     grants: Grants
     expires_at: datetime
+    refresh_expires_at: datetime | None
     oauth: bool
+    tunnel_id: str | None
 
 
 class ConnectionPage(Schema):
@@ -44,13 +46,15 @@ class TokenOutput(Schema):
     token: str
 
 
-def view(row: McpConnection) -> ConnectionView:
+def view(row: McpConnection, tunnel_id: str | None = None) -> ConnectionView:
     return ConnectionView(
         id=row.pk,
         name=row.name,
         grants=grants_for(row),
         expires_at=row.expires_at,
+        refresh_expires_at=row.refresh_expires_at,
         oauth=row.client_id is not None,
+        tunnel_id=tunnel_id,
     )
 
 
@@ -65,7 +69,13 @@ def list_connections(request: HttpRequest, limit: int = 25, cursor: str | None =
         revoked_at=None,
     ).order_by("-pk")
     items, after = page(rows, scope=f"connections:{actor.user_id}", limit=limit, cursor=cursor)
-    return ConnectionPage(items=[view(row) for row in items], next_cursor=after)
+    tunnels = {
+        resource_url(tunnel_id): tunnel_id
+        for tunnel_id in visible_tunnels(actor).values_list("tunnel_id", flat=True)
+    }
+    return ConnectionPage(
+        items=[view(row, tunnels.get(row.resource)) for row in items], next_cursor=after
+    )
 
 
 @router.post("/connections", response={201: TokenOutput})
