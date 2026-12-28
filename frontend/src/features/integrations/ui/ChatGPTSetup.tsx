@@ -1,22 +1,111 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Read } from '../../../shared/api/client';
+import { check, guide, instruction, keys, platform, plugins } from '../model/setupInstruction';
 import { CopyValue } from './CopyValue';
 
-export const platform = 'https://platform.openai.com/settings/organization/tunnels';
-export const keys = 'https://platform.openai.com/settings/organization/api-keys';
-const plugins = 'https://chatgpt.com/plugins';
-const guide = 'https://developers.openai.com/api/docs/guides/secure-mcp-tunnels';
-const check = '@DiLMS вызови только get_workspace без аргументов. Покажи только role и permissions.';
+function Workspace({ team, setTeam }: { team: boolean; setTeam: (value: boolean) => void }) {
+  return (
+    <section className="stack">
+      <h3>
+        <span>1</span> Выберите пространство ChatGPT
+      </h3>
+      <div className="inline mcp-choice" role="group" aria-label="Для какого пространства показать шаги">
+        <button type="button" className="quiet" aria-pressed={!team} onClick={() => setTeam(false)}>
+          Личное
+        </button>
+        <button type="button" className="quiet" aria-pressed={team} onClick={() => setTeam(true)}>
+          Пространство команды
+        </button>
+      </div>
+      <p aria-live="polite">
+        {team
+          ? 'В меню профиля ChatGPT выберите команду и запомните название. Проверьте, что вам разрешено добавлять свои MCP-серверы. Если такого права нет, можно выбрать личное пространство.'
+          : 'В меню профиля ChatGPT выберите личное пространство. Создавать команду не нужно. Если потребуется туннель, войдите в OpenAI Platform под тем же аккаунтом и выберите его личную организацию.'}
+      </p>
+      <p>
+        Откройте{' '}
+        <a href={plugins} target="_blank" rel="noreferrer">
+          ChatGPT Plugins
+        </a>{' '}
+        в браузере. Если DiLMS уже есть, сверьте Server URL или Tunnel ID с этой студией. При совпадении
+        подключите плагин и перейдите к проверке. Иначе оставьте его без изменений и выберите
+        <strong> «+» → Add custom MCP server</strong>. Оставьте вкладку открытой.
+      </p>
+    </section>
+  );
+}
 
-// Keep the clipboard payload independent of account, connection and form data.
-const instruction = `Помоги мне подключить DiLMS к ChatGPT через защищённый туннель. Я преподаватель. Общайся со мной по-русски.
-Если у тебя есть доступ к браузеру, самостоятельно пройди доступные шаги в открытой вкладке DiLMS → Подключения, ChatGPT и OpenAI Platform. Иначе веди меня по одному действию и жди результата. Сверяйся с ${guide}.
-Оставь мне вход, коды, создание и ввод ключа, подтверждение изменений, предупреждений и выдачи доступа. Перед этими шагами передай мне управление и дождись продолжения. Не проси и не считывай пароли, ключи, токены или коды. Не отправляй их в чат и не сохраняй в снимках экрана или файлах. Не открывай уроки, ответы, личные заметки или черновики. Не меняй чужие настройки и существующие связи.
-
-1. В ${plugins} проверь нужное рабочее пространство и наличие уже установленного DiLMS. Если он есть, помоги подключиться и перейди к проверке. Для новой настройки найди «+» → Add custom MCP server. Если опции нет, объясни, какие права запросить, и предложи импорт JSON в DiLMS → Подключения → Предложения → Импортировать из чата. Если DiLMS сообщает о недоступности OAuth, остановись и подскажи, что уточнить у администратора.
-2. Проверь, есть ли подходящий плагин DiLMS и доступный туннель в сети для этого пространства. Используй готовые, без нового ключа. Для выбора нужны Tunnels Read + Use. Если туннеля нет и доступен прямой HTTPS, предложи подключиться по URL без ключа через «Без туннеля по HTTPS». Для нового туннеля сначала проверь, что DiLMS разрешает добавление. Помоги подготовить новый в моей организации на ${platform} с Tunnels Read + Manage и связать его с нужным рабочим пространством ChatGPT. Перенеси Tunnel ID в «Добавить туннель». Отдельный ограниченный ключ проекта только с Tunnels Read + Use я создам самостоятельно на ${keys} и введу только в защищённое поле DiLMS. Запуск на сервере автоматический, на мой компьютер ничего не устанавливай.
-3. Для туннеля обнови статус, дождись «В сети» и в ChatGPT Plugins выбери DiLMS → Connection → Tunnel с тем же ID. При прямом подключении выбери URL студии из DiLMS. В обоих случаях используй OAuth с автоматическим CIMD. Для первой проверки в Default scopes и Base scopes укажи только drafts. Помоги создать и подключить плагин. Я проверю свой аккаунт преподавателя в том же браузере и подтвержу только черновики в DiLMS. Если запрошены дополнительные права, напомни мне выбрать «Только черновики».
-4. В новом чате проведи или предложи мне выполнить единственную проверку «${check}» Ожидается role = teacher и permissions = ["drafts"]. Не создавай материалы и не выдавай задания. Объясни, что без продления вход действует 15 минут. Если я захочу продление до 30 дней, помоги дополнительно запросить offline_access без доступа к урокам. Считай настройку успешной только по реальному результату проверки. Если что-то недоступно, сообщи, что удалось проверить, где остановились и что делать дальше, без секретов.`;
+function NewTunnelGuide({ available, team }: { available: boolean; team: boolean }) {
+  return (
+    <div className="mcp-new stack">
+      {!available && (
+        <p className="mcp-hint">
+          Это пример. Выполняйте следующие действия только в студии, где доступна кнопка «Добавить
+          туннель».
+        </p>
+      )}
+      <ol>
+        <li>
+          Откройте{' '}
+          <a href={platform} target="_blank" rel="noreferrer">
+            Туннели OpenAI Platform
+          </a>
+          . Выберите {team ? 'организацию команды' : 'личную организацию'}, создайте туннель и задайте
+          имя, например «Мой DiLMS». Для этого нужны права Tunnels Read и Manage.
+        </li>
+        <li>
+          В настройках туннеля укажите организацию Platform и добавьте именно то
+          <strong> рабочее пространство ChatGPT</strong>, которое выбрали в первом шаге. Сохраните
+          изменения и скопируйте <strong>Tunnel ID</strong>.
+        </li>
+        <li>
+          {available ? (
+            <>
+              В той же организации создайте{' '}
+              <a href={keys} target="_blank" rel="noreferrer">
+                ключ проекта
+              </a>
+            </>
+          ) : (
+            <>Для запуска понадобится отдельный ключ проекта из той же организации</>
+          )}{' '}
+          с доступом <strong>Restricted → Tunnels → Read и Use</strong>. Остальные права отключите.
+        </li>
+        <li>
+          В DiLMS нажмите «Добавить туннель», вставьте ID и ключ, нажмите «Добавить». DiLMS запустит
+          туннель на сервере. Дождитесь статуса «В сети».
+        </li>
+      </ol>
+      <details className="mcp-guide">
+        <summary>Пример заполнения и проверка привязки</summary>
+        <dl className="mcp-example">
+          <dt>Организация в Platform</dt>
+          <dd>
+            {team
+              ? 'Организация команды с правом управления туннелями'
+              : 'Личная организация того же аккаунта'}
+          </dd>
+          <dt>Пространство в ChatGPT</dt>
+          <dd>{team ? 'Пространство вашей команды из шага 1' : 'Личное пространство преподавателя'}</dd>
+          <dt>Название туннеля в DiLMS</dt>
+          <dd>Мой DiLMS</dd>
+          <dt>ID из OpenAI</dt>
+          <dd>Значение tunnel_… из карточки туннеля</dd>
+          <dt>Куда вставлять ключ</dt>
+          <dd>Только в защищённом поле рабочей студии</dd>
+        </dl>
+        <p>
+          Нет ID в списке ChatGPT? Проверьте привязку пространства в Platform и права Tunnels Read и Use.
+          Одной организации недостаточно. Если пространство не предлагается, проверьте аккаунт и право
+          управлять туннелями в нём.{' '}
+          <a href={guide} target="_blank" rel="noreferrer">
+            Инструкция OpenAI
+          </a>
+        </p>
+      </details>
+    </div>
+  );
+}
 
 export function ChatGPTSetup({
   page,
@@ -27,8 +116,26 @@ export function ChatGPTSetup({
   onImport: (() => void) | undefined;
   children: ReactNode;
 }) {
+  const [team, setTeam] = useState(false);
+  const direct = page?.chatgpt_cimd && page.mcp_url;
+  const local =
+    ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ||
+    location.hostname.endsWith('.localhost');
   return (
     <>
+      {page && !page.chatgpt_cimd && (
+        <div className="mcp-hint">
+          <strong>
+            {local && !page.mcp_url ? 'Локальная демостудия' : 'Вход из ChatGPT недоступен'}
+          </strong>
+          <p>
+            {local && !page.mcp_url
+              ? 'Здесь можно пройти инструкцию и посмотреть пример. Для подключения откройте «Подключения» в рабочей версии DiLMS по HTTPS. ChatGPT не может войти в эту локальную студию.'
+              : 'Для подключения нужна рабочая студия с HTTPS и входом через ChatGPT (OAuth с CIMD). Здесь можно изучить шаги и импортировать задания из чата.'}{' '}
+            Пока не создавайте туннель и ключ.
+          </p>
+        </div>
+      )}
       <div className="mcp-assistant">
         <p>Вставьте инструкцию в новый чат. ChatGPT поможет с настройкой. Ключ в чат не отправляйте.</p>
         <CopyValue
@@ -37,71 +144,63 @@ export function ChatGPTSetup({
           preview="Показать текст"
         />
       </div>
-      <div>
-        <p>
-          Сначала откройте{' '}
-          <a href={plugins} target="_blank" rel="noreferrer">
-            ChatGPT Plugins
-          </a>{' '}
-          → «+» → <strong>Add custom MCP server</strong> в нужном рабочем пространстве.
-        </p>
-        <small>
-          Нет такого пункта? Проверьте права в ChatGPT или{' '}
-          {onImport ? (
-            <button type="button" className="link" onClick={onImport}>
-              импортируйте JSON из чата
-            </button>
-          ) : (
-            'выберите «Предложения» → «Импортировать из чата»'
-          )}
-          .
-        </small>
-      </div>
-      {page?.chatgpt_cimd === false && (
-        <p className="notice">
-          Автоматическая настройка OAuth для ChatGPT недоступна. Попросите администратора DiLMS включить
-          CIMD, затем обновите статус.
-        </p>
-      )}
       <div className="mcp-steps">
-        <section className="stack">
-          <h3>
-            <span>1</span> Выберите туннель
-          </h3>
-          {page && page.items.length > 0 && (
-            <p>
-              Если туннель «В сети» доступен вашему рабочему пространству, скопируйте его ID. Новый ключ
-              не нужен.
-            </p>
-          )}
-          {children}
-          {page?.chatgpt_cimd && page.mcp_url && (
-            <details className="mcp-guide">
-              <summary>Без туннеля по HTTPS</summary>
+        <div className="stack">
+          <Workspace team={team} setTeam={setTeam} />
+          <section className="stack">
+            <h3>
+              <span>2</span> Подключите свою студию
+            </h3>
+            {direct && (
+              <div className="mcp-direct stack">
+                <strong>Без туннеля по HTTPS</strong>
+                <p>
+                  Если ChatGPT видит адрес студии, это самый простой способ. Скопируйте ссылку в Server
+                  URL и переходите к шагу 3. Ключ OpenAI не нужен.
+                </p>
+                <CopyValue text={direct} label="Скопировать URL" />
+              </div>
+            )}
+            {page?.chatgpt_cimd && page.items.some((item) => item.status === 'online') && (
               <p>
-                Для прямого подключения выберите URL вместо Tunnel и используйте тот же вход через OAuth.
+                Если туннель «В сети» доступен вашему пространству ChatGPT, используйте его ID. Новый
+                ключ не нужен.
               </p>
-              <CopyValue text={page.mcp_url} label="Скопировать URL" />
-            </details>
-          )}
-        </section>
+            )}
+            {page && (
+              <details className="mcp-walkthrough" open={!page.items.length}>
+                <summary>Как создать свой туннель с нуля</summary>
+                <NewTunnelGuide
+                  available={page.server_configured && page.chatgpt_cimd && !page.at_limit}
+                  team={team}
+                />
+              </details>
+            )}
+            {children}
+          </section>
+        </div>
         <div className="stack">
           <section className="stack">
             <h3>
-              <span>2</span> Добавьте DiLMS в ChatGPT
+              <span>3</span> Добавьте DiLMS в ChatGPT
             </h3>
             <p>
-              В ChatGPT Plugins укажите имя <strong>DiLMS</strong>. Для туннеля дождитесь статуса «В
-              сети», выберите <strong>Connection → Tunnel</strong> и вставьте ID. Нужны права Tunnels
-              Read и Use.
+              Вернитесь в{' '}
+              <a href={plugins} target="_blank" rel="noreferrer">
+                ChatGPT Plugins
+              </a>
+              . Введите имя <strong>DiLMS</strong>. В разделе Connection оставьте Server URL для
+              подключения по ссылке. Если выбрали туннель, нажмите <strong>Tunnel</strong> и выберите его
+              в списке или вставьте ID.
             </p>
             <p>
-              Выберите OAuth с автоматической настройкой CIMD. В Default scopes и Base scopes оставьте
-              только <strong>drafts</strong> для первой проверки. Создайте и подключите плагин.
+              Выберите OAuth с автоматической настройкой CIMD. Если видны Default scopes и Base scopes,
+              укажите только <strong>drafts</strong>. Прочитайте предупреждение. Если согласны, нажмите
+              <strong> Create as a plugin</strong>, установите плагин и подключите его.
             </p>
             <p>
-              В том же браузере войдите в DiLMS как преподаватель. Проверьте аккаунт и подтвердите доступ
-              только к черновикам. Если прав больше, нажмите «Только черновики».
+              Войдите в DiLMS как преподаватель в том же браузере. Сверьте аккаунт и адрес ресурса, затем
+              подтвердите доступ к черновикам. Если прав больше, нажмите «Только черновики».
             </p>
             <details className="mcp-guide">
               <summary>Как не входить каждые 15 минут</summary>
@@ -114,7 +213,7 @@ export function ChatGPTSetup({
           </section>
           <section className="stack">
             <h3>
-              <span>3</span> Проверьте в новом чате
+              <span>4</span> Проверьте в новом чате
             </h3>
             <CopyValue text={check} label="Скопировать проверку" />
             <p>
@@ -123,24 +222,16 @@ export function ChatGPTSetup({
               в «Моих подключениях».
             </p>
           </section>
+          {onImport && (
+            <p>
+              Если нет пункта Add custom MCP server или вы работаете локально,{' '}
+              <button type="button" className="link" onClick={onImport}>
+                импортируйте JSON из чата
+              </button>
+            </p>
+          )}
         </div>
       </div>
     </>
-  );
-}
-
-export function NewTunnelGuide() {
-  return (
-    <p>
-      В своей организации на{' '}
-      <a href={platform} target="_blank" rel="noreferrer">
-        OpenAI Platform
-      </a>{' '}
-      создайте туннель с правами Tunnels Read и Manage. Свяжите его с нужным рабочим пространством
-      ChatGPT и скопируйте Tunnel ID. DiLMS запустит туннель на сервере автоматически.{' '}
-      <a href={guide} target="_blank" rel="noreferrer">
-        Инструкция OpenAI
-      </a>
-    </p>
   );
 }

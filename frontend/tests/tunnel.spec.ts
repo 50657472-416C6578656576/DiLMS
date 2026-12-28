@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { field, teacher } from './fixtures';
 
 const tunnel = 'tunnel_' + 't'.repeat(32);
-const resource = 'https://api.openai.com/v1/mcp/' + tunnel;
+const tunnelResource = 'https://api.openai.com/v1/mcp/' + tunnel;
 const callback = process.env.V2_WEB_URL + '/test-callback';
 
 async function reportOnline(page: Page) {
@@ -17,7 +17,7 @@ async function reportOnline(page: Page) {
   expect(beat.ok()).toBe(true);
 }
 
-async function consent(page: Page) {
+async function consent(page: Page, resource: string) {
   // The fake pre-registered client never contacts ChatGPT. Django tests also cover CIMD discovery.
   const verifier = randomUUID() + randomUUID();
   const client = 'dilms-chatgpt';
@@ -84,6 +84,9 @@ test('teacher sets up a personal tunnel, grants only drafts and revokes access',
       page.viewportSize()?.width,
     );
   await expect(setup).toBeVisible();
+  await expect(setup.getByRole('link', { name: 'Туннели OpenAI Platform' })).toBeVisible();
+  await expect(setup.getByRole('link', { name: 'ключ проекта' })).toBeVisible();
+  await expect(setup.getByText('рабочее пространство ChatGPT')).toBeVisible();
   await fits();
   await page.setViewportSize({ width: 360, height: 800 });
   await button('Скопировать инструкцию для ChatGPT').click();
@@ -122,7 +125,7 @@ test('teacher sets up a personal tunnel, grants only drafts and revokes access',
   await button('Обновить статус').click();
   await expect(setup.getByText('В сети', { exact: true })).toBeVisible();
   await expect(page.getByText('Активных подключений пока нет.')).toBeVisible();
-  const workspace = await consent(page);
+  const workspace = await consent(page, tunnelResource);
   const response = await workspace();
   expect(await response.json()).toMatchObject({ role: 'teacher', permissions: ['drafts'] });
   await button('Обновить статус').click();
@@ -148,5 +151,63 @@ test('teacher sets up a personal tunnel, grants only drafts and revokes access',
   await confirm('Удалить');
   await expect(button('Скопировать ID')).toHaveCount(0);
   await expect(page.getByText('Активных подключений пока нет.')).toBeVisible();
+  expect((await workspace()).status()).toBe(401);
+});
+
+test('empty demo explains the entire setup on mobile without taking real credentials', async ({
+  page,
+}) => {
+  await teacher(page);
+  await page.route('**/api/v2/tunnels', (route) =>
+    route.fulfill({
+      json: {
+        items: [],
+        server_configured: false,
+        chatgpt_cimd: false,
+        mcp_url: null,
+        at_limit: false,
+        next_cursor: null,
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/#connections');
+  const setup = page.getByRole('region', { name: 'Подключить ChatGPT' });
+  await expect(setup.getByText('Локальная демостудия', { exact: true })).toBeVisible();
+  await expect(setup.getByText(/администратор/iu)).toHaveCount(0);
+  await expect(setup.getByRole('link', { name: 'Туннели OpenAI Platform' })).toBeVisible();
+  await setup.getByText('Пример заполнения и проверка привязки').click();
+  await expect(setup.getByText('Личное пространство преподавателя')).toBeVisible();
+  await setup.getByRole('button', { name: 'Пространство команды' }).press('Enter');
+  await expect(setup.getByText('Пространство вашей команды из шага 1')).toBeVisible();
+  await expect(setup.locator('input')).toHaveCount(0);
+  await expect(setup.getByRole('link', { name: 'ключ проекта' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await setup.getByRole('button', { name: 'импортируйте JSON из чата' }).click();
+  await expect(page.getByLabel('Предложение в формате JSON')).toBeFocused();
+});
+
+test('direct consent and revocation work without a tunnel or project key', async ({ page }) => {
+  await teacher(page);
+  await page.goto('/#connections');
+  const setup = page.getByRole('region', { name: 'Подключить ChatGPT' });
+  const url = 'https://studio.example/mcp';
+  await expect(setup.getByText(url, { exact: true })).toBeVisible();
+  await expect(setup.getByRole('button', { name: 'Скопировать URL' })).toBeVisible();
+  await expect(setup.locator('input[type="password"]')).toHaveCount(0);
+  const workspace = await consent(page, url);
+  expect(await (await workspace()).json()).toMatchObject({ role: 'teacher', permissions: ['drafts'] });
+  await setup.getByRole('button', { name: 'Обновить статус' }).click();
+  const connection = page.getByRole('listitem').filter({ hasText: 'Прямое подключение' });
+  await expect(connection).toHaveCount(1);
+  await connection.getByRole('button', { name: 'Отозвать' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Подтвердите действие' });
+  await expect(dialog).toContainText('Отозвать подключение');
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(connection).toHaveCount(1);
+  expect((await workspace()).status()).toBe(200);
+  await connection.getByRole('button', { name: 'Отозвать' }).click();
+  await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+  await expect(connection).toHaveCount(0);
   expect((await workspace()).status()).toBe(401);
 });

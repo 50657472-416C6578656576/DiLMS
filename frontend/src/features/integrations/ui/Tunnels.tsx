@@ -3,7 +3,8 @@ import { Cable, Plus, RefreshCw } from 'lucide-react';
 import { api, read, RequestError, withKey, type Read } from '../../../shared/api/client';
 import { useAccount, useRead, useRefresh } from '../../../shared/api/queries';
 import { Field, Form, value, Waiting } from '../../../shared/ui';
-import { ChatGPTSetup, NewTunnelGuide, keys, platform } from './ChatGPTSetup';
+import { keys, platform } from '../model/setupInstruction';
+import { ChatGPTSetup } from './ChatGPTSetup';
 import { CopyValue } from './CopyValue';
 import './integrations.css';
 
@@ -156,6 +157,7 @@ function TunnelActions({
   item,
   editing,
   configured,
+  canUseCredentials,
   onRotate,
   save,
   disabled,
@@ -164,6 +166,7 @@ function TunnelActions({
   item: ManagedTunnel;
   editing: boolean;
   configured: boolean;
+  canUseCredentials: boolean;
   onRotate: () => void;
   save: Save;
   disabled: boolean;
@@ -198,7 +201,7 @@ function TunnelActions({
           }
         />
       )}
-      {configured && (
+      {canUseCredentials && (
         <button
           className="quiet"
           type="button"
@@ -270,14 +273,13 @@ export function Tunnels({
   const items = denied ? undefined : query.data?.items;
   const configured = query.data?.server_configured === true;
   const full = query.data?.at_limit;
-  const canAdd = configured && !full && (admin || query.data?.chatgpt_cimd);
+  const canUseCredentials = configured && (admin || query.data?.chatgpt_cimd === true);
+  const canAdd = canUseCredentials && !full;
   const disabled = busy || query.isError;
   useEffect(() => {
-    if (query.isError) {
-      setNotice('');
-      setEditor(null);
-    }
-  }, [query.isError]);
+    if (query.isError) setNotice('');
+    if (query.isError || !canUseCredentials || (editor === 'add' && full)) setEditor(null);
+  }, [query.isError, canUseCredentials, editor, full]);
 
   function toggle(target: 'add' | number) {
     setNotice('');
@@ -332,19 +334,27 @@ export function Tunnels({
       )}
       {items && (
         <>
-          {!configured && !query.isError && (
+          {!configured && !query.isError && admin && (
             <p>
-              Туннели не настроены на сервере.{' '}
-              {admin
-                ? 'Для подключения нужны хранилище ключей и служба туннелей.'
-                : 'Обратитесь к администратору DiLMS. Создавать ключ пока не нужно.'}{' '}
+              Туннели не настроены на сервере. Для подключения нужны хранилище ключей и служба туннелей.
               После настройки обновите статус.
             </p>
+          )}
+          {!configured && !query.isError && !admin && query.data?.chatgpt_cimd && query.data.mcp_url && (
+            <p>Добавление туннелей здесь недоступно. Используйте ссылку студии без ключа OpenAI.</p>
           )}
           {admin && !items.length && !query.isError && configured && (
             <p>Туннелей пока нет. Через туннель ChatGPT подключается к MCP-серверу DiLMS.</p>
           )}
-          {full && !query.isError && <p>Достигнут лимит туннелей в студии.</p>}
+          {full && !query.isError && (
+            <p>
+              Достигнут лимит туннелей в студии.
+              {!admin &&
+                query.data?.chatgpt_cimd &&
+                query.data.mcp_url &&
+                ' Можно подключиться по ссылке без ключа.'}
+            </p>
+          )}
           {admin && canAdd && editor === 'add' && !query.isError && (
             <Credentials save={save} disabled={disabled} />
           )}
@@ -367,13 +377,16 @@ export function Tunnels({
                       </div>
                       <CopyValue text={item.tunnel_id} label="Скопировать ID" />
                       {!admin &&
+                        canUseCredentials &&
                         !query.isError &&
                         ['unknown', 'offline', 'error'].includes(item.status) && (
                           <p>
                             <small>
                               {item.status === 'error' && 'version' in item
                                 ? 'Проверьте ID и права ключа в OpenAI Platform. При необходимости смените ключ.'
-                                : 'Обновите статус через минуту. Если связи нет, обратитесь к администратору DiLMS.'}
+                                : 'version' in item
+                                  ? 'Обновите статус через минуту. Проверьте ID и срок действия ключа. Если нужно, смените ключ.'
+                                  : 'Обновите статус через минуту. Для подключения выберите туннель со статусом «В сети».'}
                             </small>
                           </p>
                         )}
@@ -392,6 +405,7 @@ export function Tunnels({
                         item={item}
                         editing={editor === item.id}
                         configured={configured}
+                        canUseCredentials={canUseCredentials}
                         onRotate={() => toggle(item.id)}
                         save={save}
                         disabled={disabled}
@@ -399,7 +413,7 @@ export function Tunnels({
                       />
                     )}
                   </div>
-                  {!query.isError && configured && 'version' in item && editor === item.id && (
+                  {!query.isError && canUseCredentials && 'version' in item && editor === item.id && (
                     <Credentials item={item} save={save} disabled={disabled} />
                   )}
                 </li>
@@ -408,7 +422,6 @@ export function Tunnels({
           )}
           {!admin && canAdd && !query.isError && (
             <>
-              {(!items.length || editor === 'add') && <NewTunnelGuide />}
               <div className="inline">{addButton}</div>
               {editor === 'add' && <Credentials save={save} disabled={disabled} />}
             </>

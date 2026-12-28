@@ -453,24 +453,99 @@ it('rotates, pauses and deletes only a personal tunnel with the observed version
   expect(document.body.textContent).not.toContain(tunnel.tunnel_id);
 });
 
+it('explains setup from an empty local studio without collecting keys or delegating to support', () => {
+  const post = vi.spyOn(api, 'POST');
+  mount('connections', 'teacher', { items: [], server_configured: false, chatgpt_cimd: false });
+  expect(screen.getByText('Локальная демостудия')).toBeTruthy();
+  expect(screen.queryByText(/администратор/iu)).toBeNull();
+  expect(screen.getByText('Как создать свой туннель с нуля').closest('details')?.open).toBe(true);
+  expect(screen.getByRole('link', { name: 'Туннели OpenAI Platform' }).getAttribute('href')).toBe(
+    'https://platform.openai.com/settings/organization/tunnels',
+  );
+  expect(screen.getByText('рабочее пространство ChatGPT')).toBeTruthy();
+  expect(button('Личное').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByText('Пример заполнения и проверка привязки'));
+  expect(screen.getByText('Личная организация того же аккаунта')).toBeTruthy();
+  fireEvent.click(button('Пространство команды'));
+  expect(button('Пространство команды').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText(/Пространство вашей команды из шага 1/)).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'ключ проекта' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Добавить туннель' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Скопировать URL' })).toBeNull();
+  expect(document.querySelector('input[type=password]')).toBeNull();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(button('импортируйте JSON из чата'));
+  expect(document.activeElement).toBe(screen.getByLabelText('Предложение в формате JSON'));
+});
+
 it('keeps the guide and the direct HTTPS option without asking for keys if tunnels are unavailable', () => {
   const mcp_url = 'https://studio.example/mcp';
   mount('connections', 'teacher', { items: [], server_configured: false, mcp_url });
   expect(button('Скопировать инструкцию для ChatGPT')).toBeTruthy();
-  expect(screen.getByText(/Туннели не настроены/)).toBeTruthy();
+  expect(screen.getByText(/Добавление туннелей здесь недоступно/)).toBeTruthy();
   expect(screen.queryByText('Добавить туннель')).toBeNull();
-  fireEvent.click(screen.getByText('Без туннеля по HTTPS'));
+  expect(screen.getByText('Без туннеля по HTTPS')).toBeTruthy();
+  expect(screen.getByText(mcp_url).closest('details')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'ключ проекта' })).toBeNull();
   expect(screen.getByText(mcp_url)).toBeTruthy();
   expect(button('Скопировать URL')).toBeTruthy();
   expect(document.querySelector('input[type=password]')).toBeNull();
 });
 
-it('explains unavailable CIMD and keeps existing controls without starting a new setup', () => {
-  mount('connections', 'teacher', { chatgpt_cimd: false });
-  expect(screen.getByText(/Попросите администратора DiLMS включить CIMD/)).toBeTruthy();
+it('closes the key editor if ChatGPT sign-in becomes unavailable and keeps revocation', async () => {
+  const client = mount('connections', 'teacher');
+  fireEvent.click(button('Сменить ключ'));
+  fill('Новый ключ проекта OpenAI', secret);
+  const key = [1, 3, 'teacher', 'tunnels'];
+  client.setQueryData(key, {
+    ...page(
+      [
+        tunnel,
+        { ...shared, id: 8, tunnel_id: 'tunnel_' + 'b'.repeat(32), status: 'offline', online: false },
+      ],
+      true,
+    ).data,
+    chatgpt_cimd: false,
+    mcp_url: 'https://studio.example/mcp',
+  });
+  await screen.findByText(/Вход из ChatGPT недоступен/);
+  expect(screen.queryByText(/администратор/iu)).toBeNull();
   expect(screen.queryByText('Добавить туннель')).toBeNull();
+  expect(screen.queryByText('Сменить ключ')).toBeNull();
+  expect(
+    screen.queryByText(/используйте его ID|выберите туннель со статусом|можно подключиться по ссылке/iu),
+  ).toBeNull();
+  expect(document.querySelector('input[type=password]')).toBeNull();
   expect(button('Отключить')).toBeTruthy();
+  expect(button('Удалить')).toBeTruthy();
   expect(screen.queryByText('Скопировать URL')).toBeNull();
+  client.setQueryData(key, page([tunnel]).data);
+  await screen.findByText('Сменить ключ');
+  expect(document.querySelector('input[type=password]')).toBeNull();
+});
+
+it('can resume a configured personal tunnel without asking for a new key when CIMD is off', async () => {
+  const patch = vi
+    .spyOn(api, 'PATCH')
+    .mockResolvedValue({ data: { id: tunnel.id, version: 4 }, response: new Response() });
+  const online = page([tunnel]);
+  vi.spyOn(api, 'GET').mockResolvedValue({ ...online, data: { ...online.data, chatgpt_cimd: false } });
+  mount('connections', 'teacher', {
+    server_configured: true,
+    chatgpt_cimd: false,
+    mcp_url: 'https://studio.example/mcp',
+    items: [{ ...tunnel, enabled: false, online: false, status: 'disabled' }],
+  });
+  expect(screen.queryByText('Сменить ключ')).toBeNull();
+  expect(screen.queryByText('Добавить туннель')).toBeNull();
+  fireEvent.click(button('Включить'));
+  fireEvent.click(button('Подтвердить'));
+  await screen.findByText('Отключить');
+  expect(patch).toHaveBeenCalledExactlyOnceWith('/api/v2/tunnels/{tunnel_id}', {
+    params: { path: { tunnel_id: tunnel.id } },
+    body: { expected_version: tunnel.version, enabled: true },
+  });
+  expect(document.querySelector('input[type=password]')).toBeNull();
 });
 
 it('selects only the ID if clipboard access fails and marks stale status after a failed refresh', async () => {
