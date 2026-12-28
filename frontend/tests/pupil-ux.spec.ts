@@ -96,7 +96,7 @@ test('320px pupil can resume a private draft without a meeting and find feedback
   const bottom = await deadline.evaluate((el) => el.getBoundingClientRect().bottom);
   expect(bottom).toBeLessThanOrEqual(await menu.evaluate((el) => el.getBoundingClientRect().top));
   await expect(page.getByText('Сохранено · A private draft')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Прогресс и отчёты' })).toHaveAttribute(
+  await expect(menu.getByRole('link', { name: 'Прогресс', exact: true })).toHaveAttribute(
     'href',
     '#progress',
   );

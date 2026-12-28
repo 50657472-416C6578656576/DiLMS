@@ -1,7 +1,7 @@
 import type { Ref } from 'react';
 import { api, collect, read } from '../../../shared/api/client';
 import { useRead } from '../../../shared/api/queries';
-import { Field } from '../../../shared/ui';
+import { Search } from 'lucide-react';
 import { needsPractice } from './Progress';
 import type { Entry, Live } from './Words';
 
@@ -31,7 +31,7 @@ export const allWords = {
   weakOnly: false,
 };
 type Filters = typeof allWords;
-const normalized = (text: string) => text.trim().toLowerCase();
+const normalized = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
 export function selectionOf(items: Entry[], filters: Filters) {
   const { query, lesson, topic, noExamples, noDefinition, weakOnly } = filters;
   const text = normalized(query);
@@ -51,19 +51,54 @@ export function selectionOf(items: Entry[], filters: Filters) {
           item.definition,
           ...item.aliases,
           ...item.examples,
-        ].some((value) => value?.toLowerCase().includes(text))),
+        ].some((value) => value && normalized(value).includes(text))),
   );
 }
 
+export type LessonSource = { title: string; hidden: boolean; current: boolean };
+
+export function useWordSources(
+  student_id: number,
+  items: Entry[] = [],
+  room?: Live,
+  questions: { lesson_id: number | null }[] = [],
+) {
+  const otherLesson = ({ lesson_id }: { lesson_id: number | null }) =>
+    lesson_id != null && lesson_id !== room?.lesson.id;
+  // Opening the lesson drawer should not load the full calendar for a question alone.
+  const lessons = useWordLessons(
+    student_id,
+    items.some(otherLesson) || (!room && questions.some(otherLesson)),
+  );
+  const sources = new Map<number, LessonSource>();
+  if (lessons.isSuccess) {
+    for (const lesson of lessons.data) {
+      if (lesson.student_id === student_id)
+        sources.set(lesson.id, {
+          title: lesson.title,
+          hidden: 'published' in lesson && !lesson.published,
+          current: false,
+        });
+    }
+  }
+  if (room && room.lesson.student_id === student_id)
+    sources.set(room.lesson.id, {
+      title: room.lesson.title,
+      hidden: room.role === 'teacher' && !room.lesson.published,
+      current: true,
+    });
+  return sources;
+}
+
 export function WordFilters({
-  student_id,
+  sources,
   room,
   items,
   filters,
   setFilters,
   search,
 }: {
-  student_id: number;
+  sources: Map<number, LessonSource>;
   room?: Live | undefined;
   items: Entry[];
   filters: Filters;
@@ -73,64 +108,54 @@ export function WordFilters({
   const lessonIds = new Set(items.map((item) => item.lesson_id ?? null));
   if (room) lessonIds.add(room.lesson.id);
   if (filters.lesson) lessonIds.add(filters.lesson === 'null' ? null : Number(filters.lesson));
-  const lessons = useWordLessons(
-    student_id,
-    [...lessonIds].some((id) => id !== null && id !== room?.lesson.id),
-  );
-  const titles = new Map(
-    lessons.isSuccess
-      ? lessons.data.filter((row) => row.student_id === student_id).map((row) => [row.id, row.title])
-      : [],
-  );
-  if (room) titles.set(room.lesson.id, room.lesson.title);
   const topics = new Map<string, string>();
   for (const { topic } of items) if (topic) topics.set(normalized(topic), topic);
   if (filters.topic && !topics.has(filters.topic)) topics.set(filters.topic, filters.topic);
   return (
-    <>
-      <Field
-        ref={search}
-        name="filter"
-        label="Слово, перевод или тема"
-        type="search"
-        value={filters.query}
-        onChange={(event) => setFilters({ ...filters, query: event.target.value })}
-      />
-      <div className="review-options">
-        <label>
-          Фильтр по уроку
-          <select
-            value={filters.lesson}
-            onChange={(event) => setFilters({ ...filters, lesson: event.target.value })}
-          >
-            <option value="">Все уроки</option>
-            {[...lessonIds].map((id) => (
-              <option key={String(id)} value={String(id)}>
-                {id === null ? 'Вне уроков' : titles.get(id) || 'Урок №' + id}
+    <div className="word-filters">
+      <div className="word-search">
+        <Search size={17} aria-hidden />
+        <input
+          ref={search}
+          name="filter"
+          aria-label="Поиск по словарю"
+          type="search"
+          placeholder="Слово, перевод или тема"
+          value={filters.query}
+          onChange={(event) => setFilters({ ...filters, query: event.target.value })}
+        />
+      </div>
+      <select
+        aria-label="Фильтр по уроку"
+        title={sources.get(Number(filters.lesson))?.title}
+        value={filters.lesson}
+        onChange={(event) => setFilters({ ...filters, lesson: event.target.value })}
+      >
+        <option value="">Все уроки</option>
+        {[...lessonIds].map((id) => (
+          <option key={String(id)} value={String(id)}>
+            {id === null ? 'Вне уроков' : sources.get(id)?.title || 'Урок №' + id}
+          </option>
+        ))}
+      </select>
+      {!!topics.size && (
+        <select
+          aria-label="Фильтр по теме"
+          title={topics.get(filters.topic)}
+          value={filters.topic}
+          onChange={(event) => setFilters({ ...filters, topic: event.target.value })}
+        >
+          <option value="">Все темы</option>
+          {[...topics]
+            .sort((a, b) => a[1].localeCompare(b[1], 'ru'))
+            .map(([id, title]) => (
+              <option key={id} value={id}>
+                {title}
               </option>
             ))}
-          </select>
-        </label>
-        {!!topics.size && (
-          <label>
-            Фильтр по теме
-            <select
-              value={filters.topic}
-              onChange={(event) => setFilters({ ...filters, topic: event.target.value })}
-            >
-              <option value="">Все темы</option>
-              {[...topics]
-                .sort((a, b) => a[1].localeCompare(b[1], 'ru'))
-                .map(([id, title]) => (
-                  <option key={id} value={id}>
-                    {title}
-                  </option>
-                ))}
-            </select>
-          </label>
-        )}
-      </div>
-      <div className="inline word-filters">
+        </select>
+      )}
+      <div className="inline word-toggles">
         <label>
           <input
             type="checkbox"
@@ -157,12 +182,12 @@ export function WordFilters({
             С ошибкой или подсказкой
           </label>
         )}
+        {Object.values(filters).some(Boolean) && (
+          <button type="button" className="link" onClick={() => setFilters(allWords)}>
+            Все слова
+          </button>
+        )}
       </div>
-      {Object.values(filters).some(Boolean) && (
-        <button type="button" className="link" onClick={() => setFilters(allWords)}>
-          Все слова
-        </button>
-      )}
-    </>
+    </div>
   );
 }

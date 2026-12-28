@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Play } from 'lucide-react';
+import { stopPronunciation } from '../model/pronunciation';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { checkLocal, options, question, type Attempt, type Card, type Mode } from '../model/drill';
 import { api, read, collect, withKey } from '../../../shared/api/client';
@@ -96,7 +97,7 @@ function FreeCards({ student_id }: { student_id: number }) {
   );
 }
 
-function useReviewQueue(student_id: number, quick: boolean) {
+export function useReviewQueue(student_id: number, quick: boolean) {
   return useRead(['reviews', student_id, quick], async (signal) =>
     quick
       ? (
@@ -153,7 +154,7 @@ export function PracticeWords({
         if (!launch) return practice;
         const scope = filter && { key: filter.key, ids: new Set(filter.items.map((item) => item.id)) };
         const queue = scope ? items.filter((card) => scope.ids.has(card.entry_id)) : items;
-        const fresh = queue.filter((card) => card.due_on == null).length;
+        const fresh = queue.filter((card) => card.fresh).length;
         const later = (filter?.items ?? dictionary)?.flatMap((entry) => {
           const due = entry.review?.due_on;
           return due && due > day ? [due] : [];
@@ -171,6 +172,7 @@ export function PracticeWords({
                 type="button"
                 aria-haspopup="dialog"
                 onClick={() => {
+                  stopPronunciation();
                   setRound(scope);
                   setOpen(true);
                 }}
@@ -227,6 +229,7 @@ export function FreePractice({
         aria-haspopup="dialog"
         disabled={!selection.length}
         onClick={() => {
+          stopPronunciation();
           setDeck(new Set(selection.map((item) => item.id)));
           setOpen(true);
         }}

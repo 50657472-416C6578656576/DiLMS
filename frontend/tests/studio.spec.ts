@@ -53,6 +53,15 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
     .click();
   const invitation = await page.locator('output').innerText();
   await page.getByRole('button', { name: 'Скрыть', exact: true }).click();
+  const first = page.getByRole('textbox', { name: 'Остановились на', exact: true });
+  const second = page.getByRole('textbox', { name: 'Повторить', exact: true });
+  await first.fill('Track 2');
+  await second.fill('Daily activities');
+  await expect(page.locator('.auto-note').getByText('Сохранено', { exact: true })).toHaveCount(2);
+  await expect(second).toBeFocused();
+  await page.reload();
+  await expect(first).toHaveValue('Track 2');
+  await expect(second).toHaveValue('Daily activities');
   await student.goto('/');
   await fits(student);
   await expect(student.getByRole('button', { name: 'У меня есть приглашение' })).toBeInViewport();
@@ -322,7 +331,9 @@ async function secondLesson(teacher: Page, student: Page) {
   await teacher.getByRole('navigation').getByRole('link', { name: 'Проверка' }).click();
   const prompt = 'Describe the update.';
   await expect(teacher.getByRole('region', { name: 'Общая очередь' }).getByText(prompt)).toBeVisible();
-  await teacher.getByRole('combobox', { name: 'Ученик' }).selectOption({ label: 'Тестовый ученик' });
+  await teacher
+    .getByRole('combobox', { name: 'Ученик', exact: true })
+    .selectOption({ label: 'Тестовый ученик' });
   const personal = teacher.getByRole('region', { name: 'Работы ученика' }).getByText(prompt);
   await expect(personal).toBeVisible();
   const queueURL = teacher.url();
@@ -421,13 +432,14 @@ async function report(teacher: Page, student: Page) {
   await teacher.getByLabel('Месяц', { exact: true }).fill('2037-02');
   await expect(teacher.getByRole('heading', { name: '2 занятий · 120 мин' })).toBeVisible();
   await teacher.getByLabel('Комментарий к результатам').fill('Two lessons completed');
-  await teacher.getByRole('button', { name: 'Сохранить черновик' }).click();
+  await expect(teacher.getByRole('button', { name: 'Сохранить черновик' })).toHaveCount(0);
   const preview = teacher.getByRole('button', { name: 'Предпросмотр отчёта' });
   await expect(preview).toBeEnabled();
   await teacher.getByLabel('Комментарий к результатам').fill('Two lessons completed, well done!');
   await expect(preview).toBeDisabled();
   await expect(teacher.getByRole('button', { name: 'Опубликовать', exact: true })).toHaveCount(0);
-  await teacher.getByRole('button', { name: 'Сохранить черновик' }).click();
+  await teacher.getByLabel('Комментарий к результатам').blur();
+  await expect(preview).toBeEnabled();
   await preview.click();
   await expect(teacher.getByText('Two lessons completed, well done!')).toBeVisible();
   await student.goto('/#progress');

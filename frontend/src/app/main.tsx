@@ -13,6 +13,7 @@ import { useRoute } from './route';
 import { useSession } from './session';
 import './theme.css';
 import { Header } from './shell/Header';
+import { PupilNavigation } from './shell/PupilNavigation';
 import { Studio } from './shell/Studio';
 import { Illustration } from './shell/Illustration';
 import { AdminHeader, adminPage } from './admin/Header';
@@ -54,7 +55,8 @@ class Boundary extends Component<{ children: ReactNode }, { error: boolean }> {
 }
 function App() {
   const { state, error, hidden, verify, changed, passwordChanged } = useSession();
-  const { section, id, block, month, day, action, back, leave } = useRoute();
+  const route = useRoute();
+  const { section, id, block, month, day, action, back, leave } = route;
   const user = state?.user;
   const support = user?.role === 'support';
   const teacher = user?.role === 'teacher';
@@ -168,27 +170,29 @@ function App() {
                       {...leave}
                     />
                   )}
-                  {support ? (
-                    <AdminHeader
-                      passwordChanged={passwordChanged}
-                      section={section}
-                      session={state.session}
-                      changed={changed}
-                    />
-                  ) : (
-                    !preview && <Header section={section} />
-                  )}
-                  <Boundary key={section}>
-                    <Suspense
-                      fallback={
-                        <main>
-                          <Waiting />
-                        </main>
-                      }
-                    >
-                      {screen()}
-                    </Suspense>
-                  </Boundary>
+                  <PupilNavigation route={route}>
+                    {support ? (
+                      <AdminHeader
+                        passwordChanged={passwordChanged}
+                        section={section}
+                        session={state.session}
+                        changed={changed}
+                      />
+                    ) : (
+                      !preview && <Header section={section} />
+                    )}
+                    <Boundary key={section}>
+                      <Suspense
+                        fallback={
+                          <main>
+                            <Waiting />
+                          </main>
+                        }
+                      >
+                        {screen()}
+                      </Suspense>
+                    </Boundary>
+                  </PupilNavigation>
                 </Studio.Provider>
               </Account.Provider>
             ) : (

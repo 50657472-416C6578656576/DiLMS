@@ -14,47 +14,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--space-2);
 }
-.lookup-option.stack {
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
-}
 .word-review .phrase {
   padding: 0.85rem 1rem;
   background: var(--mint);
   border-radius: var(--radius-control);
-}
-.pupil-dictionary .entry {
-  gap: 0.45rem;
-}
-.pupil-dictionary .entry > .row {
-  flex-wrap: nowrap;
-}
-.pupil-dictionary .entry > .row button {
-  flex: none;
-  padding: 0.66rem;
-}
-.pupil-dictionary input[type='search'] {
-  scroll-margin-block: 6rem;
-}
-@media (min-width: 681px) {
-  .pupil-dictionary {
-    grid-template-rows: auto 1fr;
-  }
-  .pupil-dictionary > .word-entries {
-    grid-area: 1 / 2 / 3 / 3;
-  }
-}
-@media (max-width: 520px) {
-  .pupil-dictionary .inline.between {
-    gap: var(--space-2);
-  }
-  .pupil-dictionary .inline.between button {
-    font-size: 0.875rem;
-    padding-inline: 0.65rem;
-  }
 }
 .review-counts {
   display: flex;
@@ -62,24 +25,6 @@
   gap: var(--space-2) var(--space-4);
   color: var(--soft);
   font-size: var(--size-label);
-}
-.studio-dialog.drawer .dictionary {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-4);
-}
-.studio-dialog.drawer .dictionary > .paper,
-.studio-dialog.drawer .dictionary > .stack > .paper {
-  padding: 0;
-  border: none;
-}
-.studio-dialog.drawer .dictionary > * + * {
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--line);
-}
-.studio-dialog.drawer .word-entries {
-  order: 1;
 }
 .word-scores {
   display: grid;
@@ -121,14 +66,396 @@
 .word-outcomes .assisted {
   color: var(--focus);
 }
-.word-entries .entry[tabindex] {
+
+.dictionary,
+.word-archive {
+  container: words / inline-size;
+  overflow-wrap: anywhere;
+}
+.dictionary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.word-training,
+.word-add[open] {
+  background: color-mix(in srgb, var(--mint) 76%, var(--paper));
+  border: 1px solid var(--line);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+}
+.word-training {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-1) var(--space-3);
+}
+.word-training > :is(h2, .review-counts, small, p, .problem) {
+  grid-column: 1;
+}
+.word-training > h2 {
+  color: var(--accent);
+  font-size: 1.08rem;
+  gap: var(--space-2);
+}
+.word-training > button {
+  grid-area: 1 / 2 / span 3;
+}
+.word-training > button.quiet {
+  grid-column: 3;
+  background: transparent;
+  border-color: transparent;
+}
+.word-training > button.quiet:only-of-type {
+  color: var(--paper);
+  background: var(--accent);
+}
+.word-training > button.quiet:only-of-type:enabled:hover {
+  background: var(--hover);
+}
+.word-overview-actions.inline {
+  padding-inline: var(--space-2);
+  gap: 0 var(--space-5);
+}
+.word-overview-actions > .link {
+  margin-left: auto;
+}
+.word-overview-actions > .quiet,
+.word-actions > form .quiet {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+.word-overview-actions > button:hover,
+.word-actions > form .quiet:hover,
+.word-training > button.quiet:not(:only-of-type):enabled:hover {
+  text-decoration: underline;
+}
+.word-questions {
+  background: color-mix(in srgb, var(--sun) 36%, var(--paper));
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-card);
+  padding: var(--space-1) var(--space-5);
+}
+.word-questions h2,
+.word-questions summary {
+  font-size: 1rem;
+  color: var(--ink);
+  min-height: var(--target);
+}
+.word-add > summary,
+.word-questions summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  width: fit-content;
+}
+.word-add > summary::-webkit-details-marker,
+.word-questions summary::-webkit-details-marker {
+  display: none;
+}
+.word-add[open] > summary svg:last-of-type,
+.word-questions details[open] summary svg:last-of-type {
+  transform: rotate(180deg);
+}
+.word-add[open] > summary small,
+.word-questions details[open] summary small {
+  display: none;
+}
+.word-questions details[open] {
+  flex-basis: 100%;
+  padding-bottom: var(--space-3);
+}
+.word-questions ul {
+  padding: 0;
+  list-style: none;
+  max-height: min(48dvh, 28rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.word-questions li {
+  border-top: 1px solid var(--warning-line);
+  padding: var(--space-3) var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+.word-questions li:has(input) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+}
+.word-questions li fieldset {
+  flex-flow: row wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+.word-questions li label {
+  flex: 1 1 11rem;
+}
+.word-add:not([open]) {
+  padding-inline: var(--space-2);
+}
+.word-add[open] {
+  padding-top: var(--space-2);
+}
+.word-add fieldset.stack,
+.word-editor fieldset.stack {
+  gap: var(--space-3);
+}
+.word-fields,
+.word-filters {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr);
+  gap: var(--space-3);
+}
+.word-extra-fields.inline {
+  align-items: start;
+  gap: 0 var(--space-5);
+}
+.word-extra-fields > details {
+  border: 0;
+  font-size: var(--size-label);
+}
+.word-extra-fields > details[open] {
+  flex-basis: 100%;
+  margin-bottom: var(--space-2);
+}
+.word-add fieldset > .inline:last-child {
+  flex-direction: row-reverse;
+}
+.word-entries.paper {
+  padding-block: var(--space-3) var(--space-2);
+}
+.studio-dialog.drawer .word-entries {
+  padding: 0;
+  border: 0;
+}
+.word-entries h2 {
+  font-size: 1.2rem;
+}
+.word-entries h2 span {
+  color: var(--soft);
+  font-size: var(--size-label);
+  font-weight: 500;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+.word-refresh.quiet,
+.word-controls .quiet:has(.word-archive-icon),
+.word-controls > .quiet {
+  width: var(--target);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.word-refresh.quiet:hover,
+.word-controls .quiet:enabled:hover {
+  background: var(--mint);
+}
+.word-filters {
+  margin-block: var(--space-2);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+.word-filters:has(select + select) {
+  grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
+}
+.word-search {
+  position: relative;
+}
+.word-search svg {
+  color: var(--soft);
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.word-search input {
+  padding-left: 2.35rem;
   scroll-margin-block: 6rem;
 }
-.word-entries .entry[tabindex]:focus {
+.word-toggles.inline {
+  grid-column: 1 / -1;
+  gap: 0 var(--space-5);
+}
+.word-toggles label:has(> input[type='checkbox']) {
+  font-size: var(--size-label);
+  gap: var(--space-2);
+  min-height: 2.25rem;
+}
+.word-toggles > .link {
+  margin-left: auto;
+}
+.word-card {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--space-3) clamp(1.25rem, 4vw, 4rem);
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-4);
+  scroll-margin-block: 6rem;
+}
+.word-card:focus {
   outline: 2px solid var(--focus);
   outline-offset: var(--space-1);
   border-radius: var(--radius-control);
 }
-.word-filters {
+.word-editor,
+.word-card > small {
+  grid-column: 1 / -1;
+}
+.word-head,
+.word-spoken,
+.word-controls,
+.word-archive-icon,
+.word-meta,
+.word-meta > span {
+  display: flex;
+  align-items: center;
+}
+.word-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+}
+.word-spoken {
+  min-height: var(--target);
+  gap: var(--space-1);
+  flex: 1 1 8rem;
+}
+.word-spoken h3,
+.word-meta > span,
+.word-meta a {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.word-spoken h3 {
+  font-size: 1.2rem;
+  line-height: 1.25;
+}
+.word-controls:has(.problem) {
+  flex-basis: 100%;
+}
+.word-archive-icon > span {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.word-translation,
+.word-practice p {
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.word-meta {
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+  color: var(--soft);
   gap: var(--space-1) var(--space-3);
+  font-size: 0.825rem;
+}
+.word-meta > span {
+  gap: var(--space-1);
+}
+.word-hidden {
+  background: var(--sun);
+  color: var(--ink);
+  padding-inline: var(--space-2);
+  border-radius: var(--space-1);
+}
+.word-practice {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+.word-quotes {
+  border-left: 3px solid color-mix(in srgb, var(--mint) 68%, var(--accent));
+  padding-left: var(--space-3);
+}
+.word-quotes p + p {
+  margin-top: var(--space-2);
+}
+.word-quotes summary {
+  font-size: var(--size-label);
+}
+.word-actions.inline {
+  gap: 0 var(--space-4);
+}
+.word-empty {
+  padding: 2rem 0;
+  text-align: center;
+  color: var(--soft);
+}
+.word-empty strong {
+  display: block;
+  color: var(--ink);
+}
+
+@container words (max-width: 48rem) {
+  .word-training {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .word-training > :is(h2, .review-counts, small, p, .problem) {
+    grid-column: 1 / -1;
+  }
+  .word-training > button,
+  .word-training > button.quiet {
+    grid-area: auto;
+  }
+  .word-training > button:only-of-type {
+    grid-column: 1 / -1;
+  }
+  .word-filters,
+  .word-filters:has(select + select) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .word-search,
+  .word-filters select:only-of-type {
+    grid-column: 1 / -1;
+  }
+  .word-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .word-fields > .voc-term {
+    grid-column: 1 / -1;
+  }
+  .word-card,
+  .word-questions li,
+  .word-questions li:has(input) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+}
+@container words (max-width: 31rem) {
+  .word-training,
+  .word-filters,
+  .word-filters:has(select + select),
+  .word-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .word-training,
+  .word-questions,
+  .word-add[open],
+  .word-entries.paper {
+    padding-inline: var(--space-3);
+  }
+  .word-overview-actions.inline {
+    gap: 0 var(--space-3);
+    padding-inline: 0;
+  }
+  .word-overview-actions > .link,
+  .word-toggles > .link {
+    margin-left: 0;
+  }
+  .word-add fieldset > .inline:last-child > button,
+  .word-questions fieldset > .inline:last-child,
+  .word-questions fieldset > .inline:last-child > button {
+    width: 100%;
+  }
 }

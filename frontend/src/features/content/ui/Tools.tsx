@@ -3,13 +3,14 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSessionPortal } from '../../../shared/ui/SessionBoundary';
 import { BookOpen, Eye, LibraryBig, SlidersHorizontal, X } from 'lucide-react';
-import { api, withKey } from '../../../shared/api/client';
+import { api, read, withKey } from '../../../shared/api/client';
 import { PlanDialog } from './Plan';
 import { Note, Form, Private, value } from '../../../shared/ui';
+import { AutoNote, useAutoNote } from '../../../shared/ui/AutoNote';
 import { context, snapshot, type Teacher } from '../api';
 import { Library } from './Library';
 import { Builder } from './Builder';
-import { useAccount } from '../../../shared/api/queries';
+import { useAccount, useRefresh } from '../../../shared/api/queries';
 import { LessonTimer } from './LessonTimer';
 import './Tools.css';
 
@@ -47,23 +48,26 @@ export function Publish({ room }: { room: Teacher }) {
     />
   );
 }
-function Notes({
-  room,
-  field,
-}: {
-  room: Teacher;
-  field: 'continuation' | 'revision' | 'private_note' | 'summary';
-}) {
+function Summary({ room }: { room: Teacher }) {
   const { lesson } = room;
-  const profile = field === 'revision' || field === 'continuation' ? room.profile_progress[field] : null;
+  const [material, setMaterial] = useState<number>();
+  const swapped = material !== undefined && material !== lesson.material_id;
+  const version = JSON.stringify([lesson.material_id, room.summary]);
   return (
     <Form
+      label="Сохранить конспект"
+      showOnEdit
       secondary
-      version={JSON.stringify([lesson.material_id, room[field], profile?.version])}
+      version={version}
+      commandScope={version}
+      disabled={swapped}
+      onDirtyChange={(dirty) => setMaterial(dirty ? lesson.material_id : undefined)}
       compare={
         <>
-          <p>В уроке · {room[field] || 'Пусто'}</p>
-          {profile && <p>В карточке · {profile.value || 'Пусто'}</p>}
+          {swapped && (
+            <p>Тема встречи изменилась. Скопируйте свой текст перед загрузкой нового конспекта.</p>
+          )}
+          <p className="phrase">В уроке · {room.summary || 'Пусто'}</p>
         </>
       }
       run={(form) =>
@@ -71,19 +75,77 @@ function Notes({
           params: { path: { lesson_id: lesson.id } },
           body: {
             material_id: lesson.material_id,
-            field,
-            previous: room[field],
-            value: value(form, field),
-            ...(profile ? { expected_profile_version: profile.version } : {}),
+            field: 'summary',
+            previous: room.summary,
+            value: value(form, 'summary'),
           },
         })
       }
     >
-      <Note name={field} defaultValue={room[field]} />
-      {profile && profile.value !== room[field] && (
-        <small>В карточке · {profile.value || 'Пусто'}</small>
-      )}
+      <Note name="summary" defaultValue={room.summary} maxLength={32000} />
     </Form>
+  );
+}
+
+function LessonNote({
+  room,
+  field,
+}: {
+  room: Teacher;
+  field: 'continuation' | 'revision' | 'private_note';
+}) {
+  const { lesson } = room;
+  const profile = field === 'private_note' ? null : room.profile_progress[field];
+  const refresh = useRefresh();
+  const editor = useAutoNote(
+    {
+      target: lesson.material_id,
+      value: room[field],
+      version: profile?.version ?? null,
+      profile: profile?.value ?? null,
+    },
+    async (base, text, signal) => {
+      const saved = await read(
+        api.PATCH('/api/v2/lessons/{lesson_id}/notes', {
+          signal,
+          params: { path: { lesson_id: lesson.id } },
+          body: {
+            material_id: base.target,
+            field,
+            previous: base.value,
+            value: text,
+            ...(profile ? { expected_profile_version: base.version } : {}),
+          },
+        }),
+      );
+      return {
+        target: base.target,
+        value: saved.value,
+        version: saved.profile_version ?? null,
+        profile: saved.profile_value ?? null,
+      };
+    },
+    () => {
+      if (profile) void refresh('student', lesson.student_id);
+      return refresh('lesson', lesson.id, 'room');
+    },
+  );
+  const server = editor.server;
+  return (
+    <AutoNote
+      name={field}
+      editor={editor}
+      compare={
+        <>
+          <p className="phrase">В уроке · {server.value || 'Пусто'}</p>
+          {server.profile !== null && <p className="phrase">В карточке · {server.profile || 'Пусто'}</p>}
+        </>
+      }
+    >
+      {server.profile !== null && server.profile !== server.value && (
+        <small className="phrase">В карточке · {server.profile || 'Пусто'}</small>
+      )}
+    </AutoNote>
   );
 }
 function ToolGroups({ room }: { room: Teacher }) {
@@ -105,7 +167,7 @@ function ToolGroups({ room }: { room: Teacher }) {
         {plan && createPortal(<PlanDialog room={room} close={() => setPlan(false)} />, portal)}
         <details open={!room.blocks.length}>
           <summary>Добавить блок</summary>
-          <Builder room={room} />
+          <Builder key={lesson.material_id} room={room} />
         </details>
         <button
           className="link"
@@ -119,7 +181,7 @@ function ToolGroups({ room }: { room: Teacher }) {
         {show !== undefined &&
           createPortal(
             <Dialog title="Библиотека" wide preserve open={show} onClose={() => setShow(false)}>
-              <Library room={room} />
+              <Library key={lesson.material_id} room={room} />
             </Dialog>,
             portal,
           )}
@@ -129,12 +191,12 @@ function ToolGroups({ room }: { room: Teacher }) {
           <Eye size={16} aria-hidden />
           {lesson.published ? 'Видно ученику' : 'Ученику после публикации'}
         </div>
-        <Notes room={room} field="summary" />
+        <Summary room={room} />
       </section>
       <Private>
-        <Notes room={room} field="continuation" />
-        <Notes room={room} field="revision" />
-        <Notes room={room} field="private_note" />
+        <LessonNote room={room} field="continuation" />
+        <LessonNote room={room} field="revision" />
+        <LessonNote room={room} field="private_note" />
       </Private>
     </div>
   );
@@ -208,7 +270,10 @@ export function Tools({ room }: { room: Teacher }) {
         </header>
       </dialog>
       <aside className="lesson-tools-sidebar" aria-label="Инструменты" ref={sidebar} />
-      {createPortal(<ToolGroups room={room} />, host)}
+      {createPortal(
+        <ToolGroups key={room.lesson.id + '/' + room.lesson.student_id} room={room} />,
+        host,
+      )}
     </>
   );
 }

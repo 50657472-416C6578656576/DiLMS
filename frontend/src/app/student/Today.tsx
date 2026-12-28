@@ -50,13 +50,9 @@ function Desk({ id }: { id: number }) {
         lessons.isSuccess &&
         work.isSuccess && (
           <MeetingBanner
-            eyebrow="Мой английский"
+            eyebrow={first?.priority ? 'Главное задание' : 'Мой английский'}
             title={first ? 'Время для практики' : 'Пока нет новых занятий'}
-            detail={
-              first
-                ? 'Вернитесь к заданиям в своём темпе.'
-                : 'Когда преподаватель добавит занятие, оно появится здесь.'
-            }
+            detail={first ? null : 'Когда преподаватель добавит занятие, оно появится здесь.'}
           >
             <a className="button" href={first ? workLink(first) : '#words'}>
               {first ? 'Открыть задание' : 'Открыть словарь'} <ArrowRight size={17} />
@@ -64,6 +60,7 @@ function Desk({ id }: { id: number }) {
           </MeetingBanner>
         )
       )}
+      <LearningLinks practice />
       <div className="desk-grid" data-priority={!!first || undefined}>
         <section className="paper stack" aria-label="Расписание">
           <div className="inline between">
@@ -140,7 +137,6 @@ export default function Today() {
     <main className="stack studio-today">
       <DayHeading />
       {user.student_id ? <Desk id={user.student_id} /> : <Empty>Профиль ученика недоступен.</Empty>}
-      <LearningLinks practice />
     </main>
   );
 }

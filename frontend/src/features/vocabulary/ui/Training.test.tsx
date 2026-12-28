@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Account, type Profile } from '../../../shared/api/queries';
 import { api } from '../../../shared/api/client';
@@ -57,7 +57,7 @@ const room: Extract<Live, { role: 'student' }> = {
   classroom: { open: true, epoch: 1, relay: false, until: null },
 };
 const reviews: NonNullable<Entry['review']>[] = [
-  { choices: 0, recognized: 0, written: 0, produced: 0, assisted: 0, due_on: null, recent: [] },
+  { choices: 0, recognized: 0, written: 0, produced: 0, assisted: 0, due_on: '2037-01-02', recent: [] },
   {
     choices: 2,
     recognized: 1,
@@ -98,6 +98,7 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function mount(user: Profile = pupil, inLesson = false) {
@@ -112,7 +113,7 @@ function mount(user: Profile = pupil, inLesson = false) {
     reviewsKey,
     entries
       .slice(0, 2)
-      .map((word, i) => ({ ...word, entry_id: word.id, due_on: i ? '2037-01-02' : null })),
+      .map((word, i) => ({ ...word, entry_id: word.id, fresh: !i, due_on: '2037-01-02' })),
     { updatedAt: Date.parse('2037-01-02T10:00:00Z') },
   );
   client.setQueryData(
@@ -123,12 +124,12 @@ function mount(user: Profile = pupil, inLesson = false) {
       { ...lesson, id: 11, student_id: 99, title: 'Other pupil' },
     ],
   );
-  const view = (open: boolean) => (
+  const view = (open: boolean, currentRoom = room) => (
     <QueryClientProvider client={client}>
       <Account.Provider value={{ user, generation: 1 }}>
         {inLesson ? (
           <Dialog title="Словарь" variant="drawer" preserve open={open} onClose={() => {}}>
-            <Words student_id={3} room={room} />
+            <Words student_id={3} room={currentRoom} active={open} />
           </Dialog>
         ) : (
           <Words student_id={3} />
@@ -137,7 +138,13 @@ function mount(user: Profile = pupil, inLesson = false) {
     </QueryClientProvider>
   );
   const { rerender } = render(view(true));
-  return { post, client, wordsKey, reviewsKey, drawer: (open: boolean) => rerender(view(open)) };
+  return {
+    post,
+    client,
+    wordsKey,
+    reviewsKey,
+    drawer: (open: boolean, currentRoom = room) => rerender(view(open, currentRoom)),
+  };
 }
 
 it.each([false, true])(
@@ -510,6 +517,7 @@ it.each([teacher, pupil])(
   'keeps the edited example and new word outside filters and across the archive for $role',
   async (user) => {
     const { client, post } = mount(user);
+    post.mockResolvedValue({ data: { items: [] }, response: new Response() });
     const patch = vi.spyOn(api, 'PATCH');
     const get = vi.spyOn(api, 'GET').mockResolvedValue({
       data: {
@@ -521,7 +529,7 @@ it.each([teacher, pupil])(
       response: new Response(),
     });
     const card = within(screen.getByRole('heading', { name: 'rain' }).closest('article')!);
-    fireEvent.click(card.getByText('Изменить слово и примеры'));
+    fireEvent.click(card.getByRole('button', { name: 'Изменить примеры' }));
     const examples = card.getByLabelText('Примеры по одному на строку');
     fireEvent.change(examples, { target: { value: 'My unfinished example.' } });
     const details = screen.getByText('Добавить слово');
@@ -560,7 +568,9 @@ it.each([teacher, pupil])(
     expect(confirm.getByText(/несохранённые изменения/)).toBeTruthy();
     fireEvent.click(confirm.getByRole('button', { name: 'Отмена' }));
     expect(card.getByDisplayValue('My unfinished example.')).toBe(examples);
-    expect(post).not.toHaveBeenCalled();
+    for (const call of post.mock.calls) {
+      expect(call).toEqual(['/api/v2/lexicon/lookups', { body: { term: 'water', external: false } }]);
+    }
     expect(patch).not.toHaveBeenCalled();
     expect(client.invalidateQueries).not.toHaveBeenCalled();
   },
@@ -612,7 +622,9 @@ it('restores only the pupil’s own archived word through its versioned action',
     .mockResolvedValue({ data: { ...entries[0]!, id: 7, version: 5 }, response: new Response() });
   click('Архив');
   const dialog = within(screen.getByRole('dialog', { name: 'Архив слов' }));
-  expect(dialog.queryByText('Изменить слово и примеры')).toBeNull();
+  expect(
+    dialog.queryByRole('button', { name: /Изменить|Добавить пример|Добавить определение/ }),
+  ).toBeNull();
   const restore = dialog.getByRole('button', { name: 'Восстановить' });
   expect(restore.closest('article')?.getAttribute('data-entry-id')).toBe('7');
   await act(async () => {
@@ -622,4 +634,377 @@ it('restores only the pupil’s own archived word through its versioned action',
     params: { path: { entry_id: 7 } },
     body: { expected_version: 4, archived: false },
   });
+});
+
+it('shows the source and all matching examples without looking up terms in the background', async () => {
+  const { client, wordsKey, post } = mount();
+  const rain = {
+    ...entries[0],
+    lesson_id: 9,
+    own: false,
+    aliases: ['rainfall'],
+    definition: 'Water from clouds.',
+    examples: ['It rains.', 'Heavy rain.', 'Rain all night.'],
+  };
+  await act(async () => {
+    client.setQueryData(wordsKey, { items: [rain, entries[1]], questions: [] });
+  });
+  const card = within(screen.getByRole('article', { name: 'rain' }));
+  await card.findByText('От преподавателя');
+  expect(card.getByText('rainfall')).toBeTruthy();
+  expect(card.getByRole('link', { name: 'К уроку · Weather' }).getAttribute('href')).toBe('#lesson/9');
+  expect(card.getByRole('button', { name: 'Словарная справка' }).getAttribute('aria-expanded')).toBe(
+    'false',
+  );
+  expect(card.getByRole('button', { name: 'Озвучить «rain»' })).toBeTruthy();
+  expect(card.queryByRole('button', { name: /Изменить слово|В архив/ })).toBeNull();
+  expect(card.getByText('Ещё примеры · 1').closest('details')?.open).toBe(false);
+  const search = screen.getByRole('searchbox', { name: 'Поиск по словарю' });
+  for (const text of ['rainfall', 'water from', 'ALL    NIGHT']) {
+    fireEvent.change(search, { target: { value: text } });
+    expect(screen.getByRole('heading', { name: 'Слова · 1 из 2' })).toBeTruthy();
+    expect(card.getByText('Rain all night.').closest('details')).toBeNull();
+  }
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('limits a pupil’s edits of a teacher entry to one versioned field and keeps a conflicting draft', async () => {
+  const { client, wordsKey, post } = mount();
+  const rain = { ...entries[0]!, own: false, version: 3 };
+  const patch = vi.spyOn(api, 'PATCH').mockResolvedValue({ data: rain, response: new Response() });
+  await act(async () => {
+    client.setQueryData(wordsKey, { items: [rain], questions: [] });
+  });
+  const card = within(screen.getByRole('article', { name: 'rain' }));
+  await card.findByText('От преподавателя');
+  const edit = card.getByRole('button', { name: 'Изменить примеры' });
+  fireEvent.click(edit);
+  const examples = card.getByLabelText<HTMLTextAreaElement>('Примеры по одному на строку');
+  expect(document.activeElement).toBe(examples);
+  fireEvent.change(examples, { target: { value: 'My rain.\n\n Heavy rain. ' } });
+  await act(async () => {
+    client.setQueryData(wordsKey, {
+      items: [{ ...rain, version: 4, definition: 'New definition.' }],
+      questions: [],
+    });
+  });
+  await card.findByText('Данные изменились');
+  expect(card.getByLabelText('Примеры по одному на строку')).toBe(examples);
+  expect(examples.value).toBe('My rain.\n\n Heavy rain. ');
+  expect(card.getByRole<HTMLButtonElement>('button', { name: 'Сохранить примеры' }).disabled).toBe(true);
+  click('Оставить мой вариант');
+  expect(patch).not.toHaveBeenCalled();
+  click('Сохранить примеры');
+  await card.findByText('Изменения сохранены.');
+  expect(patch).toHaveBeenCalledExactlyOnceWith('/api/v2/vocabulary/entries/{entry_id}', {
+    params: { path: { entry_id: 1 } },
+    body: { expected_version: 4, examples: ['My rain.', 'Heavy rain.'] },
+  });
+  expect(document.activeElement).toBe(edit);
+  fireEvent.click(card.getByRole('button', { name: 'Изменить определение' }));
+  fireEvent.change(card.getByLabelText('Определение'), { target: { value: 'From clouds.' } });
+  click('Сохранить определение');
+  await card.findByText('Изменения сохранены.');
+  expect(patch).toHaveBeenLastCalledWith('/api/v2/vocabulary/entries/{entry_id}', {
+    params: { path: { entry_id: 1 } },
+    body: { expected_version: 4, definition: 'From clouds.' },
+  });
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('only saves the meaning and accepted answers on explicit submission by the teacher', async () => {
+  const { client, wordsKey, post } = mount(teacher);
+  const rain = { ...entries[0]!, own: false, lesson_id: 10 };
+  const patch = vi.spyOn(api, 'PATCH').mockResolvedValue({ data: rain, response: new Response() });
+  post.mockResolvedValue({ data: { items: [] }, response: new Response() });
+  await act(async () => {
+    client.setQueryData(wordsKey, { items: [rain], questions: [] });
+  });
+  const card = within(screen.getByRole('article', { name: 'rain' }));
+  await card.findByText('Скрыто до публикации');
+  expect(card.getByText('Запись ученика')).toBeTruthy();
+  fireEvent.click(card.getByRole('button', { name: 'Изменить слово' }));
+  const term = card.getByLabelText('Слово или фраза');
+  expect(document.activeElement).toBe(term);
+  fireEvent.change(term, { target: { value: 'rainfall' } });
+  fireEvent.change(card.getByLabelText('Другие формы по одной на строку'), {
+    target: { value: 'rain' },
+  });
+  expect(card.getByRole('button', { name: 'Озвучить «rainfall»' })).toBeTruthy();
+  expect(card.getAllByRole('button', { name: 'Словарная справка' })).toHaveLength(1);
+  expect(patch).not.toHaveBeenCalled();
+  click('Сохранить изменения');
+  await card.findByText('Изменения сохранены.');
+  expect(patch).toHaveBeenCalledExactlyOnceWith('/api/v2/vocabulary/entries/{entry_id}', {
+    params: { path: { entry_id: 1 } },
+    body: {
+      expected_version: 1,
+      term: 'rainfall',
+      aliases: ['rain'],
+      topic: 'Weather',
+      translation: 'дождь',
+    },
+  });
+});
+
+it('preserves a folded question through the lesson drawer and requires review after a lesson change', async () => {
+  const { post, drawer } = mount(pupil, true);
+  post.mockResolvedValue({
+    data: { id: 7, version: 1, lesson_id: 9, phrase: 'Сильный дождь' },
+    response: new Response(),
+  });
+  const toggle = screen.getByText('Как это сказать?');
+  fireEvent.click(toggle);
+  const question = screen.getByLabelText('Фраза по-русски');
+  fireEvent.change(question, { target: { value: 'Сильный дождь' } });
+  fireEvent.click(toggle);
+  expect(screen.getByText('Черновик вопроса')).toBeTruthy();
+  drawer(false);
+  drawer(true, { ...room, lesson: { ...lesson, version: 5, title: 'Storm' } });
+  fireEvent.click(toggle);
+  expect(screen.getByDisplayValue('Сильный дождь')).toBe(question);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Задать вопрос' }).disabled).toBe(true);
+  expect(post).not.toHaveBeenCalled();
+  click('Оставить мой вариант');
+  click('Задать вопрос');
+  await screen.findByText('Сохранено');
+  expect(post).toHaveBeenCalledExactlyOnceWith('/api/v2/phrase-requests', {
+    headers: { 'Idempotency-Key': expect.any(String) },
+    body: { student_id: 3, lesson_id: 9, lesson_version: 5, phrase: 'Сильный дождь' },
+  });
+});
+
+it.each([teacher, pupil])(
+  'shows pending questions and the permitted resolution for $role',
+  async (user) => {
+    const { post, client, wordsKey } = mount(user);
+    const answer = user.role === 'teacher';
+    post.mockResolvedValue({
+      data: { id: 7, version: 2, entry_id: answer ? 8 : null },
+      response: new Response(),
+    });
+    vi.spyOn(api, 'GET').mockResolvedValue({
+      data: lesson,
+      response: new Response(),
+    });
+    await act(async () => {
+      client.setQueryData(wordsKey, {
+        items: entries,
+        questions: [{ id: 7, version: 1, lesson_id: 9, phrase: 'Сильный дождь' }],
+      });
+    });
+    await screen.findByText('Ждут ответа · 1');
+    const row = within(screen.getByRole('listitem', { name: 'Сильный дождь' }));
+    expect(row.getByText('Weather')).toBeTruthy();
+    if (answer)
+      fireEvent.change(row.getByLabelText('Как сказать по-английски'), {
+        target: { value: 'heavy rain' },
+      });
+    else expect(row.queryByRole('textbox')).toBeNull();
+    await act(async () => {
+      click(answer ? 'Ответить и сохранить' : 'Отозвать вопрос');
+    });
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/v2/phrase-requests/{request_id}/resolutions', {
+      headers: { 'Idempotency-Key': expect.any(String) },
+      params: { path: { request_id: 7 } },
+      body: {
+        expected_version: 1,
+        lesson_version: 4,
+        action: answer ? 'answer' : 'withdraw',
+        term: answer ? 'heavy rain' : null,
+      },
+    });
+  },
+);
+
+it('keeps the expanded extras when folding a new word and attaches the confirmed lesson', async () => {
+  const { post, drawer } = mount(pupil, true);
+  post.mockResolvedValue({ data: { items: [] }, response: new Response() });
+  const toggle = screen.getByText('Добавить слово');
+  fireEvent.click(toggle);
+  const fields = within(toggle.closest('details')!);
+  const input = fields.getByLabelText('Слово или фраза');
+  fireEvent.change(input, { target: { value: 'catch up' } });
+  fireEvent.change(fields.getByLabelText('Перевод'), { target: { value: 'наверстать' } });
+  fireEvent.change(fields.getByLabelText('Тема'), { target: { value: 'Работа' } });
+  for (const name of ['Примеры', 'Определение', 'Варианты ответа'])
+    fireEvent.click(fields.getByText(name, { selector: 'summary' }));
+  fireEvent.change(fields.getByLabelText('Примеры по одному на строку'), {
+    target: { value: 'Catch up.\nWe catch up.' },
+  });
+  fireEvent.change(fields.getByLabelText('Определение'), { target: { value: 'Reach the same level.' } });
+  fireEvent.change(fields.getByLabelText('Другие формы по одной на строку'), {
+    target: { value: 'overtake' },
+  });
+  fireEvent.click(toggle);
+  expect(fields.getByText('Черновик')).toBeTruthy();
+  drawer(false);
+  drawer(true);
+  fireEvent.click(toggle);
+  expect(fields.getByDisplayValue('catch up')).toBe(input);
+  expect(fields.getByLabelText('Определение').closest('details')?.open).toBe(true);
+  expect(post).not.toHaveBeenCalledWith('/api/v2/students/{student_id}/vocabulary', expect.anything());
+  click('Добавить');
+  await fields.findByText('Сохранено');
+  expect(post).toHaveBeenLastCalledWith('/api/v2/students/{student_id}/vocabulary', {
+    headers: { 'Idempotency-Key': expect.any(String) },
+    params: { path: { student_id: 3 } },
+    body: {
+      lesson_id: 9,
+      lesson_version: 4,
+      term: 'catch up',
+      translation: 'наверстать',
+      topic: 'Работа',
+      aliases: ['overtake'],
+      examples: ['Catch up.', 'We catch up.'],
+      definition: 'Reach the same level.',
+    },
+  });
+  expect(fields.getByLabelText<HTMLInputElement>('Слово или фраза').value).toBe('');
+  expect(fields.queryByText('Черновик')).toBeNull();
+  expect(hasUnsavedChanges()).toBe(false);
+});
+
+it('confirms dropping a filtered draft and returns focus to search when the card goes away', () => {
+  mount();
+  const patch = vi.spyOn(api, 'PATCH');
+  const card = within(screen.getByRole('article', { name: 'rain' }));
+  fireEvent.click(card.getByRole('button', { name: 'Добавить определение' }));
+  fireEvent.change(card.getByLabelText('Определение'), { target: { value: 'A draft.' } });
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'storm' } });
+  fireEvent.click(card.getByRole('button', { name: 'Отмена' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Подтвердите действие' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Отмена' }));
+  expect(card.getByDisplayValue('A draft.')).toBeTruthy();
+  fireEvent.click(card.getByRole('button', { name: 'Отмена' }));
+  click('Подтвердить');
+  expect(screen.queryByRole('article', { name: 'rain' })).toBeNull();
+  expect(document.activeElement).toBe(search);
+  expect(hasUnsavedChanges()).toBe(false);
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it('retains the complete phrase, topic and lesson title on the card and in the active filters', async () => {
+  const { client, wordsKey } = mount(teacher);
+  const term = 'come up with a practical solution to the problem';
+  const topic = 'Рабочие встречи и подготовка предложения для заказчика';
+  const title = 'Практическое занятие по английскому языку для профессионального общения';
+  await act(async () => {
+    client.setQueryData([1, teacher.id, teacher.role, 'word-lessons', 3], [{ ...lesson, title }]);
+    client.setQueryData(wordsKey, {
+      items: [{ ...entries[0], term, topic, lesson_id: lesson.id }],
+      questions: [],
+    });
+  });
+  const card = within(await screen.findByRole('article', { name: term }));
+  expect(card.getByRole('heading', { name: term })).toBeTruthy();
+  expect(card.getByText(topic)).toBeTruthy();
+  expect(card.getByRole('link', { name: 'К уроку · ' + title })).toBeTruthy();
+  for (const [name, text] of [
+    ['Фильтр по теме', topic],
+    ['Фильтр по уроку', title],
+  ] as const) {
+    const select = screen.getByRole('combobox', { name });
+    const option = within(select).getByRole<HTMLOptionElement>('option', { name: text });
+    fireEvent.change(select, { target: { value: option.value } });
+    expect(select.title).toBe(text);
+  }
+  expect(card.getByRole('heading', { name: term })).toBeTruthy();
+});
+
+it('counts only scheduled words in the teacher’s selection and hides stale counts on an outage', async () => {
+  const { client, wordsKey, reviewsKey, post } = mount(teacher);
+  expect(screen.getByText('Новых · 1')).toBeTruthy();
+  expect(screen.getByText('К повторению · 1')).toBeTruthy();
+  expect(screen.getByText('Позже · 1')).toBeTruthy();
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'storm' } });
+  expect(screen.getByText('Новых · 0')).toBeTruthy();
+  expect(screen.getByText('К повторению · 1')).toBeTruthy();
+  expect(screen.getByText('Позже · 0')).toBeTruthy();
+  click('Все слова');
+  await act(async () => {
+    client.setQueryData(reviewsKey, []);
+    client.setQueryData(wordsKey, {
+      items: [entries[2], { ...entries[1], review: null, lesson_id: 10 }],
+      questions: [],
+    });
+  });
+  await screen.findByText('К повторению · 0');
+  expect(screen.getByText('Новых · 0')).toBeTruthy();
+  expect(screen.getByText('Позже · 1')).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'storm' } });
+  expect(screen.queryByText(/Позже ·/)).toBeNull();
+  click('Все слова');
+  const get = vi.spyOn(api, 'GET').mockRejectedValue(new Error('offline'));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: reviewsKey });
+  });
+  expect(get).toHaveBeenCalledOnce();
+  expect(get).toHaveBeenCalledWith(
+    '/api/v2/students/{student_id}/reviews',
+    expect.objectContaining({ params: { path: { student_id: 3 }, query: {} } }),
+  );
+  await waitFor(() => expect(screen.queryAllByText(/Новых ·|К повторению ·|Позже ·/)).toHaveLength(0));
+  expect(screen.getByText('Предпросмотр не изменит результаты ученика.')).toBeTruthy();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('does not request the review queue on opening the teacher’s lesson dictionary', () => {
+  const get = vi.spyOn(api, 'GET');
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData([1, teacher.id, teacher.role, 'words', 3, false], {
+    items: entries,
+    questions: [{ id: 6, version: 1, phrase: 'Вернуться к вопросу', lesson_id: 17 }],
+  });
+  const emptyNote = { value: '', version: null };
+  const teacherRoom: Live = {
+    ...room,
+    lesson,
+    blocks: [],
+    role: 'teacher',
+    private_note: '',
+    continuation: '',
+    revision: '',
+    outline: [],
+    profile_progress: { continuation: emptyNote, revision: emptyNote },
+  };
+  render(
+    <QueryClientProvider client={client}>
+      <Account.Provider value={{ user: teacher, generation: 1 }}>
+        <Words student_id={3} room={teacherRoom} />
+      </Account.Provider>
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('button', { name: 'Предпросмотр тренировки' })).toBeTruthy();
+  expect(screen.getByText('Урок №17')).toBeTruthy();
+  expect(screen.queryByText(/Новых ·|К повторению ·|Позже ·/)).toBeNull();
+  expect(get).not.toHaveBeenCalled();
+});
+
+it('cancels delayed speech in a hidden drawer and active speech on starting a review', () => {
+  const engine = Object.assign(new EventTarget(), {
+    getVoices: vi.fn((): { lang: string; localService: boolean }[] => []),
+    speak: vi.fn(),
+    cancel: vi.fn(),
+  });
+  vi.stubGlobal('speechSynthesis', engine);
+  vi.stubGlobal('SpeechSynthesisUtterance', class {});
+  const { drawer } = mount(pupil, true);
+  fireEvent.click(screen.getByText('Добавить слово'));
+  fireEvent.change(screen.getByLabelText('Слово или фраза'), { target: { value: 'My draft' } });
+  click('Озвучить «rain»');
+  drawer(false);
+  engine.getVoices.mockReturnValue([{ lang: 'en-US', localService: true }]);
+  act(() => {
+    engine.dispatchEvent(new Event('voiceschanged'));
+  });
+  expect(engine.speak).not.toHaveBeenCalled();
+  drawer(true);
+  expect(screen.getByDisplayValue('My draft')).toBeTruthy();
+  click('Озвучить «rain»');
+  expect(engine.speak).toHaveBeenCalledOnce();
+  click('Повторить слова');
+  expect(engine.cancel).toHaveBeenCalledOnce();
 });

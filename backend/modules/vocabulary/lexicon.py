@@ -4,7 +4,7 @@ import json
 from functools import lru_cache
 from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 from urllib.parse import quote
 from zipfile import BadZipFile, ZipFile
 from zlib import crc32
@@ -14,7 +14,19 @@ from shared.errors import Problem
 
 from .domain import key
 
-type Suggestion = dict[str, str]
+
+class Suggestion(TypedDict, total=False):
+    term: str
+    translation: str
+    definition: str
+    example: str
+    phonetic: str
+    collocations: list[str]
+    synonyms: list[str]
+    antonyms: list[str]
+    source: str
+
+
 LIMIT = 512 * 1024
 
 
@@ -32,6 +44,9 @@ def seed() -> dict[str, list[Suggestion]]:
                     "example": entry.get("example", ""),
                     "phonetic": entry.get("phonetic", ""),
                     "source": "DiLMS",
+                    "collocations": entry.get("collocations", []),
+                    "synonyms": entry.get("synonyms", []),
+                    "antonyms": entry.get("antonyms", []),
                 }
             )
     return terms
@@ -45,7 +60,7 @@ def partition(path: str, index: int) -> dict[str, Any]:
 
 def local(term: str) -> list[Suggestion]:
     normalized = key(term)
-    result = {key(item["translation"]): dict(item) for item in seed().get(normalized, [])}
+    result = {key(item["translation"]): item.copy() for item in seed().get(normalized, [])}
     path = getattr(settings, "VOCABULARY_PATH", "")
     if path and len(result) < 4:
         try:
@@ -75,7 +90,13 @@ def text(value: object) -> str:
 
 def parse_external(raw: bytes, term: str) -> list[Suggestion]:
     result: list[Suggestion] = []
-    for record in json.loads(raw):
+    records = json.loads(raw)
+    if not isinstance(records, list):
+        raise TypeError
+    for record in records:
+        phonetic = text(record.get("phonetic")) or next(
+            (text(row.get("text")) for row in record.get("phonetics", []) if row.get("text")), ""
+        )
         for sense in record.get("meanings", []):
             for example in sense.get("definitions", []):
                 if definition := text(example.get("definition")):
@@ -84,7 +105,7 @@ def parse_external(raw: bytes, term: str) -> list[Suggestion]:
                             "term": term,
                             "definition": definition,
                             "example": text(example.get("example")),
-                            "phonetic": text(record.get("phonetic")),
+                            "phonetic": phonetic,
                             "source": "Free Dictionary API",
                         }
                     )

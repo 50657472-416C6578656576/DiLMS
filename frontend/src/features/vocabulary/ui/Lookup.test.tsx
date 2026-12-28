@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../../shared/api/client';
 import { Account, type Profile } from '../../../shared/api/queries';
@@ -27,7 +27,7 @@ const suggestion = {
   source: 'DiLMS',
 };
 
-function startLookup() {
+function startLookup(word = 'bridge') {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData([1, 2, 'student', 'words', 3, false], { items: [], questions: [] });
   vi.spyOn(client, 'invalidateQueries').mockResolvedValue();
@@ -42,126 +42,118 @@ function startLookup() {
       </Account.Provider>
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByText('Подобрать перевод'));
-  const term = screen.getByLabelText('Английское слово');
-  fireEvent.change(term, { target: { value: 'bridge' } });
-  return { post, term };
+  fireEvent.click(screen.getByText('Добавить слово'));
+  const term = screen.getByLabelText<HTMLInputElement>('Слово или фраза');
+  const translation = screen.getByLabelText<HTMLInputElement>('Перевод');
+  fireEvent.change(term, { target: { value: word } });
+  return { post, term, translation, client };
 }
 
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 async function pick() {
-  fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Подставить перевод' }));
 }
 
-it('opens a tracked draft from a local suggestion and waits for explicit save', async () => {
-  const { post } = startLookup();
+it('suggests a local translation in the tracked draft and waits for explicit addition', async () => {
+  const { post, term, translation } = startLookup();
   vi.spyOn(window, 'confirm').mockReturnValue(false);
   await pick();
-  expect(post).toHaveBeenCalledTimes(1);
-  expect(post).toHaveBeenCalledWith('/api/v2/lexicon/lookups', {
+  expect(post).toHaveBeenCalledExactlyOnceWith('/api/v2/lexicon/lookups', {
     body: { term: 'bridge', external: false },
   });
-  const term = screen.getByLabelText<HTMLInputElement>('Слово или фраза');
-  const translation = screen.getByLabelText<HTMLInputElement>('Перевод');
-  expect(term.closest('details')?.open).toBe(true);
   expect(term.value).toBe('bridge');
   expect(translation.value).toBe('мост');
   expect(document.activeElement).toBe(translation);
   expect(canLeave()).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+  click('Добавить');
   await screen.findByText('Сохранено');
   expect(post.mock.calls[1]?.[1]).toMatchObject({
     body: { term: 'bridge', translation: 'мост', definition: '', examples: [] },
   });
   expect(screen.getByLabelText<HTMLInputElement>('Перевод').value).toBe('');
+  expect(screen.queryByText('Подставить перевод')).toBeNull();
   expect(canLeave()).toBe(true);
 });
 
-it('fills only the blank translation alongside the learner’s own examples and spelling', async () => {
-  startLookup();
-  fireEvent.click(screen.getByText('Добавить слово'));
-  const term = screen.getByLabelText<HTMLInputElement>('Слово или фраза');
+it('preserves the writer’s spelling, examples and existing translation', async () => {
+  const { term, translation } = startLookup('Bridge');
+  fireEvent.click(screen.getByText('Примеры', { exact: true }));
   const examples = screen.getByLabelText<HTMLTextAreaElement>('Примеры по одному на строку');
-  fireEvent.change(term, { target: { value: 'Bridge' } });
   fireEvent.change(examples, { target: { value: 'My bridge.' } });
+  fireEvent.change(translation, { target: { value: 'переход' } });
   await pick();
+  expect(screen.getByRole('alert').textContent).toMatch(/очистите поле/i);
+  expect(translation.value).toBe('переход');
+  fireEvent.change(translation, { target: { value: '' } });
+  await pick();
+  expect(translation.value).toBe('мост');
   expect(term.value).toBe('Bridge');
   expect(examples.value).toBe('My bridge.');
-  expect(screen.getByLabelText<HTMLInputElement>('Перевод').value).toBe('мост');
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it.each([
-  ['river', ''],
-  ['bridge', 'переход'],
-])(
-  'protects conflicting draft fields (%s, %s) without partially filling the form',
-  async (word, meaning) => {
-    const { post } = startLookup();
-    fireEvent.click(screen.getByText('Добавить слово'));
-    const term = screen.getByLabelText<HTMLInputElement>('Слово или фраза');
-    const translation = screen.getByLabelText<HTMLInputElement>('Перевод');
-    fireEvent.change(term, { target: { value: word } });
-    fireEvent.change(translation, { target: { value: meaning } });
-    await pick();
-    expect(screen.getByRole('alert').textContent).toMatch(/очистите поле/i);
-    expect(term.value).toBe(word);
-    expect(translation.value).toBe(meaning);
-    expect(document.activeElement).toBe(meaning ? translation : term);
-    expect(post).toHaveBeenCalledTimes(1);
-  },
-);
-
-it('clears results and external consent on editing the search term, including a return to the original word', async () => {
-  const { post, term } = startLookup();
+it('offers a one-shot external lookup for the displayed word only, even after refetch or edits', async () => {
+  const { post, term, client } = startLookup();
+  click('Словарная справка');
+  await screen.findByText(suggestion.definition);
+  expect(post).toHaveBeenCalledOnce();
   post.mockResolvedValueOnce({
-    data: { items: [{ ...suggestion, translation: '' }] },
+    data: {
+      items: [
+        {
+          ...suggestion,
+          translation: '',
+          definition: 'An external definition',
+          source: 'Free Dictionary API',
+        },
+      ],
+    },
     response: new Response(),
   });
-  const external = screen.getByRole<HTMLInputElement>('checkbox', { name: /внешнем словаре/ });
-  fireEvent.click(external);
-  fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
-  await screen.findByText(suggestion.definition);
-  expect(post).toHaveBeenCalledWith('/api/v2/lexicon/lookups', {
+  click('Искать во внешнем словаре');
+  await screen.findByText('An external definition');
+  expect(post).toHaveBeenNthCalledWith(2, '/api/v2/lexicon/lookups', {
     body: { term: 'bridge', external: true },
   });
-  expect(screen.queryByText('Подставить перевод')).toBeNull();
-  fireEvent.change(term, { target: { value: 'river' } });
-  expect(screen.queryByText(suggestion.definition)).toBeNull();
-  expect(external.checked).toBe(false);
-  fireEvent.change(term, { target: { value: 'bridge' } });
-  expect(external.checked).toBe(false);
-  expect(post).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
-  await screen.findByText('Подставить перевод');
-  expect(post.mock.calls[1]?.[1]).toMatchObject({ body: { external: false } });
+  await act(async () => {
+    await client.refetchQueries({ type: 'active', queryKey: [1, 2, 'student', 'dictionary'] });
+  });
   fireEvent.change(term, { target: { value: 'house' } });
-  expect(screen.queryByText('Подставить перевод')).toBeNull();
+  expect(screen.queryByText('An external definition')).toBeNull();
+  expect(screen.queryByText('Искать во внешнем словаре')).toBeNull();
+  expect(post).toHaveBeenCalledTimes(3);
+  expect(post).toHaveBeenLastCalledWith('/api/v2/lexicon/lookups', {
+    body: { term: 'bridge', external: false },
+  });
 });
 
-it('does not send an autofilled replacement under prior consent', async () => {
-  const { post } = startLookup();
-  const external = screen.getByRole<HTMLInputElement>('checkbox', { name: /внешнем словаре/ });
-  fireEvent.click(external);
-  screen.getByLabelText<HTMLInputElement>('Английское слово').value = 'river';
-  fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
-  await screen.findByRole('button', { name: 'Подставить перевод' });
-  expect(post.mock.calls[0]?.[1]).toMatchObject({ body: { term: 'river', external: false } });
-  expect(external.checked).toBe(false);
-});
-
-it('ignores a late response for a changed query', async () => {
+it('ignores a delayed response for a previous word', async () => {
   const { post, term } = startLookup();
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
+  let resolve!: () => void;
+  const slow = new Promise<void>((done) => {
+    resolve = done;
   });
   post.mockImplementationOnce(async () => {
-    await pending;
+    await slow;
     return { data: { items: [suggestion] }, response: new Response() };
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
-  fireEvent.change(term, { target: { value: 'door' } });
-  release();
-  await screen.findByRole('button', { name: 'Найти' });
+  click('Словарная справка');
+  expect(post).toHaveBeenCalledOnce();
+  fireEvent.change(term, { target: { value: '' } });
+  await act(async () => resolve());
   expect(screen.queryByText('Подставить перевод')).toBeNull();
+});
+
+it('can retry an unavailable external dictionary without losing the local guide', async () => {
+  const { post } = startLookup();
+  click('Словарная справка');
+  await screen.findByText(suggestion.definition);
+  post.mockRejectedValueOnce(new Error('offline'));
+  click('Искать во внешнем словаре');
+  await screen.findByText(/Внешний словарь временно недоступен/);
+  expect(screen.getByText(suggestion.definition)).toBeTruthy();
+  post.mockResolvedValueOnce({ data: { items: [] }, response: new Response() });
+  click('Искать во внешнем словаре');
+  await screen.findByText(/Во внешнем словаре ничего не найдено/);
+  expect(screen.queryByText(/временно недоступен/)).toBeNull();
 });

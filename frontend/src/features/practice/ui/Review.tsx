@@ -347,6 +347,7 @@ export function Practice({
         <details>
           <summary>Срок и приоритет</summary>
           <Form
+            showOnEdit
             version={[work.version, priority].join('/')}
             run={(form) =>
               api.PATCH('/api/v2/assignments/{assignment_id}', {

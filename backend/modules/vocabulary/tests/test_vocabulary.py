@@ -140,6 +140,34 @@ class VocabularyTests(TestCase):
         self.assertEqual(VocabularyEntry.objects.get(term="run").examples.count(), 1)
         self.assertFalse(self.pupil.get(ROOT + self.path).json()["questions"])
 
+    def test_new_words_are_due_today_and_become_reviews_after_any_attempt(self) -> None:
+        word = self.word("bridge", "мост")
+        queue = ROOT + f"/students/{self.student.pk}/reviews"
+        schedule = ReviewSchedule.objects.get(entry_id=word["id"])
+        for client in (self.client, self.pupil):
+            (item,) = client.get(queue).json()["items"]
+            self.assertTrue(item["fresh"])
+            self.assertIsNotNone(item["due_on"])
+        ReviewAttempt.objects.create(
+            review_schedule=schedule,
+            reviewed_on=timezone.localdate() - timedelta(days=2),
+            mode="cards",
+            direction="en",
+            answer="no",
+            correct=False,
+            assisted=False,
+        )
+        for client in (self.client, self.pupil):
+            self.assertFalse(client.get(queue).json()["items"][0]["fresh"])
+        self.send(
+            self.client,
+            f"/vocabulary/entries/{word['id']}",
+            {"expected_version": 0, "translation": "мостик"},
+            200,
+            "patch",
+        )
+        self.assertTrue(self.pupil.get(queue).json()["items"][0]["fresh"])
+
     def test_word_statistics_show_only_scheduled_results_for_the_current_meaning(self) -> None:
         word = self.word("coffee", "кофе")
         schedule = ReviewSchedule.objects.get(entry_id=word["id"])
@@ -319,6 +347,7 @@ class VocabularyTests(TestCase):
         with patch.object(lexicon, "external", return_value=[]) as provider:
             local = self.send(self.pupil, "/lexicon/lookups", {"term": "apple"}, 200)
             self.assertEqual(local["items"][0]["translation"], "яблоко")
+            self.assertIn("apple juice", local["items"][0]["collocations"])
             provider.assert_not_called()
             self.send(self.admin, "/lexicon/lookups", {"term": "apple", "external": True}, 403)
             self.send(self.pupil, "/lexicon/lookups", {"term": "apple", "external": True}, 200)

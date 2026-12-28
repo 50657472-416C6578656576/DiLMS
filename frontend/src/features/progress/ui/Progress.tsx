@@ -117,6 +117,7 @@ function Journal({ id }: { id: number }) {
                 {item.manual_answer || 'Попытка ' + item.attempt_id} · {item.skill || item.category}
               </summary>
               <Form
+                showOnEdit
                 version={item.version}
                 run={(data) =>
                   api.PATCH('/api/v2/mistakes/{mistake_id}', {

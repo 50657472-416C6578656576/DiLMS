@@ -153,6 +153,9 @@ class Suggestion(Schema):
     definition: str = ""
     example: str = ""
     phonetic: str = ""
+    collocations: list[str] = Field(default_factory=list)
+    synonyms: list[str] = Field(default_factory=list)
+    antonyms: list[str] = Field(default_factory=list)
     source: str
 
 
@@ -162,6 +165,7 @@ class Suggestions(Schema):
 
 class ReviewCard(Schema):
     entry_id: int
+    fresh: bool
     version: int
     meaning_version: int
     term: str

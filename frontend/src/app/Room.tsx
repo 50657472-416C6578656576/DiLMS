@@ -178,6 +178,7 @@ function Lesson({
           onClose={() => setPanel('')}
         >
           <Words
+            active={panel === 'Словарь'}
             room={room}
             student_id={lesson.student_id}
             bookmark={(entry_id) =>
@@ -328,7 +329,7 @@ function Lesson({
             </section>
           )}
         </div>
-        {teacher && !focused && <Tools room={room} key={lesson.material_id} />}
+        {teacher && !focused && <Tools room={room} key={lesson.id + '-' + lesson.student_id} />}
       </div>
     </main>
   );

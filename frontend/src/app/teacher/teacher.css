@@ -67,20 +67,11 @@
 .desk-row > svg {
   color: var(--soft);
 }
-.teacher-tools {
-  column-gap: 1.5rem;
-}
-.teacher-more,
-.teacher-planning > a:not(.button),
-.teacher-tools a {
+.teacher-more {
   min-height: var(--target);
   gap: 0.4rem;
   text-decoration: none;
   font-size: 0.93rem;
-}
-.teacher-planning > a:not(.button) {
-  display: inline-flex;
-  align-items: center;
 }
 .review-filter {
   width: min(100%, 20rem);
@@ -90,7 +81,7 @@
     width: 100%;
   }
   .teacher-planning .button {
-    flex: 1 1 11rem;
+    flex: 1 1 auto;
   }
   .desk-row > time {
     flex-basis: 4.1rem;

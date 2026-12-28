@@ -229,6 +229,39 @@ label:has(> input[type='radio']) {
 input[type='file'] {
   font-size: 0.9rem;
 }
+/* Keep ordinary edits compact and leave the full touch target available. */
+.command button[data-save] {
+  flex: none;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 36px;
+  font-size: var(--size-label);
+  padding: 0.4rem 0.8rem;
+}
+@media (pointer: coarse) {
+  .command button[data-save] {
+    min-height: var(--target);
+  }
+}
+.auto-note.stack {
+  gap: var(--space-1);
+}
+.auto-note-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+}
+.auto-note-heading > [role='status'] {
+  line-height: 1.35;
+  min-height: 1.35em;
+  color: var(--accent);
+}
+.auto-note .phrase {
+  font: inherit;
+  white-space: pre-wrap;
+}
 fieldset {
   border: 0;
   padding: 0;

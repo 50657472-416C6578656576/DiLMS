@@ -475,6 +475,7 @@ export function Program({ studentId, initialMonth }: { studentId: number; initia
           return (
             <Form
               key={month}
+              showOnEdit
               version={plan?.version ?? null}
               compare={<p>На сервере · {plan?.goal || 'Пусто'}</p>}
               run={(data) => {

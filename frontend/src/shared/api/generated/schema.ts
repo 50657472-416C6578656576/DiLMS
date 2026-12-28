@@ -2653,6 +2653,8 @@ export interface components {
         };
         /** HomeLesson */
         HomeLesson: {
+            /** Duration */
+            duration: number;
             /** Id */
             id: number;
             /**
@@ -3832,6 +3834,8 @@ export interface components {
             entry_id: number;
             /** Examples */
             examples: string[];
+            /** Fresh */
+            fresh: boolean;
             /** Meaning Version */
             meaning_version: number;
             /** Stage */
@@ -4304,6 +4308,10 @@ export interface components {
         };
         /** Suggestion */
         Suggestion: {
+            /** Antonyms */
+            antonyms?: string[];
+            /** Collocations */
+            collocations?: string[];
             /**
              * Definition
              * @default
@@ -4321,6 +4329,8 @@ export interface components {
             phonetic: string;
             /** Source */
             source: string;
+            /** Synonyms */
+            synonyms?: string[];
             /** Term */
             term: string;
             /**

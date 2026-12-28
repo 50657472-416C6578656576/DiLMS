@@ -1,15 +1,5 @@
 import { useState } from 'react';
-import {
-  ArrowRight,
-  BookMarked,
-  CalendarPlus,
-  ChartNoAxesCombined,
-  Clock3,
-  EyeOff,
-  Plug,
-  UserPlus,
-  Video,
-} from 'lucide-react';
+import { ArrowRight, CalendarPlus, Clock3, EyeOff, UserPlus, Video } from 'lucide-react';
 import { listStudents } from '../../features/identity';
 import { PlanningActions, useLessons, type Lesson } from '../../features/planning';
 import { availableData, useAccount, useRead } from '../../shared/api/queries';
@@ -18,6 +8,7 @@ import { local, today } from '../../shared/lib/time';
 import { Empty, Remote } from '../../shared/ui';
 import { DayHeading, MeetingBanner } from '../home';
 import { LessonRows, StudentName, type Roster, upcomingLessons } from './LessonRows';
+import { useLessonClock } from '../shell/lessonClock';
 import { meetingTime } from './dates';
 import { useReviewQueue } from './queue';
 import { ReviewRows } from './ReviewRows';
@@ -102,12 +93,13 @@ export default function Today() {
   const lessons = useLessons(0, zone);
   const queue = useReviewQueue();
   const [planning, setPlanning] = useState('');
-  const now = Date.now();
+  const now = useLessonClock(lessons.data);
   const current = today(zone);
   const people = availableData(students);
   const roster = new Map(people?.map((student) => [student.id, student]));
-  const upcoming = upcomingLessons(lessons.data ?? [], now);
-  const nextId = upcoming[0]?.student_id;
+  const upcoming = upcomingLessons(lessons.data ?? [], now).sort(
+    (a, b) => Date.parse(a.start) - Date.parse(b.start),
+  );
   const reviewFirst =
     queue.isSuccess &&
     queue.data.total > 0 &&
@@ -120,7 +112,6 @@ export default function Today() {
     <main className="stack studio-today">
       <DayHeading>
         <div className="inline teacher-planning">
-          <a href="#billing">Оплата</a>
           {people && !!roster.size && (
             <PlanningActions
               people={people}
@@ -180,17 +171,6 @@ export default function Today() {
           </div>
           <Remote query={queue}>{({ items }) => <ReviewRows items={items.slice(0, 4)} />}</Remote>
         </section>
-      </div>
-      <div className="inline teacher-tools">
-        <a className="inline" href={nextId ? '#words/' + nextId : '#words'}>
-          <BookMarked size={17} /> Словарь
-        </a>
-        <a className="inline" href={nextId ? '#progress/' + nextId : '#progress'}>
-          <ChartNoAxesCombined size={17} /> Прогресс
-        </a>
-        <a className="inline" href="#connections">
-          <Plug size={17} /> ChatGPT и MCP
-        </a>
       </div>
     </main>
   );

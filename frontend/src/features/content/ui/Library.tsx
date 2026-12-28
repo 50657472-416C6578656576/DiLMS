@@ -184,6 +184,7 @@ function Templates({ items, room }: { items: Item[]; room: Teacher | undefined }
             <details>
               <summary>Параметры шаблона</summary>
               <Form
+                showOnEdit
                 version={item.version}
                 run={(data) =>
                   api.PATCH('/api/v2/library/items/{item_id}', {

@@ -1,21 +1,41 @@
 import { useState } from 'react';
 import { api, read, withKey, type Read } from '../../../shared/api/client';
-import { Form, Note, value } from '../../../shared/ui';
+import { useRefresh } from '../../../shared/api/queries';
+import { Form } from '../../../shared/ui';
+import { AutoNote, useAutoNote } from '../../../shared/ui/AutoNote';
 
 type Report = Read<'/api/v2/students/{student_id}/reports/{month}'>;
 
-export function ReportEditor({
-  path,
-  report,
-}: {
+type Props = {
   path: { student_id: number; month: string };
   report: Report | null;
-}) {
-  const [dirty, setDirty] = useState(false);
-  const [savedVersion, setSavedVersion] = useState<number>();
+};
+function snapshot(report: Report | null) {
+  return { report, value: report?.text ?? '', version: report?.version ?? null };
+}
+export function ReportEditor(props: Props) {
+  return <ReportDraft key={props.path.student_id + '/' + props.path.month} {...props} />;
+}
+
+function ReportDraft({ path, report: source }: Props) {
+  const refresh = useRefresh();
   const [preview, setPreview] = useState<number>();
-  const refreshing = savedVersion !== undefined && (report?.version ?? 0) < savedVersion;
-  const ready = !!report && !!report.text.trim() && !dirty && !refreshing;
+  const editor = useAutoNote(
+    snapshot(source),
+    async (base, text, signal) =>
+      snapshot(
+        await read(
+          api.PUT('/api/v2/students/{student_id}/reports/{month}', {
+            signal,
+            params: { path },
+            body: { expected_version: base.version, text },
+          }),
+        ),
+      ),
+    () => refresh('report', path.student_id, path.month),
+  );
+  const { report } = editor.server;
+  const ready = !!report?.text.trim() && !editor.dirty;
 
   if (report && ready && preview === report.version) {
     return (
@@ -46,24 +66,7 @@ export function ReportEditor({
           ? 'Ученику доступна последняя опубликованная версия. Правки видны только вам до повторной публикации.'
           : 'Черновик виден только вам.'}
       </p>
-      <Form
-        label="Сохранить черновик"
-        version={report?.version ?? null}
-        onDirtyChange={setDirty}
-        compare={<p>{report?.text}</p>}
-        run={async (form) => {
-          const saved = await read(
-            api.PUT('/api/v2/students/{student_id}/reports/{month}', {
-              params: { path },
-              body: { expected_version: report?.version ?? null, text: value(form, 'text') },
-            }),
-          );
-          setSavedVersion(saved.version);
-        }}
-      >
-        <Note name="text" label="Комментарий к результатам" defaultValue={report?.text} />
-      </Form>
-      {dirty && <small role="status">Для предпросмотра сохраните изменения.</small>}
+      <AutoNote name="text" label="Комментарий к результатам" editor={editor} />
       {report && (
         <div className="inline">
           <button

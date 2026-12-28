@@ -26,6 +26,18 @@ class NoticeLinks(StudioFixture, TestCase):
         block = add_block(self.lesson.material, None, kind="open", prompt="Private exercise")
         return issue_homework(self.lesson.pk, block)
 
+    def test_home_includes_actual_duration_until_meeting_ends(self) -> None:
+        self.lesson.duration = 37
+        self.lesson.save()
+        with patch("django.utils.timezone.now", return_value=self.lesson.start + timedelta(minutes=36)):
+            for actor in (self.owner, self.pupil):
+                (meeting,) = actor.get(ROOT + "/home").json()["lessons"]
+                self.assertEqual(meeting["duration"], 37)
+                self.assertEqual(meeting["student_id"], self.student.pk)
+            self.assertEqual(self.other.get(ROOT + "/home").json()["lessons"], [])
+        with patch("django.utils.timezone.now", return_value=self.lesson.ends_at):
+            self.assertEqual(self.owner.get(ROOT + "/home").json()["lessons"], [])
+
     def test_timing_and_identity_follow_the_recipient(self) -> None:
         (teacher,) = self.notices(self.owner, "upcoming")
         (pupil,) = self.notices(self.pupil, "upcoming")

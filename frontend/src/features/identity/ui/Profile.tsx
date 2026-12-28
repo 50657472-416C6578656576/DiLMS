@@ -99,6 +99,7 @@ export function Profile({
           <section className="paper stack">
             <h2>Профиль</h2>
             <Form
+              showOnEdit
               version={user.version}
               run={async (form) => {
                 await api.PATCH('/api/v2/me', {
@@ -120,6 +121,7 @@ export function Profile({
           <section className="paper stack">
             <h2>Моя студия</h2>
             <Form
+              showOnEdit
               version={studio.version}
               run={async (form) => {
                 await api.PATCH('/api/v2/studio', {

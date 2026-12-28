@@ -3,7 +3,7 @@ import type { Body, Read } from '../../../shared/api/client';
 export type Attempt = Body<'/api/v2/vocabulary/review-attempts'>;
 export type Mode = Attempt['mode'] | 'mixed';
 type ReviewCard = Read<'/api/v2/students/{student_id}/reviews'>['items'][number];
-export type Card = Omit<ReviewCard, 'stage'> & { aliases?: string[] };
+export type Card = Omit<ReviewCard, 'stage' | 'fresh'> & { aliases?: string[] };
 type Word = Pick<Card, 'term' | 'translation' | 'examples' | 'definition' | 'aliases'>;
 
 function clean(value: string) {

@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, RequestError } from '../../../shared/api/client';
 import { Account, type Session, type Profile as AccountInfo } from '../../../shared/api/queries';
+import { hasUnsavedChanges } from '../../../shared/lib/navigation';
 import { Access, Invite } from './Access';
 import { Profile } from './Profile';
 import { StudentPage, Students } from './Students';
@@ -237,12 +238,15 @@ it('preserves a folded enrolment draft and offers the new pupil a one-time invit
   expect(location.hash).toBe('#student/9');
 });
 
-it('keeps unsaved notes and guards a stale profile inside its own edit dialog', async () => {
+it('keeps failed note edits and guards a stale profile inside its own edit dialog', async () => {
   const actor = userEvent.setup();
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   const key = [...scope, 'student', pupil.id];
   client.setQueryData(key, pupil);
-  const patch = vi.spyOn(api, 'PATCH').mockResolvedValue({ data: pupil, response: new Response() });
+  const patch = vi
+    .spyOn(api, 'PATCH')
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ data: pupil, response: new Response() });
   vi.spyOn(api, 'GET').mockResolvedValue({ data: pupil, response: new Response() });
   render(
     <QueryClientProvider client={client}>
@@ -266,10 +270,203 @@ it('keeps unsaved notes and guards a stale profile inside its own edit dialog', 
   await actor.click(form.getByText('Загрузить с сервера'));
   expect(form.getByDisplayValue('Катерина')).toBeTruthy();
   await actor.click(form.getByRole('button', { name: 'Сохранить' }));
-  expect(patch).toHaveBeenCalledExactlyOnceWith('/api/v2/students/{student_id}', {
+  expect(patch).toHaveBeenCalledTimes(2);
+  expect(patch.mock.calls[0]?.[1]).toMatchObject({
+    body: { expected_version: 5, notes: { expected_version: null, value: 'Черновик' } },
+  });
+  expect(patch).toHaveBeenLastCalledWith('/api/v2/students/{student_id}', {
+    signal: expect.any(AbortSignal),
     params: { path: { student_id: 7 } },
     body: expect.objectContaining({ expected_version: 6, name: 'Катерина' }),
   });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByDisplayValue('Черновик')).toBeTruthy();
+  expect(screen.getByText('Повторить отправку')).toBeTruthy();
+});
+
+function openNotes() {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const key = [...scope, 'student', pupil.id];
+  client.setQueryData(key, pupil);
+  const view = (id: number) => (
+    <QueryClientProvider client={client}>
+      <Account.Provider value={{ user: teacher, generation: 1 }}>
+        <StudentPage id={id} month="2031-02">
+          Занятия
+        </StudentPage>
+      </Account.Provider>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(pupil.id));
+  return {
+    archive() {
+      client.setQueryData(key, { ...pupil, version: 7, archived: true });
+    },
+    edit(label: string, value: string) {
+      const field = screen.getByLabelText(label);
+      fireEvent.change(field, { target: { value } });
+      fireEvent.blur(field);
+    },
+    switchStudent() {
+      client.setQueryData([...scope, 'student', 9], { ...pupil, id: 9, name: 'Оля' });
+      rerender(view(9));
+    },
+  };
+}
+
+it('serializes the three card notes and keeps only pupil-specific actions', async () => {
+  const { edit } = openNotes();
+  expect(screen.getByText('Работы ученика').getAttribute('href')).toBe('#works/7');
+  expect(screen.getByText('Календарь').getAttribute('href')).toBe('#calendar/7/0/2031-02');
+  expect(screen.queryByText(/^(Словарь|Прогресс|Оплата)$/)).toBeNull();
+  const first = { ...pupil, version: 6, continuation: { value: 'Город', version: 0 } };
+  const second = { ...first, version: 7, revision: { value: 'Транспорт', version: 0 } };
+  const third = { ...second, version: 8, notes: { value: 'Парк', version: 0 } };
+  const patch = vi
+    .spyOn(api, 'PATCH')
+    .mockResolvedValueOnce({ data: first, response: new Response() })
+    .mockResolvedValueOnce({ data: second, response: new Response() })
+    .mockResolvedValueOnce({ data: third, response: new Response() });
+  edit('Остановились на', 'Город');
+  edit('Повторить', 'Транспорт');
+  edit('Личные заметки', 'Парк');
+  expect(hasUnsavedChanges()).toBe(true);
+  await waitFor(() => expect(screen.getAllByText('Сохранено')).toHaveLength(3));
+  expect(hasUnsavedChanges()).toBe(false);
+  expect(patch.mock.calls).toMatchObject([
+    [
+      '/api/v2/students/{student_id}',
+      { body: { expected_version: 5, continuation: { expected_version: null, value: 'Город' } } },
+    ],
+    [
+      '/api/v2/students/{student_id}',
+      { body: { expected_version: 6, revision: { expected_version: null, value: 'Транспорт' } } },
+    ],
+    [
+      '/api/v2/students/{student_id}',
+      { body: { expected_version: 7, notes: { expected_version: null, value: 'Парк' } } },
+    ],
+  ]);
+});
+
+it.each([true, false])(
+  'keeps the profile editable across a note write (queued profile submit: %s)',
+  async (submitEarly) => {
+    const { edit } = openNotes();
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const withNote = { ...pupil, version: 6, notes: { value: 'Станция', version: 0 } };
+    const updated = { ...withNote, name: 'Катерина', version: 7 };
+    vi.spyOn(api, 'GET').mockResolvedValue({ data: updated, response: new Response() });
+    const patch = vi
+      .spyOn(api, 'PATCH')
+      .mockImplementationOnce(async () => {
+        await waiting;
+        return { data: withNote, response: new Response() };
+      })
+      .mockResolvedValueOnce({ data: updated, response: new Response() });
+    edit('Личные заметки', 'Станция');
+    fireEvent.click(screen.getByText('Изменить анкету'));
+    const dialog = within(screen.getByRole('dialog', { name: 'Профиль ученика' }));
+    const name = dialog.getByLabelText('Имя');
+    fireEvent.change(name, { target: { value: 'Катерина' } });
+    const submit = dialog.getByRole<HTMLButtonElement>('button', { name: 'Сохранить' });
+    if (submitEarly) fireEvent.click(submit);
+    await waitFor(() => expect(patch).toHaveBeenCalledOnce());
+    await act(async () => release());
+    if (!submitEarly) {
+      await screen.findByText('Сохранено');
+      expect(dialog.queryByText('Данные изменились')).toBeNull();
+      expect(dialog.getByDisplayValue('Катерина')).toBe(name);
+      expect(submit.disabled).toBe(false);
+      fireEvent.click(submit);
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(patch).toHaveBeenCalledTimes(2);
+    expect(patch.mock.calls[1]?.[1]).toMatchObject({ body: { expected_version: 6, name: 'Катерина' } });
+    expect(screen.getByDisplayValue('Станция')).toBeTruthy();
+  },
+);
+
+it('drops queued profile and note changes if the card is archived while saving', async () => {
+  const { edit, archive } = openNotes();
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const patch = vi.spyOn(api, 'PATCH').mockImplementationOnce(async () => {
+    await waiting;
+    return {
+      data: { ...pupil, version: 6, notes: { value: 'Текст', version: 0 } },
+      response: new Response(),
+    };
+  });
+  edit('Личные заметки', 'Текст');
+  edit('Повторить', 'Слова');
+  fireEvent.click(screen.getByText('Изменить анкету'));
+  const dialog = within(screen.getByRole('dialog', { name: 'Профиль ученика' }));
+  fireEvent.change(dialog.getByLabelText('Имя'), { target: { value: 'Катерина' } });
+  fireEvent.click(dialog.getByText('Сохранить'));
+  await waitFor(() => expect(patch).toHaveBeenCalledOnce());
+  archive();
+  await screen.findByText(/Ученик в архиве/);
+  await act(async () => release());
+  expect(patch).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+});
+
+it('does not rebase a queued note if an earlier response contains another editor’s revision', async () => {
+  const { edit } = openNotes();
+  const updated = {
+    ...pupil,
+    version: 6,
+    notes: { value: 'Парк', version: 0 },
+    revision: { value: 'Другой вариант', version: 0 },
+  };
+  const patch = vi
+    .spyOn(api, 'PATCH')
+    .mockResolvedValueOnce({ data: updated, response: new Response() })
+    .mockResolvedValueOnce({
+      data: { ...updated, version: 7, revision: { value: 'Мой вариант', version: 1 } },
+      response: new Response(),
+    });
+  vi.spyOn(api, 'GET').mockResolvedValue({ data: updated, response: new Response() });
+  edit('Личные заметки', 'Парк');
+  edit('Повторить', 'Мой вариант');
+  await screen.findByText('На сервере · Другой вариант');
+  expect(screen.getByDisplayValue('Мой вариант')).toBeTruthy();
+  expect(patch).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText('Оставить мой вариант'));
+  await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+  expect(patch.mock.calls[1]?.[1]).toMatchObject({
+    body: { expected_version: 6, revision: { expected_version: 0, value: 'Мой вариант' } },
+  });
+});
+
+it('cancels the queued card write and ignores a late reply on a different pupil', async () => {
+  const { edit, switchStudent } = openNotes();
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const patch = vi.spyOn(api, 'PATCH').mockImplementationOnce(async () => {
+    await waiting;
+    return {
+      data: { ...pupil, version: 6, notes: { value: 'Парк', version: 0 } },
+      response: new Response(),
+    };
+  });
+  edit('Личные заметки', 'Парк');
+  edit('Повторить', 'Цвета');
+  await waitFor(() => expect(patch).toHaveBeenCalledOnce());
+  switchStudent();
+  await act(async () => release());
+  expect(screen.getByText('Оля')).toBeTruthy();
+  expect(screen.queryByDisplayValue('Парк')).toBeNull();
+  expect(screen.queryByDisplayValue('Цвета')).toBeNull();
+  expect(patch).toHaveBeenCalledOnce();
+  expect(hasUnsavedChanges()).toBe(false);
 });

@@ -78,7 +78,7 @@ async function studio(page: Page) {
           studio: { name: 'Учебная студия', duration: 60, mascot: true, messenger_url: '' },
         });
       case 'home':
-        return send({ unread: 0, lessons: [], notifications: [] });
+        return send({ unread: 0, lessons: [lesson], notifications: [] });
       case 'notifications':
         return list([]);
       case 'students':
@@ -172,7 +172,7 @@ test('teacher sees today in the teacher zone, four answers, and a queue across p
   ).toHaveAttribute('href', '#work/50/60');
   await expect(review.getByText('Ответ 5')).toHaveCount(0);
   await review.getByRole('link', { name: 'Все работы' }).click();
-  const filter = page.getByRole('combobox', { name: 'Ученик' });
+  const filter = page.getByRole('combobox', { name: 'Ученик', exact: true });
   await expect(filter).toHaveValue('0');
   await expect(page.getByRole('region', { name: 'Общая очередь' }).getByRole('link')).toHaveCount(5);
   await filter.selectOption('8');
@@ -271,4 +271,29 @@ test('returning to review restores the cursor and rereads the remaining answers'
   await expect(page.getByText('Следующий ответ')).toBeVisible();
   await page.getByRole('button', { name: 'Назад' }).click();
   await expect(page.getByRole('button', { name: 'Следующие работы' })).toBeVisible();
+});
+
+test('teacher can override the current lesson across screens and return to automatic selection', async ({
+  page,
+}) => {
+  const unexpected = await studio(page);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/#today');
+  const panel = page.getByRole('navigation', { name: 'Панель ученика' });
+  const choose = panel.getByRole('combobox', { name: 'Выбор ученика' });
+  const words = panel.getByRole('link', { name: 'Словарь' });
+  await expect(page.getByRole('link', { name: 'ChatGPT и MCP' })).toBeInViewport();
+  await expect(words).toBeInViewport();
+  await expect(choose).toHaveValue('auto');
+  await expect(words).toHaveAttribute('href', '#words/8');
+  await choose.selectOption('9');
+  await page.getByRole('link', { name: 'Ученики', exact: true }).click();
+  await expect(page).toHaveURL(/#students$/);
+  await expect(words).toHaveAttribute('href', '#words/9');
+  await expect(panel.getByRole('link', { name: 'Прогресс' })).toHaveAttribute('href', '#progress/9');
+  await expect(panel.getByRole('link', { name: 'Оплата' })).toHaveAttribute('href', '#billing/9');
+  await choose.selectOption('auto');
+  await expect(words).toHaveAttribute('href', '#words/8');
+  await fits(page);
+  expect(unexpected).toEqual([]);
 });

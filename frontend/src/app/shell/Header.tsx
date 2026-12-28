@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import {
   BookMarked,
   CalendarDays,
+  ChartNoAxesCombined,
   Files,
   House,
   MessageCircleMore,
   NotebookPen,
+  Plug,
   Settings,
   UsersRound,
 } from 'lucide-react';
@@ -16,6 +18,7 @@ import { safeUrl } from '../../shared/lib/navigation';
 import { isActiveWork } from '../student/work';
 import { useReviewQueue } from '../teacher/queue';
 import { Panda } from './Panda';
+import { PupilPanel } from './PupilNavigation';
 import { useStudio } from './Studio';
 import book from './book.svg';
 import './studio.css';
@@ -29,12 +32,11 @@ function StudentCount({ id }: { id: number }) {
   const count = work.isSuccess ? work.data.filter(isActiveWork).length : 0;
   return count > 0 ? <b id="nav-count">{count}</b> : null;
 }
-function activeSection(section: string, teacher: boolean) {
+function activeSection(section: string) {
   if (section === 'lesson') return 'calendar';
-  if (section === 'student' || (teacher && ['progress', 'words'].includes(section))) return 'students';
-  if (['work', 'progress', 'practice', 'bookmarks'].includes(section)) return 'works';
+  if (section === 'student') return 'students';
+  if (['work', 'practice', 'bookmarks'].includes(section)) return 'works';
   if (section === 'quick') return 'words';
-  if (teacher && section === 'connections') return 'drafts';
   return section;
 }
 export function Header({ section }: { section: string }) {
@@ -43,7 +45,7 @@ export function Header({ section }: { section: string }) {
   const { name, mascot } = useStudio();
   const messenger = 'messenger_url' in user ? safeUrl(user.messenger_url) : undefined;
   const room = section === 'lesson' || section === 'work';
-  const current = activeSection(section, teacher);
+  const current = activeSection(section);
   const entries = [
     { to: 'today', label: 'Сегодня', Icon: House },
     ...(teacher ? [{ to: 'students', label: 'Ученики', Icon: UsersRound }] : []),
@@ -52,12 +54,20 @@ export function Header({ section }: { section: string }) {
     teacher
       ? { to: 'drafts', label: 'Материалы', Icon: Files }
       : { to: 'words', label: 'Словарь', Icon: BookMarked },
+    ...(!teacher ? [{ to: 'progress', label: 'Прогресс', Icon: ChartNoAxesCombined }] : []),
   ];
   const title =
     entries.find((x) => x.to === current)?.label ??
-    ({ settings: 'Настройки', inbox: 'Уведомления', billing: 'Оплата' } as Record<string, string>)[
-      section
-    ] ??
+    (
+      {
+        settings: 'Настройки',
+        inbox: 'Уведомления',
+        billing: 'Оплата',
+        words: 'Словарь',
+        progress: 'Прогресс',
+        connections: 'ChatGPT и MCP',
+      } as Record<string, string>
+    )[section] ??
     'Студия';
   useEffect(() => {
     const original = document.title;
@@ -69,6 +79,7 @@ export function Header({ section }: { section: string }) {
   return (
     <header className="studio-header">
       <div className="studio-bar">
+        {mascot && <Panda role={teacher ? 'teacher' : 'student'} />}
         <a className="studio-brand" href="#today">
           <img src={book} alt="" width="36" height="36" />
           <span>{name || 'DiLMS'}</span>
@@ -97,9 +108,21 @@ export function Header({ section }: { section: string }) {
                 ) : null)}
             </a>
           ))}
-          {mascot && <Panda role={teacher ? 'teacher' : 'student'} />}
         </nav>
         <div className="studio-actions">
+          {teacher && !room && (
+            <a
+              className="studio-chatgpt"
+              href="#connections"
+              aria-label="ChatGPT и MCP"
+              aria-current={section === 'connections' ? 'page' : undefined}
+            >
+              <Plug size={18} />
+              <b>
+                ChatGPT<span> и MCP</span>
+              </b>
+            </a>
+          )}
           <NoticeBell inRoom={room} />
           {messenger && (
             <a
@@ -123,6 +146,7 @@ export function Header({ section }: { section: string }) {
           </a>
         </div>
       </div>
+      {teacher && !room && <PupilPanel />}
     </header>
   );
 }

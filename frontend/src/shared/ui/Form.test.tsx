@@ -26,3 +26,26 @@ it('keeps the typed note and requires explicit comparison before using a newer p
   await waitFor(() => expect(run).toHaveBeenCalledOnce());
   expect(run.mock.calls[0]?.[0].get('revision')).toBe('my value');
 });
+
+it('offers a manual commit only after an edit and removes it once confirmed', async () => {
+  const run = vi.fn(async () => {});
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Form showOnEdit run={run}>
+        <Note name="summary" />
+      </Form>
+    </QueryClientProvider>,
+  );
+  const field = screen.getByRole('textbox');
+  const save = () => screen.queryByRole('button', { name: 'Сохранить' });
+  expect(save()).toBeNull();
+  fireEvent.submit(field.closest('form')!);
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: 'Shared notes' } });
+  fireEvent.blur(field);
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(save()!);
+  await screen.findByText('Сохранено');
+  expect(save()).toBeNull();
+  expect(run).toHaveBeenCalledOnce();
+});

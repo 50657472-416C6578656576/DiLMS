@@ -124,6 +124,8 @@ interface FormProps {
   children?: ReactNode;
   confirm?: string | ((data: FormData) => string);
   secondary?: boolean;
+  // Existing records with an explicit commit. Creating and sending stay available immediately.
+  showOnEdit?: boolean;
   success?: string | false;
   disabled?: boolean;
   // Only for commands whose server checks the original key before validating versions again.
@@ -145,6 +147,7 @@ export function Form({
   children,
   confirm,
   secondary,
+  showOnEdit = false,
   success = ru.actions.saved,
   disabled,
   replayAfterRefresh,
@@ -231,6 +234,7 @@ export function Form({
         }}
         onSubmit={async (event) => {
           event.preventDefault();
+          if (showOnEdit && !dirty) return;
           if (locked.current || retryAt || stale || disabled || invalidPreview) return;
           const form = event.currentTarget;
           const data = new FormData(form);
@@ -318,8 +322,10 @@ export function Form({
             <p>Повтор отправит тот же запрос. Уже выполненная операция не продублируется.</p>
           )}
           {error != null && <Problem error={error} />}
-          <div className="inline">
+          <div className="inline" hidden={showOnEdit && !dirty && !done}>
             <button
+              hidden={showOnEdit && !dirty}
+              data-save={showOnEdit || label === ru.actions.save || undefined}
               type="submit"
               className={secondary ? 'quiet' : ''}
               disabled={disabled || stale || !!invalidPreview || !!retryAt}

@@ -5,6 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../shared/api/client';
 import { Account, type Profile } from '../shared/api/queries';
 import Study from './Study';
+import { PupilNavigation, PupilPanel } from './shell/PupilNavigation';
+import { parseRoute } from './route';
 
 afterEach(cleanup);
 
@@ -25,10 +27,25 @@ function mount(id: number) {
       { id: 7, name: 'Катя', archived: false },
     ],
   );
+  client.setQueryData([1, user.id, user.role, 'home'], {
+    lessons: [
+      {
+        id: 21,
+        student_id: 3,
+        title: 'Урок',
+        start: new Date().toISOString(),
+        status: 'planned',
+        duration: 60,
+      },
+    ],
+  });
   render(
     <QueryClientProvider client={client}>
       <Account.Provider value={{ user, generation: 1 }}>
-        <Study section="billing" id={id} month="" />
+        <PupilNavigation route={parseRoute(id ? '#billing/' + id : '#billing')}>
+          <PupilPanel />
+          <Study section="billing" id={id} month="" />
+        </PupilNavigation>
       </Account.Provider>
     </QueryClientProvider>,
   );
@@ -86,6 +103,18 @@ it('keeps the selected pupil and draft when the default billing list is reordere
   await userEvent.click(await screen.findByRole('button', { name: 'Внести оплату' }));
   await userEvent.type(screen.getByLabelText('Количество занятий'), '3');
   await act(() => {
+    client.setQueryData([1, user.id, user.role, 'home'], {
+      lessons: [
+        {
+          id: 24,
+          student_id: 7,
+          title: 'Другой урок',
+          start: new Date().toISOString(),
+          status: 'planned',
+          duration: 60,
+        },
+      ],
+    });
     client.setQueryData(
       [1, user.id, user.role, 'students', false],
       [
@@ -97,7 +126,10 @@ it('keeps the selected pupil and draft when the default billing list is reordere
   const dialog = within(screen.getByRole('dialog', { name: 'Внести оплату' }));
   expect(await dialog.findByText('Кирилл П.')).toBeTruthy();
   expect(dialog.getByDisplayValue('21.00')).toBeTruthy();
-  expect(screen.getByRole<HTMLSelectElement>('combobox').value).toBe('3');
+  expect(screen.getByRole<HTMLSelectElement>('combobox').selectedOptions[0]?.textContent).toContain(
+    'Кирилл П.',
+  );
+  expect(screen.getByRole('link', { name: 'Словарь' }).getAttribute('href')).toBe('#words/3');
 });
 
 const pupil: Profile = {
@@ -154,7 +186,7 @@ it.each([0, 3])(
     const first = screen.getByText('банк').closest('article')!;
     const second = screen.getByText('берег').closest('article')!;
     expect(document.activeElement).toBe(second);
-    fireEvent.click(within(second).getByText('Изменить слово и примеры'));
+    fireEvent.click(within(second).getByText('Добавить пример'));
     const input = within(second).getByLabelText('Примеры по одному на строку');
     fireEvent.change(input, { target: { value: 'By the river bank.' } });
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'берег' } });

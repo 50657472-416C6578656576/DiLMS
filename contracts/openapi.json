@@ -2921,6 +2921,10 @@
       },
       "HomeLesson": {
         "properties": {
+          "duration": {
+            "title": "Duration",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -2948,6 +2952,7 @@
           "student_id",
           "title",
           "start",
+          "duration",
           "status"
         ],
         "title": "HomeLesson",
@@ -6417,6 +6422,10 @@
             "title": "Examples",
             "type": "array"
           },
+          "fresh": {
+            "title": "Fresh",
+            "type": "boolean"
+          },
           "meaning_version": {
             "title": "Meaning Version",
             "type": "integer"
@@ -6440,6 +6449,7 @@
         },
         "required": [
           "entry_id",
+          "fresh",
           "version",
           "meaning_version",
           "term",
@@ -7934,6 +7944,20 @@
       },
       "Suggestion": {
         "properties": {
+          "antonyms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Antonyms",
+            "type": "array"
+          },
+          "collocations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Collocations",
+            "type": "array"
+          },
           "definition": {
             "default": "",
             "title": "Definition",
@@ -7952,6 +7976,13 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Synonyms",
+            "type": "array"
           },
           "term": {
             "title": "Term",

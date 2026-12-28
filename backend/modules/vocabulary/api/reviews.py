@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.http import HttpRequest
 from ninja import Router, Status
 from shared.contracts import COMMAND
@@ -34,6 +34,8 @@ def review_queue(
             entry__in=entries(actor, student_id, published_only=True),
             meaning_version=F("entry__meaning_version"),
         )
+        # A newly added word can already be due today. Count every attempt, including self-rating.
+        .annotate(fresh=~Exists(ReviewAttempt.objects.filter(review_schedule_id=OuterRef("pk"))))
         .select_related("entry")
         .prefetch_related("entry__examples")
         .order_by("due_on", "pk")
@@ -44,6 +46,7 @@ def review_queue(
     items = [
         s.ReviewCard(
             entry_id=row.entry_id,
+            fresh=row.fresh,
             meaning_version=row.meaning_version,
             version=row.entry.version,
             term=row.entry.term,

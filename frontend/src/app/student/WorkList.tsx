@@ -1,12 +1,4 @@
-import {
-  ArrowRight,
-  Bookmark,
-  ChartNoAxesCombined,
-  ChevronRight,
-  GraduationCap,
-  LockKeyhole,
-  Star,
-} from 'lucide-react';
+import { ArrowRight, Bookmark, ChevronRight, GraduationCap, LockKeyhole, Star } from 'lucide-react';
 import { assignment, currentStep, display, type Assignment } from '../../features/practice';
 import { api, read } from '../../shared/api/client';
 import { useAccount, useRead } from '../../shared/api/queries';
@@ -18,9 +10,6 @@ import './student.css';
 export function LearningLinks({ practice = false }: { practice?: boolean }) {
   return (
     <div className="inline pupil-links">
-      <a className="button quiet" href="#progress">
-        <ChartNoAxesCombined size={17} /> Прогресс и отчёты
-      </a>
       {practice && (
         <a className="button quiet" href="#practice">
           <GraduationCap size={18} /> Практика

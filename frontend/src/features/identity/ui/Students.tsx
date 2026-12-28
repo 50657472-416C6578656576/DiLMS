@@ -1,22 +1,21 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  BookMarked,
   CalendarDays,
-  ChartNoAxesCombined,
   ChevronRight,
   ClipboardCheck,
-  CreditCard,
   Pencil,
   Plus,
   Search,
   UserPlus,
 } from 'lucide-react';
 import './students.css';
-import { api, read, withKey } from '../../../shared/api/client';
-import { useAccount, useRead } from '../../../shared/api/queries';
+import { api, read, RequestError, withKey, type Body } from '../../../shared/api/client';
+import { useAccount, useRead, useScope } from '../../../shared/api/queries';
 import { go } from '../../../shared/lib/navigation';
 import { Field, Zone, Form, fieldName, value, Note, Private, Remote, Empty } from '../../../shared/ui';
 import { Dialog } from '../../../shared/ui/Dialog';
+import { AutoNote, useAutoNote } from '../../../shared/ui/AutoNote';
 import { toast } from '../../../shared/ui/toast';
 import { Invite } from './Access';
 import { fetchCard, listStudents, type Student } from '../api';
@@ -105,8 +104,27 @@ function NewStudent({ close }: { close: () => void }) {
   );
 }
 
-function EditStudent({ card }: { card: Card }) {
+// A change to a private note advances card.version but leaves the profile form intact.
+function profileVersion(card: Card) {
+  return JSON.stringify([
+    card.id,
+    card.archived,
+    card.name,
+    card.timezone,
+    card.goal,
+    card.level,
+    card.interests,
+    card.preferences,
+    card.profession,
+    card.call_url,
+  ]);
+}
+
+function EditStudent({ card, update }: { card: Card; update: UpdateCard }) {
   const [editing, setEditing] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => pending.current?.abort(), []);
+  const version = profileVersion(card);
   return (
     <>
       <button type="button" className="quiet" aria-haspopup="dialog" onClick={() => setEditing(true)}>
@@ -115,12 +133,17 @@ function EditStudent({ card }: { card: Card }) {
       {editing && (
         <Dialog title="Профиль ученика" onClose={() => setEditing(false)} wide>
           <Form
-            version={card.version}
+            version={version}
+            commandScope={version}
             run={async (data) => {
-              await api.PATCH('/api/v2/students/{student_id}', {
-                params: { path: { student_id: card.id } },
-                body: { ...person(data), expected_version: card.version },
-              });
+              const controller = new AbortController();
+              pending.current = controller;
+              await update((current) => {
+                if (profileVersion(current) !== version)
+                  throw new RequestError(409, 'profile.changed', 'Анкета изменилась');
+                return person(data);
+              }, controller.signal);
+              controller.signal.throwIfAborted();
               setEditing(false);
               toast('Профиль обновлён');
             }}
@@ -152,6 +175,63 @@ function RestoreStudent({ card }: { card: Card }) {
 }
 
 const notes = ['continuation', 'revision', 'notes'] as const;
+type NoteField = (typeof notes)[number];
+function noteValue(note: Card[NoteField]) {
+  return { value: note.value, version: note.version ?? null };
+}
+
+type Patch = Omit<Body<'/api/v2/students/{student_id}', 'patch'>, 'expected_version'>;
+type UpdateCard = (changes: (current: Card) => Patch, signal: AbortSignal) => Promise<Card>;
+function useCardEdits(id: number): UpdateCard {
+  const client = useQueryClient();
+  const scope = useScope();
+  const queue = useMemo(() => ({ id, tail: Promise.resolve() }), [id]);
+  const queryKey = [...scope, 'student', queue.id];
+  return (changes, signal) => {
+    // Each PATCH advances the whole card. Only the card version follows earlier writes in the queue.
+    const task = queue.tail.then(async () => {
+      signal.throwIfAborted();
+      const current = client.getQueryData<Card>(queryKey);
+      if (!current || current.id !== id || current.archived)
+        throw new RequestError(409, 'student.archive', 'Карточка больше недоступна');
+      const saved = await read(
+        api.PATCH('/api/v2/students/{student_id}', {
+          signal,
+          params: { path: { student_id: id } },
+          body: { ...changes(current), expected_version: current.version },
+        }),
+      );
+      signal.throwIfAborted();
+      await client.cancelQueries({ queryKey });
+      signal.throwIfAborted();
+      client.setQueryData<Card>(queryKey, (latest) =>
+        latest && latest.version >= saved.version ? latest : saved,
+      );
+      void client.invalidateQueries({ queryKey: [...scope, 'students'] });
+      return saved;
+    });
+    queue.tail = task.then(
+      () => undefined,
+      async () => {
+        if (!signal.aborted) await client.invalidateQueries({ queryKey });
+      },
+    );
+    return task;
+  };
+}
+
+function StudentNote({ field, card, update }: { field: NoteField; card: Card; update: UpdateCard }) {
+  const editor = useAutoNote(noteValue(card[field]), async (base, text, signal) => {
+    const saved = await update((current) => {
+      if ((current[field].version ?? null) !== base.version)
+        throw new RequestError(409, 'profile.version_conflict', 'Поле профиля изменилось');
+      return { [field]: { value: text, expected_version: base.version } };
+    }, signal);
+    return noteValue(saved[field]);
+  });
+  return <AutoNote name={field} editor={editor} maxLength={4000} />;
+}
+
 function ArchivedStudent({ card }: { card: Card }) {
   return (
     <>
@@ -313,6 +393,7 @@ export function StudentPage({
   month?: string;
 }) {
   const card = useRead(['student', id], (signal) => fetchCard(id, signal));
+  const update = useCardEdits(id);
   const params = { path: { student_id: id } };
   return (
     <main className="stack">
@@ -328,7 +409,7 @@ export function StudentPage({
                   <h1>{student.name}</h1>
                   <p>{[student.level, student.timezone, student.goal].filter(Boolean).join(' · ')}</p>
                 </div>
-                <EditStudent card={student} />
+                <EditStudent key={id} card={student} update={update} />
               </div>
               {!student.linked && (
                 <section className="paper inline between">
@@ -346,48 +427,18 @@ export function StudentPage({
                 <a className="button quiet" href={'#calendar/' + id + (month ? '/0/' + month : '')}>
                   <CalendarDays size={17} /> Календарь
                 </a>
-                <a className="button quiet" href={'#words/' + id}>
-                  <BookMarked size={17} /> Словарь
-                </a>
-                <a className="button quiet" href={'#progress/' + id}>
-                  <ChartNoAxesCombined size={17} /> Прогресс
-                </a>
-                <a className="button quiet" href={'#billing/' + id}>
-                  <CreditCard size={17} /> Оплата
-                </a>
               </div>
               <div className="columns">
                 {children}
                 <div className="stack">
-                  <Private>
-                    {notes.map((field) => {
-                      const note = student[field];
-                      return (
-                        <Form
-                          key={field}
-                          version={note.version ?? null}
-                          compare={<p>В карточке · {note.value || 'Пусто'}</p>}
-                          secondary
-                          run={(data) =>
-                            api.PATCH('/api/v2/students/{student_id}', {
-                              params,
-                              body: {
-                                expected_version: student.version,
-                                [field]: {
-                                  value: value(data, field),
-                                  expected_version: note.version ?? null,
-                                },
-                              },
-                            })
-                          }
-                        >
-                          <Note name={field} defaultValue={note.value} />
-                        </Form>
-                      );
-                    })}
+                  <Private key={id}>
+                    {notes.map((field) => (
+                      <StudentNote key={field} field={field} card={student} update={update} />
+                    ))}
                   </Private>
                   <Form
                     label="В архив"
+                    version={student.version}
                     confirm={
                       'Перенести профиль «' +
                       student.name +

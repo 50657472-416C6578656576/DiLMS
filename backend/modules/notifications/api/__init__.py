@@ -43,6 +43,7 @@ class HomeLesson(Schema):
     student_id: int
     title: str
     start: datetime
+    duration: int
     status: str
 
 
@@ -70,6 +71,7 @@ def home(request: HttpRequest) -> Home:
             student_id=row.student_id,
             title=row.material.title,
             start=row.start,
+            duration=row.duration,
             status=row.status,
         )
         for row in rows

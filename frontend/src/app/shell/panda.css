@@ -129,10 +129,10 @@ button.studio-panda {
   align-items: center;
 }
 @media (min-width: 721px) {
-  .studio-nav[data-today] .studio-panda {
+  .studio-bar:has(.studio-nav[data-today]) .studio-panda {
     display: none;
   }
-  .studio-nav .studio-panda {
+  .studio-bar .studio-panda {
     position: fixed;
     right: 0;
     bottom: 0;
@@ -146,10 +146,5 @@ button.studio-panda {
     right: 1.15rem;
     bottom: 1.05rem;
     width: 76px;
-  }
-}
-@media (min-width: 561px) and (max-width: 720px) {
-  .studio-nav[data-today] .studio-panda {
-    display: none;
   }
 }

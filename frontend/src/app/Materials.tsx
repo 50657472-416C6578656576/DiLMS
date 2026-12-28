@@ -1,16 +1,10 @@
-import { Plug } from 'lucide-react';
 import { Library } from '../features/content';
 import { Drafts } from '../features/integrations';
 
 export default function Materials() {
   return (
     <main className="stack">
-      <div className="inline between">
-        <h1>Материалы</h1>
-        <a className="inline" href="#connections">
-          <Plug size={17} /> ChatGPT и MCP
-        </a>
-      </div>
+      <h1>Материалы</h1>
       <div className="columns">
         <Drafts />
         <section className="paper stack">
