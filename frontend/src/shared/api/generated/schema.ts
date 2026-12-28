@@ -2123,6 +2123,8 @@ export interface components {
         };
         /** BookmarkView */
         BookmarkView: {
+            /** Block Id */
+            block_id: number | null;
             /** Block Revision Id */
             block_revision_id: number | null;
             /** Entry Id */
@@ -2131,6 +2133,8 @@ export interface components {
             fragment: string;
             /** Id */
             id: number;
+            /** Lesson Id */
+            lesson_id: number | null;
             /** Shared */
             shared: boolean;
             /** Source Version */
@@ -2327,6 +2331,7 @@ export interface components {
         CopyCommand: {
             /** Confirmed */
             confirmed: string;
+            copy_goal?: components["schemas"]["CopyGoal"] | null;
             /** Dates */
             dates: components["schemas"]["CopyDate"][];
             source_student_id: components["schemas"]["Identifier"];
@@ -2349,8 +2354,24 @@ export interface components {
             lesson_id: components["schemas"]["Identifier"];
             start: components["schemas"]["Instant"];
         };
+        /** CopyGoal */
+        CopyGoal: {
+            source_version: components["schemas"]["Version"];
+            /** Text */
+            text: string;
+        };
+        /** CopyPreview */
+        CopyPreview: {
+            /** Confirmed */
+            confirmed: string;
+            /** Goal */
+            goal: string | null;
+            /** Items */
+            items: components["schemas"]["PreviewDate"][];
+        };
         /** CopyRequest */
         CopyRequest: {
+            copy_goal?: components["schemas"]["CopyGoal"] | null;
             /** Dates */
             dates: components["schemas"]["CopyDate"][];
             source_student_id: components["schemas"]["Identifier"];
@@ -2488,6 +2509,7 @@ export interface components {
             meaning_version: number;
             /** Own */
             own: boolean;
+            review?: components["schemas"]["WordProgress"] | null;
             /** Student Id */
             student_id: number;
             /** Term */
@@ -3408,6 +3430,8 @@ export interface components {
         NoticeView: {
             /** Block Id */
             block_id: number | null;
+            /** Due */
+            due: string | null;
             /** Key */
             key: string;
             /** Kind */
@@ -3418,6 +3442,12 @@ export interface components {
             read: boolean;
             /** Report Month */
             report_month: string | null;
+            /** Starts At */
+            starts_at: string | null;
+            /** Student Id */
+            student_id: number | null;
+            /** Student Name */
+            student_name: string | null;
             /** Title */
             title: string;
         };
@@ -4148,6 +4178,8 @@ export interface components {
             timezone: string;
             /** Version */
             version: number;
+            /** Voice Minutes */
+            voice_minutes: number;
         };
         /** StudentPatch */
         StudentPatch: {
@@ -4705,6 +4737,23 @@ export interface components {
             term?: components["schemas"]["Term"] | null;
             topic?: components["schemas"]["WordTopic"] | null;
             translation?: components["schemas"]["Translation"] | null;
+        };
+        /** WordProgress */
+        WordProgress: {
+            /** Assisted */
+            assisted: number;
+            /** Choices */
+            choices: number;
+            /** Due On */
+            due_on: string | null;
+            /** Produced */
+            produced: number;
+            /** Recent */
+            recent: ("correct" | "assisted" | "wrong")[];
+            /** Recognized */
+            recognized: number;
+            /** Written */
+            written: number;
         };
         /** WordReviewResult */
         WordReviewResult: {
@@ -6957,7 +7006,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SeriesPreview"];
+                    "application/json": components["schemas"]["CopyPreview"];
                 };
             };
         };

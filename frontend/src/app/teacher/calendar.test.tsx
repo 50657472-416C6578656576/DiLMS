@@ -7,6 +7,7 @@ import { api, RequestError } from '../../shared/api/client';
 import { Program } from '../../features/planning';
 import { useRoute } from '../route';
 import Calendar from '../Calendar';
+import { StudentPage } from './Students';
 
 afterEach(() => {
   cleanup();
@@ -61,6 +62,159 @@ function show(node: ReactNode, role: 'teacher' | 'student' = 'teacher') {
   return client;
 }
 
+it('keeps the selected day and pupil through creation and protects an unconfirmed series preview', async () => {
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockResolvedValueOnce({ data: { confirmed: 'checked-dates' }, response: new Response() })
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  history.replaceState(null, '', '/#calendar/8/0/2031-02');
+  const client = show(<Calendar studentId={8} month="2031-02" />);
+  const refreshed = vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
+  expect(screen.queryByLabelText(/Дата и время/)).toBeNull();
+  const day = screen.getByRole('button', { name: '6 февраля, занятий 0' });
+  fireEvent.click(day);
+  fireEvent.click(screen.getByRole('button', { name: 'Новое занятие' }));
+  const single = within(screen.getByRole('dialog', { name: 'Новое занятие' }));
+  expect(single.getByLabelText<HTMLInputElement>(/Дата и время/).value).toBe('2031-02-06T10:00');
+  fireEvent.click(single.getByRole('button', { name: 'Закрыть' }));
+  expect(day.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'План на месяц' }));
+  const series = within(screen.getByRole('dialog', { name: 'План на месяц' }));
+  expect(series.getByLabelText<HTMLSelectElement>('Ученик').value).toBe('8');
+  expect(series.getByLabelText<HTMLInputElement>(/Дата и время/).value).toBe('2031-02-06T10:00');
+  fireEvent.click(series.getByRole('button', { name: 'Проверить даты' }));
+  const submit = await series.findByRole('button', { name: 'Подтвердить серию' });
+  expect(refreshed).not.toHaveBeenCalled();
+  fireEvent.click(series.getByRole('button', { name: 'Закрыть' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Продолжить редактирование' }));
+  fireEvent.click(submit);
+  const link = await screen.findByRole('link', { name: 'Открыть в календаре' });
+  expect(link.getAttribute('href')).toBe('#calendar/8/0/2031-02');
+  expect(screen.getByRole('status').textContent).toContain('Создано занятий · 8');
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/v2/lesson-series',
+    expect.objectContaining({
+      body: expect.objectContaining({ student_id: 8, confirmed: 'checked-dates' }),
+    }),
+  );
+  expect(refreshed).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(location.hash).toBe('#calendar/8/0/2031-02');
+  expect(day.getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByLabelText<HTMLSelectElement>('По ученику').value).toBe('8');
+  fireEvent.click(link);
+  expect(day.getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByRole('heading', { name: 'Занятия за месяц' })).toBeTruthy();
+});
+
+it('plans and copies the selected month from the second pupil card without discarding its local state', async () => {
+  history.replaceState(null, '', '/#student/9/2031-02');
+  const card = {
+    ...people[1],
+    archived: false,
+    linked: true,
+    notes: { value: '' },
+    continuation: { value: '' },
+    revision: { value: '' },
+  };
+  const items = [
+    { ...lessons[0], student_id: 9, published: false, version: 1, title: 'В феврале' },
+    {
+      ...lessons[1],
+      student_id: 9,
+      published: false,
+      version: 1,
+      start: '2031-02-28T22:00:00Z',
+      title: 'В марте',
+    },
+  ];
+  let offline = false;
+  const failure = new RequestError(503, 'offline', 'Нет связи');
+  vi.spyOn(api, 'GET').mockImplementation(async (path) => {
+    if (offline) throw failure;
+    if (path === '/api/v2/students/{student_id}') return { data: card, response: new Response() };
+    const rows =
+      path === '/api/v2/students'
+        ? people
+        : path === '/api/v2/students/{student_id}/lessons'
+          ? items
+          : [];
+    return { data: { items: rows, next_cursor: null }, response: new Response() };
+  });
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockResolvedValueOnce({ data: { confirmed: 'checked-copy', goal: null }, response: new Response() })
+    .mockImplementationOnce(async () => {
+      offline = true;
+      throw failure;
+    })
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  show(
+    <StudentPage id={9} month="2031-02">
+      <Program studentId={9} initialMonth="2031-02" />
+    </StudentPage>,
+  );
+  const copy = await screen.findByRole('button', { name: 'Копировать программу' });
+  const goal = screen.getByLabelText<HTMLTextAreaElement>('Цель месяца');
+  fireEvent.change(goal, { target: { value: 'Сохранить этот черновик' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Все занятия' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Изменить занятие · В феврале' }));
+  const editor = within(screen.getByRole('dialog', { name: 'Настройки занятия' }));
+  expect(editor.getByRole('heading', { name: 'В феврале' })).toBeTruthy();
+  fireEvent.click(editor.getByRole('button', { name: 'Закрыть' }));
+  for (const name of ['Новое занятие', 'План на месяц']) {
+    fireEvent.click(screen.getByRole('button', { name }));
+    const panel = within(screen.getByRole('dialog', { name }));
+    expect(panel.getByLabelText<HTMLSelectElement>('Ученик').value).toBe('9');
+    expect(panel.getByLabelText<HTMLInputElement>(/Дата и время/).value).toBe('2031-02-01T10:00');
+    if (name === 'План на месяц') expect(panel.getByText(/под расписанием ученика/)).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: 'Закрыть' }));
+  }
+  fireEvent.click(copy);
+  const panel = within(screen.getByRole('dialog', { name: 'Копировать программу' }));
+  expect(panel.queryByRole('checkbox', { name: /В марте/ })).toBeNull();
+  expect(panel.getByLabelText<HTMLSelectElement>('Кому').value).toBe('9');
+  fireEvent.change(panel.getByLabelText('Кому'), { target: { value: '8' } });
+  fireEvent.change(panel.getByLabelText('На какой месяц'), { target: { value: '2031-04' } });
+  expect(panel.getByLabelText<HTMLInputElement>(/Время новой встречи/).value).toBe('2031-04-05T01:00');
+  fireEvent.click(panel.getByRole('button', { name: 'Проверить копию' }));
+  const submit = await panel.findByRole('button', { name: 'Скопировать' });
+  fireEvent.click(panel.getByRole('button', { name: 'Закрыть' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Продолжить редактирование' }));
+  fireEvent.click(submit);
+  const retry = await screen.findByRole('button', { name: 'Повторить отправку' });
+  expect(panel.getByLabelText<HTMLSelectElement>('Кому').value).toBe('8');
+  offline = false;
+  fireEvent.click(retry);
+  const link = await screen.findByRole('link', { name: 'Открыть календарь · Алиса' });
+  expect(post.mock.calls[1]).toEqual(post.mock.calls[2]);
+  expect(link.getAttribute('href')).toBe('#calendar/8/0/2031-04');
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/v2/program-copies',
+    expect.objectContaining({
+      body: {
+        source_student_id: 9,
+        student_id: 8,
+        timezone: zone,
+        confirmed: 'checked-copy',
+        dates: [
+          {
+            lesson_id: 1,
+            start: '2031-04-05T01:00:00+03:00',
+            duration: 30,
+            block_ids: [],
+            include_outline: false,
+          },
+        ],
+      },
+    }),
+  );
+  expect(location.hash).toBe('#student/9/2031-02');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Все занятия' })).toBeTruthy();
+  expect(goal.isConnected && goal.value).toBe('Сохранить этот черновик');
+});
+
 it('opens the requested series for a selected pupil and filters a busy or empty day in teacher time', () => {
   show(<Calendar studentId={8} action="series" month="2031-02" />);
   const panel = within(screen.getByRole('region', { name: 'Запланировать' }));
@@ -87,14 +241,13 @@ it('opens the requested series for a selected pupil and filters a busy or empty 
 });
 
 it('opens the single lesson form at pupil selection and protects a draft when changing modes', () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   show(<Calendar studentId={0} action="new" month="2031-02" />);
   const panel = within(screen.getByRole('region', { name: 'Запланировать' }));
   expect(document.activeElement).toBe(panel.getByRole('combobox', { name: 'Ученик' }));
   const title = panel.getByRole<HTMLInputElement>('textbox', { name: 'Тема' });
   fireEvent.change(title, { target: { value: 'Несохранённая тема' } });
   fireEvent.click(panel.getByRole('button', { name: 'Серия' }));
-  expect(confirm).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
   expect(title.isConnected && title.value).toBe('Несохранённая тема');
 });
 
@@ -133,33 +286,52 @@ it('retries the unchanged lesson with the same key but sends a new date and key 
 });
 
 it.each(['failure', 'conflict', 'success'])(
-  'keeps the new date and draft after a late POST %s',
+  'keeps the submitted lesson and its result on a delayed %s despite a mode or day change',
   async (outcome) => {
     let release!: () => void;
     const waiting = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const post = vi.spyOn(api, 'POST').mockImplementationOnce(async () => {
-      await waiting;
-      if (outcome === 'failure') throw new Error('offline');
-      if (outcome === 'conflict')
-        throw new RequestError(409, 'lesson.overlap', 'Пересечение в старой дате');
-      return { data: {}, response: new Response() };
-    });
+    const lesson = { id: 41, start: '2031-02-01T10:00:00+03:00' };
+    const post = vi
+      .spyOn(api, 'POST')
+      .mockImplementationOnce(async () => {
+        await waiting;
+        if (outcome === 'failure') throw new Error('offline');
+        if (outcome === 'conflict')
+          throw new RequestError(409, 'lesson.overlap', 'Пересечение в расписании');
+        return { data: lesson, response: new Response() };
+      })
+      .mockResolvedValueOnce({ data: lesson, response: new Response() });
     const client = show(<Calendar studentId={8} action="new" month="2031-02" />);
     vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
-    const panel = within(screen.getByRole('region', { name: 'Запланировать' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Новое занятие' }));
     const title = panel.getByLabelText<HTMLInputElement>('Тема');
     fireEvent.change(title, { target: { value: 'Парк' } });
     fireEvent.click(panel.getByRole('button', { name: 'Добавить урок' }));
     expect(post).toHaveBeenCalledOnce();
+    const mode = panel.getByRole('button', { name: 'Серия' });
+    expect(mode.matches(':disabled')).toBe(true);
+    fireEvent.click(mode);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '6 февраля, занятий 0' }));
+    expect(panel.getByLabelText<HTMLInputElement>(/Дата и время/).value).toBe('2031-02-01T10:00');
     release();
-    await panel.findByRole('button', { name: 'Добавить урок' });
-    expect(panel.queryByRole('button', { name: 'Повторить отправку' })).toBeNull();
-    expect(panel.getByLabelText<HTMLInputElement>(/Дата и время/).value).toBe('2031-02-06T10:00');
-    expect(title.isConnected && title.value).toBe('Парк');
-    expect(panel.queryByRole('alert')).toBeNull();
+    if (outcome !== 'success') {
+      const error = await panel.findByRole('alert');
+      expect(title.isConnected && title.value).toBe('Парк');
+      expect(mode.matches(':disabled')).toBe(false);
+      if (outcome === 'conflict') {
+        expect(error.textContent).toContain('Пересечение в расписании');
+        expect(panel.queryByRole('button', { name: 'Повторить отправку' })).toBeNull();
+        return;
+      }
+      fireEvent.click(await panel.findByRole('button', { name: 'Повторить отправку' }));
+      expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+    }
+    const result = await screen.findByRole('link', { name: 'Открыть занятие' });
+    expect(result.getAttribute('href')).toBe('#lesson/41');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(location.hash).toBe('');
   },
 );
@@ -199,32 +371,40 @@ it.each(['conflict', 'success'])(
 );
 
 it.each(['grid', 'input'])(
-  'keeps a new preview after a date change via %s and a late series confirmation',
+  'keeps a pending confirmation mounted and reports its success after a synthetic change via %s',
   async (source) => {
     let release!: () => void;
     const waiting = new Promise<void>((resolve) => {
       release = resolve;
     });
-    vi.spyOn(api, 'POST')
+    const post = vi
+      .spyOn(api, 'POST')
       .mockResolvedValueOnce({ data: { confirmed: 'old-day' }, response: new Response() })
       .mockImplementationOnce(async () => {
         await waiting;
         return { data: {}, response: new Response() };
-      })
-      .mockResolvedValueOnce({ data: { confirmed: 'new-day' }, response: new Response() });
+      });
     const client = show(<Calendar studentId={8} action="series" month="2031-02" />);
     const refresh = vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
-    fireEvent.click(screen.getByRole('button', { name: 'Проверить даты' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Подтвердить серию' }));
-    if (source === 'grid') fireEvent.click(screen.getByRole('button', { name: '6 февраля, занятий 0' }));
-    else
-      fireEvent.change(screen.getByLabelText(/Дата и время/), { target: { value: '2031-02-06T14:40' } });
-    expect(screen.queryByRole('button', { name: 'Подтвердить серию' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Проверить даты' }));
+    const date = screen.getByLabelText<HTMLInputElement>(/Дата и время/);
+    const check = screen.getByRole('button', { name: 'Проверить даты' });
+    fireEvent.click(check);
     const confirm = await screen.findByRole('button', { name: 'Подтвердить серию' });
-    release();
-    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    fireEvent.click(confirm);
+    expect(date.matches(':disabled')).toBe(true);
+    if (source === 'grid') fireEvent.click(screen.getByRole('button', { name: '6 февраля, занятий 0' }));
+    else fireEvent.change(date, { target: { value: '2031-02-06T14:40' } });
+    expect(date.value).toBe('2031-02-01T10:00');
+    expect(confirm.closest('form')?.dataset.pending).toBe('true');
     expect(confirm.isConnected).toBe(true);
+    fireEvent.click(check);
+    expect(post).toHaveBeenCalledTimes(2);
+    release();
+    const link = await screen.findByRole('link', { name: 'Открыть в календаре' });
+    expect(link.getAttribute('href')).toBe('#calendar/8/0/2031-02');
+    expect(screen.getByRole('status').textContent).toContain('Создано занятий · 8');
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(location.hash).toBe('');
   },
 );

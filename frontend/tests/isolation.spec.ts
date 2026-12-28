@@ -83,6 +83,11 @@ test('login restores a legacy lesson link and hides a foreign student response',
       active = true;
       return route.fulfill({ json: { id: 7 } });
     }
+    if (path === '/api/v2/home') {
+      expect(active).toBe(true);
+      expect(requests[0]).toBe('/api/v2/me');
+      return route.fulfill({ json: { unread: 0, notifications: [], lessons: [], homework: [] } });
+    }
     requests.push(path);
     if (path === '/api/v2/me')
       return route.fulfill({

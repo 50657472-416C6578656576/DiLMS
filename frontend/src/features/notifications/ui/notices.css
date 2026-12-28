@@ -1,0 +1,115 @@
+.notice-anchor {
+  flex: none;
+  position: relative;
+}
+.studio-shell button.notice-bell {
+  position: relative;
+  background: transparent;
+  padding: 0;
+  color: var(--soft);
+  width: var(--target);
+  min-height: var(--target);
+  border: 0;
+}
+.studio-shell button.notice-bell:is(:hover, [aria-expanded='true']) {
+  color: var(--accent);
+  background: var(--mint);
+}
+.notice-popover {
+  position: absolute;
+  right: -8px;
+  top: calc(100% + 10px);
+  z-index: 16;
+  width: min(23.5rem, 80vw);
+  max-height: min(32.5rem, 100dvh - 100px);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  box-shadow:
+    0 10px 34px #123c2d20,
+    0 3px 6px #123c2d09;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.notice-popover .quiet[aria-label='Закрыть'] {
+  min-width: var(--target);
+  padding: 0;
+  border-color: transparent;
+}
+.notice-actions {
+  gap: var(--space-1);
+  min-height: var(--target);
+}
+.notice-items {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.notice-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+.notice-entry > a,
+.notice-entry > .notice-text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  padding: var(--space-3) var(--space-2);
+  color: var(--soft);
+  border-radius: var(--radius-control);
+}
+.notice-entry > a:hover {
+  background: var(--mint);
+}
+.notice-entry > a:focus-visible {
+  outline-offset: -3px;
+}
+.notice-entry .notice-text {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.notice-entry strong {
+  font-weight: 500;
+  line-height: 1.35;
+}
+.notice-entry[data-unread] strong {
+  color: var(--ink);
+  font-weight: 680;
+}
+.notice-entry[data-unread] strong::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border-radius: 50%;
+  margin-right: var(--space-2);
+  vertical-align: 0.08em;
+}
+.notice-entry small {
+  color: var(--soft);
+  font-weight: 400;
+}
+.notice-entry svg {
+  flex: none;
+}
+.notice-anchor .dialog-body {
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+@media (max-width: 480px) {
+  .notice-entry {
+    flex-wrap: wrap;
+  }
+  .notice-entry > button.quiet {
+    margin-bottom: var(--space-2);
+  }
+}

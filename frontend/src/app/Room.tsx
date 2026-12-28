@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Eye, LockKeyhole } from 'lucide-react';
 import {
   Controls,
-  tableRows,
+  ContentTable,
   getRoom,
   Tools,
   Publish,
@@ -14,6 +14,7 @@ import { Homework, Practice } from '../features/practice';
 import { Words } from '../features/vocabulary';
 import { Warmups, Bookmark } from '../features/progress';
 import { Drafts } from '../features/integrations';
+import { Dialog } from '../shared/ui/Dialog';
 import { Voice } from '../features/media';
 import { useAccount, useRead } from '../shared/api/queries';
 import { RequestError } from '../shared/api/client';
@@ -63,16 +64,20 @@ function Lesson({
   room,
   id,
   connected,
+  chatRevision,
   focused,
   back,
 }: {
   room: LessonRoom;
   id: number;
   connected: boolean;
+  chatRevision: number;
   focused: boolean;
   back: string;
 }) {
-  const { timezone } = useAccount();
+  const currentUser = useAccount();
+  const { timezone } = currentUser;
+  const minutes = 'voice_minutes' in currentUser ? currentUser.voice_minutes : undefined;
   const [panel, setPanel] = useState('');
   const [opened, setOpened] = useState<string[]>([]);
   const { lesson } = room;
@@ -130,7 +135,13 @@ function Lesson({
           )}
           {teacher && !focused && (
             <>
-              <a className="inline" href={'#preview/' + lesson.id}>
+              <a
+                className="inline"
+                href={'#preview/' + lesson.id}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Открыть в новой вкладке"
+              >
                 <Eye size={16} />
                 Предпросмотр
               </a>
@@ -146,6 +157,7 @@ function Lesson({
             <button
               className="quiet"
               key={label}
+              aria-haspopup="dialog"
               aria-expanded={panel === label}
               onClick={() => {
                 if (!opened.includes(label)) setOpened([...opened, label]);
@@ -158,7 +170,13 @@ function Lesson({
         </div>
       )}
       {!preview && opened.includes('Словарь') && (
-        <div hidden={panel !== 'Словарь'}>
+        <Dialog
+          title="Словарь"
+          variant="drawer"
+          preserve
+          open={panel === 'Словарь'}
+          onClose={() => setPanel('')}
+        >
           <Words
             room={room}
             student_id={lesson.student_id}
@@ -166,20 +184,33 @@ function Lesson({
               teacher ? null : <Bookmark student_id={lesson.student_id} source={{ entry_id }} />
             }
           />
-        </div>
+        </Dialog>
       )}
       {teacher && opened.includes('Предложения') && (
-        <div hidden={panel !== 'Предложения'}>
+        <Dialog
+          title="Предложения"
+          variant="drawer"
+          preserve
+          open={panel === 'Предложения'}
+          onClose={() => setPanel('')}
+        >
           <Drafts room={room} />
-        </div>
+        </Dialog>
       )}
       {teacher && opened.includes('Разминка') && (
-        <section hidden={panel !== 'Разминка'} className="paper private stack">
-          <h2>Разминка · Только мне</h2>
+        <Dialog
+          title="Разминка · Только мне"
+          variant="drawer"
+          preserve
+          open={panel === 'Разминка'}
+          onClose={() => setPanel('')}
+        >
           <Warmups room={room} />
-        </section>
+        </Dialog>
       )}
-      {!focused && !preview && <Classroom room={room} connected={connected} />}
+      {!focused && !preview && (
+        <Classroom room={room} connected={connected} chatRevision={chatRevision} />
+      )}
       <div className={teacher && !focused ? 'workspace' : 'reading'}>
         <div className="stack">
           {!focused && (
@@ -231,20 +262,7 @@ function Lesson({
                   )}
                 </div>
                 {block.kind === 'table' ? (
-                  <div className="table">
-                    <table>
-                      {!!block.options.length && <caption>{block.prompt}</caption>}
-                      <tbody>
-                        {tableRows(block.prompt, block.options).map((line, i) => (
-                          <tr key={i}>
-                            {line.map((cell, j) => (
-                              <td key={j}>{cell}</td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <ContentTable prompt={block.prompt} options={block.options} />
                 ) : (
                   <p className="phrase">{block.prompt}</p>
                 )}
@@ -295,7 +313,9 @@ function Lesson({
                     focused={focused}
                     work={block.assignment}
                     priority={priority}
-                    voice={(file, attach) => <Voice file={file} attach={attach} />}
+                    voice={(file, attach, onBusyChange) => (
+                      <Voice file={file} attach={attach} minutes={minutes} onBusyChange={onBusyChange} />
+                    )}
                   />
                 )}
               </article>
@@ -333,7 +353,10 @@ export default function Room({
     preview ? undefined : 20_000,
   );
   const denied = query.error instanceof RequestError && query.error.denied;
-  const connected = useEvents(id, !preview && !denied && query.data?.role === user.role);
+  const { connected, chatRevision } = useEvents(
+    id,
+    !preview && !denied && query.data?.role === user.role,
+  );
   useEffect(() => {
     if (preview || connected || denied) return;
     const timer = setInterval(() => {
@@ -345,7 +368,14 @@ export default function Room({
     <Remote query={query}>
       {(room) =>
         room.role === (preview ? 'preview' : user.role) ? (
-          <Lesson focused={focused} back={back} room={room} id={blockId} connected={connected} />
+          <Lesson
+            chatRevision={chatRevision}
+            focused={focused}
+            back={back}
+            room={room}
+            id={blockId}
+            connected={connected}
+          />
         ) : (
           <p role="alert">Закрыто для вашей роли</p>
         )

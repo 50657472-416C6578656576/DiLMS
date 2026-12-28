@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Account, type Profile } from '../../../shared/api/queries';
 import { api, RequestError, type Read } from '../../../shared/api/client';
@@ -54,7 +54,7 @@ const page = (
 
 function mount(
   view: 'connections' | 'tunnels',
-  role: 'support' | 'teacher' = 'support',
+  role: 'support' | 'teacher' | 'student' = 'support',
   tunnels: Partial<TunnelPage> = {},
 ) {
   const user: Profile = { id: 3, role, name: 'Пример', timezone: 'UTC', student_id: null, version: 1 };
@@ -97,7 +97,6 @@ it('limits support to personal MCP connections, copies a one-time token and conf
   const revoke = vi
     .spyOn(api, 'DELETE')
     .mockResolvedValue({ response: new Response(null, { status: 204 }) });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
   const client = mount('connections');
   await screen.findByText('Активных подключений пока нет.');
   expect(get).toHaveBeenCalledExactlyOnceWith('/api/v2/connections', expect.anything());
@@ -108,7 +107,10 @@ it('limits support to personal MCP connections, copies a one-time token and conf
   const field = fill('Название', connection.name);
   fireEvent.submit(field.form!);
   fireEvent.submit(field.form!);
-  await screen.findByText(token);
+  const modal = within(await screen.findByRole('dialog', { name: 'Ключ создан' }));
+  expect(modal.getByText(token)).toBeTruthy();
+  expect(modal.getByText(/После закрытия окна/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Изменить доступ' })).toBeNull();
   expect(create).toHaveBeenCalledExactlyOnceWith('/api/v2/connections', {
     body: { name: connection.name, grants },
   });
@@ -118,11 +120,15 @@ it('limits support to personal MCP connections, copies a one-time token and conf
   expect(writeText).toHaveBeenCalledExactlyOnceWith(token);
   expect(JSON.stringify(client.getQueriesData({}))).not.toContain(token);
   fireEvent.click(button('Скрыть токен'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Локальный доступ' }));
   expect(document.body.textContent).not.toContain(token);
   fireEvent.click(button('Отозвать'));
   expect(revoke).not.toHaveBeenCalled();
-  expect(confirm).toHaveBeenCalledWith(expect.stringContaining(connection.name));
+  expect(screen.getByRole('dialog').textContent).toContain(connection.name);
+  fireEvent.click(button('Отмена'));
   fireEvent.click(button('Отозвать'));
+  fireEvent.click(button('Подтвердить'));
   await screen.findByText('Подключение «Ноутбук» отозвано.');
   await screen.findByText('Активных подключений пока нет.');
   expect(revoke).toHaveBeenCalledExactlyOnceWith('/api/v2/connections/{connection_id}', {
@@ -180,15 +186,113 @@ it('checks the list instead of retrying an unconfirmed token issue', async () =>
   expect(screen.queryByText('Повторить отправку')).toBeNull();
 });
 
+it('never offers local connections or fetches credentials to a student', () => {
+  const get = vi.spyOn(api, 'GET');
+  mount('connections', 'student');
+  expect(screen.getByRole('alert').textContent).toContain('недоступны');
+  expect(screen.queryByRole('button', { name: 'Создать подключение' })).toBeNull();
+  expect(get).not.toHaveBeenCalled();
+});
+
+it('removes a displayed key when another tab revokes the connection', async () => {
+  vi.spyOn(api, 'GET')
+    .mockResolvedValueOnce(page([]))
+    .mockResolvedValueOnce(page([connection]));
+  vi.spyOn(api, 'POST').mockResolvedValue({
+    data: { id: connection.id, token: 'test-once' },
+    response: new Response(),
+  });
+  const client = mount('connections');
+  await screen.findByText('Активных подключений пока нет.');
+  fill('Название', connection.name);
+  fireEvent.click(button('Создать подключение'));
+  await screen.findByRole('dialog', { name: 'Ключ создан' });
+  await screen.findByRole('heading', { name: connection.name });
+  await act(() => {
+    client.setQueryData([1, 3, 'support', 'connections'], []);
+  });
+  await screen.findByText('Активных подключений пока нет.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText('test-once')).toBeNull();
+});
+
+it('confirms only the selected local grants, clearing dependent access when lessons are disabled', async () => {
+  const next = { ...grants, read_lessons: true, read_answers: true };
+  const get = vi.spyOn(api, 'GET').mockResolvedValue(page([{ ...connection, grants: next }]));
+  const patch = vi
+    .spyOn(api, 'PATCH')
+    .mockResolvedValue({ data: { ...connection, grants: next }, response: new Response() });
+  mount('connections', 'teacher');
+  fireEvent.click(button('Изменить доступ'));
+  const dialog = within(screen.getByRole('dialog', { name: 'Изменить доступ' }));
+  const lessons = dialog.getByLabelText<HTMLInputElement>('Материалы и расписание');
+  const answers = dialog.getByLabelText<HTMLInputElement>('Сданные ответы');
+  const notes = dialog.getByLabelText<HTMLInputElement>('Личные заметки к урокам');
+  expect(answers.disabled).toBe(true);
+  expect(document.activeElement).toBe(lessons);
+  fireEvent.click(lessons);
+  fireEvent.click(notes);
+  fireEvent.click(lessons);
+  expect(notes.checked).toBe(false);
+  expect(notes.disabled).toBe(true);
+  fireEvent.click(lessons);
+  fireEvent.click(answers);
+  fireEvent.click(button('Сохранить доступ'));
+  const confirm = screen.getByRole('dialog', { name: 'Подтвердите действие' });
+  expect(confirm.textContent).toContain(connection.name);
+  expect(confirm.textContent).toContain('Материалы и расписание · Сданные ответы');
+  expect(confirm.textContent).not.toContain('Личные заметки');
+  fireEvent.click(button('Отмена'));
+  expect(patch).not.toHaveBeenCalled();
+  expect(answers.checked).toBe(true);
+  fireEvent.click(button('Сохранить доступ'));
+  fireEvent.click(button('Подтвердить'));
+  await screen.findByText('Доступ подключения «Ноутбук» обновлён.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(patch).toHaveBeenCalledExactlyOnceWith('/api/v2/connections/{connection_id}', {
+    params: { path: { connection_id: connection.id } },
+    body: { previous: grants, grants: next },
+  });
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/v2/connections', expect.anything());
+  await screen.findByText('Черновики · Материалы и расписание · Сданные ответы');
+  expect(button('Отозвать')).toBeTruthy();
+});
+
+it('guards an edited permission set across refresh and offers no editor for OAuth', async () => {
+  const client = mount('connections', 'teacher');
+  const key = [1, 3, 'teacher', 'connections'];
+  fireEvent.click(button('Изменить доступ'));
+  const dialog = within(screen.getByRole('dialog', { name: 'Изменить доступ' }));
+  fireEvent.click(dialog.getByLabelText('Материалы и расписание'));
+  const current = { ...connection, grants: { ...grants, read_lessons: true, read_profile_notes: true } };
+  await act(() => {
+    client.setQueryData(key, [current]);
+  });
+  await dialog.findByText('Данные изменились');
+  expect(button('Сохранить доступ').hasAttribute('disabled')).toBe(true);
+  expect(dialog.getByLabelText<HTMLInputElement>('Личные записи в карточках').checked).toBe(false);
+  fireEvent.click(dialog.getByText('Загрузить с сервера'));
+  expect(dialog.getByLabelText<HTMLInputElement>('Личные записи в карточках').checked).toBe(true);
+  await act(() => {
+    client.setQueryData(key, [{ ...current, oauth: true }]);
+  });
+  await screen.findByText('Прямое подключение');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Изменить доступ' })).toBeNull();
+  expect(button('Отозвать')).toBeTruthy();
+});
+
 it('keeps teacher grants and draft import, with a copy-only shared tunnel at the server limit', () => {
   mount('connections', 'teacher', { items: [shared], at_limit: true });
   expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toContain('Подключить ChatGPT');
   fireEvent.click(button('импортируйте JSON из чата'));
   expect(screen.getByText('Импортировать из чата')).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByLabelText('Предложение в формате JSON'));
-  fireEvent.click(screen.getByText('Разрешения'));
-  expect(screen.getAllByRole('checkbox', { name: 'Сданные ответы' })).toHaveLength(2);
-  expect(screen.getByText('Изменить разрешения')).toBeTruthy();
+  fireEvent.click(button('Изменить доступ'));
+  const dialog = within(screen.getByRole('dialog', { name: 'Изменить доступ' }));
+  expect(dialog.getByRole('checkbox', { name: 'Сданные ответы' })).toBeTruthy();
+  expect(dialog.getByRole('button', { name: 'Сохранить доступ' })).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button', { name: 'Закрыть' }));
   expect(button('Скопировать ID')).toBeTruthy();
   expect(screen.getByText('Общий')).toBeTruthy();
   expect(screen.getByText(/Достигнут лимит/)).toBeTruthy();
@@ -296,7 +400,6 @@ it('refreshes OAuth evidence explicitly and drops it on errors even if a tunnel 
 });
 
 it('rotates, pauses and deletes only a personal tunnel with the observed version and reloads grants', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
   const patch = vi
     .spyOn(api, 'PATCH')
     .mockResolvedValue({ data: { id: 7, version: 4 }, response: new Response() });
@@ -327,8 +430,10 @@ it('rotates, pauses and deletes only a personal tunnel with the observed version
     body: { expected_version: 3, api_key: secret },
   });
   fireEvent.click(button('Отключить'));
+  fireEvent.click(button('Отмена'));
   expect(patch).toHaveBeenCalledOnce();
   fireEvent.click(button('Отключить'));
+  fireEvent.click(button('Подтвердить'));
   await screen.findByText('Отключён');
   expect(patch).toHaveBeenLastCalledWith('/api/v2/tunnels/{tunnel_id}', {
     params: { path: { tunnel_id: 7 } },
@@ -336,9 +441,10 @@ it('rotates, pauses and deletes only a personal tunnel with the observed version
   });
   expect(screen.getByText(/Есть разрешение OAuth/)).toBeTruthy();
   fireEvent.click(button('Удалить'));
-  expect(confirm).toHaveBeenLastCalledWith(
-    expect.stringContaining('подключения OAuth через этот туннель отозваны'),
+  expect(screen.getByRole('dialog').textContent).toContain(
+    'подключения OAuth через этот туннель отозваны',
   );
+  fireEvent.click(button('Подтвердить'));
   await screen.findByText('Прямое подключение');
   expect(get).toHaveBeenCalledWith('/api/v2/connections', expect.anything());
   expect(remove).toHaveBeenCalledExactlyOnceWith('/api/v2/tunnels/{tunnel_id}', {
@@ -503,7 +609,6 @@ it('requires re-entry on a version conflict and confirms versioned changes and d
   const erase = vi
     .spyOn(api, 'DELETE')
     .mockResolvedValue({ response: new Response(null, { status: 204 }) });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   vi.spyOn(api, 'GET')
     .mockResolvedValueOnce(page([{ ...tunnel, version: 5 }]))
     .mockResolvedValueOnce(
@@ -532,15 +637,17 @@ it('requires re-entry on a version conflict and confirms versioned changes and d
   expect(document.querySelector('input[type=password]')).toBeNull();
   await waitFor(() => expect(button('Отключить').hasAttribute('disabled')).toBe(false));
   fireEvent.click(button('Отключить'));
+  fireEvent.click(button('Подтвердить'));
   await screen.findByText('Отключён');
   expect(patch).toHaveBeenLastCalledWith('/api/v2/admin/tunnels/{tunnel_id}', {
     params: { path: { tunnel_id: 7 } },
     body: { expected_version: 5, enabled: false },
   });
   fireEvent.click(button('Удалить'));
-  expect(confirm).toHaveBeenLastCalledWith(
-    expect.stringContaining('подключения OAuth через этот туннель отозваны'),
+  expect(screen.getByRole('dialog').textContent).toContain(
+    'подключения OAuth через этот туннель отозваны',
   );
+  fireEvent.click(button('Подтвердить'));
   await screen.findByText(/Туннелей пока нет/);
   expect(erase).toHaveBeenCalledExactlyOnceWith('/api/v2/admin/tunnels/{tunnel_id}', {
     params: { path: { tunnel_id: 7 }, query: { expected_version: 6 } },

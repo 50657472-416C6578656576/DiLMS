@@ -1,19 +1,18 @@
+import { useState } from 'react';
 import {
   ArrowRight,
   BookMarked,
-  CalendarDays,
   CalendarPlus,
   ChartNoAxesCombined,
   Clock3,
   EyeOff,
   Plug,
-  Plus,
   UserPlus,
   Video,
 } from 'lucide-react';
 import { listStudents } from '../../features/identity';
-import { useLessons, type Lesson } from '../../features/planning';
-import { useAccount, useRead } from '../../shared/api/queries';
+import { PlanningActions, useLessons, type Lesson } from '../../features/planning';
+import { availableData, useAccount, useRead } from '../../shared/api/queries';
 import { safeUrl } from '../../shared/lib/navigation';
 import { local, today } from '../../shared/lib/time';
 import { Empty, Remote } from '../../shared/ui';
@@ -28,11 +27,13 @@ function NextLesson({
   roster,
   zone,
   now,
+  onNew,
 }: {
   lesson: Lesson | undefined;
   roster: Roster;
   zone: string;
   now: number;
+  onNew: () => void;
 }) {
   if (!lesson) {
     const first = !roster.size;
@@ -51,9 +52,9 @@ function NextLesson({
             <UserPlus size={18} /> Добавить ученика
           </a>
         ) : (
-          <a className="button" href="#calendar/0/new">
+          <button className="button" aria-haspopup="dialog" onClick={onNew}>
             <CalendarPlus size={18} /> Запланировать урок
-          </a>
+          </button>
         )}
       </MeetingBanner>
     );
@@ -100,9 +101,11 @@ export default function Today() {
   const students = useRead(['students', false], (signal) => listStudents(signal));
   const lessons = useLessons(0, zone);
   const queue = useReviewQueue();
+  const [planning, setPlanning] = useState('');
   const now = Date.now();
   const current = today(zone);
-  const roster = new Map(students.data?.map((student) => [student.id, student]));
+  const people = availableData(students);
+  const roster = new Map(people?.map((student) => [student.id, student]));
   const upcoming = upcomingLessons(lessons.data ?? [], now);
   const nextId = upcoming[0]?.student_id;
   const reviewFirst =
@@ -118,20 +121,26 @@ export default function Today() {
       <DayHeading>
         <div className="inline teacher-planning">
           <a href="#billing">Оплата</a>
-          {students.isSuccess && !!roster.size && (
-            <a className="button quiet" href="#calendar/0/series">
-              <CalendarDays size={17} /> План на месяц
-            </a>
-          )}
-          {lessons.isSuccess && !!upcoming.length && (
-            <a className="button" href="#calendar/0/new">
-              <Plus size={18} /> Новое занятие
-            </a>
+          {people && !!roster.size && (
+            <PlanningActions
+              people={people}
+              studentId={0}
+              month={current.slice(0, 7)}
+              action={planning}
+              onAction={setPlanning}
+              hideLesson={!upcoming.length}
+            />
           )}
         </div>
       </DayHeading>
       {students.isSuccess && lessons.isSuccess && (
-        <NextLesson lesson={upcoming[0]} zone={zone} roster={roster} now={now} />
+        <NextLesson
+          lesson={upcoming[0]}
+          zone={zone}
+          roster={roster}
+          now={now}
+          onNew={() => setPlanning('new')}
+        />
       )}
       <div className="desk-grid" data-priority={reviewFirst || undefined}>
         <section className="paper stack" aria-label="Расписание">

@@ -1233,6 +1233,17 @@
       },
       "BookmarkView": {
         "properties": {
+          "block_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Id"
+          },
           "block_revision_id": {
             "anyOf": [
               {
@@ -1263,6 +1274,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "lesson_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Id"
+          },
           "shared": {
             "title": "Shared",
             "type": "boolean"
@@ -1279,6 +1301,8 @@
         "required": [
           "id",
           "version",
+          "lesson_id",
+          "block_id",
           "fragment",
           "block_revision_id",
           "entry_id",
@@ -1852,6 +1876,16 @@
             "title": "Confirmed",
             "type": "string"
           },
+          "copy_goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CopyGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dates": {
             "items": {
               "$ref": "#/components/schemas/CopyDate"
@@ -1916,9 +1950,72 @@
         "title": "CopyDate",
         "type": "object"
       },
+      "CopyGoal": {
+        "additionalProperties": false,
+        "properties": {
+          "source_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_version",
+          "text"
+        ],
+        "title": "CopyGoal",
+        "type": "object"
+      },
+      "CopyPreview": {
+        "properties": {
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "string"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewDate"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "confirmed",
+          "items",
+          "goal"
+        ],
+        "title": "CopyPreview",
+        "type": "object"
+      },
       "CopyRequest": {
         "additionalProperties": false,
         "properties": {
+          "copy_goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CopyGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dates": {
             "items": {
               "$ref": "#/components/schemas/CopyDate"
@@ -2332,6 +2429,16 @@
           "own": {
             "title": "Own",
             "type": "boolean"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WordProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "student_id": {
             "title": "Student Id",
@@ -5052,6 +5159,18 @@
             ],
             "title": "Block Id"
           },
+          "due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
           "key": {
             "title": "Key",
             "type": "string"
@@ -5086,6 +5205,40 @@
             ],
             "title": "Report Month"
           },
+          "starts_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -5098,6 +5251,10 @@
           "lesson_id",
           "block_id",
           "report_month",
+          "student_id",
+          "student_name",
+          "starts_at",
+          "due",
           "read"
         ],
         "title": "NoticeView",
@@ -7284,6 +7441,10 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "voice_minutes": {
+            "title": "Voice Minutes",
+            "type": "integer"
           }
         },
         "required": [
@@ -7292,6 +7453,7 @@
           "timezone",
           "student_id",
           "version",
+          "voice_minutes",
           "messenger_url"
         ],
         "title": "StudentMe",
@@ -9104,6 +9266,65 @@
           "expected_version"
         ],
         "title": "WordPatch",
+        "type": "object"
+      },
+      "WordProgress": {
+        "properties": {
+          "assisted": {
+            "title": "Assisted",
+            "type": "integer"
+          },
+          "choices": {
+            "title": "Choices",
+            "type": "integer"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
+          },
+          "produced": {
+            "title": "Produced",
+            "type": "integer"
+          },
+          "recent": {
+            "items": {
+              "enum": [
+                "correct",
+                "assisted",
+                "wrong"
+              ],
+              "type": "string"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "recognized": {
+            "title": "Recognized",
+            "type": "integer"
+          },
+          "written": {
+            "title": "Written",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "due_on",
+          "choices",
+          "recognized",
+          "written",
+          "produced",
+          "assisted",
+          "recent"
+        ],
+        "title": "WordProgress",
         "type": "object"
       },
       "WordReviewResult": {
@@ -12957,7 +13178,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SeriesPreview"
+                  "$ref": "#/components/schemas/CopyPreview"
                 }
               }
             },

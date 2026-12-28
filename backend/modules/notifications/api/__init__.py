@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from django.http import HttpRequest
@@ -26,6 +26,10 @@ class NoticeView(Schema):
     lesson_id: int | None
     block_id: int | None
     report_month: str | None
+    student_id: int | None
+    student_name: str | None
+    starts_at: datetime | None
+    due: date | None
     read: bool
 
 

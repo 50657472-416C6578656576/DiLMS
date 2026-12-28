@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Dialog } from '../../../shared/ui/Dialog';
 import { BookmarkPlus, Eye, LockKeyhole } from 'lucide-react';
 import { api, collectPage, read, withKey, type Read } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
@@ -109,35 +110,53 @@ function PassageBookmark({ student_id, source }: { student_id: number; source: P
   return (
     <div className="stack">
       <div className="inline">
+        <Form
+          secondary
+          label={
+            <>
+              <BookmarkPlus size={17} /> На потом
+            </>
+          }
+          success={saved}
+          run={(_, key) =>
+            api.POST('/api/v2/bookmarks', {
+              headers: withKey(key),
+              body: { student_id, block_revision_id: source.block_revision_id, fragment: '' },
+            })
+          }
+        />
         <button
           type="button"
-          className="quiet"
+          className="link"
+          aria-haspopup="dialog"
           ref={trigger}
           aria-expanded={open}
           disabled={state === 'saving'}
           onClick={() => setState(open ? 'closed' : 'open')}
         >
-          <BookmarkPlus size={17} /> В закладки
+          Выбрать фрагмент
         </button>
         {state === 'saved' && <small role="status">{saved}</small>}
       </div>
       {open && (
-        <FragmentPicker
-          prompt={source.fragment}
-          save={async (fragment, key) => {
-            setState('saving');
-            try {
-              await api.POST('/api/v2/bookmarks', {
-                headers: withKey(key),
-                body: { student_id, block_revision_id: source.block_revision_id, fragment },
-              });
-              setState('saved');
-            } catch (error) {
-              setState('open');
-              throw error;
-            }
-          }}
-        />
+        <Dialog title="Фрагмент задания" onClose={() => setState('closed')} busy={state === 'saving'}>
+          <FragmentPicker
+            prompt={source.fragment}
+            save={async (fragment, key) => {
+              setState('saving');
+              try {
+                await api.POST('/api/v2/bookmarks', {
+                  headers: withKey(key),
+                  body: { student_id, block_revision_id: source.block_revision_id, fragment },
+                });
+                setState('saved');
+              } catch (error) {
+                setState('open');
+                throw error;
+              }
+            }}
+          />
+        </Dialog>
       )}
     </div>
   );
@@ -172,10 +191,12 @@ export function Bookmark({
 function BookmarkRow({
   item,
   teacher_id,
+  student_id,
   teacher,
 }: {
   item: Item;
   teacher_id: number;
+  student_id: number;
   teacher: boolean;
 }) {
   const path = { bookmark_id: item.id };
@@ -196,6 +217,10 @@ function BookmarkRow({
               </div>
             )}
             <p className="answer">{item.fragment}</p>
+            {item.entry_id && <a href={'#words/' + student_id + '/' + item.entry_id}>К слову</a>}
+            {item.lesson_id && item.block_id && (
+              <a href={'#lesson/' + item.lesson_id + '/' + item.block_id}>К заданию</a>
+            )}
           </>
         ) : (
           <>
@@ -258,7 +283,13 @@ export function Bookmarks({ student_id }: { student_id: number }) {
           const rows = teacher ? items.filter((item) => 'shared' in item && item.shared) : items;
           return rows.length ? (
             rows.map((item) => (
-              <BookmarkRow key={item.id} item={item} teacher={teacher} teacher_id={teacher_id} />
+              <BookmarkRow
+                student_id={student_id}
+                key={item.id}
+                item={item}
+                teacher={teacher}
+                teacher_id={teacher_id}
+              />
             ))
           ) : (
             <Empty>Нет закладок</Empty>

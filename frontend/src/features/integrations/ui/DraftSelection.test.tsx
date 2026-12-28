@@ -8,7 +8,6 @@ import { DraftSelection, confirmDraft } from './DraftSelection';
 afterEach(cleanup);
 it('names the immediate recipient, deadline and omitted blocks before applying a proposal', async () => {
   const run = vi.fn(async () => {});
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const user = userEvent.setup();
   const blocks = ['First', 'Second'].map((prompt) => ({ kind: 'open' as const, hint: '', prompt }));
   render(
@@ -20,16 +19,17 @@ it('names the immediate recipient, deadline and omitted blocks before applying a
   );
   const apply = screen.getByRole('button', { name: 'Применить выбранное' });
   await user.click(apply);
-  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
   await user.click(screen.getByLabelText(/Second/));
   await user.selectOptions(screen.getByLabelText('Назначение'), 'homework');
   await user.click(apply);
-  expect(confirm).toHaveBeenLastCalledWith(
-    expect.stringMatching(/сразу увидит.*21\.01\.2037.*\n.*Friday.*1 из 2.*исчезнет/),
+  expect(screen.getByRole('dialog').textContent).toMatch(
+    /сразу увидит.*21\.01\.2037.*\n.*Friday.*1 из 2.*исчезнет/,
   );
+  await user.click(screen.getByText('Отмена'));
   expect(run).not.toHaveBeenCalled();
   await user.selectOptions(screen.getByLabelText('Назначение'), 'lesson');
   await user.click(apply);
-  expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('скрытые блоки'));
+  expect(screen.getByRole('dialog').textContent).toContain('скрытые блоки');
   expect(screen.queryByLabelText('Срок домашней работы')).toBeNull();
 });

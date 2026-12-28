@@ -18,7 +18,7 @@ function passage(fragment: string) {
     </QueryClientProvider>
   );
   const { rerender } = render(component(7, fragment));
-  const open = screen.getByRole('button', { name: 'В закладки' });
+  const open = screen.getByRole('button', { name: 'Выбрать фрагмент' });
   fireEvent.click(open);
   return {
     post,
@@ -108,9 +108,28 @@ it('drops an old selection when the block revision changes and previews short pr
   replace('New prompt');
   expect(open.isConnected).toBe(false);
   expect(screen.queryByLabelText('Выбранный фрагмент')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'В закладки' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Выбрать фрагмент' }));
   expect(screen.getByDisplayValue('New prompt')).toBeTruthy();
   expect(post).not.toHaveBeenCalled();
+});
+
+it('bookmarks a whole exercise in one click and opens a dialog only for an excerpt', async () => {
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockResolvedValue({ data: { id: 1, version: 0 }, response: new Response() });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Bookmark student_id={3} source={{ block_revision_id: 7, fragment: 'long '.repeat(120) }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'На потом' }));
+  await screen.findByText(/Видно только вам/);
+  expect(post.mock.calls[0]?.[1]).toMatchObject({
+    body: { student_id: 3, block_revision_id: 7, fragment: '' },
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Выбрать фрагмент' }));
+  expect(screen.getByRole('dialog', { name: 'Фрагмент задания' })).toBeTruthy();
 });
 
 it('saves a vocabulary entry in one click with no passage or length check', async () => {
@@ -163,6 +182,8 @@ const word = {
   shared: false,
   fragment: 'wind — ветер',
   entry_id: 8,
+  lesson_id: null,
+  block_id: null,
   block_revision_id: null,
   source_version: 6,
 };
@@ -186,6 +207,7 @@ it('shows confirmed visibility and shares only the reviewed version with the cur
   const patch = vi.spyOn(api, 'PATCH').mockResolvedValue({ data: {}, response: new Response() });
   listing(student);
   await screen.findByText('Только мне');
+  expect(screen.getByRole('link', { name: 'К слову' }).getAttribute('href')).toBe('#words/3/8');
   fireEvent.click(screen.getByRole('button', { name: 'Обсудить с преподавателем' }));
   await screen.findByText('Видно преподавателю');
   expect(patch).toHaveBeenCalledWith('/api/v2/bookmarks/{bookmark_id}', {
@@ -215,20 +237,31 @@ it('keeps hidden sources private and allows only revocation or confirmed deletio
     params: { path: { bookmark_id: 9 } },
     body: { expected_version: 3, shared: false },
   });
-  vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   const button = screen.getByRole('button', { name: 'Удалить закладку' });
   fireEvent.click(button);
+  fireEvent.click(screen.getByText('Отмена'));
   expect(remove).not.toHaveBeenCalled();
   fireEvent.click(button);
+  fireEvent.click(screen.getByText('Подтвердить'));
   expect(remove).toHaveBeenCalledWith('/api/v2/bookmarks/{bookmark_id}', {
     params: { path: { bookmark_id: 9 }, query: { expected_version: 4 } },
   });
 });
 
-it('shows the teacher a read-only discussion list without source links', async () => {
+it('links the teacher only to shared, available sources', async () => {
   vi.spyOn(api, 'GET').mockResolvedValue(
     page([
       { ...word, shared: true },
+      {
+        ...word,
+        id: 13,
+        entry_id: null,
+        lesson_id: 4,
+        block_id: 6,
+        block_revision_id: 10,
+        shared: true,
+        fragment: 'Exercise',
+      },
       { ...word, id: 11, fragment: 'Private' },
       { id: 12, version: 3 },
     ]),
@@ -239,5 +272,7 @@ it('shows the teacher a read-only discussion list without source links', async (
   expect(screen.queryByText('Источник недоступен')).toBeNull();
   expect(screen.getByRole('heading', { name: 'Предложено к обсуждению' })).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
-  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  expect(screen.getByRole('link', { name: 'К заданию' }).getAttribute('href')).toBe('#lesson/4/6');
+  expect(screen.getByRole('link', { name: 'К слову' }).getAttribute('href')).toBe('#words/3/8');
 });

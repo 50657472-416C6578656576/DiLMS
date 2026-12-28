@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Pencil, X } from 'lucide-react';
+import { useState } from 'react';
+import { PlanDialog } from '../../features/content';
+import { ClipboardList, ChevronRight, Pencil } from 'lucide-react';
 import { EditLesson, MoveToTrash, type Lesson, type People } from '../../features/planning';
-import { canLeave } from '../../shared/lib/navigation';
 import { local, today } from '../../shared/lib/time';
 import { statusName } from '../../shared/ui';
 import { shortDate, timeDifference } from './dates';
@@ -37,27 +37,22 @@ export function LessonRows({
   roster,
   sameDay = false,
   schedule,
+  studentName,
 }: {
   items: Lesson[];
   zone: string;
   roster?: Roster;
   sameDay?: boolean;
   schedule?: Lesson[];
+  studentName?: string;
 }) {
+  const [plan, setPlan] = useState<number>();
   const [editing, setEditing] = useState<number>();
-  const editor = useRef<HTMLDivElement>(null);
   const selected = schedule?.find((lesson) => lesson.id === editing);
-  useEffect(() => {
-    editor.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [editing]);
-  function toggle(id: number) {
-    if (!selected || canLeave()) setEditing(editing === id ? undefined : id);
-  }
   const current = today(zone);
   const rows = items.map((item) => {
     const when = local(item.start, zone);
     const edit = schedule && 'published' in item ? item : null;
-    const expanded = editing === item.id;
     return (
       <div className="desk-lesson" key={item.id}>
         <div className="row desk-lesson-line">
@@ -80,19 +75,28 @@ export function LessonRows({
           </a>
           {edit && (
             <div className="quick-lesson-actions">
+              {studentName !== undefined && (
+                <button
+                  className="quiet"
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={'План урока · ' + (item.title || 'Без темы')}
+                  title="План урока"
+                  onClick={() => setPlan(item.id)}
+                >
+                  <ClipboardList size={16} />
+                </button>
+              )}
               <button
                 className="quiet"
                 type="button"
-                aria-expanded={expanded}
-                aria-controls={expanded ? 'meeting-edit-' + item.id : undefined}
-                aria-label={
-                  (expanded ? 'Свернуть' : 'Изменить занятие') + ' · ' + (item.title || 'Без темы')
-                }
-                onClick={() => toggle(item.id)}
+                aria-haspopup="dialog"
+                aria-label={'Изменить занятие · ' + (item.title || 'Без темы')}
+                onClick={() => setEditing(item.id)}
               >
-                {expanded ? <X size={17} /> : <Pencil size={16} />}
+                <Pencil size={16} />
               </button>
-              {!expanded && <MoveToTrash lesson={edit} compact />}
+              <MoveToTrash lesson={edit} compact />
             </div>
           )}
         </div>
@@ -102,16 +106,16 @@ export function LessonRows({
   return (
     <>
       {rows}
+      {plan !== undefined && <PlanDialog lessonId={plan} close={() => setPlan(undefined)} />}
       {selected && 'published' in selected && (
-        <div className="stack" key={selected.id} ref={editor} id={'meeting-edit-' + selected.id}>
-          <div className="inline between">
-            <h3>{selected.title || 'Без темы'}</h3>
-            <button type="button" className="link" onClick={() => toggle(selected.id)}>
-              Закрыть
-            </button>
-          </div>
-          <EditLesson lesson={selected} others={[]} zone={zone} />
-        </div>
+        <EditLesson
+          key={selected.id}
+          lesson={selected}
+          others={schedule ?? []}
+          studentName={studentName ?? roster?.get(selected.student_id)?.name}
+          zone={zone}
+          onClose={() => setEditing(undefined)}
+        />
       )}
     </>
   );

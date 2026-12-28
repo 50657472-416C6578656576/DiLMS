@@ -1,9 +1,13 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useHealth } from './health';
 import { Account } from '../shared/api/queries';
+import { ConfirmDialog } from '../shared/ui/Dialog';
+import { ToastRegion } from '../shared/ui/toast';
+import { SessionBoundary } from '../shared/ui/SessionBoundary';
 import { Waiting, Problem } from '../shared/ui';
+import { Inbox } from '../features/notifications';
 import { Access, Profile } from '../features/identity';
 import { useRoute } from './route';
 import { useSession } from './session';
@@ -17,7 +21,6 @@ const Panel = lazy(() => import('./admin/Panel'));
 
 const Quick = lazy(() => import('../features/vocabulary').then((m) => ({ default: m.QuickWords })));
 const Study = lazy(() => import('./Study'));
-const Inbox = lazy(() => import('../features/notifications').then((m) => ({ default: m.Inbox })));
 const Connections = lazy(() =>
   import('../features/integrations').then((m) => ({ default: m.Connections })),
 );
@@ -50,8 +53,8 @@ class Boundary extends Component<{ children: ReactNode }, { error: boolean }> {
   }
 }
 function App() {
-  const { state, error, hidden, verify, changed } = useSession();
-  const { section, id, block, month, day, action, back } = useRoute();
+  const { state, error, hidden, verify, changed, passwordChanged } = useSession();
+  const { section, id, block, month, day, action, back, leave } = useRoute();
   const user = state?.user;
   const support = user?.role === 'support';
   const teacher = user?.role === 'teacher';
@@ -62,34 +65,12 @@ function App() {
     student: number;
     pages: string[];
   }>();
-  const [passwordChanged, setPasswordChanged] = useState<number>();
-  useEffect(() => {
-    if (passwordChanged === undefined) return;
-    const timeout = setTimeout(() => setPasswordChanged(undefined), 7000);
-    return () => clearTimeout(timeout);
-  }, [passwordChanged]);
   function screen() {
     if (!state || !user) return null;
-    if (section === 'settings')
-      return (
-        <Profile
-          changed={() => {
-            if (support) setPasswordChanged(user.id);
-            changed();
-          }}
-          refresh={verify}
-        />
-      );
+    if (section === 'settings' && !support)
+      return <Profile changed={changed} passwordChanged={passwordChanged} refresh={verify} />;
     if (section === 'connections' && (teacher || support)) return <Connections />;
-    if (support)
-      return (
-        <Panel
-          drafts={section === 'drafts'}
-          session={state.session}
-          health={health}
-          passwordChanged={passwordChanged === user.id}
-        />
-      );
+    if (support) return <Panel drafts={section === 'drafts'} session={state.session} health={health} />;
     if (teacher && section === 'drafts') return <Materials />;
     if (!teacher && section === 'bookmarks')
       return <StudentBookmarks studentId={user.student_id ?? 0} />;
@@ -98,7 +79,14 @@ function App() {
     if (section === 'quick' && user.role === 'student' && user.student_id)
       return <Quick student_id={user.student_id} />;
     if (section === 'words' || section === 'progress' || (section === 'billing' && teacher))
-      return <Study section={section} id={id} month={month} />;
+      return (
+        <Study
+          section={section}
+          id={id}
+          month={month}
+          wordId={section === 'words' && block ? block : undefined}
+        />
+      );
     if (section === 'inbox') return <Inbox />;
     if (section === 'students' && teacher) return <Students />;
     if (section === 'student' && teacher && id)
@@ -115,12 +103,7 @@ function App() {
       );
     if (section === 'calendar')
       return (
-        <Calendar
-          studentId={teacher ? id : 0}
-          day={teacher ? '' : day}
-          month={month}
-          action={teacher ? action : ''}
-        />
+        <Calendar studentId={teacher ? id : 0} day={day} month={month} action={teacher ? action : ''} />
       );
     if (section === 'works')
       return teacher ? (
@@ -163,52 +146,60 @@ function App() {
                 : 'Студия временно недоступна.'}
           </div>
         )}
-      {error != null ? (
+      {!state ? (
         <main>
-          <Problem error={error} retry={() => void verify(true)} />
+          {error != null ? <Problem error={error} retry={() => void verify(true)} /> : <Waiting />}
         </main>
       ) : (
-        (!state || hidden) && (
-          <main>
-            <Waiting />
-          </main>
-        )
-      )}
-      {state && (
-        <div
-          hidden={hidden || error != null}
+        <SessionBoundary
           key={state.generation}
-          className={user && !support ? 'studio-shell' : undefined}
+          blocked={hidden || error != null}
+          error={error}
+          retry={() => void verify(true)}
         >
-          {user ? (
-            <Account.Provider value={{ user, generation: state.generation }}>
-              <Studio.Provider value={state.session}>
-                {support ? (
-                  <AdminHeader section={section} session={state.session} changed={changed} />
-                ) : (
-                  !preview && <Header section={section} />
-                )}
-                <Boundary key={section}>
-                  <Suspense
-                    fallback={
-                      <main>
-                        <Waiting />
-                      </main>
-                    }
-                  >
-                    {screen()}
-                  </Suspense>
-                </Boundary>
-              </Studio.Provider>
-            </Account.Provider>
-          ) : (
-            <Access
-              session={state.session}
-              changed={changed}
-              illustration={<Illustration mascot={state.session.mascot} />}
-            />
-          )}
-        </div>
+          <div className={user && !support ? 'studio-shell' : undefined}>
+            {user ? (
+              <Account.Provider value={{ user, generation: state.generation }}>
+                <Studio.Provider value={state.session}>
+                  <ToastRegion />
+                  {leave && (
+                    <ConfirmDialog
+                      message="Покинуть урок? Активный звонок завершится. Несохранённые изменения будут потеряны."
+                      {...leave}
+                    />
+                  )}
+                  {support ? (
+                    <AdminHeader
+                      passwordChanged={passwordChanged}
+                      section={section}
+                      session={state.session}
+                      changed={changed}
+                    />
+                  ) : (
+                    !preview && <Header section={section} />
+                  )}
+                  <Boundary key={section}>
+                    <Suspense
+                      fallback={
+                        <main>
+                          <Waiting />
+                        </main>
+                      }
+                    >
+                      {screen()}
+                    </Suspense>
+                  </Boundary>
+                </Studio.Provider>
+              </Account.Provider>
+            ) : (
+              <Access
+                session={state.session}
+                changed={changed}
+                illustration={<Illustration mascot={state.session.mascot} />}
+              />
+            )}
+          </div>
+        </SessionBoundary>
       )}
     </>
   );

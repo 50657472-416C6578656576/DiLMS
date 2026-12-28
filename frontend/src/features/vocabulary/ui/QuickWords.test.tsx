@@ -18,6 +18,7 @@ const user: Profile = {
   timezone: 'UTC',
   name: 'Pupil',
   messenger_url: '',
+  voice_minutes: 2,
 };
 function renderQuick(terms: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
@@ -101,6 +102,7 @@ it('keeps progress and effective language visible when the settings are collapse
     'cards',
     'definition',
     'context',
+    'mixed',
   ]);
   fireEvent.click(toggle);
   expect(screen.getByLabelText<HTMLInputElement>('Ваш ответ').value).toBe('ra');
@@ -173,4 +175,34 @@ it('offers a previously reviewed word again when the server schedules it on a ne
   expect(screen.queryByText(/rain — Пример 0/)).toBeNull();
   expect(screen.getByText('Слов пройдено · 0 из 1')).toBeTruthy();
   expect(screen.queryByText('Все слова на сегодня повторены.')).toBeNull();
+});
+
+it('rotates supported server modes in mixed practice without sending a mixed attempt', async () => {
+  const post = renderReview();
+  fireEvent.click(screen.getByText('Вписать ответ · Английский'));
+  fireEvent.change(screen.getByLabelText('Режим'), { target: { value: 'mixed' } });
+  fireEvent.change(screen.getByLabelText('Ваш ответ'), { target: { value: 'rain' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+  fireEvent.click(await screen.findByRole('radio', { name: 'storm' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+  await screen.findByText('Example definition 2');
+  expect(post.mock.calls[0]?.[1]).toMatchObject({ body: { mode: 'write', entry_id: 1 } });
+  expect(post.mock.calls[1]?.[1]).toMatchObject({ body: { mode: 'choice', entry_id: 2 } });
+});
+
+it('requires a revealed card and an explicit rating before recording a self-check', async () => {
+  const post = renderReview();
+  fireEvent.click(screen.getByText('Вписать ответ · Английский'));
+  fireEvent.change(screen.getByLabelText('Режим'), { target: { value: 'cards' } });
+  expect(screen.queryByLabelText('Самооценка')).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Проверить' }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Показать ответ' }));
+  const select = screen.getByLabelText<HTMLSelectElement>('Самооценка');
+  expect(select.value).toBe('');
+  fireEvent.change(select, { target: { value: 'no' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+  await screen.findByText('Пример 1');
+  expect(post.mock.calls[0]?.[1]).toMatchObject({
+    body: { mode: 'cards', answer: 'no', assisted: false },
+  });
 });

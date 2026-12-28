@@ -3,7 +3,6 @@ import {
   CalendarDays,
   Database,
   GraduationCap,
-  KeyRound,
   Radio,
   RefreshCw,
   ShieldCheck,
@@ -89,15 +88,7 @@ function Summary({ health, accounts }: { health: Health; accounts: Counts }) {
   );
 }
 
-function Overview({
-  session,
-  health,
-  passwordChanged,
-}: {
-  session: Session;
-  health: Health;
-  passwordChanged: boolean;
-}) {
+function Overview({ session, health }: { session: Session; health: Health }) {
   const user = useAccount();
   const accounts = useAccounts();
   const refresh = useRefresh();
@@ -113,10 +104,6 @@ function Overview({
           <h1>Техническая панель</h1>
         </div>
         <div className="inline admin-actions">
-          <a className="button quiet" href="#settings">
-            <KeyRound size={17} />
-            Сменить пароль
-          </a>
           <button
             className="quiet"
             disabled={updating}
@@ -131,11 +118,6 @@ function Overview({
           </button>
         </div>
       </div>
-      {passwordChanged && (
-        <p className="admin-feedback" role="status">
-          Пароль изменён. Остальные сеансы завершены.
-        </p>
-      )}
       <Summary health={health} accounts={accounts} />
       {health.dataUpdatedAt > 0 && (
         <small className="last-check">
@@ -165,7 +147,6 @@ export default function Panel({
   drafts: boolean;
   session: Session;
   health: Health;
-  passwordChanged: boolean;
 }) {
   if (!drafts) return <Overview {...props} />;
   return (

@@ -20,12 +20,14 @@ from ..domain import key
 from ..models import Example, PhraseRequest, VocabularyEntry
 from ..selectors import attachment, entries, examples_of, questions
 from . import schemas as s
+from .statistics import progress_for
 
 router = Router(tags=["vocabulary"])
 
 
-def info(actor: Actor, row: VocabularyEntry) -> s.EntryInfo:
+def info(actor: Actor, row: VocabularyEntry, review: s.WordProgress | None = None) -> s.EntryInfo:
     return s.EntryInfo(
+        review=review,
         id=row.pk,
         student_id=row.student_id,
         version=row.version,
@@ -73,8 +75,9 @@ def vocabulary_list(
     scope = f"words:{actor.user_id}:{student_id}:{archived}:{q}:{topic}:{lesson_id}"
     results, after = page(rows.order_by("-pk"), scope=scope, limit=limit, cursor=cursor)
     asks, next_ask = page(pending, scope="questions:" + scope, limit=limit, cursor=questions_cursor)
+    progress = {} if archived else progress_for(results, student_id)
     return s.VocabularyPage(
-        items=[info(actor, row) for row in results],
+        items=[info(actor, row, progress.get(row.pk)) for row in results],
         next_cursor=after,
         questions=[s.QuestionInfo.model_validate(row) for row in asks],
         questions_cursor=next_ask,

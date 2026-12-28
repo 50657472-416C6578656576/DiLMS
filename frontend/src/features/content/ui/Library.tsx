@@ -1,11 +1,13 @@
 import { useState, type ComponentProps } from 'react';
-import { api, read, withKey, collect, type Read } from '../../../shared/api/client';
-import { useRead } from '../../../shared/api/queries';
+import { api, withKey } from '../../../shared/api/client';
+import { useLibrary, type Template as Item } from '../../../shared/api/library';
+import { ContentTable } from './ContentTable';
+import { TemplatePreview } from '../../../shared/ui/TemplatePreview';
+import { Dialog } from '../../../shared/ui/Dialog';
 import { Field, Form, Remote, Empty, kindName, value } from '../../../shared/ui';
 import { context, snapshot, type Block, type Teacher } from '../api';
 import './selection.css';
 
-type Item = Read<'/api/v2/library/items'>['items'][number];
 function metadata(data: FormData) {
   const category: Item['category'] = data.get('category') === 'lesson' ? 'lesson' : 'exercise';
   return {
@@ -90,6 +92,7 @@ function BlockSelection({
 }
 
 function Templates({ items, room }: { items: Item[]; room: Teacher | undefined }) {
+  const [preview, setPreview] = useState<number>();
   const [search, setSearch] = useState('');
   const words = search.toLowerCase().trim().split(/\s+/);
   const matches = new Set(
@@ -126,6 +129,28 @@ function Templates({ items, room }: { items: Item[]; room: Teacher | undefined }
               </small>
               {!!item.tags?.length && <small>{item.tags.join(', ')}</small>}
             </summary>
+            <button
+              type="button"
+              className="link"
+              aria-haspopup="dialog"
+              onClick={() => setPreview(item.id)}
+            >
+              Просмотреть материал
+            </button>
+            {preview === item.id && (
+              <Dialog title="Просмотр материала" onClose={() => setPreview(undefined)}>
+                <strong>{item.title}</strong>
+                {item.blocks.map((block, i) => (
+                  <section className="paper" key={i}>
+                    {block.kind === 'table' ? (
+                      <ContentTable prompt={block.prompt} options={block.options ?? []} />
+                    ) : (
+                      <TemplatePreview block={block} />
+                    )}
+                  </section>
+                ))}
+              </Dialog>
+            )}
             {room ? (
               <BlockSelection
                 blocks={item.blocks}
@@ -191,11 +216,7 @@ function Templates({ items, room }: { items: Item[]; room: Teacher | undefined }
 }
 
 export function Library({ room }: { room?: Teacher }) {
-  const library = useRead(['library'], (signal) =>
-    collect((cursor) =>
-      read(api.GET('/api/v2/library/items', { signal, params: { query: cursor ? { cursor } : {} } })),
-    ),
-  );
+  const library = useLibrary();
   const available =
     room?.blocks.filter((block) => !['link', 'file', 'listening'].includes(block.kind)) ?? [];
   return (

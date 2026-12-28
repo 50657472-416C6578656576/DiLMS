@@ -1,0 +1,109 @@
+html:has(.studio-dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.studio-dialog {
+  color: var(--ink);
+  text-align: left;
+  padding: 0;
+  width: min(32rem, 100% - 2rem);
+  max-width: none;
+  max-height: min(88dvh, 100dvh - 2rem);
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  box-shadow: 0 16px 70px #112c2640;
+  overscroll-behavior: contain;
+  margin: auto;
+}
+.studio-dialog::backdrop {
+  background: #102f2963;
+}
+.studio-dialog.wide {
+  width: min(49rem, 100% - 2rem);
+}
+.studio-dialog.drawer {
+  margin: 0 0 0 auto;
+  width: min(37rem, 100%);
+  max-height: 100dvh;
+  height: 100dvh;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+}
+.dialog-surface {
+  min-height: 100%;
+}
+.dialog-heading {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--card-padding);
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.dialog-heading h2 {
+  font: 680 var(--size-section)/1.22 var(--font-ui);
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  margin: 0;
+}
+.studio-dialog button.dialog-close {
+  flex: 0 0 var(--target);
+  height: var(--target);
+  color: var(--soft);
+  border-color: transparent;
+  background: transparent;
+  padding: 0;
+}
+.studio-dialog button.dialog-close:hover {
+  background: var(--mint);
+  color: var(--accent);
+}
+.dialog-body {
+  padding: var(--card-padding);
+  padding-bottom: max(var(--card-padding), env(safe-area-inset-bottom));
+}
+.studio-dialog :focus-visible {
+  outline-color: var(--focus);
+  scroll-margin-block: 5rem 1rem;
+}
+.confirm-message {
+  white-space: pre-line;
+  font-size: 1rem;
+}
+.confirm-actions {
+  justify-content: flex-end;
+}
+.toast {
+  position: fixed;
+  z-index: 25;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(28rem, 92vw);
+  width: max-content;
+  padding: var(--space-3) var(--space-5);
+  color: var(--cover-ink);
+  background: var(--cover);
+  border-radius: var(--radius-card);
+  box-shadow: 0 5px 16px #132c2721;
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .studio-dialog.drawer,
+  .studio-dialog.sheet {
+    max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)));
+    width: 100%;
+    margin: auto 0 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+  .studio-dialog.drawer {
+    height: auto;
+  }
+  .toast {
+    bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+}

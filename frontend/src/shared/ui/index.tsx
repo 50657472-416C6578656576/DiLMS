@@ -9,6 +9,7 @@ import {
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { CircleAlert, LoaderCircle, LockKeyhole } from 'lucide-react';
 import { RequestError, message } from '../api/client';
+import { ConfirmDialog } from './Dialog';
 import { useWarnOnLeave } from '../lib/navigation';
 import { fieldName, ru } from './text';
 export { fieldName, kindName, statusName, ru } from './text';
@@ -125,11 +126,15 @@ interface FormProps {
   secondary?: boolean;
   success?: string | false;
   disabled?: boolean;
+  // Only for commands whose server checks the original key before validating versions again.
+  replayAfterRefresh?: boolean;
+  previewError?: string | false;
   refresh?: boolean;
   reset?: boolean;
   track?: boolean;
   version?: string | number | null;
   commandScope?: string;
+  actions?: ReactNode;
   compare?: ReactNode;
   onEdit?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -142,17 +147,26 @@ export function Form({
   secondary,
   success = ru.actions.saved,
   disabled,
+  replayAfterRefresh,
+  previewError,
   refresh = true,
   reset,
   track = true,
   version,
   commandScope,
+  actions,
   compare,
   onEdit,
   onDirtyChange,
 }: FormProps) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
+  type Pending = { message: string; version: FormProps['version']; command: () => Promise<unknown> };
+  const [question, setQuestion] = useState<Pending>();
+  const accepted = useRef<Pending | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (question && (disabled || version !== question.version || !confirm)) setQuestion(undefined);
+  }, [question, version, disabled, confirm]);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<unknown>();
   const [dirty, setDirty] = useState(false);
@@ -173,14 +187,17 @@ export function Form({
     const field = formRef.current?.elements.namedItem(error.fields[0]);
     if (field instanceof HTMLElement) field.focus();
   }, [busy, error]);
-  const stale = dirty && version !== original.current;
   const snapshot = useRef<(() => Promise<unknown>) | null>(null);
   const activeScope = useRef(commandScope);
+  const replaying = replayAfterRefresh && !!snapshot.current && commandScope === activeScope.current;
+  const stale = !replaying && dirty && version !== original.current;
+  const invalidPreview = !replaying && previewError;
   // Controls outside the form can change the command even while its fieldset is disabled.
   useLayoutEffect(() => {
     if (activeScope.current === commandScope) return;
     activeScope.current = commandScope;
     snapshot.current = null;
+    setQuestion(undefined);
     setDone(false);
     setError(undefined);
   }, [commandScope]);
@@ -197,114 +214,147 @@ export function Form({
     snapshot.current = null;
   };
   return (
-    <form
-      ref={formRef}
-      className="command"
-      onChange={() => {
-        if (!dirty) original.current = initial.current = version;
-        markDirty(true);
-        setDone(false);
-        setError(undefined);
-        snapshot.current = null;
-        onEdit?.();
-      }}
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (locked.current || retryAt || stale || disabled) return;
-        const form = event.currentTarget;
-        const data = new FormData(form);
-        if (confirm && !window.confirm(typeof confirm === 'string' ? confirm : confirm(data))) return;
-        const key = crypto.randomUUID();
-        const command = snapshot.current ?? (() => run(data, key));
-        locked.current = true;
-        setBusy(true);
-        setError(undefined);
-        setDone(false);
-        try {
-          await command();
+    <>
+      <form
+        ref={formRef}
+        data-dirty={(track && dirty) || undefined}
+        data-pending={busy || undefined}
+        className="command"
+        onChange={() => {
+          if (!dirty) original.current = initial.current = version;
+          setQuestion(undefined);
+          markDirty(true);
+          setDone(false);
+          setError(undefined);
           snapshot.current = null;
-          if (commandScope === activeScope.current) {
-            markDirty(false);
-            setDone(true);
-            if (reset) {
-              form.reset();
-              setRevision((v) => v + 1);
+          onEdit?.();
+        }}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (locked.current || retryAt || stale || disabled || invalidPreview) return;
+          const form = event.currentTarget;
+          const data = new FormData(form);
+          const key = crypto.randomUUID();
+          // Bind the confirmation to exactly the data, versions and command seen on first submit.
+          const command = accepted.current?.command ?? snapshot.current ?? (() => run(data, key));
+          if (confirm) {
+            const message = typeof confirm === 'string' ? confirm : confirm(data);
+            if (!accepted.current) {
+              setQuestion({ message, version, command });
+              return;
             }
+            if (accepted.current.message !== message || accepted.current.version !== version) return;
           }
-          if (refresh) await client.invalidateQueries();
-        } catch (cause) {
-          if (commandScope === activeScope.current) setError(cause);
-          if (commandScope === activeScope.current && cause instanceof RequestError) {
-            if (cause.retryAfter) setRetryAt(Date.now() + cause.retryAfter);
+          locked.current = true;
+          setBusy(true);
+          setError(undefined);
+          setDone(false);
+          try {
+            await command();
+            snapshot.current = null;
+            if (commandScope === activeScope.current) {
+              markDirty(false);
+              setDone(true);
+              if (reset) {
+                form.reset();
+                setRevision((v) => v + 1);
+              }
+            }
+            if (refresh) await client.invalidateQueries();
+          } catch (cause) {
+            if (commandScope === activeScope.current) setError(cause);
+            if (commandScope === activeScope.current && cause instanceof RequestError) {
+              if (cause.retryAfter) setRetryAt(Date.now() + cause.retryAfter);
+            }
+            if (
+              refresh &&
+              (!(cause instanceof RequestError) ||
+                cause.uncertain ||
+                cause.status === 409 ||
+                cause.denied)
+            )
+              await client.invalidateQueries();
+            if (commandScope === activeScope.current && refresh)
+              snapshot.current = !(cause instanceof RequestError) || cause.uncertain ? command : null;
+          } finally {
+            locked.current = false;
+            setBusy(false);
           }
-          if (
-            refresh &&
-            (!(cause instanceof RequestError) || cause.uncertain || cause.status === 409 || cause.denied)
-          )
-            await client.invalidateQueries();
-          if (
-            commandScope === activeScope.current &&
-            refresh &&
-            (!(cause instanceof RequestError) || cause.uncertain)
-          )
-            snapshot.current = command;
-        } finally {
-          locked.current = false;
-          setBusy(false);
-        }
-      }}
-    >
-      <fieldset
-        className="stack"
-        disabled={busy}
-        key={revision + '-' + (dirty ? initial.current : version)}
+        }}
       >
-        {children}
-        {stale && (
-          <div role="alert" className="conflict stack">
-            <strong>Данные изменились</strong>
-            {compare}
-            <div className="inline">
-              <button type="button" className="quiet" onClick={clear}>
-                Загрузить с сервера
-              </button>
-              {compare && !disabled && (
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() => {
-                    original.current = version;
-                    setError(null);
-                    snapshot.current = null;
-                    redraw((v) => v + 1);
-                  }}
-                >
-                  Оставить мой вариант
+        <fieldset
+          className="stack"
+          disabled={busy}
+          key={revision + '-' + (dirty ? initial.current : version)}
+        >
+          {children}
+          {stale && (
+            <div role="alert" className="conflict stack">
+              <strong>Данные изменились</strong>
+              {compare}
+              <div className="inline">
+                <button type="button" className="quiet" onClick={clear}>
+                  Загрузить с сервера
                 </button>
-              )}
+                {compare && !disabled && (
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => {
+                      original.current = version;
+                      setError(null);
+                      snapshot.current = null;
+                      redraw((v) => v + 1);
+                    }}
+                  >
+                    Оставить мой вариант
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-        {error != null && <Problem error={error} />}
-        <div className="inline">
-          <button
-            type="submit"
-            className={secondary ? 'quiet' : ''}
-            disabled={disabled || stale || !!retryAt}
-          >
-            {busy
-              ? ru.actions.saving
-              : retryAt
-                ? 'Подождите…'
-                : snapshot.current
-                  ? 'Повторить отправку'
-                  : label}
-          </button>
-          {done && !stale && success && (children || success !== ru.actions.saved) && (
-            <small role="status">{success}</small>
           )}
-        </div>
-      </fieldset>
-    </form>
+          {invalidPreview && <p role="alert">{invalidPreview}</p>}
+          {replaying && (
+            <p>Повтор отправит тот же запрос. Уже выполненная операция не продублируется.</p>
+          )}
+          {error != null && <Problem error={error} />}
+          <div className="inline">
+            <button
+              type="submit"
+              className={secondary ? 'quiet' : ''}
+              disabled={disabled || stale || !!invalidPreview || !!retryAt}
+            >
+              {busy
+                ? ru.actions.saving
+                : retryAt
+                  ? 'Подождите…'
+                  : snapshot.current
+                    ? 'Повторить отправку'
+                    : label}
+            </button>
+            {actions}
+            {done && !stale && success && (children || success !== ru.actions.saved) && (
+              <small role="status">{success}</small>
+            )}
+          </div>
+        </fieldset>
+      </form>
+      {question !== undefined && !stale && !disabled && !invalidPreview && (
+        <ConfirmDialog
+          message={question.message}
+          cancel={() => setQuestion(undefined)}
+          accept={() => {
+            accepted.current = question;
+            setQuestion(undefined);
+            // Revalidate the live form and its current command before committing.
+            try {
+              formRef.current?.requestSubmit();
+            } finally {
+              accepted.current = undefined;
+            }
+          }}
+        />
+      )}
+    </>
   );
 }

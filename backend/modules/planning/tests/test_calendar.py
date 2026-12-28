@@ -246,6 +246,81 @@ class CalendarTests(TestCase):
         )
         self.assertEqual(StudyPlan.objects.get(student=self.two).goal, "Existing")
 
+    def copy_with_source_goal(self) -> dict[str, Any]:
+        source = self.meeting()
+        self.send(
+            f"/students/{self.one.pk}/plans/2032-02",
+            {"expected_version": None, "goal": "Only for the first pupil"},
+            200,
+            "put",
+        )
+        return {
+            "source_student_id": self.one.pk,
+            "student_id": self.two.pk,
+            "timezone": self.studio.timezone,
+            "dates": [{"lesson_id": source["id"], "start": "2032-03-04T10:00:00+03:00", "duration": 45}],
+        }
+
+    def test_program_copy_without_an_explicit_goal_never_shares_the_source_goal(self) -> None:
+        data = self.copy_with_source_goal()
+        preview = self.send("/program-copy/previews", data, 200)
+        self.assertIsNone(preview["goal"])
+        command = data | {"confirmed": preview["confirmed"]}
+        goal = {"source_version": 0, "text": "Not reviewed"}
+        self.send("/program-copies", command | {"copy_goal": goal}, 409)
+        self.send("/program-copies", command)
+        viewed = self.other.get(ROOT + f"/students/{self.two.pk}/plans").json()
+        self.assertEqual(viewed["items"][0]["goal"], "")
+        self.assertNotIn("Only for the first pupil", str(viewed))
+
+    def test_program_goal_requires_review_and_is_visible_only_to_the_recipient(self) -> None:
+        data = self.copy_with_source_goal()
+        goal = {"source_version": 0, "text": "Edited for the second pupil"}
+        data["copy_goal"] = goal
+        target = f"/students/{self.two.pk}/plans/2032-03"
+        self.send(target, {"expected_version": None, "goal": ""}, 200, "put")
+        preview = self.send("/program-copy/previews", data, 200)
+        self.assertEqual(preview["goal"], goal["text"])
+        self.assertEqual(StudyPlan.objects.get(student=self.two).goal, "")
+        command = data | {"confirmed": preview["confirmed"]}
+        self.send("/program-copies", command | {"copy_goal": goal | {"text": "Changed"}}, 409)
+        self.send("/program-copies", command | {"copy_goal": None}, 409)
+        for client in (self.student, self.other, self.support):
+            for path, body in (("/program-copy/previews", data), ("/program-copies", command)):
+                response = client.post(
+                    ROOT + path,
+                    body,
+                    content_type="application/json",
+                    headers={"Idempotency-Key": str(uuid4())},
+                )
+                self.assertEqual(response.status_code, 403)
+        key = str(uuid4())
+        copied = self.send("/program-copies", command, key=key)
+        self.assertEqual(copied, self.send("/program-copies", command, key=key))
+        viewed = self.other.get(ROOT + f"/students/{self.two.pk}/plans").json()
+        self.assertEqual(viewed["items"][0]["goal"], goal["text"])
+        self.assertEqual(StudyPlan.objects.get(student=self.one).goal, "Only for the first pupil")
+        self.assertEqual(Lesson.objects.filter(student=self.two).count(), 1)
+
+    def test_program_goal_checks_source_and_protects_a_concurrent_destination_goal(self) -> None:
+        data = self.copy_with_source_goal()
+        goal = {"source_version": 0, "text": "Reviewed"}
+        for text in ("", "  ", "x" * 4001):
+            self.send("/program-copy/previews", data | {"copy_goal": goal | {"text": text}}, 422)
+        self.send("/program-copy/previews", data | {"copy_goal": goal | {"source_version": 1}}, 409)
+        data["copy_goal"] = goal
+        preview = self.send("/program-copy/previews", data, 200)
+        self.send(
+            f"/students/{self.two.pk}/plans/2032-03",
+            {"expected_version": None, "goal": "Preserve this goal"},
+            200,
+            "put",
+        )
+        self.send("/program-copies", data | {"confirmed": preview["confirmed"]}, 409)
+        self.send("/program-copy/previews", data, 409)
+        self.assertEqual(StudyPlan.objects.get(student=self.two).goal, "Preserve this goal")
+        self.assertFalse(Lesson.objects.filter(student=self.two).exists())
+
 
 class BookingConcurrencyTests(TransactionTestCase):
     @skipUnlessDBFeature("has_select_for_update")

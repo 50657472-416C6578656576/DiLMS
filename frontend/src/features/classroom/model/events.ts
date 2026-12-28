@@ -21,6 +21,7 @@ export const socketUrl = (path: string) =>
 
 export function useEvents(id: number, enabled: boolean) {
   const [connected, setConnected] = useState(false);
+  const [chatRevision, setChatRevision] = useState(0);
   const client = useQueryClient();
   const scope = useScope();
   const user = useAccount();
@@ -81,6 +82,7 @@ export function useEvents(id: number, enabled: boolean) {
       channel.onmessage = (event) => {
         const type = roomSignal(event.data);
         if (disposed || !type) return;
+        if (type === 'chat') setChatRevision((n) => n + 1);
         if (type === 'ready') {
           attempts = 0;
           setConnected(true);
@@ -104,5 +106,5 @@ export function useEvents(id: number, enabled: boolean) {
       channel?.close();
     };
   }, [enabled, id, user.id, user.role, client, scope[0]]);
-  return connected;
+  return { connected, chatRevision };
 }

@@ -37,7 +37,7 @@
 .studio-brand,
 .studio-nav,
 .studio-actions,
-.studio-actions a,
+.studio-actions > a,
 .studio-nav a,
 .day-heading {
   display: flex;
@@ -59,7 +59,7 @@
   flex: none;
 }
 .studio-brand span,
-.studio-actions a span {
+.studio-actions > a span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -93,10 +93,10 @@
   gap: 0.22rem;
   flex-shrink: 0;
 }
-.studio-actions a span:not(.notice-dot) {
+.studio-actions > a span:not(.notice-dot) {
   max-width: 9rem;
 }
-.studio-actions a {
+.studio-actions > a {
   position: relative;
   color: var(--soft);
   font-size: 0.89rem;
@@ -109,13 +109,13 @@
   border: 0;
   border-radius: 11px;
 }
-.studio-shell :is(.studio-nav, .studio-actions) a:hover,
-.studio-actions a[aria-current] {
+.studio-shell :is(.studio-nav, .studio-actions) > a:hover,
+.studio-actions > a[aria-current] {
   background: var(--mint);
   color: var(--accent);
   text-decoration: none;
 }
-.studio-actions a.studio-contact {
+.studio-actions > a.studio-contact {
   color: var(--accent);
 }
 .notice-dot {
@@ -252,7 +252,7 @@
   .studio-bar {
     gap: 0.55rem;
   }
-  .studio-actions a span:not(.notice-dot) {
+  .studio-actions > a span:not(.notice-dot) {
     display: none;
   }
 }
@@ -271,7 +271,7 @@
   .studio-brand {
     flex: 1;
   }
-  .studio-actions a span:not(.notice-dot) {
+  .studio-actions > a span:not(.notice-dot) {
     display: inline;
     max-width: 9rem;
   }
@@ -318,7 +318,7 @@
     gap: 0;
     margin-right: -0.4rem;
   }
-  .studio-actions a {
+  .studio-actions > a {
     padding: 0.45rem;
   }
   .studio-shell main {
@@ -443,7 +443,7 @@
     font-size: 0.58rem;
     padding-inline: 0;
   }
-  .studio-actions a {
+  .studio-actions > a {
     padding-inline: 0.28rem;
   }
   .studio-brand {

@@ -12,13 +12,15 @@
   text-overflow: ellipsis;
 }
 .admin-top nav,
-.admin-top form {
+.admin-top .bar > form,
+.admin-top .change-password {
   flex-shrink: 0;
 }
 .admin-top nav a {
   min-height: var(--target);
 }
-.admin-top form button {
+.admin-top .bar > form button,
+.admin-top .change-password {
   border-color: transparent;
   padding-inline: 0.55rem;
 }
@@ -26,6 +28,13 @@
   display: none;
 }
 @media (max-width: 1289px) {
+  .admin-top .change-password {
+    width: var(--target);
+    padding-inline: 0;
+  }
+  .admin-top .change-password span {
+    display: none;
+  }
   .admin-top .bar {
     gap: var(--space-3);
   }
@@ -159,10 +168,6 @@ main.admin-panel {
   color: var(--accent);
   background: var(--mint);
   border-radius: 12px;
-}
-.admin-password .columns {
-  display: block;
-  max-width: 32rem;
 }
 .admin-accounts ul {
   list-style: none;
@@ -316,7 +321,7 @@ main.admin-panel {
   .admin-top .bar {
     gap: 0.4rem;
   }
-  .admin-top form button {
+  .admin-top .bar > form button {
     font-size: 0.85rem;
     padding-inline: 0.35rem;
   }

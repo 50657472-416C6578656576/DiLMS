@@ -1,18 +1,35 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Copy, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { api, read, RequestError } from '../../../shared/api/client';
 import { type Session } from '../../../shared/api/queries';
 import { Field, Zone, Form, value } from '../../../shared/ui';
 import { dateLabel } from '../../../shared/lib/time';
+import { Dialog } from '../../../shared/ui/Dialog';
 
 import './access.css';
 
-function Password({ login }: { login: boolean }) {
+export function Password({
+  login,
+  name = 'password',
+  label = 'Пароль',
+}: {
+  login: boolean;
+  name?: string;
+  label?: string;
+}) {
+  const id = useId();
   const [shown, setShown] = useState(false);
+  const action = shown ? 'Скрыть' : 'Показать';
   return (
     <div className="password-field">
       <Field
-        name="password"
+        id={id}
+        name={name}
+        label={label}
+        autoCapitalize="none"
+        spellCheck={false}
+        maxLength={256}
+        data-autofocus={name === 'current_password' || undefined}
         type={shown ? 'text' : 'password'}
         required
         autoComplete={login ? 'current-password' : 'new-password'}
@@ -20,7 +37,8 @@ function Password({ login }: { login: boolean }) {
       <button
         type="button"
         className="quiet"
-        title={shown ? 'Скрыть пароль' : 'Показать пароль'}
+        aria-controls={id}
+        title={name === 'password' ? action + ' пароль' : action + ' значение поля «' + label + '»'}
         onClick={() => setShown(!shown)}
       >
         {shown ? <EyeOff size={19} /> : <Eye size={19} />}
@@ -224,70 +242,110 @@ async function invite(student_id?: number) {
     ? read(api.POST('/api/v2/students/{student_id}/invitations', { params: { path: { student_id } } }))
     : read(api.POST('/api/v2/admin/teacher-invitations'));
 }
-export function Invite({ id }: { id?: number }) {
+export function Invite({ id, name }: { id?: number; name?: string }) {
+  const [open, setOpen] = useState(() => !!id && history.state?.inviteStudent === id);
+  const [issued, setIssued] = useState(false);
+  useEffect(() => {
+    if (!id || history.state?.inviteStudent !== id) return;
+    const state = { ...history.state };
+    delete state.inviteStudent;
+    history.replaceState(state, '');
+  }, [id]);
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {issued ? 'Перевыпустить код' : id ? 'Пригласить ученика' : 'Пригласить преподавателя'}
+      </button>
+      {open && (
+        <Dialog
+          title={id ? 'Приглашение ученика' : 'Приглашение преподавателя'}
+          onClose={() => setOpen(false)}
+        >
+          {name && (
+            <p>
+              Профиль · <strong>{name}</strong>
+            </p>
+          )}
+          <p>
+            {id
+              ? 'Отправьте ученику адрес студии и код отдельно. На странице входа нужно выбрать «У меня есть приглашение».'
+              : 'Передайте код лично преподавателю. Он понадобится для создания студии.'}
+          </p>
+          <InvitationCode id={id} issued={() => setIssued(true)} close={() => setOpen(false)} />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function InvitationCode({
+  id,
+  issued,
+  close,
+}: {
+  id: number | undefined;
+  issued: () => void;
+  close: () => void;
+}) {
   const code = useRef<HTMLInputElement>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [token, setToken] = useState<Awaited<ReturnType<typeof invite>>>();
-  const [issued, setIssued] = useState(false);
-  return (
-    <div className="stack">
+  if (!token)
+    return (
       <Form
-        confirm="Новый код отменит предыдущий, если он ещё действует. Выпустить приглашение?"
-        label={issued ? 'Перевыпустить код' : id ? 'Пригласить ученика' : 'Пригласить преподавателя'}
+        label="Создать код"
+        actions={
+          <button type="button" className="quiet" onClick={close}>
+            Отмена
+          </button>
+        }
         refresh={false}
         run={async () => {
-          setCopyState('idle');
-          setToken(undefined);
           setToken(await invite(id));
-          setIssued(true);
+          issued();
         }}
-      />
-      {token && (
-        <div className="stack token">
-          <b>Одноразовый код</b>
-          {id && (
-            <p>
-              Отправьте ученику адрес студии и код отдельно. На странице входа нужно выбрать «У меня есть
-              приглашение».
-            </p>
-          )}
-          {copyState !== 'manual' && <output>{token.token}</output>}
-          {copyState === 'manual' && (
-            <label>
-              Скопируйте код вручную
-              <input
-                readOnly
-                ref={code}
-                value={token.token}
-                onFocus={(event) => event.target.select()}
-              />
-            </label>
-          )}
-          <small>
-            Действует до {dateLabel(token.expires_at, Intl.DateTimeFormat().resolvedOptions().timeZone)}.
-            После закрытия страницы код исчезнет.
-          </small>
-          <div className="inline">
-            <button
-              className="quiet"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(token.token);
-                  setCopyState('copied');
-                } catch {
-                  setCopyState('manual');
-                  requestAnimationFrame(() => code.current?.select());
-                }
-              }}
-            >
-              <Copy size={16} /> {copyState === 'copied' ? 'Скопировано' : 'Скопировать'}
-            </button>
-            <button className="link" onClick={() => setToken(undefined)}>
-              Скрыть
-            </button>
-          </div>
-        </div>
+      >
+        <p>Новый одноразовый код отменит предыдущий, если он ещё действует.</p>
+      </Form>
+    );
+  return (
+    <div className="stack token">
+      <b>Одноразовый код</b>
+      {copyState !== 'manual' ? (
+        <output>{token.token}</output>
+      ) : (
+        <label>
+          Скопируйте код вручную
+          <input readOnly ref={code} value={token.token} onFocus={(event) => event.target.select()} />
+        </label>
       )}
+      <small>
+        Действует до {dateLabel(token.expires_at, Intl.DateTimeFormat().resolvedOptions().timeZone)}.
+        После закрытия окна код исчезнет.
+      </small>
+      <div className="inline">
+        <button
+          type="button"
+          autoFocus
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(token.token);
+              setCopyState('copied');
+            } catch {
+              setCopyState('manual');
+              requestAnimationFrame(() => {
+                code.current?.focus();
+                code.current?.select();
+              });
+            }
+          }}
+        >
+          <Copy size={16} /> {copyState === 'copied' ? 'Скопировано' : 'Скопировать'}
+        </button>
+        <button type="button" className="quiet" onClick={close}>
+          Скрыть
+        </button>
+      </div>
     </div>
   );
 }

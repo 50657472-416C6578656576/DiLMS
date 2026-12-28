@@ -53,3 +53,11 @@ it.each([
   '#calendar/1/private',
   '#progress/1/2028-13',
 ])('drops invalid activity routes %s', (hash) => expect(normalizeHash(hash)).toBe(''));
+
+it('resolves old dictionary shortcuts and bookmarks to exact words', () => {
+  expect(parseRoute('#vocabulary/quick').section).toBe('quick');
+  expect(parseRoute('#vocabulary/word/12')).toMatchObject({ section: 'words', id: 0, block: 12 });
+  for (const route of ['#vocabulary/8/12', '#words/8/12'])
+    expect(parseRoute(route)).toMatchObject({ section: 'words', id: 8, block: 12 });
+  expect(normalizeHash('#words/8/12/other')).toBe('');
+});

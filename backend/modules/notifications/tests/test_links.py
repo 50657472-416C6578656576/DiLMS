@@ -1,5 +1,6 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 from django.test import Client, TestCase
 from django.utils import timezone
@@ -8,7 +9,7 @@ from tests.base import StudioFixture, key
 from modules.content.public import Block, Material, add_block
 from modules.identity.public import Student
 from modules.planning.public import Lesson
-from modules.practice.public import Assignment, issue_homework
+from modules.practice.public import Adaptation, Assignment, Feedback, issue_homework
 from modules.progress.public import MonthlyReport
 
 ROOT = "/api/v2"
@@ -24,6 +25,97 @@ class NoticeLinks(StudioFixture, TestCase):
     def work(self) -> Assignment:
         block = add_block(self.lesson.material, None, kind="open", prompt="Private exercise")
         return issue_homework(self.lesson.pk, block)
+
+    def test_timing_and_identity_follow_the_recipient(self) -> None:
+        (teacher,) = self.notices(self.owner, "upcoming")
+        (pupil,) = self.notices(self.pupil, "upcoming")
+        self.assertEqual(teacher["student_name"], self.student.name)
+        self.assertEqual(teacher["student_id"], self.student.pk)
+        self.assertIsNone(pupil["student_name"])
+        self.assertIsNone(pupil["student_id"])
+        self.assertTrue(pupil["starts_at"])
+        self.assertEqual(teacher["starts_at"], pupil["starts_at"])
+        self.assertEqual(self.notices(self.other, "upcoming"), [])
+        work = self.work()
+        Assignment.objects.filter(pk=work.pk).update(due=date(2032, 1, 25))
+        (item,) = self.notices(self.pupil, "homework")
+        self.assertEqual(item["due"], "2032-01-25")
+        self.assertIsNone(item["student_name"])
+        self.assertEqual(self.notices(self.other, "homework"), [])
+
+    def test_read_reminder_changes_at_fifteen_minutes_and_lasts_until_end(self) -> None:
+        (early,) = self.notices(self.pupil, "upcoming")
+        self.pupil.post(ROOT + "/notifications/read", {"keys": [early["key"]]}, **key())
+        work = self.work()
+        self.assertEqual(
+            self.pupil.get(ROOT + "/home").json()["notifications"][0]["block_id"], work.block_id
+        )
+        with patch(
+            "modules.notifications.application.current_time",
+            return_value=self.lesson.start - timedelta(minutes=15),
+        ):
+            (near,) = self.notices(self.pupil, "soon")
+            self.assertFalse(near["read"])
+            self.assertNotEqual(early["key"], near["key"])
+            self.pupil.post(ROOT + "/notifications/read", {"keys": [near["key"]]}, **key())
+        with patch(
+            "modules.notifications.application.current_time",
+            return_value=self.lesson.start + timedelta(minutes=1),
+        ):
+            self.assertEqual(self.notices(self.pupil, "soon"), [near | {"read": True}])
+        with patch("modules.notifications.application.current_time", return_value=self.lesson.ends_at):
+            self.assertEqual(self.notices(self.pupil, "soon"), [])
+
+    def test_due_day_uses_pupil_zone_and_remains_read_after_midnight(self) -> None:
+        work = self.work()
+        Student.objects.filter(pk=self.student.pk).update(timezone="Asia/Shanghai")
+        Assignment.objects.filter(pk=work.pk).update(due=date(2031, 3, 2))
+        boundary = datetime(2031, 3, 1, 16, tzinfo=UTC)
+        with patch(
+            "modules.notifications.application.current_time",
+            return_value=boundary - timedelta(minutes=1),
+        ):
+            (task,) = self.notices(self.pupil, "homework")
+            self.pupil.post(ROOT + "/notifications/read", {"keys": [task["key"]]}, **key())
+        with patch("modules.notifications.application.current_time", return_value=boundary):
+            (due,) = self.notices(self.pupil, "due")
+            self.assertFalse(due["read"])
+            self.assertNotEqual(due["key"], task["key"])
+            self.pupil.post(ROOT + "/notifications/read", {"keys": [due["key"]]}, **key())
+        with patch(
+            "modules.notifications.application.current_time", return_value=boundary + timedelta(days=1)
+        ):
+            (late,) = self.notices(self.pupil, "due")
+            self.assertTrue(late["read"])
+            self.assertEqual(late["key"], due["key"])
+
+    def test_comment_changes_and_unfinished_reinforcement_are_separate_private_events(self) -> None:
+        work = self.work()
+        posted = self.pupil.post(
+            f"{ROOT}/assignments/{work.pk}/attempts",
+            {"expected_version": 0, "answer": {"type": "text", "value": "Not in notice"}},
+            **key(),
+        )
+        comment = Feedback.objects.create(
+            attempt_id=posted.json()["id"], kind="comment", body="Private comment"
+        )
+        (notice,) = self.notices(self.pupil, "comment")
+        self.assertNotIn("Private comment", str(notice))
+        self.pupil.post(ROOT + "/notifications/read", {"keys": [notice["key"]]}, **key())
+        Feedback.objects.filter(pk=comment.pk).update(version=1, body="Different comment")
+        (edited,) = self.notices(self.pupil, "comment")
+        self.assertFalse(edited["read"])
+        self.assertNotEqual(notice["key"], edited["key"])
+        Assignment.objects.filter(pk=work.pk).update(status="correct")
+        branch = Adaptation.objects.create(
+            assignment=work, steps=[{}, {}], explanation="Private", released=1
+        )
+        (reinforce,) = self.notices(self.pupil, "reinforce")
+        self.assertEqual(reinforce["block_id"], work.block_id)
+        self.assertEqual(self.notices(self.other, "reinforce"), [])
+        self.assertEqual(self.notices(self.other, "comment"), [])
+        Adaptation.objects.filter(pk=branch.pk).update(completed=1)
+        self.assertEqual(self.notices(self.pupil, "reinforce"), [])
 
     def test_returned_work_has_exact_block_and_preserves_read_state(self) -> None:
         self.work()
@@ -53,6 +145,10 @@ class NoticeLinks(StudioFixture, TestCase):
                 "lesson_id": self.lesson.pk,
                 "block_id": work.block_id,
                 "report_month": None,
+                "student_id": None,
+                "student_name": None,
+                "starts_at": None,
+                "due": None,
             },
         )
         read = {"keys": [item["key"]]}

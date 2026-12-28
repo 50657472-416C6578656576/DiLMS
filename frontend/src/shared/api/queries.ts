@@ -15,6 +15,10 @@ export function useScope() {
   if (!data) throw Error('Missing session');
   return [data.generation, data.user.id, data.user.role] as const;
 }
+// Keep open editors through a failed background refresh, but never after loss of access.
+export function availableData<T>(query: { data: T | undefined; error: unknown }) {
+  return query.error instanceof RequestError && query.error.denied ? undefined : query.data;
+}
 export function useRead<T>(
   key: readonly unknown[],
   fetcher: (signal: AbortSignal) => Promise<T>,

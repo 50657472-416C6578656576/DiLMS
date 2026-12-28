@@ -40,6 +40,8 @@ class BookmarkId(Schema):
 
 
 class BookmarkView(BookmarkId):
+    lesson_id: int | None
+    block_id: int | None
     fragment: str
     block_revision_id: int | None
     entry_id: int | None
@@ -58,6 +60,8 @@ class Source:
     fragment: str
     digest: bytes
     version: int
+    lesson_id: int | None = None
+    block_id: int | None = None
 
 
 def source_for(item: Bookmark) -> Source | None:
@@ -86,13 +90,22 @@ def source_for(item: Bookmark) -> Source | None:
     )
     if not revision:
         return None
-    # Legacy bookmarks without a selection refer to the current source text as a whole.
+    # An empty selection bookmarks the entire visible revision, including imported V1 bookmarks.
     fragment = item.fragment or revision.prompt
     if not fragment.strip() or fragment not in revision.prompt:
         return None
-    if not active_lessons(item.student_id, revision.block.material_id).exists():
+    meeting = (
+        active_lessons(item.student_id, revision.block.material_id).values_list("pk", flat=True).first()
+    )
+    if not meeting:
         return None
-    return Source(fragment, fingerprint([revision.pk, revision.prompt, fragment]), revision.number)
+    return Source(
+        fragment,
+        fingerprint([revision.pk, revision.prompt, fragment]),
+        revision.number,
+        meeting,
+        revision.block_id,
+    )
 
 
 def owned(request: HttpRequest, bookmark_id: int) -> tuple[Actor, Bookmark]:
@@ -118,6 +131,8 @@ def view(actor: Actor, item: Bookmark, teacher_id: int) -> BookmarkView | Bookma
         id=item.pk,
         version=item.version,
         fragment=source.fragment,
+        lesson_id=source.lesson_id,
+        block_id=source.block_id,
         block_revision_id=item.block_revision_id,
         entry_id=item.entry_id,
         shared=shared,
@@ -157,7 +172,7 @@ def save_bookmark(request: HttpRequest, data: BookmarkCreate) -> Status[Bookmark
         "Выберите один источник",
     )
     item = Bookmark(owner_id=actor.user_id, **data.model_dump())
-    if (item.block_revision_id is not None and not item.fragment) or not source_for(item):
+    if not source_for(item):
         missing()
 
     def save() -> dict[str, object]:

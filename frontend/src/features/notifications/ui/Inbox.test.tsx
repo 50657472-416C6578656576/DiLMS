@@ -25,6 +25,10 @@ const returned: Notice = {
   block_id: 15,
   report_month: null,
   read: false,
+  due: null,
+  starts_at: null,
+  student_id: null,
+  student_name: null,
 };
 const report: Notice = {
   key: 'report',
@@ -34,6 +38,10 @@ const report: Notice = {
   block_id: null,
   report_month: '2031-04',
   read: false,
+  due: null,
+  starts_at: null,
+  student_id: null,
+  student_name: null,
 };
 
 function show(notices: Notice[], summary: boolean) {

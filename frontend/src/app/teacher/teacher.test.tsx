@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, RequestError } from '../../shared/api/client';
 import { Account, type Profile } from '../../shared/api/queries';
@@ -89,6 +89,32 @@ function mount(node: ReactNode, students = [student], lessons: Lesson[] = []) {
   return client;
 }
 
+it('preserves the reviewed series and its key when both submission and roster refresh fail', async () => {
+  const offline = new RequestError(503, 'offline', 'Нет связи');
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockResolvedValue({ data: { items: [], total: 0, next_cursor: null }, response: new Response() });
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockResolvedValueOnce({ data: { confirmed: 'dates' }, response: new Response() })
+    .mockRejectedValueOnce(offline)
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  const client = mount(<Today />);
+  fireEvent.click(screen.getByRole('button', { name: 'План на месяц' }));
+  const panel = within(screen.getByRole('dialog', { name: 'План на месяц' }));
+  fireEvent.change(panel.getByLabelText('Темы по одной на строку'), { target: { value: 'Theatre' } });
+  fireEvent.click(panel.getByRole('button', { name: 'Проверить даты' }));
+  const accept = await panel.findByRole('button', { name: 'Подтвердить серию' });
+  get.mockRejectedValue(offline);
+  fireEvent.click(accept);
+  await waitFor(() => expect(client.getQueryState([...scope, 'students', false])?.status).toBe('error'));
+  expect(panel.getByLabelText<HTMLTextAreaElement>('Темы по одной на строку').value).toBe('Theatre');
+  const retry = await screen.findByRole('button', { name: 'Повторить отправку' });
+  fireEvent.click(retry);
+  await screen.findByRole('link', { name: 'Открыть в календаре' });
+  expect(post.mock.calls[1]).toEqual(post.mock.calls[2]);
+});
+
 it('shows only four upcoming lessons and answers on a free day, keeping the server total', async () => {
   const items = Array.from({ length: 5 }, (_, i) => ({
     ...work,
@@ -137,22 +163,22 @@ it.each([
   },
 );
 
-it('keeps one dirty meeting editor across schedule refreshes and asks before closing or switching it', async () => {
+it('keeps the active meeting dialog across schedule refreshes and asks before losing the draft', async () => {
   vi.spyOn(api, 'GET').mockResolvedValue({
     data: { items: [], total: 0, next_cursor: null },
     response: new Response(),
   });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const other = { ...meeting, id: 42, title: 'В парке' };
   const client = mount(<Today />, [student], [meeting, other]);
   await screen.findByText(/Всё проверено/);
   fireEvent.click(screen.getByRole('button', { name: 'Изменить занятие · В музее' }));
-  const duration = screen.getByLabelText<HTMLInputElement>('Минуты');
+  const dialog = screen.getByRole('dialog', { name: 'Настройки занятия' });
+  const panel = within(dialog);
+  const duration = panel.getByLabelText<HTMLInputElement>('Минуты');
   fireEvent.change(duration, { target: { value: '35' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Свернуть · В музее' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Изменить занятие · В парке' }));
-  expect(confirm).toHaveBeenCalledTimes(2);
-  expect(screen.getAllByRole('button', { name: 'Изменить встречу' })).toHaveLength(1);
+  fireEvent.click(panel.getByRole('button', { name: 'Закрыть' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Продолжить редактирование' }));
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
   expect(duration.isConnected && duration.value).toBe('35');
 
   client.setQueryData(
@@ -162,16 +188,92 @@ it('keeps one dirty meeting editor across schedule refreshes and asks before clo
   await screen.findByRole('heading', { name: 'Расписание на сегодня' });
   expect(screen.queryByRole('link', { name: /В музее/ })).toBeNull();
   expect(duration.isConnected && duration.value).toBe('35');
-  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
-  expect(confirm).toHaveBeenCalledTimes(3);
-  expect(duration.isConnected && duration.value).toBe('35');
-  confirm.mockReturnValue(true);
+  fireEvent.click(panel.getByRole('button', { name: 'Закрыть' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть без сохранения' }));
+  expect(dialog.isConnected).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Изменить занятие · В парке' }));
-  expect(confirm).toHaveBeenCalledTimes(4);
   expect(screen.getByLabelText<HTMLInputElement>('Минуты').value).toBe('60');
-  fireEvent.click(screen.getByRole('button', { name: 'Свернуть · В парке' }));
-  expect(screen.queryByRole('button', { name: 'Изменить встречу' })).toBeNull();
-  expect(confirm).toHaveBeenCalledTimes(4);
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('offers only eligible future topics of the same pupil in meeting settings', async () => {
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { items: [], total: 0, next_cursor: null },
+    response: new Response(),
+  });
+  const other = { ...meeting, id: 42, title: 'В парке', material_id: 8 };
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() });
+  const client = mount(
+    <Today />,
+    [student],
+    [
+      meeting,
+      other,
+      { ...other, id: 43, student_id: 6 },
+      { ...other, id: 44, published: true },
+      { ...other, id: 45, status: 'cancelled' },
+      { ...other, id: 46, material_id: meeting.material_id },
+      { ...other, id: 47, start: '2021-01-02T10:00:00Z' },
+    ],
+  );
+  vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
+  await screen.findByText(/Всё проверено/);
+  fireEvent.click(screen.getByRole('button', { name: 'Изменить занятие · В музее' }));
+  const panel = within(screen.getByRole('dialog', { name: 'Настройки занятия' }));
+  const options = within(panel.getByLabelText('Вторая встреча')).getAllByRole('option');
+  expect(options).toHaveLength(1);
+  expect(options[0]?.getAttribute('value')).toBe('42');
+  fireEvent.click(panel.getByRole('button', { name: 'Обменять темы' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(post).toHaveBeenCalledWith(
+    '/api/v2/lesson-swaps',
+    expect.objectContaining({
+      body: { first_id: 41, first_version: 1, second_id: 42, second_version: 1 },
+    }),
+  );
+});
+
+it('opens both planning actions on Today and offers the created lesson without leaving the desk', async () => {
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { items: [], total: 0, next_cursor: null },
+    response: new Response(),
+  });
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: meeting, response: new Response() });
+  const client = mount(<Today />, [student], [meeting]);
+  vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
+  await screen.findByText(/Всё проверено/);
+  const origin = location.hash;
+  fireEvent.click(screen.getByRole('button', { name: 'План на месяц' }));
+  const plan = within(screen.getByRole('dialog', { name: 'План на месяц' }));
+  expect(plan.getByLabelText('Количество занятий')).toBeTruthy();
+  fireEvent.click(plan.getByRole('button', { name: 'Закрыть' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Новое занятие' }));
+  const lesson = within(screen.getByRole('dialog', { name: 'Новое занятие' }));
+  fireEvent.change(lesson.getByLabelText('Тема'), { target: { value: meeting.title } });
+  fireEvent.click(lesson.getByRole('button', { name: 'Добавить урок' }));
+  const link = await screen.findByRole('link', { name: 'Открыть занятие' });
+  expect(link.getAttribute('href')).toBe('#lesson/41');
+  expect(post).toHaveBeenCalledWith(
+    '/api/v2/lessons',
+    expect.objectContaining({
+      body: expect.objectContaining({ student_id: student.id, title: meeting.title }),
+    }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(location.hash).toBe(origin);
+});
+
+it('opens the first lesson from the empty schedule banner', async () => {
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { items: [], total: 0, next_cursor: null },
+    response: new Response(),
+  });
+  mount(<Today />);
+  await screen.findByText(/Всё проверено/);
+  fireEvent.click(screen.getByRole('button', { name: 'Запланировать урок' }));
+  expect(screen.getByRole('dialog', { name: 'Новое занятие' })).toBeTruthy();
+  await screen.findByText('Новая тема');
 });
 
 it('links straight to enrolment when no one is in the studio', async () => {
@@ -181,7 +283,7 @@ it('links straight to enrolment when no one is in the studio', async () => {
   });
   mount(<Today />, []);
   expect(screen.getByRole('link', { name: 'Добавить ученика' }).getAttribute('href')).toBe('#students');
-  expect(screen.queryByRole('link', { name: 'План на месяц' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'План на месяц' })).toBeNull();
   await screen.findByText(/Всё проверено/);
 });
 
@@ -261,9 +363,10 @@ it('requests the same queue scoped to a student instead of inferring pending wor
 
 it('opens the enrolment fields immediately for an empty studio', () => {
   mount(<Students />, []);
-  expect(screen.getByRole('textbox', { name: 'Имя' })).toBeTruthy();
-  expect(screen.getByLabelText('Часовой пояс')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Добавить ученика' }).getAttribute('type')).toBe('submit');
+  const panel = within(screen.getByRole('dialog', { name: 'Новый ученик' }));
+  expect(panel.getByRole('textbox', { name: 'Имя' })).toBeTruthy();
+  expect(panel.getByLabelText('Часовой пояс')).toBeTruthy();
+  expect(panel.getByRole('button', { name: 'Добавить ученика' }).getAttribute('type')).toBe('submit');
 });
 
 it('shows archived details and private notes as text until the pupil is restored', async () => {
@@ -296,10 +399,14 @@ it('shows archived details and private notes as text until the pupil is restored
   expect(screen.queryByText('Занятия ученика')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Восстановить' }));
-  expect(restore).toHaveBeenCalledExactlyOnceWith('/api/v2/students/{student_id}/restore', {
-    params: { path: { student_id: student.id } },
-    body: { expected_version: archived.version },
-  });
+  expect(restore).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
+  await waitFor(() =>
+    expect(restore).toHaveBeenCalledExactlyOnceWith('/api/v2/students/{student_id}/restore', {
+      params: { path: { student_id: student.id } },
+      body: { expected_version: archived.version },
+    }),
+  );
   await screen.findByText('Изменить анкету');
   expect(screen.getByLabelText<HTMLTextAreaElement>('Личные заметки').value).toBe(
     'Заметка преподавателя',

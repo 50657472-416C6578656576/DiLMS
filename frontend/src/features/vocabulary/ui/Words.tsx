@@ -1,9 +1,13 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Search, Volume2 } from 'lucide-react';
 import { api, read, withKey, collect, type Read } from '../../../shared/api/client';
 import { useRead, useAccount } from '../../../shared/api/queries';
 import { Form, Remote, Empty, Note, Field, value } from '../../../shared/ui';
-import { PracticeWords, Batch } from './Training';
+import { PracticeWords, FreePractice } from './Training';
+import { Batch } from './Batch';
+import { Progress } from './Progress';
+import { Dialog } from '../../../shared/ui/Dialog';
+import { WordFilters, allWords, selectionOf } from './Filters';
 import { Lookup, fillTranslation } from './Lookup';
 import './words.css';
 
@@ -77,11 +81,29 @@ function History({ id }: { id: number }) {
     </Remote>
   );
 }
-function Word({ item, bookmark }: { item: Entry; bookmark: ReactNode }) {
+function Word({
+  item,
+  bookmark,
+  visible = true,
+  focused = false,
+}: {
+  item: Entry;
+  bookmark?: ReactNode;
+  visible?: boolean;
+  focused?: boolean;
+}) {
+  const [dirty, setDirty] = useState(false);
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!focused) return;
+    card.current?.focus({ preventScroll: true });
+    card.current?.scrollIntoView?.({ block: 'center' });
+  }, [focused]);
   const [history, setHistory] = useState(false);
   const full = useAccount().role === 'teacher' || item.own;
   const path = { entry_id: item.id };
   const [error, setError] = useState('');
+  if (!visible && !dirty) return null;
   function speak() {
     const synthesis = window.speechSynthesis;
     const voice = synthesis
@@ -96,8 +118,30 @@ function Word({ item, bookmark }: { item: Entry; bookmark: ReactNode }) {
     synthesis.cancel();
     synthesis.speak(speech);
   }
+  const archiveAction = full && (
+    <Form
+      secondary
+      label={item.archived ? 'Восстановить' : 'В архив'}
+      version={item.version}
+      confirm={
+        dirty ? 'В этом слове есть несохранённые изменения. Отменить правки и убрать слово в архив?' : ''
+      }
+      run={() =>
+        api.PATCH('/api/v2/vocabulary/entries/{entry_id}', {
+          params: { path },
+          body: { expected_version: item.version, archived: !item.archived },
+        })
+      }
+    />
+  );
   return (
-    <article className="entry stack">
+    <article
+      ref={card}
+      className="entry stack"
+      tabIndex={focused ? -1 : undefined}
+      data-entry-id={item.id}
+    >
+      {!visible && <small role="status">Редактируемое слово остаётся видимым вне подборки.</small>}
       <div className="row">
         <div>
           <h3>{item.term}</h3>
@@ -112,47 +156,37 @@ function Word({ item, bookmark }: { item: Entry; bookmark: ReactNode }) {
       {item.examples.map((example, i) => (
         <p key={i}>{example}</p>
       ))}
-      <details>
-        <summary>Изменить слово и примеры</summary>
-        <div className="stack">
-          {!item.archived && (
-            <>
-              <Form
-                version={item.version}
-                compare={
-                  <p>
-                    {item.term} · {item.translation} · {item.examples.join(' · ')}
-                  </p>
-                }
-                run={(data) =>
-                  api.PATCH('/api/v2/vocabulary/entries/{entry_id}', {
-                    params: { path },
-                    body: { ...fields(data, full), expected_version: item.version },
-                  })
-                }
-              >
-                <WordFields item={item} full={full} />
-              </Form>
-              <button className="link" onClick={() => setHistory(!history)}>
-                История примеров
-              </button>
-              {history && <History id={item.id} />}
-            </>
-          )}
-          {full && (
+      {item.archived ? (
+        archiveAction
+      ) : (
+        <details>
+          <summary>Изменить слово и примеры</summary>
+          <div className="stack">
             <Form
-              secondary
-              label={item.archived ? 'Восстановить' : 'В архив'}
-              run={() =>
+              version={item.version}
+              onDirtyChange={setDirty}
+              compare={
+                <p>
+                  {item.term} · {item.translation} · {item.examples.join(' · ')}
+                </p>
+              }
+              run={(data) =>
                 api.PATCH('/api/v2/vocabulary/entries/{entry_id}', {
                   params: { path },
-                  body: { expected_version: item.version, archived: !item.archived },
+                  body: { ...fields(data, full), expected_version: item.version },
                 })
               }
-            />
-          )}
-        </div>
-      </details>
+            >
+              <WordFields item={item} full={full} />
+            </Form>
+            <button className="link" onClick={() => setHistory(!history)}>
+              История примеров
+            </button>
+            {history && <History id={item.id} />}
+            {archiveAction}
+          </div>
+        </details>
+      )}
       {!item.archived && bookmark}
     </article>
   );
@@ -184,34 +218,86 @@ async function vocabulary(student_id: number, archived: boolean, signal: AbortSi
   }
   return page;
 }
+function Archive({ student_id }: { student_id: number }) {
+  const [open, setOpen] = useState(false);
+  const [filters, setFilters] = useState(allWords);
+  const archive = useRead(
+    ['words', student_id, true],
+    (signal) => vocabulary(student_id, true, signal),
+    undefined,
+    open,
+  );
+  return (
+    <>
+      <button type="button" className="quiet" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        Архив
+      </button>
+      {open && (
+        <Dialog title="Архив слов" onClose={() => setOpen(false)}>
+          <Remote query={archive}>
+            {({ items }) => {
+              const visible = selectionOf(items, filters);
+              if (!items.length) return <Empty>В архиве пока нет слов.</Empty>;
+              return (
+                <>
+                  <WordFilters
+                    student_id={student_id}
+                    items={items}
+                    filters={filters}
+                    setFilters={setFilters}
+                  />
+                  {visible.length ? (
+                    visible.map((item) => <Word key={item.id} item={item} />)
+                  ) : (
+                    <Empty>Нет слов в этой подборке.</Empty>
+                  )}
+                </>
+              );
+            }}
+          </Remote>
+          <button type="button" className="quiet" onClick={() => setOpen(false)}>
+            Активные
+          </button>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 export function Words({
   student_id,
   room,
+  wordId,
   bookmark,
 }: {
   student_id: number;
   room?: Live;
+  wordId?: number | undefined;
   bookmark?: (id: number) => ReactNode;
 }) {
   const teacher = useAccount().role === 'teacher';
-  const [archived, setArchived] = useState(false);
-  const [query, setQuery] = useState('');
+  const [view, setView] = useState({ wordId, filters: allWords });
+  // A new bookmark clears filters without remounting the add and edit forms.
+  if (view.wordId !== wordId) setView({ wordId, filters: allWords });
+  const { filters } = view;
   const search = useRef<HTMLInputElement>(null);
   const add = useRef<HTMLDetailsElement>(null);
   const [notice, setNotice] = useState('');
   const list = useRead(
-    ['words', student_id, archived],
-    (signal) => vocabulary(student_id, archived, signal),
+    ['words', student_id, false],
+    (signal) => vocabulary(student_id, false, signal),
     room ? 10000 : undefined,
   );
   const context = room ? { lesson_id: room.lesson.id, lesson_version: room.lesson.version } : {};
-  const empty = !archived && list.isSuccess && !list.data.items.length;
+  const dictionary = list.isSuccess ? list.data.items : undefined;
+  const empty = dictionary?.length === 0;
+  const selection = dictionary && selectionOf(dictionary, filters);
   return (
-    <div className={teacher ? 'columns' : 'columns pupil-dictionary'}>
+    <div className={'dictionary columns' + (teacher ? '' : ' pupil-dictionary')}>
       {!teacher && (
         <section className="paper stack">
           <div className="inline between">
-            <h2>Практика слов</h2>
+            <h2>Повторение на сегодня</h2>
             {!empty && (
               <button
                 className="quiet"
@@ -236,40 +322,63 @@ export function Words({
               </button>
             </>
           ) : (
-            <PracticeWords student_id={student_id} />
+            <PracticeWords
+              student_id={student_id}
+              launch
+              dictionary={dictionary}
+              filter={
+                selection && selection !== dictionary
+                  ? { key: JSON.stringify(filters), items: selection }
+                  : undefined
+              }
+            />
           )}
         </section>
       )}
       <Remote query={list}>
         {({ items, questions }) => {
-          const visible = items.filter((item) =>
-            [item.term, item.translation, item.topic].some((text) =>
-              text.toLowerCase().includes(query.trim().toLowerCase()),
-            ),
-          );
+          const visible = selection ?? selectionOf(items, filters);
+          const matches = new Set(visible.map((item) => item.id));
+          const target =
+            wordId === undefined
+              ? undefined
+              : items.find((item) => item.id === wordId && item.student_id === student_id);
           const entries = (
             <section className="paper stack word-entries">
               <div className="inline between">
                 <h2>
-                  {!teacher && archived ? 'Архив' : 'Слова'} · {items.length}
+                  Слова · {visible !== items ? visible.length + ' из ' : ''}
+                  {items.length}
                 </h2>
-                <button className="quiet" onClick={() => setArchived(!archived)}>
-                  {archived ? 'Активные' : 'Архив'}
-                </button>
+                <Archive key={wordId} student_id={student_id} />
               </div>
-              <Field
-                ref={search}
-                name="filter"
-                label="Слово, перевод или тема"
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {visible.length ? (
-                visible.map((item) => <Word key={item.id} item={item} bookmark={bookmark?.(item.id)} />)
-              ) : (
-                <Empty>Нет слов в этой подборке.</Empty>
+              {wordId !== undefined && !target && (
+                <p role="status">Слово из закладки недоступно в этом словаре.</p>
               )}
+              <WordFilters
+                student_id={student_id}
+                room={room}
+                items={items}
+                filters={filters}
+                setFilters={(filters) => setView({ wordId, filters })}
+                search={search}
+              />
+              {!!items.length && (
+                <div className="inline">
+                  <FreePractice items={items} selection={visible} teacher={teacher} />
+                  <Progress items={visible} />
+                </div>
+              )}
+              {items.map((item) => (
+                <Word
+                  key={item.id}
+                  item={item}
+                  visible={matches.has(item.id)}
+                  focused={target === item}
+                  bookmark={bookmark?.(item.id)}
+                />
+              ))}
+              {!visible.length && <Empty>Нет слов в этой подборке.</Empty>}
             </section>
           );
           return (
@@ -277,7 +386,7 @@ export function Words({
               {teacher && entries}
               <div className="stack">
                 <section className="paper stack">
-                  <h2>{room ? 'Словарь урока' : teacher ? 'Практика слов' : 'Вопросы и новые слова'}</h2>
+                  <h2>{teacher ? 'Практика слов' : 'Вопросы и новые слова'}</h2>
                   {!teacher && (
                     <Form
                       reset
@@ -353,8 +462,13 @@ export function Words({
                       <WordFields />
                     </Form>
                   </details>
-                  {room?.role === 'teacher' && !archived && <Batch items={items} room={room} />}
-                  {teacher && !room && <small>Откройте словарь в уроке для выдачи упражнений.</small>}
+                  {teacher && !!items.length && (
+                    <Batch
+                      items={visible}
+                      student_id={student_id}
+                      room={room?.role === 'teacher' ? room : undefined}
+                    />
+                  )}
                 </section>
               </div>
               {!teacher && entries}

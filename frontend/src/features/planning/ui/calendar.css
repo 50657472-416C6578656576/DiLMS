@@ -90,9 +90,10 @@
   inset: 0;
   content: '';
 }
-.calendar-create {
-  grid-area: create;
-  scroll-margin-top: 6rem;
+.planning-result {
+  flex-basis: 100%;
+  color: var(--accent);
+  overflow-wrap: anywhere;
 }
 .series-days legend {
   font-weight: 600;
@@ -124,7 +125,11 @@
 .series-range strong {
   color: var(--accent);
 }
-.series-move summary small {
+.series-move {
+  display: block;
+  text-align: left;
+}
+.series-move small {
   display: block;
   margin-top: var(--space-1);
   font-weight: 400;
@@ -142,22 +147,16 @@
     align-items: stretch;
     gap: var(--space-4);
   }
-  .calendar-intent .calendar-create {
-    order: -1;
-  }
   .calendar-list .calendar-lesson,
   .calendar-list .empty {
     scroll-margin-block: 5rem;
-  }
-  .calendar-create {
-    scroll-margin-top: 1rem;
   }
 }
 @media (max-width: 520px) {
   .calendar-actions {
     width: 100%;
   }
-  .calendar-actions button:not(.link) {
+  .calendar-actions > button:not(.link) {
     flex: 1 1 11rem;
   }
   .calendar-month {

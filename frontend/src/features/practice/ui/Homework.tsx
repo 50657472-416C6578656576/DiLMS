@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, withKey, multipart, type Read } from '../../../shared/api/client';
-import { Field, Form, files, value, Note } from '../../../shared/ui';
+import { Examples, readExamples } from './Examples';
+import { Form, files, value } from '../../../shared/ui';
 import { Attach } from '../../../shared/ui/Assets';
 import { editable } from '../api';
 import { HomeworkOptions } from './HomeworkOptions';
@@ -10,7 +11,8 @@ export function Homework({ room, block }: { room: TeacherRoom; block: TeacherRoo
   const { lesson } = room;
   const source = block.assignment;
   const carry = source && editable(source.status);
-  const [steps, setSteps] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [steps, setSteps] = useState<boolean>();
   const previous = room.blocks.find((item) => item.assignment?.priority)?.assignment?.id ?? null;
   if (
     !lesson.published ||
@@ -23,33 +25,11 @@ export function Homework({ room, block }: { room: TeacherRoom; block: TeacherRoo
       <summary>Дать на дом</summary>
       <Form
         version={[lesson.version, block.version, source?.version, previous].join('/')}
+        commandScope={String(revision)}
         label="Выдать задание"
         run={(data, key) => {
           const added = files(data);
-          const adaptation = steps
-            ? {
-                hint: value(data, 'hint'),
-                explanation: value(data, 'explanation'),
-                steps: [1, 2, 3]
-                  .filter((i) => value(data, 'prompt' + i))
-                  .map((i) => ({
-                    kind: 'gap' as const,
-                    prompt: value(data, 'prompt' + i),
-                    answer_key: [value(data, 'key' + i)],
-                    options: [],
-                    hint: value(data, 'hint' + i),
-                  })),
-                warmup: value(data, 'warmup')
-                  ? {
-                      kind: 'gap' as const,
-                      prompt: value(data, 'warmup'),
-                      answer_key: [value(data, 'warmup-answer')],
-                      hint: '',
-                      options: [],
-                    }
-                  : null,
-              }
-            : null;
+          const adaptation = steps ? readExamples(data) : null;
           return api.POST('/api/v2/assignments', {
             headers: withKey(key),
             body: {
@@ -91,26 +71,14 @@ export function Homework({ room, block }: { room: TeacherRoom; block: TeacherRoo
           <label>
             <input
               type="checkbox"
-              checked={steps}
+              checked={!!steps}
               onChange={(event) => setSteps(event.currentTarget.checked)}
             />{' '}
             Добавить закрепление
           </label>
         )}
-        {steps && (
-          <>
-            <Note name="hint" label="Новая подсказка после ошибки" />
-            <Note name="explanation" label="Объяснение после второй ошибки" required />
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="stack">
-                <Field name={'prompt' + i} label={'Пример с пропуском ' + i} required={i < 3} />
-                <Field name={'key' + i} label="Правильный ответ" required={i < 3} />
-                <Field name={'hint' + i} label="Подсказка к примеру" />
-              </div>
-            ))}
-            <Field name="warmup" label="Вопрос на следующее занятие" />
-            <Field name="warmup-answer" label="Ключ к разминке" />
-          </>
+        {steps !== undefined && ['gap', 'choice'].includes(block.kind) && (
+          <Examples enabled={steps} changed={() => setRevision((n) => n + 1)} />
         )}
       </Form>
     </details>

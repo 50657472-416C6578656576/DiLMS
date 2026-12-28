@@ -24,6 +24,40 @@ ul {
 [hidden] {
   display: none !important;
 }
+/* Keep the lesson's height and scroll position while the session is being checked. */
+.session-content[inert],
+.session-content[inert] *,
+.session-content[inert] dialog::backdrop {
+  visibility: hidden !important;
+}
+html:has(.session-check[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.session-check,
+.session-check::backdrop {
+  background: var(--bg);
+}
+.session-check {
+  position: fixed;
+  inset: 0;
+  border: none;
+  color: var(--ink);
+  padding: var(--gutter);
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  overscroll-behavior: contain;
+}
+.session-check[open] {
+  display: grid;
+  place-items: center;
+}
+.session-check .paper {
+  width: min(100%, 30rem);
+}
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
@@ -677,24 +711,4 @@ details.private,
   width: 100%;
   background: var(--ink);
   aspect-ratio: 16/9;
-}
-
-.notice-title {
-  display: flex;
-  align-items: center;
-  flex: 1 1 14rem;
-  gap: var(--space-2);
-  min-height: var(--target);
-}
-.inbox-item:not([data-unread]) .notice-title {
-  font-weight: 450;
-  color: var(--soft);
-}
-.inbox-item[data-unread] .notice-title::before {
-  content: '';
-  flex: none;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--accent);
 }

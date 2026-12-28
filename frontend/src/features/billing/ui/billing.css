@@ -1,0 +1,21 @@
+.rate-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  gap: var(--space-3);
+  align-items: end;
+}
+.billing-balance {
+  color: var(--accent);
+  background: var(--mint);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+}
+.billing-balance[data-low='true'] {
+  background: var(--private);
+  color: #794d0b;
+}
+.billing-actions button {
+  flex: 1 1 9rem;
+  padding-inline: var(--space-3);
+}

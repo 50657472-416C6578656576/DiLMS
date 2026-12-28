@@ -36,6 +36,13 @@ test('mobile vocabulary examples and a five-word review keep the sixth word due'
   }
   await expect(student.getByText('Повторение завершено. Слов пройдено · 5.')).toBeVisible();
   await student.getByRole('link', { name: 'Перейти в словарь' }).click();
+  await student.getByRole('button', { name: 'Повторить слова' }).click();
+  await expect(student.getByRole('dialog', { name: 'Тренировка слов' })).toBeVisible();
   await expect(student.locator('p.phrase').filter({ hasText: 'Пример wind' })).toBeVisible();
+  await student.keyboard.press('Escape');
+  await student.getByRole('button', { name: 'Статистика', exact: true }).click();
+  const report = student.getByRole('dialog', { name: 'Статистика слов' });
+  await expect(report.getByText('5 из 5')).toBeVisible();
+  await expect(report.getByText('bridge', { exact: true })).toBeVisible();
   await student.close();
 });

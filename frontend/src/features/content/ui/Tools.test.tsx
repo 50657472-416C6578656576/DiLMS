@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, type Read } from '../../../shared/api/client';
 import { Account, type Profile } from '../../../shared/api/queries';
 import { clearTimers } from '../../../shared/lib/timers';
 import type { Teacher } from '../api';
 import { Library } from './Library';
-import { Tools } from './Tools';
+import { Publish, Tools } from './Tools';
 
 const user: Profile = {
   id: 1,
@@ -181,6 +181,14 @@ it('searches title, folder, tags and level but does not offer copying outside a 
   expect(summary.textContent).toContain('Блоков · 2');
   const item = summary.closest('details')!;
   fireEvent.click(summary);
+  const show = screen.getByRole('button', { name: 'Просмотреть материал' });
+  show.focus();
+  fireEvent.click(show);
+  const preview = within(screen.getByRole('dialog', { name: 'Просмотр материала' }));
+  expect(preview.getByText('Warm up')).toBeTruthy();
+  expect(preview.getByText('Next year')).toBeTruthy();
+  fireEvent.click(preview.getByRole('button', { name: 'Закрыть' }));
+  expect(document.activeElement).toBe(show);
   expect(screen.queryByText('Добавить скрытые копии')).toBeNull();
   expect(screen.queryByText('Сохранить в библиотеку')).toBeNull();
   fireEvent.change(search, { target: { value: 'absent' } });
@@ -258,4 +266,24 @@ it('adds only selected indices as hidden copies from an open lesson', async () =
     }),
   );
   expect(screen.getByText('Выбрано блоков · 0 из 2')).toBeTruthy();
+});
+
+it('requires a new confirmation after a live block replacement with the same visible count', async () => {
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() });
+  const client = new QueryClient();
+  const view = (revision_id: number) => (
+    <QueryClientProvider client={client}>
+      <Publish room={{ ...room, blocks: [{ ...sample, visible: true, revision_id }] }} />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(21));
+  fireEvent.click(screen.getByRole('button', { name: 'Опубликовать' }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  rerender(view(22));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Опубликовать' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0]?.[1]).toMatchObject({ body: { visible_blocks: [{ revision_id: 22 }] } });
 });

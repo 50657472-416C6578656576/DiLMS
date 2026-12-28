@@ -1,15 +1,14 @@
 import { MonthPicker } from '../../../shared/ui/MonthPicker';
 import { Bookmark, Bookmarks } from './Bookmarks';
 import { ReportEditor } from './ReportEditor';
-import { api, read, collect, withKey, RequestError, type Read } from '../../../shared/api/client';
+import { WarmupItem, type Mistake, type Teacher } from './Warmup';
+import { api, read, collect, withKey, RequestError } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
 import { today } from '../../../shared/lib/time';
 import { Field, Form, Note, Remote, Private, value } from '../../../shared/ui';
 
 export { Bookmark, Bookmarks };
 
-type Mistake = Read<'/api/v2/students/{student_id}/mistakes'>['items'][number];
-type Teacher = Extract<Read<'/api/v2/lessons/{lesson_id}/room'>, { role: 'teacher' }>;
 function mistakes(student_id: number, signal: AbortSignal) {
   return collect((cursor) =>
     read(
@@ -44,73 +43,63 @@ function changes(form: FormData) {
     resolved: form.has('resolved'),
   };
 }
+function OralMistake({ id, material }: { id: number; material?: number }) {
+  return (
+    <details>
+      <summary>Записать устную ошибку</summary>
+      <Form
+        label="Добавить"
+        reset
+        success="Ошибка добавлена в журнал"
+        run={(form, key) =>
+          api.POST('/api/v2/mistakes', {
+            headers: withKey(key),
+            body: {
+              ...changes(form),
+              student_id: id,
+              material_id: material ?? null,
+              manual_answer: value(form, 'answer'),
+            },
+          })
+        }
+      >
+        <Note name="answer" label="Исходный ответ" required />
+        <MistakeFields />
+      </Form>
+    </details>
+  );
+}
 export function Warmups({ room }: { room: Teacher }) {
   const { lesson } = room;
-  const rows = useRead(['mistakes', lesson.student_id], (signal) => mistakes(lesson.student_id, signal));
+  const teacher = useAccount().role === 'teacher' && room.role === 'teacher';
+  const rows = useRead(
+    ['mistakes', lesson.student_id],
+    (signal) => mistakes(lesson.student_id, signal),
+    undefined,
+    teacher,
+  );
+  if (!teacher) return null;
   return (
-    <Remote query={rows}>
-      {(items) =>
-        items
-          .filter((item) => !item.resolved)
-          .map((item) => (
-            <details key={item.id}>
-              <summary>
-                {item.skill || item.category} ·{' '}
-                {item.manual_answer || item.correction || 'Попытка ' + item.attempt_id}
-              </summary>
-              {item.warmup && item.branch_version != null && (
-                <Form
-                  label="Использовать сохранённый пример"
-                  version={item.branch_version}
-                  run={(_, key) =>
-                    api.POST('/api/v2/mistakes/{mistake_id}/warmups', {
-                      params: { path: { mistake_id: item.id } },
-                      headers: withKey(key),
-                      body: {
-                        expected_version: item.version,
-                        lesson_id: lesson.id,
-                        lesson_version: lesson.version,
-                        material_id: lesson.material_id,
-                        material_version: lesson.material_version,
-                        from_adaptation: true,
-                        branch_version: item.branch_version ?? 0,
-                      },
-                    })
-                  }
-                >
-                  <p>{item.warmup.prompt}</p>
-                  <small>Ключ · {item.warmup.answer_key.join(' · ')}</small>
-                </Form>
-              )}
-              <Form
-                version={item.version + '/' + lesson.material_version}
-                label="Добавить в разминку"
-                reset
-                run={(data, key) =>
-                  api.POST('/api/v2/mistakes/{mistake_id}/warmups', {
-                    params: { path: { mistake_id: item.id } },
-                    headers: withKey(key),
-                    body: {
-                      expected_version: item.version,
-                      lesson_id: lesson.id,
-                      lesson_version: lesson.version,
-                      material_id: lesson.material_id,
-                      material_version: lesson.material_version,
-                      kind: 'gap',
-                      prompt: value(data, 'prompt'),
-                      answer_key: [value(data, 'key')],
-                      options: [],
-                    },
-                  })
-                }
-              >
-                <Field label="Новый вопрос с пропуском" name="prompt" required />
-                <Field label="Правильный ответ" name="key" required />
-              </Form>
-            </details>
-          ))
-      }
-    </Remote>
+    <section
+      className="stack"
+      aria-label="Разминка по ошибкам"
+      key={[lesson.student_id, lesson.id, lesson.material_id].join('/')}
+    >
+      <OralMistake id={lesson.student_id} material={lesson.material_id} />
+      {lesson.status !== 'planned' && <p>Добавить разминку можно в запланированный урок.</p>}
+      <Remote query={rows}>
+        {(items) => {
+          const pending = items.filter(
+            (item) => item.student_id === lesson.student_id && !item.resolved,
+          );
+          return pending.length ? (
+            pending.map((item) => <WarmupItem key={item.id} room={room} item={item} />)
+          ) : (
+            <p>В журнале нет ошибок для повторения.</p>
+          );
+        }}
+      </Remote>
+    </section>
   );
 }
 function Journal({ id }: { id: number }) {
@@ -118,22 +107,7 @@ function Journal({ id }: { id: number }) {
   return (
     <Private>
       <h2>Журнал ошибок</h2>
-      <details>
-        <summary>Записать устную ошибку</summary>
-        <Form
-          label="Добавить"
-          reset
-          run={(form, key) =>
-            api.POST('/api/v2/mistakes', {
-              headers: withKey(key),
-              body: { ...changes(form), student_id: id, manual_answer: value(form, 'answer') },
-            })
-          }
-        >
-          <Note name="answer" label="Исходный ответ" required />
-          <MistakeFields />
-        </Form>
-      </details>
+      <OralMistake id={id} />
       <Remote query={query}>
         {(items) =>
           items.map((item) => (

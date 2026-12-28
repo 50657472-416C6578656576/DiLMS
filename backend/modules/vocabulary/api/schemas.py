@@ -69,7 +69,18 @@ class WordPatch(Input):
         return self
 
 
+class WordProgress(Schema):
+    due_on: date | None
+    choices: int
+    recognized: int
+    written: int
+    produced: int
+    assisted: int
+    recent: list[Literal["correct", "assisted", "wrong"]]
+
+
 class EntryInfo(Schema):
+    review: WordProgress | None = None
     id: int
     student_id: int
     version: int

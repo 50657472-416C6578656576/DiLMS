@@ -129,8 +129,8 @@ test('teacher sets up a personal tunnel, grants only drafts and revokes access',
   await expect(page.getByText('Через туннель ' + tunnel)).toBeVisible();
   await fits();
   const confirm = async (label: string) => {
-    page.once('dialog', (dialog) => dialog.accept());
     await button(label).click();
+    await button('Подтвердить').click();
   };
   await confirm('Отключить');
   await expect(button('Включить')).toBeVisible();

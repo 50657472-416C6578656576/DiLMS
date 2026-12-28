@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 const unsaved = new Set<symbol>();
+export function hasUnsavedChanges() {
+  return unsaved.size > 0;
+}
 export function canLeave() {
   return !unsaved.size || window.confirm('Остались несохранённые изменения. Покинуть страницу?');
 }

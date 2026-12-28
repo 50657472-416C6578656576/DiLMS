@@ -90,7 +90,10 @@ class ProgressTests(TestCase):
             200,
             "patch",
         )
-        self.assertEqual(self.client.get(listing).json()["items"][0]["fragment"], "this passage")
+        for actor in (self.pupil, self.client):
+            row = actor.get(listing).json()["items"][0]
+            self.assertEqual(row["fragment"], "this passage")
+            self.assertEqual((row["lesson_id"], row["block_id"]), (self.meeting.pk, block.pk))
         block.visible = False
         block.save()
         self.assertFalse(self.client.get(listing).json()["items"])
@@ -153,6 +156,27 @@ class ProgressTests(TestCase):
             [1, 1, 60, 2, 2, 1, 60],
         )
         self.assertEqual(len(report["comparisons"]), 1)
+
+    def test_save_whole_visible_revision_without_serializing_answer_key(self) -> None:
+        block = add_block(
+            self.material,
+            self.owner.pk,
+            kind="gap",
+            prompt="word " * 120,
+            answer_key=["internal answer"],
+            visible=True,
+        )
+        payload = {"student_id": self.student.pk, "block_revision_id": block.current_revision_id}
+        item = self.send(self.pupil, ROOT + "/bookmarks", payload)
+        own = self.pupil.get(self.path + "/bookmarks")
+        assert block.current_revision is not None
+        self.assertEqual(own.json()["items"][0]["fragment"], block.current_revision.prompt)
+        self.assertNotIn("internal answer", own.content.decode())
+        self.assertFalse(self.client.get(self.path + "/bookmarks").json()["items"])
+        block.visible = False
+        block.save()
+        self.assertEqual(self.pupil.get(self.path + "/bookmarks").json()["items"], [item])
+        self.send(self.pupil, ROOT + "/bookmarks", payload, 404)
 
     def test_imported_whole_block_bookmark_uses_visible_source_and_fresh_consent(self) -> None:
         block = add_block(

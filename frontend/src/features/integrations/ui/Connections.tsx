@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, KeyRound, Plug } from 'lucide-react';
 import { api, read, collect, RequestError, type Body } from '../../../shared/api/client';
 import { useAccount, useRead, useRefresh } from '../../../shared/api/queries';
-import { Form, Remote, Field, value } from '../../../shared/ui';
+import { Form, Remote, Field, Problem, value } from '../../../shared/ui';
+import { Dialog } from '../../../shared/ui/Dialog';
 import { dateLabel } from '../../../shared/lib/time';
 import { Drafts } from './Drafts';
 import { Tunnels } from './Tunnels';
@@ -16,21 +17,51 @@ const labels = {
   read_notes: 'Личные заметки к урокам',
   read_profile_notes: 'Личные записи в карточках',
 };
+const draftsOnly: Grants = {
+  read_lessons: false,
+  read_answers: false,
+  read_notes: false,
+  read_profile_notes: false,
+};
+
+function describeGrants(current: Grants) {
+  return ['Черновики', ...flags.filter((flag) => current[flag]).map((flag) => labels[flag])].join(' · ');
+}
+
 function GrantsFields({ current }: { current?: Grants }) {
+  const [selected, setSelected] = useState(current ?? draftsOnly);
   return (
     <>
       {flags.map((flag) => (
         <label key={flag}>
-          <input name={flag} type="checkbox" defaultChecked={current?.[flag]} />
+          <input
+            name={flag}
+            type="checkbox"
+            data-autofocus={(!!current && flag === 'read_lessons') || undefined}
+            checked={selected[flag]}
+            disabled={flag !== 'read_lessons' && !selected.read_lessons}
+            onChange={(event) => {
+              const enabled = event.target.checked;
+              setSelected(
+                flag === 'read_lessons' && !enabled ? draftsOnly : { ...selected, [flag]: enabled },
+              );
+            }}
+          />
           {labels[flag]}
         </label>
       ))}
+      <small>
+        {selected.read_lessons
+          ? 'Ответы и личные записи могут содержать персональные данные. Разрешайте доступ только к нужным материалам.'
+          : 'Для доступа к ответам и личным записям сначала разрешите чтение материалов и расписания.'}
+      </small>
     </>
   );
 }
 function grants(data: FormData): Grants {
+  if (!data.has('read_lessons')) return draftsOnly;
   return {
-    read_lessons: data.has('read_lessons'),
+    read_lessons: true,
     read_answers: data.has('read_answers'),
     read_notes: data.has('read_notes'),
     read_profile_notes: data.has('read_profile_notes'),
@@ -56,7 +87,14 @@ export function Connections() {
   const user = useAccount();
   const teacher = user.role === 'teacher';
   const draftImport = useRef<HTMLDetailsElement>(null);
-  const [issued, setIssued] = useState<{ id: number; token: string } | null>(null);
+  const localHeading = useRef<HTMLHeadingElement>(null);
+  const [issued, setIssued] = useState<{
+    id: number;
+    name: string;
+    token: string;
+    before: number;
+  } | null>(null);
+  const [editingId, setEditingId] = useState<number>();
   const [notice, setNotice] = useState('');
   const refresh = useRefresh();
   const query = useRead(
@@ -69,18 +107,30 @@ export function Connections() {
         'Не удалось обновить список подключений.',
       ),
     teacher ? 15_000 : undefined,
+    teacher || user.role === 'support',
   );
   const denied = query.error instanceof RequestError && query.error.denied;
+  const editing = teacher && !denied && query.data?.find((item) => item.id === editingId && !item.oauth);
+  const removed =
+    issued &&
+    query.isSuccess &&
+    issued.before !== query.dataUpdatedAt &&
+    !query.data.some((item) => item.id === issued.id && !item.oauth);
   useEffect(() => {
-    if (denied) {
-      setIssued(null);
-      setNotice('');
-    }
-  }, [denied, issued, notice]);
+    if (denied || removed) setIssued(null);
+    if (denied) setNotice('');
+    if (!editing) setEditingId(undefined);
+  }, [denied, removed, editing, issued, notice]);
+  if (!teacher && user.role !== 'support')
+    return (
+      <main>
+        <p role="alert">Подключения недоступны для вашей роли.</p>
+      </main>
+    );
 
   const local = (
     <section className="paper stack">
-      <h2 className="inline">
+      <h2 ref={localHeading} tabIndex={-1} className="inline">
         <KeyRound size={21} /> Локальный доступ
       </h2>
       <p>
@@ -88,51 +138,55 @@ export function Connections() {
           'Для ChatGPT через туннель локальный токен не нужен. По умолчанию доступны только предложения. '}
         Токен для MCP-клиента действует 30 дней. DiLMS покажет его только один раз.
       </p>
-      {issued && !denied ? (
-        <div className="token stack">
-          <strong role="status">Подключение создано</strong>
-          <p>Скопируйте токен в настройки клиента. Не отправляйте его в чат.</p>
-          <CopyValue text={issued.token} label="Скопировать токен" />
-          <div className="inline">
-            <button type="button" className="quiet" onClick={() => setIssued(null)}>
-              Скрыть токен
-            </button>
+      <Form
+        label="Создать подключение"
+        reset
+        success={false}
+        disabled={query.isError || query.isPending || !!issued}
+        refresh={false}
+        run={async (data) => {
+          setNotice('');
+          const name = value(data, 'name').trim();
+          if (!name || /sk-[\w-]{16,}|dilms_[\w-]{48}/.test(name))
+            throw new RequestError(422, 'connection.name', 'Укажите название без ключа или токена.');
+          try {
+            const { id, token } = await connectionRequest(
+              read(
+                api.POST('/api/v2/connections', {
+                  body: { name, grants: teacher ? grants(data) : draftsOnly },
+                }),
+              ),
+              'Не удалось получить токен. Проверьте список подключений перед новой попыткой.',
+            );
+            setIssued({ id, name, token, before: query.dataUpdatedAt });
+          } finally {
+            await refresh('connections');
+          }
+        }}
+      >
+        <Field
+          name="name"
+          label="Название"
+          placeholder="Например, рабочий ноутбук"
+          maxLength={100}
+          required
+        />
+        {teacher && <GrantsFields />}
+      </Form>
+      {issued && !denied && !removed && (
+        <Dialog title="Ключ создан" returnFocus={localHeading} onClose={() => setIssued(null)}>
+          <p>
+            Подключение «{issued.name}» создано. Скопируйте токен в настройки клиента. После закрытия
+            окна посмотреть его снова не получится.
+          </p>
+          <div className="token stack">
+            <CopyValue text={issued.token} label="Скопировать токен" />
           </div>
-        </div>
-      ) : (
-        <Form
-          label="Создать подключение"
-          disabled={query.isError || query.isPending}
-          refresh={false}
-          run={async (data) => {
-            setNotice('');
-            const name = value(data, 'name').trim();
-            if (!name || /sk-[\w-]{16,}|dilms_[\w-]{48}/.test(name))
-              throw new RequestError(422, 'connection.name', 'Укажите название без ключа или токена.');
-            try {
-              const { id, token } = await connectionRequest(
-                read(
-                  api.POST('/api/v2/connections', {
-                    body: { name, grants: grants(data) },
-                  }),
-                ),
-                'Не удалось получить токен. Проверьте список подключений перед новой попыткой.',
-              );
-              setIssued({ id, token });
-            } finally {
-              await refresh('connections');
-            }
-          }}
-        >
-          <Field
-            name="name"
-            label="Название"
-            placeholder="Например, рабочий ноутбук"
-            maxLength={100}
-            required
-          />
-          {teacher && <GrantsFields />}
-        </Form>
+          <small>Не отправляйте токен в чат и не используйте его для туннеля.</small>
+          <button type="button" className="quiet" onClick={() => setIssued(null)}>
+            Скрыть токен
+          </button>
+        </Dialog>
       )}
     </section>
   );
@@ -195,30 +249,19 @@ export function Connections() {
                   </div>
                   {teacher && (
                     <>
-                      <p>
-                        Черновики
-                        {flags.filter((flag) => item.grants[flag]).map((flag) => ' · ' + labels[flag])}
-                      </p>
+                      <p>{describeGrants(item.grants)}</p>
                       {!item.oauth && (
-                        <details>
-                          <summary>Разрешения</summary>
-                          <Form
-                            label="Изменить разрешения"
-                            disabled={query.isError}
-                            version={JSON.stringify(item.grants)}
-                            run={(form) =>
-                              connectionRequest(
-                                api.PATCH('/api/v2/connections/{connection_id}', {
-                                  params: { path: { connection_id: item.id } },
-                                  body: { previous: item.grants, grants: grants(form) },
-                                }),
-                                'Сервер не подтвердил изменение разрешений.',
-                              )
-                            }
-                          >
-                            <GrantsFields current={item.grants} />
-                          </Form>
-                        </details>
+                        <button
+                          type="button"
+                          className="link"
+                          aria-haspopup="dialog"
+                          onClick={() => {
+                            setNotice('');
+                            setEditingId(item.id);
+                          }}
+                        >
+                          Изменить доступ
+                        </button>
                       )}
                     </>
                   )}
@@ -230,6 +273,41 @@ export function Connections() {
           )
         }
       </Remote>
+      {editing && (
+        <Dialog title="Изменить доступ" onClose={() => setEditingId(undefined)}>
+          <p>Права подключения «{editing.name}» изменятся сразу. Ключ останется прежним.</p>
+          {query.isError && <Problem error={query.error} retry={() => void query.refetch()} />}
+          <Form
+            label="Сохранить доступ"
+            disabled={query.isError}
+            version={JSON.stringify(editing.grants)}
+            refresh={false}
+            confirm={(form) =>
+              'Изменить доступ для «' +
+              editing.name +
+              '»? После сохранения клиенту будут доступны следующие данные.\n' +
+              describeGrants(grants(form))
+            }
+            run={async (form) => {
+              try {
+                await connectionRequest(
+                  api.PATCH('/api/v2/connections/{connection_id}', {
+                    params: { path: { connection_id: editing.id } },
+                    body: { previous: editing.grants, grants: grants(form) },
+                  }),
+                  'Сервер не подтвердил изменение разрешений.',
+                );
+                setEditingId(undefined);
+                setNotice('Доступ подключения «' + editing.name + '» обновлён.');
+              } finally {
+                await refresh('connections');
+              }
+            }}
+          >
+            <GrantsFields current={editing.grants} />
+          </Form>
+        </Dialog>
+      )}
     </section>
   );
 

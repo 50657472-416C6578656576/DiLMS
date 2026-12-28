@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
-import { ChevronRight, CalendarDays, Plus, Trash2 } from 'lucide-react';
-import { api, collect, read, RequestError, withKey, type Body } from '../../../shared/api/client';
+import { ChevronRight, CalendarDays, Trash2 } from 'lucide-react';
+import { api, collect, read, RequestError, withKey } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
 import { canLeave, go } from '../../../shared/lib/navigation';
 import { local, asZoned, dateLabel, today } from '../../../shared/lib/time';
 import { Field, Form, Empty, Remote, statusName, value, number } from '../../../shared/ui';
 import { useLessons, type Lesson, type TeacherLesson, type People } from '../api';
-import { Create } from './Create';
+import { PlanningActions } from './Create';
+import { CopyProgram } from './CopyProgram';
+import { Dialog } from '../../../shared/ui/Dialog';
+import { toast } from '../../../shared/ui/toast';
 import { MonthPicker } from '../../../shared/ui/MonthPicker';
 import './calendar.css';
 
@@ -38,18 +41,35 @@ function History({ id, zone }: { id: number; zone: string }) {
   );
 }
 const statuses = ['planned', 'completed', 'missed', 'cancelled'] as const;
-export function MoveToTrash({ lesson, compact = false }: { lesson: TeacherLesson; compact?: boolean }) {
+export function MoveToTrash({
+  lesson,
+  compact = false,
+  onDeleted,
+  dirty,
+}: {
+  lesson: TeacherLesson;
+  dirty?: boolean;
+  compact?: boolean;
+  onDeleted?: () => void;
+}) {
   const title = lesson.title || 'Без темы';
   return (
     <Form
       label={compact ? <Trash2 size={16} aria-label={'В корзину · ' + title} /> : 'В корзину'}
-      confirm={'Переместить занятие «' + title + '» в корзину?'}
-      secondary
-      run={() =>
-        api.DELETE('/api/v2/lessons/{lesson_id}', {
-          params: { path: { lesson_id: lesson.id }, query: { expected_version: lesson.version } },
-        })
+      confirm={
+        'Переместить занятие «' +
+        title +
+        '» в корзину?' +
+        (dirty ? ' Несохранённые изменения встречи будут потеряны.' : '')
       }
+      secondary
+      run={async () => {
+        await api.DELETE('/api/v2/lessons/{lesson_id}', {
+          params: { path: { lesson_id: lesson.id }, query: { expected_version: lesson.version } },
+        });
+        onDeleted?.();
+        toast('Занятие перемещено в корзину');
+      }}
     />
   );
 }
@@ -57,24 +77,57 @@ export function EditLesson({
   lesson,
   others,
   zone,
+  studentName,
+  onClose,
 }: {
   lesson: TeacherLesson;
   others: Lesson[];
   zone: string;
+  studentName: string | undefined;
+  onClose: () => void;
 }) {
   const [history, setHistory] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const path = { lesson_id: lesson.id };
   const version = lesson.version;
-  const swap = others.filter(
-    (other) => other.student_id === lesson.student_id && other.id !== lesson.id,
-  );
+  const now = Date.now();
+  const canSwap = (item: Lesson) =>
+    'published' in item && !item.published && item.status === 'planned' && Date.parse(item.start) > now;
+  const swap = canSwap(lesson)
+    ? others.filter(
+        (other) =>
+          other.student_id === lesson.student_id &&
+          other.material_id !== lesson.material_id &&
+          canSwap(other),
+      )
+    : [];
+  const month = local(lesson.start, zone).slice(0, 7);
+  const series = lesson.series_id && lesson.status === 'planned' ? lesson.series_id : null;
+  const meetings = series
+    ? others.filter(
+        (item): item is TeacherLesson =>
+          'series_id' in item &&
+          item.series_id === series &&
+          item.student_id === lesson.student_id &&
+          item.status === 'planned' &&
+          local(item.start, zone).startsWith(month),
+      )
+    : [];
   return (
-    <div className="stack edit">
+    <Dialog title="Настройки занятия" onClose={onClose}>
+      <div>
+        <h3>{lesson.title || 'Без темы'}</h3>
+        <small>
+          {studentName && studentName + ' · '}
+          {zone}
+        </small>
+      </div>
       <Form
         version={version}
         label="Изменить встречу"
-        run={(data) =>
-          api.PATCH('/api/v2/lessons/{lesson_id}', {
+        onDirtyChange={setDirty}
+        run={async (data) => {
+          await api.PATCH('/api/v2/lessons/{lesson_id}', {
             params: { path },
             body: {
               expected_version: version,
@@ -83,10 +136,18 @@ export function EditLesson({
               call_url: value(data, 'call_url'),
               status: statuses.find((status) => status === data.get('status')) ?? 'planned',
             },
-          })
-        }
+          });
+          onClose();
+          toast('Занятие обновлено');
+        }}
       >
-        <Field name="start" type="datetime-local" required defaultValue={local(lesson.start, zone)} />
+        <Field
+          name="start"
+          type="datetime-local"
+          data-autofocus
+          required
+          defaultValue={local(lesson.start, zone)}
+        />
         <Field name="duration" type="number" min={1} max={120} required defaultValue={lesson.duration} />
         <Field name="call_url" type="url" pattern="https://.*" defaultValue={lesson.call_url} />
         <label>
@@ -104,11 +165,13 @@ export function EditLesson({
         <Form
           secondary
           label="Обменять темы"
+          disabled={dirty}
+          track={false}
           version={version}
-          run={(data, key) => {
+          run={async (data, key) => {
             const other = swap.find((candidate) => candidate.id === number(data, 'other'));
             if (!other) throw Error();
-            return api.POST('/api/v2/lesson-swaps', {
+            await api.POST('/api/v2/lesson-swaps', {
               headers: withKey(key),
               body: {
                 first_id: lesson.id,
@@ -117,6 +180,8 @@ export function EditLesson({
                 second_version: other.version,
               },
             });
+            onClose();
+            toast('Темы занятий поменялись местами');
           }}
         >
           <label>
@@ -131,14 +196,27 @@ export function EditLesson({
           </label>
         </Form>
       )}
+      {dirty && (series || !!swap.length) && (
+        <small>Перед переносом серии или обменом темами сохраните изменения встречи.</small>
+      )}
+      {series && (
+        <SeriesMove
+          series={series}
+          items={meetings}
+          zone={zone}
+          studentName={studentName}
+          disabled={dirty}
+          onMoved={onClose}
+        />
+      )}
       <div className="inline between">
-        <button className="link" onClick={() => setHistory(!history)}>
+        <button className="link" aria-expanded={history} onClick={() => setHistory(!history)}>
           История
         </button>
-        <MoveToTrash lesson={lesson} />
+        <MoveToTrash lesson={lesson} dirty={dirty} onDeleted={onClose} />
       </div>
       {history && <History id={lesson.id} zone={zone} />}
-    </div>
+    </Dialog>
   );
 }
 function MoveDates({ items, zone }: { items: TeacherLesson[]; zone: string }) {
@@ -200,151 +278,78 @@ function SeriesMove({
   series,
   items,
   zone,
-  people,
+  studentName,
+  disabled,
+  onMoved,
 }: {
   series: number;
   items: TeacherLesson[];
   zone: string;
-  people: People;
+  studentName: string | undefined;
+  disabled?: boolean;
+  onMoved?: () => void;
 }) {
+  const [open, setOpen] = useState(false);
   const first = items[0];
   const last = items.at(-1);
   if (!first || !last) return null;
-  const student =
-    people.find((person) => person.id === first.student_id)?.name || 'Ученик №' + first.student_id;
+  const title = 'Перенести серию №' + series + (studentName ? ' · ' + studentName : '');
   return (
-    <details className="series-move">
-      <summary>
-        Перенести серию №{series} · {student}
+    <>
+      <button
+        type="button"
+        className="quiet series-move"
+        disabled={disabled}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {title}
         <small>
           {dateLabel(first.start, zone)}
           {first !== last && ' — ' + dateLabel(last.start, zone)}
           {' · '}занятий в этом месяце {items.length}
         </small>
-      </summary>
-      <Form
-        label="Подтвердить перенос"
-        version={[first.series_version, ...items.map((item) => item.id + '/' + item.version)].join(',')}
-        run={(form, key) => {
-          const dates = items
-            .filter(
-              (item) => form.has('move' + item.id) && (!item.individual_time || form.has('individual')),
-            )
-            .map((item) => ({
-              lesson_id: item.id,
-              expected_version: item.version,
-              start: asZoned(value(form, 'date' + item.id), zone),
-            }));
-          if (!dates.length)
-            throw new RequestError(422, 'calendar.no_dates', 'Отметьте занятия для переноса.');
-          return api.POST('/api/v2/lesson-series/{series_id}/moves', {
-            params: { path: { series_id: series } },
-            headers: withKey(key),
-            body: {
-              dates,
-              timezone: zone,
-              expected_version: first.series_version ?? 0,
-              include_individual: form.has('individual'),
-            },
-          });
-        }}
-      >
-        <MoveDates items={items} zone={zone} />
-      </Form>
-    </details>
-  );
-}
-function CopyProgram({
-  lessons,
-  people,
-  zone,
-  source,
-}: {
-  lessons: Lesson[];
-  people: People;
-  zone: string;
-  source: number;
-}) {
-  const [preview, setPreview] = useState<Body<'/api/v2/program-copies'>>();
-  return (
-    <details className="paper">
-      <summary>Копировать темы другому ученику</summary>
-      <Form
-        label="Проверить копию"
-        refresh={false}
-        onEdit={() => setPreview(undefined)}
-        run={async (data) => {
-          const dates = lessons
-            .filter((item) => data.has('select' + item.id))
-            .map((item) => ({
-              lesson_id: item.id,
-              start: asZoned(value(data, 'at' + item.id), zone),
-              duration: item.duration,
-              block_ids: [],
-              include_outline: data.has('outline'),
-            }));
-          const body = {
-            source_student_id: source,
-            student_id: number(data, 'target'),
-            timezone: zone,
-            dates,
-          };
-          const { confirmed } = await read(api.POST('/api/v2/program-copy/previews', { body }));
-          setPreview({ ...body, confirmed });
-        }}
-      >
-        <label>
-          Кому
-          <select name="target" required>
-            {people
-              .filter((person) => person.id !== source)
-              .map((person) => (
-                <option value={person.id} key={person.id}>
-                  {person.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <p>
-          Копируются названия тем. Для переноса отдельных упражнений используйте библиотеку в редакторе
-          урока.
-        </p>
-        {lessons.map((item) => (
-          <div key={item.id} className="stack">
-            <label>
-              <input type="checkbox" name={'select' + item.id} />
-              {item.title || 'Без темы'}
-            </label>
-            <Field
-              name={'at' + item.id}
-              type="datetime-local"
-              label="Время новой встречи"
-              defaultValue={local(item.start, zone)}
-            />
-          </div>
-        ))}
-        <label>
-          <input name="outline" type="checkbox" /> Скопировать планы уроков
-        </label>
-      </Form>
-      {preview && (
-        <Form
-          label="Скопировать"
-          run={async (_, key) => {
-            await api.POST('/api/v2/program-copies', { headers: withKey(key), body: preview });
-            setPreview(undefined);
-            go('calendar/' + preview.student_id + '/0/' + preview.dates[0]?.start.slice(0, 7));
-          }}
-        >
-          <p>{people.find((person) => person.id === preview.student_id)?.name}</p>
-          {preview.dates.map((date) => (
-            <p key={date.lesson_id}>
-              {dateLabel(date.start, zone)} · {lessons.find((item) => item.id === date.lesson_id)?.title}
-            </p>
-          ))}
-        </Form>
+      </button>
+      {open && (
+        <Dialog title={title} onClose={() => setOpen(false)}>
+          <Form
+            label="Подтвердить перенос"
+            version={[first.series_version, ...items.map((item) => item.id + '/' + item.version)].join(
+              ',',
+            )}
+            run={async (form, key) => {
+              const dates = items
+                .filter(
+                  (item) =>
+                    form.has('move' + item.id) && (!item.individual_time || form.has('individual')),
+                )
+                .map((item) => ({
+                  lesson_id: item.id,
+                  expected_version: item.version,
+                  start: asZoned(value(form, 'date' + item.id), zone),
+                }));
+              if (!dates.length)
+                throw new RequestError(422, 'calendar.no_dates', 'Отметьте занятия для переноса.');
+              await api.POST('/api/v2/lesson-series/{series_id}/moves', {
+                params: { path: { series_id: series } },
+                headers: withKey(key),
+                body: {
+                  dates,
+                  timezone: zone,
+                  expected_version: first.series_version ?? 0,
+                  include_individual: form.has('individual'),
+                },
+              });
+              setOpen(false);
+              onMoved?.();
+              toast('Расписание серии обновлено · перенесено занятий ' + dates.length);
+            }}
+          >
+            <MoveDates items={items} zone={zone} />
+          </Form>
+        </Dialog>
       )}
-    </details>
+    </>
   );
 }
 function Trash({ zone }: { zone: string }) {
@@ -466,7 +471,7 @@ export function Schedule({
   const lessons = useLessons(studentId, zone, month);
   const [editing, setEditing] = useState<number>();
   const [trash, setTrash] = useState(false);
-  const [day, setDay] = useState(() => (role === 'student' ? savedDay(userId, month, initialDay) : ''));
+  const [day, setDay] = useState(() => savedDay(userId, month, initialDay));
   const agenda = useRef<HTMLElement>(null);
   useEffect(() => {
     if (
@@ -477,7 +482,7 @@ export function Schedule({
     )
       agenda.current?.querySelector('.entry, .empty')?.scrollIntoView?.({ block: 'nearest' });
   }, [day, role, lessons.isSuccess]);
-  const [mode, setMode] = useState({ series: action === 'series', focus: !!action });
+  const [planning, setPlanning] = useState(action);
   const teacher = role === 'teacher';
   const route = (m: string, id = studentId) => 'calendar/' + id + '/0/' + m;
   const current = today(zone);
@@ -489,13 +494,9 @@ export function Schedule({
       counts.set(date, (counts.get(date) ?? 0) + 1);
     }
   }
-  function changeMode(series: boolean) {
-    if (series === mode.series || canLeave()) setMode({ series, focus: true });
-  }
   function pick(date: string) {
     if (editing && !canLeave()) return;
-    if (role === 'student')
-      history.replaceState({ ...history.state, calendarDay: date ? { userId, date } : null }, '');
+    history.replaceState({ ...history.state, calendarDay: date ? { userId, date } : null }, '');
     setEditing(undefined);
     setDay(date);
   }
@@ -519,15 +520,16 @@ export function Schedule({
             >
               {trash ? 'К расписанию' : 'Корзина'}
             </button>
-            {!trash && !!people.length && (
-              <>
-                <button className="quiet" onClick={() => changeMode(true)}>
-                  <CalendarDays size={17} /> План на месяц
-                </button>
-                <button onClick={() => changeMode(false)}>
-                  <Plus size={17} /> Новое занятие
-                </button>
-              </>
+            {!trash && (
+              <PlanningActions
+                people={people}
+                studentId={studentId}
+                month={month}
+                day={day}
+                action={planning}
+                onAction={setPlanning}
+                onShowMonth={() => pick('')}
+              />
             )}
           </div>
         )}
@@ -538,7 +540,7 @@ export function Schedule({
           <Trash zone={zone} />
         </section>
       ) : (
-        <div className={'calendar-layout' + (mode.focus ? ' calendar-intent' : '')}>
+        <div className="calendar-layout">
           <section aria-label="Календарь на месяц" className="paper stack calendar-picker">
             <MonthPicker month={month} route={route} />
             {teacher && !!people.length && (
@@ -581,6 +583,7 @@ export function Schedule({
                 const shown = day
                   ? items.filter((item) => local(item.start, zone).startsWith(day))
                   : items;
+                const selected = items.find((item) => item.id === editing);
                 const series = new Map<number, TeacherLesson[]>();
                 for (const item of items)
                   if (teacher && 'series_id' in item && item.series_id && item.status === 'planned')
@@ -624,28 +627,45 @@ export function Schedule({
                           {teacher ? (
                             <button
                               className="quiet"
-                              aria-expanded={editing === item.id}
-                              onClick={() => {
-                                if (!editing || canLeave())
-                                  setEditing(editing === item.id ? undefined : item.id);
-                              }}
+                              aria-haspopup="dialog"
+                              onClick={() => setEditing(item.id)}
                             >
-                              {editing === item.id ? 'Закрыть' : 'Изменить'}
+                              Изменить
                             </button>
                           ) : (
                             <ChevronRight size={17} />
                           )}
                         </div>
-                        {editing === item.id && 'published' in item && (
-                          <EditLesson lesson={item} zone={zone} others={items} />
-                        )}
                       </article>
                     ))}
+                    {selected && 'published' in selected && (
+                      <EditLesson
+                        key={selected.id}
+                        lesson={selected}
+                        zone={zone}
+                        others={items}
+                        studentName={people.find((person) => person.id === selected.student_id)?.name}
+                        onClose={() => setEditing(undefined)}
+                      />
+                    )}
                     {Array.from(series, ([id, rows]) => (
-                      <SeriesMove key={id} series={id} items={rows} zone={zone} people={people} />
+                      <SeriesMove
+                        key={id}
+                        series={id}
+                        items={rows}
+                        zone={zone}
+                        studentName={people.find((person) => person.id === rows[0]?.student_id)?.name}
+                      />
                     ))}
-                    {teacher && !!studentId && people.length > 1 && !!items.length && (
-                      <CopyProgram lessons={items} people={people} zone={zone} source={studentId} />
+                    {teacher && !!studentId && !!items.length && (
+                      <CopyProgram
+                        onShowMonth={() => pick('')}
+                        month={month}
+                        lessons={items}
+                        people={people}
+                        zone={zone}
+                        source={studentId}
+                      />
                     )}
                   </>
                 );
@@ -653,16 +673,6 @@ export function Schedule({
             </Remote>
           </section>
           {children}
-          {teacher && (
-            <Create
-              people={people}
-              studentId={studentId}
-              month={month}
-              day={day}
-              mode={mode}
-              changeMode={changeMode}
-            />
-          )}
         </div>
       )}
     </main>

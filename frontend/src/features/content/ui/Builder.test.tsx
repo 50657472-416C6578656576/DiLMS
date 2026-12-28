@@ -58,7 +58,6 @@ it('sends the original lesson and material when deleting from a stale editor', a
   const erase = vi
     .spyOn(api, 'DELETE')
     .mockRejectedValue(new RequestError(409, 'lesson.changed', 'Тема изменилась'));
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   const client = new QueryClient();
   const reload = vi.spyOn(client, 'invalidateQueries');
   render(
@@ -67,6 +66,7 @@ it('sends the original lesson and material when deleting from a stale editor', a
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByText('Удалить'));
+  fireEvent.click(screen.getByText('Подтвердить'));
   await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(erase).toHaveBeenCalledExactlyOnceWith('/api/v2/blocks/{block_id}', {
     params: {

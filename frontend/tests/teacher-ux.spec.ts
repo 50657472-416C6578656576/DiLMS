@@ -133,14 +133,14 @@ test('teacher sees today in the teacher zone, four answers, and a queue across p
   await page.goto('/#today');
   await expect(page.getByText('Идёт занятие', { exact: true })).toBeVisible();
   await expect(page.getByText('Сегодня, 01:00–02:00')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'План на месяц' })).toHaveAttribute(
-    'href',
-    '#calendar/0/series',
-  );
-  await expect(page.getByRole('link', { name: 'Новое занятие' })).toHaveAttribute(
-    'href',
-    '#calendar/0/new',
-  );
+  for (const name of ['План на месяц', 'Новое занятие']) {
+    const trigger = page.getByRole('button', { name, exact: true });
+    await trigger.click();
+    await expect(page.getByRole('dialog', { name })).toBeVisible();
+    await expect(page).toHaveURL(/#today$/);
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  }
   await expect(page.getByRole('link', { name: 'Открыть урок' })).toHaveAttribute('href', '#lesson/21');
   await expect(page.getByRole('link', { name: 'Видеовстреча' })).toHaveAttribute(
     'href',
@@ -153,12 +153,16 @@ test('teacher sees today in the teacher zone, four answers, and a queue across p
   await expect(day.getByText('В музее')).toHaveCount(0);
 
   await day.getByRole('button', { name: 'Изменить занятие · На вокзале' }).click();
-  await expect(day.getByRole('button', { name: 'Изменить встречу' })).toBeVisible();
-  await expect(day.getByLabel('Статус')).toHaveValue('planned');
-  await day.getByRole('button', { name: 'Свернуть · На вокзале' }).click();
-  await expect(day.getByRole('button', { name: 'Изменить встречу' })).toHaveCount(0);
-  page.once('dialog', (dialog) => void dialog.dismiss());
+  const settings = page.getByRole('dialog', { name: 'Настройки занятия' });
+  await expect(settings.getByRole('button', { name: 'Изменить встречу' })).toBeVisible();
+  await expect(settings.getByLabel('Статус')).toHaveValue('planned');
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
   await day.getByRole('button', { name: 'В корзину · На вокзале' }).click();
+  await page
+    .getByRole('dialog', { name: 'Подтвердите действие' })
+    .getByRole('button', { name: 'Отмена' })
+    .click();
   await expect(day.getByRole('link', { name: /На вокзале/ })).toBeVisible();
   const review = page.getByRole('region', { name: 'На проверку' });
   await expect(review.getByRole('heading')).toHaveText('На проверку · 5');
@@ -221,28 +225,25 @@ test('mobile directory keeps an enrolment draft and opens the pupil’s lesson h
   await expect(schedule.getByText('Прошедший урок')).toHaveCount(0);
   await schedule.getByRole('button', { name: 'Все занятия' }).click();
   await expect(schedule.getByText('Прошедший урок')).toBeVisible();
-  await expect(schedule.getByRole('link', { name: 'Новое занятие' })).toHaveAttribute(
-    'href',
-    '#calendar/8/new/2031-02',
-  );
-  await expect(schedule.getByRole('link', { name: 'План на месяц' })).toHaveAttribute(
-    'href',
-    '#calendar/8/series/2031-02',
-  );
+  for (const name of ['Новое занятие', 'План на месяц'])
+    await expect(schedule.getByRole('button', { name })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Работы ученика' })).toHaveAttribute('href', '#works/8');
   await fits(page);
   await page.getByLabel('Месяц', { exact: true }).fill('2031-03');
   await expect(page).toHaveURL(/#student\/8\/2031-03$/);
-  await schedule.getByRole('link', { name: 'План на месяц' }).click();
-  await expect(page).toHaveURL(/#calendar\/8\/series\/2031-03$/);
-  const form = page.getByRole('region', { name: 'Запланировать' });
+  await schedule.getByRole('button', { name: 'План на месяц' }).click();
+  await expect(page).toHaveURL(/#student\/8\/2031-03$/);
+  const form = page
+    .getByRole('dialog', { name: 'План на месяц' })
+    .getByRole('region', { name: 'Запланировать' });
   const date = form.getByLabel(/Дата и время/);
   await expect(form.getByRole('button', { name: 'Серия' })).toHaveAttribute('aria-pressed', 'true');
   await expect(form.getByRole('combobox', { name: 'Ученик' })).toHaveValue('8');
   await expect(date).toBeFocused();
   await expect(date).toBeInViewport();
   await expect(date).toHaveValue('2031-03-01T10:00');
-  await expect(page.getByText(/В этом месяце пока нет уроков/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(schedule.getByRole('button', { name: 'План на месяц' })).toBeFocused();
   await fits(page);
   expect(unexpected).toEqual([]);
 });

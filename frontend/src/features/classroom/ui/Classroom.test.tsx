@@ -26,6 +26,7 @@ const user: Profile = {
   version: 1,
   timezone: 'UTC',
   messenger_url: '',
+  voice_minutes: 2,
 };
 const room: Extract<Live, { role: 'student' }> = {
   role: 'student',
@@ -53,14 +54,17 @@ afterEach(() => {
 });
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-function mount() {
-  const client = new QueryClient();
+function mount(client = new QueryClient(), open = true) {
   const view = (id: number, epoch: number, generation: number) => (
     <QueryClientProvider client={client}>
       <Account.Provider value={{ user, generation }}>
         <Classroom
           connected
-          room={{ ...room, lesson: { ...room.lesson, id }, classroom: { ...room.classroom, epoch } }}
+          room={{
+            ...room,
+            lesson: { ...room.lesson, id },
+            classroom: { ...room.classroom, epoch, open },
+          }}
         />
       </Account.Provider>
     </QueryClientProvider>
@@ -303,4 +307,174 @@ it('sends the real state only after the new track is accepted by the peer connec
   });
   await act(async () => second.end());
   expect(JSON.parse(send.mock.lastCall![0]).mic).toBe(false);
+});
+
+it('offers the same microphone after scrolling, returns focus and closes quick controls on exit', async () => {
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  let visible!: (ratio: number) => void;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe = observe;
+      disconnect = disconnect;
+      constructor(callback: (entries: { intersectionRatio: number }[]) => void) {
+        visible = (intersectionRatio) => callback([{ intersectionRatio }]);
+      }
+    },
+  );
+  const first = new Track('audio');
+  const second = new Track('audio');
+  const camera = new Track('video');
+  const capture = vi
+    .fn()
+    .mockResolvedValueOnce(new Stream([first, camera]))
+    .mockResolvedValueOnce(new Stream([second]));
+  const { mic } = call(capture);
+  mic.scrollIntoView = vi.fn();
+  expect(screen.queryByRole('group', { name: 'Управление звонком' })).toBeNull();
+  click('Войти в звонок');
+  await waitFor(() => expect(observe).toHaveBeenCalledWith(mic));
+  act(() => visible(0));
+  click('Выключить микрофон в звонке');
+  expect(first.readyState).toBe('ended');
+  expect(camera.readyState).toBe('live');
+  expect(mic.checked).toBe(false);
+  click('Включить микрофон в звонке');
+  await waitFor(() => expect(mic.checked).toBe(true));
+  expect(capture).toHaveBeenLastCalledWith({ audio: true, video: false });
+  click('К звонку');
+  expect(mic.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+  expect(document.activeElement).toBe(mic);
+  act(() => visible(1));
+  expect(screen.queryByRole('group', { name: 'Управление звонком' })).toBeNull();
+  act(() => visible(0));
+  fireEvent(window, new Event('pagehide'));
+  expect(second.readyState).toBe('ended');
+  expect(disconnect).toHaveBeenCalled();
+  expect(screen.queryByRole('group', { name: 'Управление звонком' })).toBeNull();
+});
+
+const row = (id: number) => ({
+  id,
+  revision: id,
+  text: 'Line ' + id,
+  mine: false,
+  created_at: '2027-01-01T10:16:00Z',
+});
+it.each(['ctrlKey', 'metaKey'])(
+  'only sends a nonempty message on %s + Enter outside IME composition',
+  async (key) => {
+    network.GET.mockResolvedValue({ data: { items: [], cursor: 0, more: false } });
+    network.POST.mockResolvedValue({ data: { id: 1, revision: 1 } });
+    mount();
+    const input = await screen.findByRole('textbox', { name: 'Сообщение' });
+    const shortcut = { key: 'Enter', [key]: true };
+    fireEvent.change(input, { target: { value: '   ' } });
+    fireEvent.keyDown(input, shortcut);
+    fireEvent.change(input, { target: { value: 'New draft' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { ...shortcut, isComposing: true });
+    expect(network.POST).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, shortcut);
+    await waitFor(() => expect(screen.queryByDisplayValue('New draft')).toBeNull());
+    expect(network.POST).toHaveBeenCalledOnce();
+    expect(network.POST.mock.calls[0]?.[1].body).toEqual({
+      epoch: 1,
+      expected_role: 'student',
+      text: 'New draft',
+    });
+  },
+);
+
+it('keeps read-only chat history and timestamps without exposing write or delete actions', async () => {
+  network.GET.mockResolvedValue({
+    data: { items: [{ ...row(1), mine: true }], cursor: 1, more: false },
+  });
+  mount(new QueryClient(), false);
+  const log = await screen.findByRole('log', { name: 'Сообщения' });
+  expect(log.tabIndex).toBe(0);
+  expect(log.querySelector('time')?.dateTime).toBe(row(1).created_at);
+  expect(log.querySelector('time')?.textContent).toContain('10:16');
+  expect(screen.queryByRole('textbox', { name: 'Сообщение' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Удалить сообщение' })).toBeNull();
+});
+
+it('follows incoming messages, preserving the visible line on earlier pages and hidden panel updates', async () => {
+  const client = new QueryClient();
+  network.GET.mockResolvedValueOnce({ data: { items: [3, 4, 5].map(row), cursor: 5, more: true } });
+  mount(client);
+  const log = await screen.findByRole('log', { name: 'Сообщения' });
+  Object.defineProperties(log, {
+    clientHeight: { get: () => (log.closest('[hidden]') ? 0 : 100) },
+    scrollHeight: { get: () => 100 * log.childElementCount },
+  });
+  for (const child of log.children) {
+    Object.defineProperties(child, {
+      offsetTop: { get: () => Array.from(log.children).indexOf(child) * 100 },
+      offsetHeight: { value: 100 },
+    });
+  }
+  async function incoming(id: number) {
+    network.GET.mockResolvedValueOnce({ data: { items: [row(id)], cursor: id, more: false } });
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    await screen.findByText('Line ' + id);
+  }
+  await incoming(6);
+  expect(log.scrollTop).toBe(log.scrollHeight);
+  log.scrollTop = 117;
+  fireEvent.scroll(log);
+  expect(screen.getByText('К последним сообщениям')).toBeTruthy();
+  await incoming(7);
+  expect(log.scrollTop).toBe(117);
+  network.GET.mockResolvedValueOnce({ data: { items: [1, 2].map(row), cursor: 7, more: false } });
+  click('Раньше');
+  await screen.findByText('Line 1');
+  expect(log.scrollTop).toBe(317);
+  click('Чат');
+  log.scrollTop = 0;
+  fireEvent.scroll(log);
+  await incoming(8);
+  click('Чат');
+  expect(log.scrollTop).toBe(317);
+  click('К последним сообщениям');
+  await incoming(9);
+  expect(log.scrollTop).toBe(log.scrollHeight);
+  expect(screen.queryByText('К последним сообщениям')).toBeNull();
+});
+
+it('does not skip history when a deletion from an unloaded page races with pagination', async () => {
+  const client = new QueryClient();
+  network.GET.mockResolvedValueOnce({ data: { items: [row(4), row(5)], cursor: 5, more: true } });
+  mount(client);
+  await screen.findByText('Line 4');
+  const deleted = { ...row(1), text: null, revision: 6 };
+  network.GET.mockResolvedValueOnce({ data: { items: [deleted], cursor: 6, more: false } });
+  await act(async () => {
+    await client.invalidateQueries();
+  });
+  expect(screen.queryByText('Сообщение удалено')).toBeNull();
+  let release!: () => void;
+  const refresh = new Promise((resolve) => {
+    release = () => resolve({ data: { items: [row(7)], cursor: 7, more: false } });
+  });
+  network.GET.mockReturnValueOnce(refresh);
+  const pending = client.invalidateQueries();
+  network.GET.mockResolvedValueOnce({ data: { items: [row(2), row(3)], cursor: 6, more: true } });
+  click('Раньше');
+  await screen.findByText('Line 2');
+  expect(network.GET.mock.lastCall?.[1].params.query).toEqual({ before: 4 });
+  await act(async () => {
+    release();
+    await pending;
+  });
+  await screen.findByText('Line 7');
+  expect(screen.getByText('Line 3')).toBeTruthy();
+  network.GET.mockResolvedValueOnce({ data: { items: [row(1)], cursor: 7, more: false } });
+  click('Раньше');
+  await screen.findByText('Сообщение удалено');
+  expect(network.GET.mock.lastCall?.[1].params.query).toEqual({ before: 2 });
+  expect(screen.queryByText('Line 1')).toBeNull();
 });

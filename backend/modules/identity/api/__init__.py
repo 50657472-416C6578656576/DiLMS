@@ -43,6 +43,7 @@ def me(actor: Actor) -> MeResponse:
     assert actor.student_id is not None
     student = student_for(actor, actor.student_id)
     return s.StudentMe(
+        voice_minutes=studio.voice_minutes,
         id=actor.user_id,
         name=student.name,
         timezone=student.timezone,

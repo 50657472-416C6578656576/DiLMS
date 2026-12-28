@@ -220,9 +220,11 @@ async function saveWithoutCall(instructor: Page, pupil: Page) {
   const write = pupil.waitForResponse(
     (response) => response.request().method() === 'PUT' && response.url().endsWith('/draft'),
   );
-  await pupil.getByLabel('Ваш ответ').fill('still-learning');
+  await pupil.getByLabel('Ваш ответ').first().fill('still-learning');
   expect((await write).status()).toBe(200);
-  await expect(pupil.getByRole('status').filter({ hasText: 'Сохранено' })).toBeVisible();
+  await expect(
+    pupil.locator('article.block').first().getByRole('status').filter({ hasText: 'Сохранено' }),
+  ).toBeVisible();
   await expect(instructor.getByText('Текущий ответ · still-learning', { exact: true })).toBeVisible();
   for (const name of ['Камера', 'Микрофон']) await pupil.getByLabel(name, { exact: true }).check();
 }
@@ -236,7 +238,7 @@ test('two WebRTC participants exchange simulated media and deny a third seat', a
   const context = baseURL ? { baseURL } : {};
   const student = await browser.newPage(context);
   const id = await enroll(post, student);
-  const lesson = await createLesson(post, id, 1, '2038-02-21T11:00:00+03:00');
+  const lesson = await createLesson(post, id, 5, '2038-02-21T11:00:00+03:00');
   await installSyntheticDisplay(page);
   const views = await Promise.all([monitor(page), monitor(student)]);
   const url = '/#lesson/' + lesson;
@@ -258,6 +260,59 @@ test('two WebRTC participants exchange simulated media and deny a third seat', a
     await expect
       .poll(() => Promise.all([videoReady(page), videoReady(student)]), { timeout: 15_000 })
       .toEqual([true, true]);
+    const original = student.url();
+    await student.setViewportSize({ width: 360, height: 560 });
+    const bell = student.getByRole('button', { name: 'Уведомления' });
+    await bell.click();
+    await expect(student.getByRole('dialog', { name: 'Уведомления' })).toBeVisible();
+    await student.keyboard.press('Escape');
+    await expect(bell).toBeFocused();
+    await expect(student).toHaveURL(original);
+    await student.locator('article.block').last().scrollIntoViewIfNeeded();
+    const scrollPosition = () => student.evaluate(() => window.scrollY);
+    const position = await scrollPosition();
+    expect(position).toBeGreaterThan(0);
+    // Keep verification visible for several frames, as when returning from another tab.
+    await student.route(
+      '**/api/v2/session',
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await student.evaluate(() => window.dispatchEvent(new Event('online')));
+    const shield = student.getByRole('dialog', { name: 'Проверка сеанса' });
+    await expect(shield).toBeVisible();
+    await expect(shield).toHaveCount(0);
+    await expect.poll(scrollPosition).toBe(position);
+    const quick = student.getByRole('group', { name: 'Управление звонком' });
+    await quick.getByRole('button', { name: 'Выключить микрофон в звонке' }).click();
+    await expect(page.getByText('Микрофон собеседника выключен')).toBeVisible();
+    await quick.getByRole('button', { name: 'Включить микрофон в звонке' }).click();
+    await expect(page.getByText('Микрофон собеседника выключен')).toBeHidden();
+    await quick.getByRole('button', { name: 'К звонку' }).click();
+    await expect(student.getByLabel('Микрофон', { exact: true })).toBeInViewport();
+    await expect(quick).toBeHidden();
+    const opened = page.waitForEvent('popup');
+    await page.getByRole('link', { name: 'Предпросмотр' }).click();
+    const preview = await opened;
+    await expect(preview.locator('article.block')).toHaveCount(5);
+    await preview.close();
+    await expect.poll(() => Promise.all([videoReady(page), videoReady(student)])).toEqual([true, true]);
+    await student.getByRole('button', { name: 'Чат', exact: true }).click();
+    await student.getByLabel('Сообщение', { exact: true }).fill('Keep this draft');
+    await student.getByRole('link', { name: '← Уроки' }).click();
+    const leave = student.getByRole('dialog', { name: 'Подтвердите действие' });
+    await expect(leave).toContainText('Покинуть урок');
+    // Keep the dialog up through two keep-alives. A native confirm stalls the signalling loop.
+    const pongs = async () => (await views[1]!()).frames['out-pong'] ?? 0;
+    const before = await pongs();
+    await expect.poll(pongs, { timeout: 25000 }).toBeGreaterThanOrEqual(before + 2);
+    await leave.getByRole('button', { name: 'Отмена' }).click();
+    await expect(student).toHaveURL(original);
+    await expect(student.getByLabel('Сообщение', { exact: true })).toHaveValue('Keep this draft');
+    await expect.poll(() => videoReady(student)).toBe(true);
     await shareScreen(page, student);
   } catch (error) {
     const diagnostics = await Promise.all(views.map((view) => view()));
@@ -285,7 +340,14 @@ test('two WebRTC participants exchange simulated media and deny a third seat', a
   await other.close();
   await student.getByLabel('Микрофон', { exact: true }).uncheck();
   await expect(page.getByText('Микрофон собеседника выключен')).toBeVisible();
-  await page.getByRole('button', { name: 'Закрыть класс' }).click();
+  const end = page.getByRole('button', { name: 'Закрыть класс' });
+  await end.click();
+  const confirm = page.getByRole('dialog', { name: 'Подтвердите действие' });
+  await expect(confirm).toContainText('Звонок прервётся');
+  await confirm.getByRole('button', { name: 'Отмена' }).click();
+  await expect.poll(() => videoReady(student)).toBe(true);
+  await end.click();
+  await confirm.getByRole('button', { name: 'Подтвердить' }).click();
   for (const tab of [page, student]) {
     await expect(tab.getByText('Класс закрыт')).toBeVisible();
     await expect(tab.locator('.videos video')).toHaveCount(0);

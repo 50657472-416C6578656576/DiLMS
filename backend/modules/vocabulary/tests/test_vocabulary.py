@@ -140,6 +140,49 @@ class VocabularyTests(TestCase):
         self.assertEqual(VocabularyEntry.objects.get(term="run").examples.count(), 1)
         self.assertFalse(self.pupil.get(ROOT + self.path).json()["questions"])
 
+    def test_word_statistics_show_only_scheduled_results_for_the_current_meaning(self) -> None:
+        word = self.word("coffee", "кофе")
+        schedule = ReviewSchedule.objects.get(entry_id=word["id"])
+        today = timezone.localdate()
+        schedule.due_on = today + timedelta(days=2)
+        schedule.save()
+        for index in range(8):
+            ReviewAttempt.objects.create(
+                review_schedule=schedule,
+                reviewed_on=today - timedelta(days=7 - index),
+                mode="cards" if index == 6 else "choice" if index < 2 else "write",
+                direction="en",
+                answer="private attempt",
+                correct=index not in (2, 4),
+                assisted=index == 5,
+                alternative=index == 7,
+            )
+        for client in (self.client, self.pupil):
+            response = client.get(ROOT + self.path)
+            self.assertNotIn("private attempt", response.content.decode())
+            self.assertEqual(
+                response.json()["items"][0]["review"],
+                {
+                    "due_on": schedule.due_on.isoformat(),
+                    "choices": 2,
+                    "recognized": 2,
+                    "written": 4,
+                    "produced": 1,
+                    "assisted": 1,
+                    "recent": ["correct", "wrong", "correct", "wrong", "assisted"],
+                },
+            )
+        for client in (self.other, self.admin):
+            self.assertIn(client.get(ROOT + self.path).status_code, [403, 404])
+        self.send(
+            self.client,
+            f"/vocabulary/entries/{word['id']}",
+            {"expected_version": 0, "translation": "напиток"},
+            200,
+            "patch",
+        )
+        self.assertEqual(self.pupil.get(ROOT + self.path).json()["items"][0]["review"]["recent"], [])
+
     def test_first_daily_review_retry_and_meaning_version(self) -> None:
         word = self.word("coffee", "кофе", aliases=["java"])
         command = {

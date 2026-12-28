@@ -157,20 +157,56 @@ def source_plan(source: Lesson, zone: str) -> StudyPlan | None:
     return StudyPlan.objects.filter(student_id=source.student_id, month=month).first()
 
 
+def goal_destination(command: s.CopyRequest, lessons: dict[int, Lesson]) -> StudyPlan | None:
+    zone = ZoneInfo(command.timezone)
+    origins = {row.start.astimezone(zone).date().replace(day=1) for row in lessons.values()}
+    months = {row.start.date().replace(day=1) for row in command.dates}
+    require(
+        len(origins) == len(months) == 1,
+        422,
+        "calendar.copy_month",
+        "Для цели выберите один исходный месяц и один месяц назначения",
+    )
+    target = (
+        StudyPlan.objects.select_for_update()
+        .filter(student_id=command.student_id, month=months.pop())
+        .first()
+    )
+    require(
+        not target or not target.goal,
+        409,
+        "calendar.goal_exists",
+        "У ученика уже есть цель на этот месяц. Снимите отметку о копировании цели.",
+    )
+    return target
+
+
 def copy_preview(
     actor: Actor,
     studio: Studio,
     command: s.CopyRequest,
     lessons: dict[int, Lesson],
-) -> s.SeriesPreview:
+) -> s.CopyPreview:
     app.validate_zone(studio, command.timezone, [row.start for row in command.dates])
     app.check_slots([Slot(utc(row.start), row.duration) for row in command.dates])
-    snapshot: list[object] = [command.model_dump(exclude={"confirmed"}, mode="json")]
+    snapshot: list[object] = [command.model_dump(exclude={"confirmed"}, exclude_none=True, mode="json")]
+    goal = command.copy_goal
+    if goal:
+        require(bool(goal.text.strip()), 422, "calendar.goal_empty", "Укажите цель месяца")
+        target = goal_destination(command, lessons)
+        snapshot.append([target.pk, target.version] if target else None)
     items = []
     for row in command.dates:
         source = lessons[row.lesson_id]
         material = source.material
         plan = source_plan(source, studio.timezone)
+        if goal:
+            require(
+                plan is not None and bool(plan.goal.strip()) and plan.version == goal.source_version,
+                409,
+                "calendar.goal_changed",
+                "Исходная цель изменилась. Проверьте программу ещё раз.",
+            )
         blocks = [
             (block.pk, block.version, block.current_revision_id)
             for block in copyable_blocks(source.material_id)
@@ -188,27 +224,34 @@ def copy_preview(
             ]
         )
         items.append(s.PreviewDate(start=utc(row.start), duration=row.duration, title=material.title))
-    return s.SeriesPreview(items=items, confirmed=confirmation(actor, studio, snapshot))
+    return s.CopyPreview(
+        items=items,
+        confirmed=confirmation(actor, studio, snapshot),
+        goal=goal.text if goal else None,
+    )
 
 
-@router.post("/program-copy/previews", response=s.SeriesPreview)
+@router.post("/program-copy/previews", response=s.CopyPreview)
 @transaction.atomic
-def preview_program(request: HttpRequest, payload: s.CopyRequest) -> s.SeriesPreview:
+def preview_program(request: HttpRequest, payload: s.CopyRequest) -> s.CopyPreview:
     actor = teacher_for(request)
     studio = app.calendar(actor)
     return copy_preview(actor, studio, payload, copy_sources(actor, payload))
 
 
-def add_to_month(source: Lesson, material: Material, month: date, zone: str) -> None:
-    origin = source_plan(source, zone)
+def add_to_month(material: Material, month: date, goal: str | None) -> None:
     plan, created = StudyPlan.objects.select_for_update().get_or_create(
         student_id=material.student_id,
         month=month,
-        defaults={"goal": origin.goal if origin else ""},
+        defaults={"goal": goal or ""},
     )
     if not created:
         plan.version += 1
-        plan.save(update_fields=["version"])
+        if goal and not plan.goal:
+            plan.goal = goal
+            plan.save(update_fields=["version", "goal"])
+        else:
+            plan.save(update_fields=["version"])
     last = plan.items.order_by("-position").values_list("position", flat=True).first()
     PlanItem.objects.create(
         study_plan=plan,
@@ -240,14 +283,18 @@ def copy_program(request: HttpRequest, payload: s.CopyCommand) -> Status[s.Copie
                 author_id=actor.user_id,
                 include_outline=row.include_outline,
             )
-            add_to_month(source, material, row.start.date().replace(day=1), payload.timezone)
+            add_to_month(material, row.start.date().replace(day=1), preview.goal)
             new = app.add_lesson(actor, material, Slot(utc(row.start), row.duration))
             transition(new, None)
             ids.append(new.pk)
         return {"ids": ids}
 
     result = execute(
-        actor, "program.copy", request_key(request), payload.model_dump(mode="json"), perform
+        actor,
+        "program.copy",
+        request_key(request),
+        payload.model_dump(mode="json", exclude_none=True),
+        perform,
     )
     ids = cast(list[int], result["ids"])
     rows = (

@@ -257,6 +257,7 @@ export function Controls({ room, block }: { room: Teacher; block: Block }) {
           <Form
             secondary
             label="Удалить"
+            version={JSON.stringify(identify(room, block))}
             confirm="Удалить блок из урока?"
             run={() =>
               api.DELETE('/api/v2/blocks/{block_id}', {

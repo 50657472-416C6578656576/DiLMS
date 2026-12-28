@@ -12,6 +12,7 @@ export function useSession() {
   const [error, setError] = useState<unknown>();
   const view = useRef<State | undefined>(undefined);
   const sequence = useRef(0);
+  const protectedCheck = useRef(false);
   const generation = useRef(0);
   const channel = useRef<BroadcastChannel | null>(null);
   const reset = useCallback(() => {
@@ -27,7 +28,13 @@ export function useSession() {
   const verify = useCallback(
     async (protect = false) => {
       const seq = ++sequence.current;
-      if (protect) setHidden(true);
+      // A periodic check can supersede a foreground check while the session is still unverified.
+      if (protect) {
+        protectedCheck.current = true;
+        setHidden(true);
+        setError(undefined);
+      }
+      const blocking = protectedCheck.current;
       const check = inspect()
         .then((next) => {
           if (seq !== sequence.current) return false;
@@ -46,13 +53,14 @@ export function useSession() {
           setState(updated);
           setHidden(false);
           setError(undefined);
-          if (protect) void client.invalidateQueries();
+          protectedCheck.current = false;
+          if (blocking) void client.invalidateQueries();
           return true;
         })
         .catch((reason: unknown) => {
           if (seq !== sequence.current) return false;
           if (reason instanceof RequestError && reason.denied) reset();
-          if (!view.current || protect) setError(reason);
+          if (!view.current || blocking) setError(reason);
           return false;
         });
       waitForIdentity(check);
@@ -104,5 +112,9 @@ export function useSession() {
       document.removeEventListener('visibilitychange', synchronize);
     };
   }, [changed, verify]);
-  return { state, hidden, error, changed, verify };
+  const passwordChanged = useCallback(() => {
+    channel.current?.postMessage('verify');
+    return verify(true);
+  }, [verify]);
+  return { state, hidden, error, changed, verify, passwordChanged };
 }

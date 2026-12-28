@@ -1,9 +1,8 @@
-import { useState, type ReactNode } from 'react';
-import { CalendarDays, Plus } from 'lucide-react';
-import { Students as Directory, StudentPage as Card } from '../../features/identity';
-import { useLessons } from '../../features/planning';
-import { useAccount } from '../../shared/api/queries';
-import { dateLabel, today } from '../../shared/lib/time';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Students as Directory, StudentPage as Card, listStudents } from '../../features/identity';
+import { CopyProgram, PlanningActions, useLessons } from '../../features/planning';
+import { availableData, useAccount, useRead } from '../../shared/api/queries';
+import { dateLabel, local, today } from '../../shared/lib/time';
 import { Empty, Remote } from '../../shared/ui';
 import { LessonRows, upcomingLessons } from './LessonRows';
 
@@ -32,6 +31,11 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
   const zone = useAccount().timezone;
   const period = month || today(zone).slice(0, 7);
   const lessons = useLessons(id, zone);
+  const students = useRead(['students', false], (signal) => listStudents(signal));
+  const [planning, setPlanning] = useState('');
+  useEffect(() => setPlanning(''), [month]);
+  const monthLessons =
+    availableData(lessons)?.filter((item) => local(item.start, zone).startsWith(period)) ?? [];
   const [all, setAll] = useState(false);
   const [count, setCount] = useState(4);
   return (
@@ -53,7 +57,12 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
           const shown = all ? [...items].reverse() : upcomingLessons(items, Date.now());
           return shown.length ? (
             <>
-              <LessonRows items={shown.slice(0, count)} zone={zone} />
+              <LessonRows
+                items={shown.slice(0, count)}
+                schedule={items}
+                zone={zone}
+                studentName={availableData(students)?.find((person) => person.id === id)?.name ?? ''}
+              />
               {shown.length > count && (
                 <button className="quiet" onClick={() => setCount(count + 10)}>
                   Показать ещё
@@ -65,14 +74,32 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
           );
         }}
       </Remote>
-      <div className="inline teacher-planning">
-        <a className="button quiet" href={'#calendar/' + id + '/series/' + period}>
-          <CalendarDays size={17} /> План на месяц
-        </a>
-        <a className="button" href={'#calendar/' + id + '/new/' + period}>
-          <Plus size={17} /> Новое занятие
-        </a>
-      </div>
+      <Remote query={students}>
+        {(people) =>
+          people.some((person) => person.id === id) && (
+            <div className="inline teacher-planning">
+              <PlanningActions
+                inCard
+                people={people}
+                studentId={id}
+                month={period}
+                action={planning}
+                onAction={setPlanning}
+              />
+              {!!monthLessons.length && (
+                <CopyProgram
+                  key={period}
+                  month={period}
+                  lessons={monthLessons}
+                  people={people}
+                  zone={zone}
+                  source={id}
+                />
+              )}
+            </div>
+          )
+        }
+      </Remote>
     </section>
   );
 }

@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
+async function confirmAction(page: Page) {
+  await page
+    .getByRole('dialog', { name: 'Подтвердите действие' })
+    .getByRole('button', { name: 'Подтвердить' })
+    .click();
+}
+
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
@@ -36,9 +43,16 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   await page.getByRole('link', { name: 'Ученики' }).click();
   await page.getByLabel('Имя', { exact: true }).fill('Тестовый ученик');
   await page.getByLabel('Часовой пояс').fill('Asia/Almaty');
-  await page.getByRole('button', { name: 'Добавить ученика' }).click();
-  await page.getByRole('button', { name: 'Пригласить ученика' }).click();
+  await page
+    .getByRole('dialog', { name: 'Новый ученик' })
+    .getByRole('button', { name: 'Добавить ученика' })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Приглашение ученика' })
+    .getByRole('button', { name: 'Создать код' })
+    .click();
   const invitation = await page.locator('output').innerText();
+  await page.getByRole('button', { name: 'Скрыть', exact: true }).click();
   await student.goto('/');
   await fits(student);
   await expect(student.getByRole('button', { name: 'У меня есть приглашение' })).toBeInViewport();
@@ -51,11 +65,12 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   await expect(student.getByRole('heading', { name: 'Сегодня' })).toBeVisible();
   await fits(student);
   await page.getByRole('navigation').getByText('Календарь').click();
-  await page.getByRole('button', { name: 'Серия', exact: true }).click();
+  await page.getByRole('button', { name: 'План на месяц', exact: true }).click();
   await page.getByLabel(/Дата и время/).fill('2037-02-01T10:00');
   await page.getByLabel('Темы по одной на строку').fill('Presentation skills');
   await page.getByRole('button', { name: 'Проверить даты' }).click();
   await page.getByRole('button', { name: 'Подтвердить серию' }).click();
+  await page.getByRole('link', { name: 'Открыть в календаре' }).click();
   await expect(page.locator('article.entry')).toHaveCount(8);
   await page.getByRole('link', { name: 'Presentation skills' }).click();
   const desktop = page.viewportSize()!;
@@ -63,6 +78,37 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   const tools = page.getByRole('button', { name: 'Инструменты', exact: true });
   await tools.click();
   const panel = page.getByRole('dialog', { name: 'Инструменты' });
+  const plan = page.getByRole('dialog', { name: 'План урока' });
+  const launchPlan = panel.getByRole('button', { name: /План урока/ });
+  await launchPlan.click();
+  await plan.getByLabel('Грамматика').fill('Questions');
+  await plan.getByLabel('Лексика').fill('Technology');
+  await plan.getByLabel('Дополнительно').fill('Short role play');
+  await page.route('**/api/v2/session', (route) => route.fulfill({ status: 503, json: {} }), {
+    times: 1,
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const check = page.getByRole('dialog', { name: 'Проверка сеанса' });
+  const retrySession = check.getByRole('button', { name: 'Повторить запрос' });
+  await expect(retrySession).toBeFocused();
+  await expect(page.locator('.session-content dialog[open]')).toHaveCount(2);
+  await expect(plan).toBeHidden();
+  await expect(panel).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(check).toBeVisible();
+  await retrySession.click();
+  await expect(check).toHaveCount(0);
+  await expect(plan.getByLabel('Дополнительно')).toHaveValue('Short role play');
+  await expect(plan.getByLabel('Дополнительно')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Продолжить редактирование' }).click();
+  await expect(plan.getByLabel('Грамматика')).toHaveValue('Questions');
+  await plan.getByRole('button', { name: 'Сохранить план' }).click();
+  await expect(launchPlan).toBeFocused();
+  await launchPlan.click();
+  await expect(plan.getByLabel('Лексика')).toHaveValue('Technology');
+  await expect(plan.getByLabel('Дополнительно')).toHaveValue('Short role play');
+  await page.keyboard.press('Escape');
   await panel.getByLabel('Текст блока').fill('The app doesn’t ___ after the update.');
   await page.keyboard.press('Escape');
   await expect(tools).toBeFocused();
@@ -73,39 +119,64 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   await page.getByRole('button', { name: 'Добавить блок', exact: true }).click();
   await expect(page.locator('article.block')).toHaveCount(1);
   await page.getByRole('button', { name: 'Опубликовать', exact: true }).click();
+  await confirmAction(page);
   await expect(page.getByRole('button', { name: 'Снять с публикации' })).toBeVisible();
   await fits(page);
   await page.getByRole('button', { name: 'Словарь', exact: true }).click();
   await page.getByText('Добавить слово', { exact: true }).click();
   await page.getByLabel('Слово или фраза', { exact: true }).fill('context');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Предложения', exact: true }).click();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Словарь', exact: true }).click();
   await expect(page.getByLabel('Слово или фраза', { exact: true })).toHaveValue('context');
-  await page.getByRole('button', { name: 'Словарь', exact: true }).click();
+  await page.keyboard.press('Escape');
   const library = page.getByRole('button', { name: 'Библиотека', exact: true });
   await library.click();
   await page.getByText('Сохранить в библиотеку', { exact: true }).click();
   await page.getByLabel('Название шаблона').fill('Short exercises');
-  await library.click();
+  await page.keyboard.press('Escape');
   await library.click();
   await expect(page.getByLabel('Название шаблона')).toHaveValue('Short exercises');
+  await page.keyboard.press('Escape');
   const lesson = page.url();
   const previewRequests: string[] = [];
   const previewSockets: string[] = [];
-  page.on('websocket', (socket) => previewSockets.push(socket.url()));
-  page.on('request', (req) => {
-    if (/\/(room|chat|board)$/.test(req.url())) previewRequests.push(req.url());
+  page.context().once('page', (child) => {
+    child.on('websocket', (socket) => previewSockets.push(socket.url()));
+    child.on('request', (req) => {
+      if (/\/(room|chat|board)$/.test(req.url())) previewRequests.push(req.url());
+    });
   });
-  const response = page.waitForResponse((res) => res.url().endsWith('/preview'));
+  const response = page.context().waitForEvent('response', (r) => r.url().endsWith('/preview'));
+  const opened = page.waitForEvent('popup');
   await page.getByRole('link', { name: 'Предпросмотр' }).click();
+  const previewPage = await opened;
   const preview = await (await response).text();
-  await expect(page.getByText('The app doesn’t ___ after the update.')).toBeVisible();
+  await expect(previewPage.getByText('The app doesn’t ___ after the update.')).toBeVisible();
   expect(preview).not.toMatch(/"(call_url|answer_key|private_note|profile_progress)"/);
   expect(previewRequests).toEqual([]);
   expect(previewSockets).toEqual([]);
+  await previewPage.close();
+  await expect(page).toHaveURL(lesson);
+  await library.click();
+  await expect(page.getByLabel('Название шаблона')).toHaveValue('Short exercises');
+  await page.keyboard.press('Escape');
   await student.goto(lesson);
+  await expect(student.getByText('Technology')).toHaveCount(0);
+  await student.getByRole('button', { name: 'На потом', exact: true }).click();
+  await expect(student.getByRole('status').filter({ hasText: /Сохранено в/ })).toBeVisible();
+  const savedDraft = student.waitForResponse(
+    (response) => response.request().method() === 'PUT' && response.url().endsWith('/draft'),
+  );
   await student.getByLabel('Ваш ответ').fill('opens');
-  await expect(student.getByRole('status').filter({ hasText: 'Сохранено' })).toBeVisible();
+  expect((await savedDraft).status()).toBe(200);
+  await expect(
+    student
+      .locator('article.block')
+      .getByRole('status')
+      .filter({ hasText: /^Сохранено$/ }),
+  ).toBeVisible();
   await student.reload();
   await expect(student.getByLabel('Ваш ответ')).toHaveValue('opens');
   await student.getByLabel('Ваш ответ').fill('open');
@@ -113,7 +184,7 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   await expect(student.getByText(/Попытка 1 · Верно/)).toBeVisible();
   await fits(student);
   await expect(student.getByText('Только мне', { exact: false })).toHaveCount(0);
-  await page.getByRole('link', { name: /Вернуться к редактору/ }).click();
+  await expect(page).toHaveURL(lesson);
   await liveClass(page, student);
   await homework(page, student);
   await secondLesson(page, student);
@@ -128,12 +199,16 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
 async function liveClass(teacher: Page, student: Page) {
   await teacher.getByRole('button', { name: 'Открыть класс', exact: true }).click();
   await expect(student.getByText('Класс открыт')).toBeVisible();
-  for (const page of [teacher, student])
-    await page.getByRole('button', { name: 'Чат', exact: true }).click();
+  await student.getByRole('button', { name: 'Чат', exact: true }).click();
   await student.getByLabel('Сообщение', { exact: true }).fill('Can we practise this?');
   await student.getByRole('button', { name: 'Отправить', exact: true }).click();
+  const updated = teacher.getByRole('img', { name: 'В чате есть изменения' });
+  await expect(updated).toBeVisible();
+  await teacher.getByRole('button', { name: 'Чат', exact: true }).click();
+  await expect(updated).toBeHidden();
   await expect(teacher.getByText('Can we practise this?', { exact: true })).toBeVisible();
   await teacher.getByRole('button', { name: 'Удалить сообщение' }).click();
+  await confirmAction(teacher);
   await expect(student.getByText('Сообщение удалено')).toBeVisible();
   for (const page of [teacher, student])
     await page.getByRole('button', { name: 'Доска', exact: true }).click();
@@ -144,6 +219,7 @@ async function liveClass(teacher: Page, student: Page) {
   await expect(student.locator('svg.canvas text')).toHaveCount(0);
   await fits(student);
   await teacher.getByRole('button', { name: 'Закрыть класс' }).click();
+  await confirmAction(teacher);
   await expect(student.getByText('Класс закрыт')).toBeVisible();
 }
 
@@ -215,7 +291,15 @@ async function homework(teacher: Page, student: Page) {
 }
 
 async function secondLesson(teacher: Page, student: Page) {
+  await teacher.getByRole('button', { name: 'Библиотека', exact: true }).click();
+  await teacher.getByText('Сохранить в библиотеку', { exact: true }).click();
+  await teacher.getByLabel('Название шаблона').fill('Unsaved before leaving');
+  await teacher.keyboard.press('Escape');
   await teacher.goto('/#calendar/0/0/2037-02');
+  await expect(teacher.getByRole('dialog', { name: 'Подтвердите действие' })).toContainText(
+    'Покинуть урок',
+  );
+  await confirmAction(teacher);
   await teacher.getByRole('link', { name: 'Урок 2', exact: true }).click();
   await teacher.getByLabel('Формат', { exact: false }).first().selectOption('open');
   await teacher.getByLabel('Текст блока').fill('Describe the update.');
@@ -223,6 +307,7 @@ async function secondLesson(teacher: Page, student: Page) {
   await teacher.getByRole('button', { name: 'Добавить блок', exact: true }).click();
   await expect(teacher.locator('article.block')).toHaveCount(1);
   await teacher.getByRole('button', { name: 'Опубликовать', exact: true }).click();
+  await confirmAction(teacher);
   await expect(teacher.getByRole('button', { name: 'Открыть класс' })).toBeVisible();
   await student.goto(teacher.url());
   await student.getByLabel('Ваш ответ').fill('It opens now.');
@@ -292,24 +377,26 @@ async function report(teacher: Page, student: Page) {
   await teacher.goto('/#billing');
   await teacher.getByLabel('Стоимость занятия').fill('25.00');
   await teacher.getByLabel('Валюта').fill('EUR');
-  await teacher.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  await teacher.getByLabel('Операция').selectOption('adjustment');
+  await teacher.getByRole('button', { name: 'Сохранить тариф', exact: true }).click();
+  await teacher.getByRole('button', { name: 'Скорректировать', exact: true }).click();
   await expect(teacher.getByLabel(/Сумма в EUR/)).toHaveCount(0);
   await teacher.getByLabel('Изменение числа занятий').fill('-1');
   await expect(teacher.getByText('Останется занятий · -1')).toBeVisible();
-  await teacher.getByLabel('Операция').selectOption('payment');
-  await teacher.getByLabel('Изменение числа занятий').fill('4');
+  await teacher.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await teacher.getByRole('button', { name: 'Закрыть без сохранения' }).click();
+  await teacher.getByRole('button', { name: 'Внести оплату', exact: true }).click();
+  await teacher.getByLabel('Количество занятий').fill('4');
   await expect(teacher.getByLabel(/Сумма в EUR/)).toHaveValue('100.00');
   await teacher.getByLabel(/Сумма в EUR/).fill('75');
   const entries = '**/students/*/entries';
   await teacher.route(entries, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
   const discounted = teacher.waitForRequest(entries);
-  await teacher.getByRole('button', { name: 'Внести запись' }).click();
+  await teacher.getByRole('button', { name: 'Записать оплату' }).click();
   await expect(teacher.getByRole('button', { name: 'Повторить отправку' })).toBeVisible();
   await teacher.getByRole('button', { name: /По тарифу/ }).click();
   await expect(teacher.getByLabel(/Сумма в EUR/)).toHaveValue('100.00');
   const restored = teacher.waitForRequest(entries);
-  await teacher.getByRole('button', { name: 'Внести запись' }).click();
+  await teacher.getByRole('button', { name: 'Записать оплату' }).click();
   expect((await discounted).postDataJSON().amount).toBe('75.00');
   expect((await restored).postDataJSON().amount).toBe('100.00');
   expect((await restored).headers()['idempotency-key']).not.toBe(
@@ -322,8 +409,10 @@ async function report(teacher: Page, student: Page) {
       .locator('article.entry')
       .filter({ has: teacher.getByRole('link', { name: title, exact: true }) });
     await entry.getByRole('button', { name: 'Изменить', exact: true }).click();
-    await entry.getByLabel('Статус').selectOption('completed');
-    await entry.getByRole('button', { name: 'Изменить встречу' }).click();
+    const edit = teacher.getByRole('dialog', { name: 'Настройки занятия' });
+    await edit.getByLabel('Статус').selectOption('completed');
+    await edit.getByRole('button', { name: 'Изменить встречу' }).click();
+    await expect(edit).toBeHidden();
     await expect(entry.locator('small').filter({ hasText: 'Проведено' })).toBeVisible();
   }
   await teacher.goto('/#billing');

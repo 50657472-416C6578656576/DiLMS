@@ -1,13 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, RequestError } from '../../../shared/api/client';
 import { Account, type Session, type Profile as AccountInfo } from '../../../shared/api/queries';
 import { Access, Invite } from './Access';
 import { Profile } from './Profile';
+import { StudentPage, Students } from './Students';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, '', '/');
+});
 const session: Session = {
   authenticated: false,
   setup_required: false,
@@ -29,14 +33,14 @@ it('keeps the existing support request when its replacement is cancelled', async
   const post = vi
     .spyOn(api, 'POST')
     .mockResolvedValue({ data: { code: 'example-request' }, response: new Response() });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const user = openAccess();
   await user.click(screen.getByText('Настроить поддержку'));
   expect(screen.getByText(/Заявка действует 15 минут.*за 10 минут/)).toBeTruthy();
   expect(screen.queryByLabelText('Пароль')).toBeNull();
   await user.click(screen.getByText('Запросить код'));
   await user.click(await screen.findByText('Запросить новый код'));
-  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByRole('dialog').textContent).toContain('Предыдущий код станет недействительным');
+  await user.click(screen.getByRole('button', { name: 'Отмена' }));
   expect(post).toHaveBeenCalledTimes(1);
   expect(screen.getByDisplayValue('example-request')).toBeTruthy();
   await user.click(screen.getByText('Мне подтвердили доступ'));
@@ -45,14 +49,43 @@ it('keeps the existing support request when its replacement is cancelled', async
 });
 it('does not silently replace a pupil invitation after reopening their profile', async () => {
   const post = vi.spyOn(api, 'POST');
-  vi.spyOn(window, 'confirm').mockReturnValue(false);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Invite id={7} />
     </QueryClientProvider>,
   );
   await userEvent.click(screen.getByText('Пригласить ученика'));
+  expect(screen.getByRole('dialog').textContent).toContain('отменит предыдущий');
+  await userEvent.click(screen.getByRole('button', { name: 'Отмена' }));
   expect(post).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('reveals a teacher code only after confirmation and makes a denied copy selectable', async () => {
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({
+    data: { token: 'test-once', expires_at: '2031-02-01T10:00:00Z' },
+    response: new Response(),
+  });
+  const actor = userEvent.setup();
+  vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Denied'));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Invite />
+    </QueryClientProvider>,
+  );
+  await actor.click(screen.getByText('Пригласить преподавателя'));
+  expect(post).not.toHaveBeenCalled();
+  await actor.click(screen.getByText('Создать код'));
+  await actor.click(await screen.findByText('Скопировать'));
+  const code = screen.getByLabelText<HTMLInputElement>('Скопируйте код вручную');
+  expect(code.readOnly).toBe(true);
+  expect(code.value).toBe('test-once');
+  await actor.click(screen.getByText('Скрыть'));
+  expect(screen.queryByDisplayValue('test-once')).toBeNull();
+  await actor.click(screen.getByText('Перевыпустить код'));
+  expect(screen.getByRole('dialog').textContent).toContain('отменит предыдущий');
+  await actor.click(screen.getByText('Отмена'));
+  expect(post).toHaveBeenCalledExactlyOnceWith('/api/v2/admin/teacher-invitations');
 });
 it('preserves the proposed login and points to a new code after a rejected invitation', async () => {
   vi.spyOn(api, 'POST').mockRejectedValue(new RequestError(403, 'invitation.invalid', 'Ошибка'));
@@ -66,7 +99,13 @@ it('preserves the proposed login and points to a new code after a rejected invit
   expect(screen.getByDisplayValue('pupil')).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByLabelText('Код приглашения'));
 });
-it('prevents a password change from discarding a profile draft', async () => {
+it('validates confirmation and changes the password without discarding a profile draft', async () => {
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockResolvedValue({ data: undefined, response: new Response(null, { status: 204 }) });
+  const passwordChanged = vi.fn().mockResolvedValue(undefined);
+  const changed = vi.fn();
+  const actor = userEvent.setup();
   const user: AccountInfo = {
     id: 5,
     name: 'Аня',
@@ -79,12 +118,158 @@ it('prevents a password change from discarding a profile draft', async () => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Account.Provider value={{ user, generation: 1 }}>
-        <Profile changed={vi.fn()} refresh={vi.fn()} />
+        <Profile changed={changed} refresh={vi.fn()} passwordChanged={passwordChanged} />
       </Account.Provider>
     </QueryClientProvider>,
   );
-  await userEvent.type(screen.getByLabelText('Имя'), ' Тест');
-  await userEvent.click(screen.getByText('Сменить пароль', { selector: 'summary' }));
-  expect(screen.getByRole('button', { name: 'Сменить пароль' }).hasAttribute('disabled')).toBe(true);
-  expect(screen.getByText(/Сначала сохраните/)).toBeTruthy();
+  await actor.type(screen.getByLabelText('Имя'), ' Тест');
+  await actor.click(screen.getByRole('button', { name: 'Сменить пароль' }));
+  const password = within(screen.getByRole('dialog', { name: 'Сменить пароль' }));
+  expect(document.activeElement).toBe(password.getByLabelText('Текущий пароль'));
+  await actor.type(password.getByLabelText('Текущий пароль'), 'current-sample');
+  await actor.type(password.getByLabelText('Новый пароль'), 'new-sample');
+  const repeat = password.getByLabelText('Повторите новый пароль');
+  await actor.type(repeat, 'typo');
+  await actor.click(password.getByText('Сохранить пароль'));
+  expect(password.getByRole('alert').textContent).toContain('Пароли не совпадают');
+  expect(document.activeElement).toBe(repeat);
+  expect(post).not.toHaveBeenCalled();
+  await actor.clear(repeat);
+  await actor.type(repeat, 'new-sample');
+  await actor.click(password.getByText('Сохранить пароль'));
+  expect(post).toHaveBeenCalledExactlyOnceWith('/api/v2/me/password', {
+    body: { current_password: 'current-sample', new_password: 'new-sample' },
+  });
+  expect(passwordChanged).toHaveBeenCalledOnce();
+  expect(changed).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByDisplayValue('Аня Тест')).toBeTruthy();
+});
+
+const teacher: AccountInfo = {
+  id: 2,
+  name: 'Преподаватель',
+  role: 'teacher',
+  timezone: 'Asia/Almaty',
+  student_id: null,
+  version: 1,
+};
+const pupil = {
+  id: 7,
+  name: 'Катя',
+  archived: false,
+  linked: false,
+  timezone: 'UTC',
+  version: 5,
+  level: 'B1',
+  goal: 'Экзамен',
+  interests: '',
+  preferences: '',
+  profession: '',
+  call_url: '',
+  notes: { value: '', version: null },
+  continuation: { value: '', version: null },
+  revision: { value: '', version: null },
+};
+const scope = [1, teacher.id, teacher.role];
+
+it('preserves a folded enrolment draft and offers the new pupil a one-time invitation', async () => {
+  const actor = userEvent.setup();
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData([...scope, 'students', false], [pupil]);
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockResolvedValueOnce({ data: { ...pupil, id: 9 }, response: new Response() })
+    .mockResolvedValueOnce({
+      data: { token: 'test-student', expires_at: '2031-02-01T10:00:00Z' },
+      response: new Response(),
+    });
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { items: [pupil], next_cursor: null },
+    response: new Response(),
+  });
+  const directory = render(
+    <QueryClientProvider client={client}>
+      <Account.Provider value={{ user: teacher, generation: 1 }}>
+        <Students />
+      </Account.Provider>
+    </QueryClientProvider>,
+  );
+  await actor.click(screen.getByRole('button', { name: 'Добавить ученика' }));
+  const form = within(screen.getByRole('dialog', { name: 'Новый ученик' }));
+  expect(form.getByDisplayValue('Asia/Almaty')).toBeTruthy();
+  await actor.type(form.getByLabelText('Имя'), 'Юля');
+  await actor.click(form.getByText('Свернуть анкету'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await actor.click(screen.getByRole('button', { name: 'Добавить ученика' }));
+  expect(form.getByDisplayValue('Юля')).toBeTruthy();
+  await actor.click(form.getByText('Добавить ученика'));
+  expect(location.hash).toBe('#student/9');
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    '/api/v2/students',
+    expect.objectContaining({
+      body: expect.objectContaining({ name: 'Юля', timezone: 'Asia/Almaty' }),
+      headers: { 'Idempotency-Key': expect.any(String) },
+    }),
+  );
+  history.replaceState({ ...history.state, other: 'kept' }, '');
+  directory.rerender(
+    <QueryClientProvider client={client}>
+      <Invite id={9} name="Юля" />
+    </QueryClientProvider>,
+  );
+  expect(history.state).toEqual({ other: 'kept' });
+  const invitation = within(screen.getByRole('dialog', { name: 'Приглашение ученика' }));
+  expect(invitation.getByText('Юля')).toBeTruthy();
+  await actor.click(invitation.getByText('Создать код'));
+  expect(post).toHaveBeenLastCalledWith('/api/v2/students/{student_id}/invitations', {
+    params: { path: { student_id: 9 } },
+  });
+  const copyCode = await invitation.findByText('Скопировать');
+  expect(document.activeElement).toBe(copyCode);
+  expect(invitation.getByText(/Отправьте ученику адрес студии/)).toBeTruthy();
+  await actor.click(copyCode);
+  expect(copy).toHaveBeenCalledExactlyOnceWith('test-student');
+  expect(invitation.getByText('Скопировано')).toBeTruthy();
+  await actor.click(invitation.getByText('Скрыть'));
+  expect(screen.queryByText('test-student')).toBeNull();
+  expect(location.hash).toBe('#student/9');
+});
+
+it('keeps unsaved notes and guards a stale profile inside its own edit dialog', async () => {
+  const actor = userEvent.setup();
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const key = [...scope, 'student', pupil.id];
+  client.setQueryData(key, pupil);
+  const patch = vi.spyOn(api, 'PATCH').mockResolvedValue({ data: pupil, response: new Response() });
+  vi.spyOn(api, 'GET').mockResolvedValue({ data: pupil, response: new Response() });
+  render(
+    <QueryClientProvider client={client}>
+      <Account.Provider value={{ user: teacher, generation: 1 }}>
+        <StudentPage id={pupil.id}>Занятия</StudentPage>
+      </Account.Provider>
+    </QueryClientProvider>,
+  );
+  await actor.type(screen.getByLabelText('Личные заметки'), 'Черновик');
+  await actor.click(screen.getByText('Изменить анкету'));
+  const form = within(screen.getByRole('dialog', { name: 'Профиль ученика' }));
+  await actor.type(form.getByLabelText('Имя'), ' Тест');
+  await actor.click(form.getByRole('button', { name: 'Закрыть' }));
+  await actor.click(screen.getByText('Продолжить редактирование'));
+  expect(form.getByDisplayValue('Катя Тест')).toBeTruthy();
+  await act(() => {
+    client.setQueryData(key, { ...pupil, version: 6, name: 'Катерина' });
+  });
+  await form.findByText('Данные изменились');
+  expect(form.getByRole('button', { name: 'Сохранить' }).hasAttribute('disabled')).toBe(true);
+  await actor.click(form.getByText('Загрузить с сервера'));
+  expect(form.getByDisplayValue('Катерина')).toBeTruthy();
+  await actor.click(form.getByRole('button', { name: 'Сохранить' }));
+  expect(patch).toHaveBeenCalledExactlyOnceWith('/api/v2/students/{student_id}', {
+    params: { path: { student_id: 7 } },
+    body: expect.objectContaining({ expected_version: 6, name: 'Катерина' }),
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByDisplayValue('Черновик')).toBeTruthy();
 });

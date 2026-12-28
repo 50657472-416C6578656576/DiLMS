@@ -8,7 +8,11 @@ import { Editor } from '../model/editor';
 import { AnswerField, display } from './AnswerField';
 import { AnswerFiles, attachmentIssue } from './AnswerFiles';
 
-export type VoiceControl = (file: File | undefined, attach: (files: File[]) => void) => ReactNode;
+export type VoiceControl = (
+  file: File | undefined,
+  attach: (files: File[]) => void,
+  onBusyChange: (busy: boolean) => void,
+) => ReactNode;
 export function AnswerEditor({
   work,
   voice,
@@ -19,6 +23,7 @@ export function AnswerEditor({
   step?: number;
 }) {
   const refresh = useRefresh();
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [denied, setDenied] = useState(false);
   const [editor] = useState(
     () =>
@@ -105,7 +110,7 @@ export function AnswerEditor({
           compose={editor.compose}
         />
         {isVoice
-          ? voice(state.files[0], editor.attach)
+          ? voice(state.files[0], editor.attach, setVoiceBusy)
           : !step &&
             work.mode === 'homework' && <AnswerFiles files={state.files} attach={editor.attach} />}
         {issue && (
@@ -118,7 +123,7 @@ export function AnswerEditor({
             disabled={
               (state.value.type === 'choice' && !state.value.value) ||
               (state.value.type === 'order' && state.value.value.length !== question.options.length) ||
-              (isVoice && !state.files.length) ||
+              (isVoice && (voiceBusy || !state.files.length)) ||
               !!issue ||
               !!state.other ||
               state.phase === 'unknown' ||

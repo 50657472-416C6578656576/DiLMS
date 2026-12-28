@@ -217,13 +217,15 @@ test('mobile support separates tunnel setup, own tokens, drafts and password', a
   await link('Материалы из чата').click();
   await expect(page.getByText('Импортировать из чата')).toBeVisible();
   await fits();
-  await link('К технической панели').click();
-  await link('Сменить пароль').click();
-  await page.getByLabel('Текущий пароль').fill('only-for-mocked-form');
-  await page.getByLabel('Новый пароль').fill('only-for-mocked-new-form');
+  const url = page.url();
   await page.getByRole('button', { name: 'Сменить пароль' }).click();
+  await page.getByLabel('Текущий пароль').fill('only-for-mocked-form');
+  await page.getByLabel('Новый пароль', { exact: true }).fill('only-for-mocked-new-form');
+  await page.getByLabel('Повторите новый пароль').fill('only-for-mocked-new-form');
+  await page.getByRole('button', { name: 'Сохранить пароль' }).click();
   await expect(page.getByText(/Пароль изменён/)).toBeVisible();
-  await expect(link('Обзор')).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(url);
+  await expect(page.getByText('Импортировать из чата')).toBeVisible();
   expect(state.unexpected).toEqual([]);
 });
 
@@ -232,26 +234,21 @@ test('teacher invitation remains usable without clipboard permission and warns o
 }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
   const state = await openPanel(page, true);
-  page.once('dialog', (dialog) => void dialog.accept());
+  const invitation = page.getByRole('dialog', { name: 'Приглашение преподавателя' });
   await page.getByRole('button', { name: 'Пригласить преподавателя' }).click();
+  await expect(invitation).toContainText('отменит предыдущий');
+  await invitation.getByRole('button', { name: 'Создать код' }).click();
   await page.getByRole('button', { name: 'Скопировать', exact: true }).click();
   const code = page.getByLabel('Скопируйте код вручную');
   await expect(code).toHaveValue('example-once');
   await page.getByRole('button', { name: 'Скрыть', exact: true }).click();
   await expect(code).toHaveCount(0);
-  const warning = page.waitForEvent('dialog');
-  const reissue = page.getByRole('button', { name: 'Перевыпустить код' }).click();
-  const dialog = await warning;
-  expect(dialog.message()).toContain('отменит предыдущий');
-  await dialog.dismiss();
-  await reissue;
-  await page.reload();
-  const afterReload = page.waitForEvent('dialog');
-  const issue = page.getByRole('button', { name: 'Пригласить преподавателя' }).click();
-  const replacement = await afterReload;
-  expect(replacement.message()).toContain('отменит предыдущий');
-  await replacement.dismiss();
-  await issue;
+  for (const name of ['Перевыпустить код', 'Пригласить преподавателя']) {
+    if (name === 'Пригласить преподавателя') await page.reload();
+    await page.getByRole('button', { name }).click();
+    await expect(invitation).toContainText('отменит предыдущий');
+    await invitation.getByRole('button', { name: 'Закрыть' }).click();
+  }
   await expect(page.getByText('Одноразовый код', { exact: true })).toHaveCount(0);
   expect(state.unexpected).toEqual([]);
 });

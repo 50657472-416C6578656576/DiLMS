@@ -88,6 +88,7 @@ class Me(Schema):
 
 
 class StudentMe(Me):
+    voice_minutes: int
     role: Literal["student"] = "student"
     messenger_url: str
 

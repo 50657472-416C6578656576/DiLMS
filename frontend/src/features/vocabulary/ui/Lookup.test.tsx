@@ -16,6 +16,7 @@ const user: Profile = {
   timezone: 'UTC',
   version: 1,
   messenger_url: '',
+  voice_minutes: 2,
 };
 const suggestion = {
   term: 'bridge',

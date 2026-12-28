@@ -1,0 +1,35 @@
+.call-quick {
+  position: fixed;
+  z-index: 3;
+  left: max(0.75rem, env(safe-area-inset-left));
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
+  box-shadow: 0 3px 12px #18312c33;
+  background: var(--paper);
+}
+.call-quick button {
+  min-width: var(--target);
+  padding-inline: var(--space-2);
+}
+html:has(.studio-shell):has(.call-quick) {
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+@media (max-width: 720px) {
+  .call-quick {
+    bottom: calc(72px + env(safe-area-inset-bottom) + var(--space-2));
+  }
+  html:has(.studio-shell):has(.call-quick) {
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom) + 4.5rem);
+  }
+  body:has(.call-quick) .reading {
+    padding-bottom: 4rem;
+  }
+}
+@media (max-width: 380px) {
+  body:has(.lesson-tools-trigger:not([hidden])) .call-quick span {
+    display: none;
+  }
+}

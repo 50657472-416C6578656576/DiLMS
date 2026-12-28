@@ -153,6 +153,15 @@ class IdentityTests(TestCase):
         self.assertEqual(result.status_code, 200)
         return {row["username"]: row for row in result.json()["items"]}
 
+    def test_pupil_knows_the_studio_voice_limit_without_access_to_its_settings(self) -> None:
+        self.register()
+        Studio.objects.update(voice_minutes=8)
+        me = self.student.get(ROOT + "/me").json()
+        self.assertEqual(me["voice_minutes"], 8)
+        self.assertNotIn("studio", me)
+        self.assertNotIn("voice_minutes", self.support.get(ROOT + "/me").json())
+        self.assertNotIn("voice_minutes", Client().get(ROOT + "/session").json())
+
     def test_profile_roles_note_conflict_and_no_leaks(self) -> None:
         me = self.register()
         change = self.student.patch(

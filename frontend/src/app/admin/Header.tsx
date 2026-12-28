@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Files, LayoutDashboard, LogOut, Plug } from 'lucide-react';
-import { logout } from '../../features/identity';
+import { ChangePassword, logout } from '../../features/identity';
 import type { Session } from '../../shared/api/queries';
 import { Form } from '../../shared/ui';
 import { Panda } from '../shell/Panda';
@@ -21,10 +21,12 @@ export function AdminHeader({
   section,
   session,
   changed,
+  passwordChanged,
 }: {
   section: string;
   session: Session;
   changed: () => void;
+  passwordChanged: () => Promise<void>;
 }) {
   const page = adminPage(section);
   const title =
@@ -63,6 +65,7 @@ export function AdminHeader({
           ))}
         </nav>
         {session.mascot && <Panda role="admin" />}
+        <ChangePassword key={section} passwordChanged={passwordChanged} direct={page === 'settings'} />
         <Form
           label={
             <>

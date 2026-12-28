@@ -1,8 +1,11 @@
+import { Dialog } from '../../../shared/ui/Dialog';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSessionPortal } from '../../../shared/ui/SessionBoundary';
 import { BookOpen, Eye, LibraryBig, SlidersHorizontal, X } from 'lucide-react';
 import { api, withKey } from '../../../shared/api/client';
-import { Field, Note, Form, Private, value } from '../../../shared/ui';
+import { PlanDialog } from './Plan';
+import { Note, Form, Private, value } from '../../../shared/ui';
 import { context, snapshot, type Teacher } from '../api';
 import { Library } from './Library';
 import { Builder } from './Builder';
@@ -16,6 +19,14 @@ export function Publish({ room }: { room: Teacher }) {
   return (
     <Form
       label={lesson.published ? 'Снять с публикации' : 'Опубликовать'}
+      version={JSON.stringify([
+        lesson.id,
+        lesson.version,
+        lesson.material_id,
+        lesson.material_version,
+        lesson.published,
+        visible,
+      ])}
       secondary={lesson.published}
       confirm={
         lesson.published
@@ -76,7 +87,9 @@ function Notes({
   );
 }
 function ToolGroups({ room }: { room: Teacher }) {
+  const portal = useSessionPortal();
   const [show, setShow] = useState<boolean>();
+  const [plan, setPlan] = useState(false);
   const teacher = useAccount();
   const { lesson } = room;
   return (
@@ -86,39 +99,30 @@ function ToolGroups({ room }: { room: Teacher }) {
         <h3 className="eyebrow">
           <BookOpen size={16} aria-hidden /> Материалы урока
         </h3>
-        <details>
-          <summary>
-            План · {room.blocks.reduce((sum, b) => sum + b.minutes, 0)} из {lesson.duration} мин
-          </summary>
-          <Form
-            version={lesson.material_version}
-            run={(data) =>
-              api.PATCH('/api/v2/materials/{material_id}', {
-                params: { path: { material_id: lesson.material_id } },
-                body: {
-                  ...context(room),
-                  title: value(data, 'title'),
-                  outline: value(data, 'outline').split('\n').filter(Boolean),
-                },
-              })
-            }
-          >
-            <Field name="title" defaultValue={lesson.title} required />
-            <Note name="outline" label="План урока" defaultValue={room.outline.join('\n')} />
-          </Form>
-        </details>
+        <button className="link" aria-haspopup="dialog" type="button" onClick={() => setPlan(true)}>
+          План урока · {room.blocks.reduce((sum, b) => sum + b.minutes, 0)} из {lesson.duration} мин
+        </button>
+        {plan && createPortal(<PlanDialog room={room} close={() => setPlan(false)} />, portal)}
         <details open={!room.blocks.length}>
           <summary>Добавить блок</summary>
           <Builder room={room} />
         </details>
-        <button className="link" type="button" aria-expanded={!!show} onClick={() => setShow(!show)}>
+        <button
+          className="link"
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={!!show}
+          onClick={() => setShow(!show)}
+        >
           <LibraryBig size={17} aria-hidden /> Библиотека
         </button>
-        {show !== undefined && (
-          <div hidden={!show}>
-            <Library room={room} />
-          </div>
-        )}
+        {show !== undefined &&
+          createPortal(
+            <Dialog title="Библиотека" wide preserve open={show} onClose={() => setShow(false)}>
+              <Library room={room} />
+            </Dialog>,
+            portal,
+          )}
       </section>
       <section className="paper stack">
         <div className="eyebrow">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { canLeave } from '../shared/lib/navigation';
+import { canLeave, hasUnsavedChanges } from '../shared/lib/navigation';
 
 const monthPattern = /^\d{4}-(0[1-9]|1[012])$/;
 const sections = new Set([
@@ -22,6 +22,12 @@ export function parseRoute(hash: string) {
   const [section = 'today', raw, third, fourth, extra] = hash.replace(/^#/, '').split('/');
   const target = id(raw);
   if (extra !== undefined) return home;
+  if (section === 'vocabulary' && raw === 'quick' && third === undefined)
+    return { ...home, section: 'quick' };
+  if (section === 'vocabulary' && raw === 'word' && id(third) && fourth === undefined)
+    return { ...home, section: 'words', block: id(third) };
+  if ((section === 'words' || section === 'vocabulary') && target && id(third) && fourth === undefined)
+    return { ...home, section: 'words', id: target, block: id(third) };
   if (sections.has(section) && raw === undefined) return { ...home, section };
   if (section === 'work' && target && id(third) && fourth === undefined)
     return { ...home, section, id: target, block: id(third) };
@@ -86,6 +92,7 @@ function workOrigin(value: unknown) {
 }
 
 export function useRoute() {
+  const [leaving, setLeaving] = useState<{ nextHash: string; nextState: unknown }>();
   const [back, setBack] = useState(() => workOrigin(history.state?.workOrigin) ?? '#works');
   const [hash, setHash] = useState(() => normalizeHash(location.hash));
   useEffect(() => {
@@ -93,15 +100,20 @@ export function useRoute() {
       const nextHash = normalizeHash(location.hash);
       const next = parseRoute(nextHash);
       const prev = parseRoute(hash);
-      if (
-        (prev.section !== next.section ||
-          prev.id !== next.id ||
-          prev.month !== next.month ||
-          prev.day !== next.day ||
-          prev.action !== next.action ||
-          (prev.section === 'work' && prev.block !== next.block)) &&
-        !canLeave()
-      ) {
+      const changed =
+        prev.section !== next.section ||
+        prev.id !== next.id ||
+        prev.month !== next.month ||
+        prev.day !== next.day ||
+        prev.action !== next.action ||
+        (prev.section === 'work' && prev.block !== next.block);
+      if (changed && prev.section === 'lesson' && hasUnsavedChanges()) {
+        const nextState: unknown = history.state;
+        history.replaceState(null, '', location.pathname + hash);
+        setLeaving({ nextHash, nextState });
+        return;
+      }
+      if (changed && !canLeave()) {
         history.replaceState(
           prev.section === 'work' ? { workOrigin: back } : null,
           '',
@@ -109,6 +121,7 @@ export function useRoute() {
         );
         return;
       }
+      setLeaving(undefined);
       if (nextHash !== location.hash) history.replaceState(null, '', location.pathname + nextHash);
       if (next.section === 'work') {
         const origin = workOrigin(history.state?.workOrigin) ?? workOrigin(hash) ?? '#works';
@@ -119,6 +132,7 @@ export function useRoute() {
       if (!next.block || next.section === 'work') window.scrollTo({ top: 0 });
     };
     const reset = () => {
+      setLeaving(undefined);
       setBack('#works');
       setHash('');
     };
@@ -130,5 +144,20 @@ export function useRoute() {
       window.removeEventListener('reset-route', reset);
     };
   }, [hash, back]);
-  return { ...parseRoute(hash), back };
+  return {
+    ...parseRoute(hash),
+    back,
+    leave: leaving && {
+      cancel: () => setLeaving(undefined),
+      accept: () => {
+        const { nextHash, nextState } = leaving;
+        history.replaceState(nextState, '', location.pathname + nextHash);
+        setLeaving(undefined);
+        const next = parseRoute(nextHash);
+        if (next.section === 'work') setBack(workOrigin(history.state?.workOrigin) ?? '#works');
+        setHash(nextHash);
+        if (!next.block || next.section === 'work') window.scrollTo({ top: 0 });
+      },
+    },
+  };
 }

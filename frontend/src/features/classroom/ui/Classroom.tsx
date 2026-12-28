@@ -1,102 +1,14 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessagesSquare, Presentation } from 'lucide-react';
 import { api, read, withKey, type Body } from '../../../shared/api/client';
 import { useRead, useRefresh, useScope } from '../../../shared/api/queries';
-import { Form, Remote, Note, Field, value, Problem, Empty } from '../../../shared/ui';
-import {
-  combineMessages,
-  messages,
-  mergeBoard,
-  type Board,
-  type Chat,
-  type Live,
-} from '../model/updates';
+import { Form, Remote, Field, Problem } from '../../../shared/ui';
+import { mergeBoard, type Board, type Live } from '../model/updates';
 import { Call } from './Call';
+import { ChatPanel } from './ChatPanel';
 
 type Props = { room: Live; connected: boolean };
-function ChatPanel({ room, connected }: Props) {
-  const {
-    lesson: { id: lesson_id },
-    role: expected_role,
-    classroom: { epoch, open },
-  } = room;
-  const client = useQueryClient();
-  const key = ['lesson', lesson_id, 'chat', epoch];
-  const full = [...useScope(), ...key];
-  const chat = useRead(
-    key,
-    (signal) => messages(lesson_id, signal, client.getQueryData<Chat>(full)),
-    connected ? 20000 : 2000,
-  );
-  return (
-    <Remote query={chat}>
-      {(data) => (
-        <div className="stack">
-          {data.more && (
-            <Form
-              secondary
-              refresh={false}
-              label="Раньше"
-              run={async () => {
-                const page = await read(
-                  api.GET('/api/v2/lessons/{lesson_id}/chat', {
-                    params: { path: { lesson_id }, query: { before: data.items[0]?.id ?? 0 } },
-                  }),
-                );
-                client.setQueryData<Chat>(full, (latest) =>
-                  latest
-                    ? { ...latest, more: page.more, items: combineMessages(latest.items, page.items) }
-                    : latest,
-                );
-              }}
-            />
-          )}
-          {!data.items.length && <Empty>Пока нет сообщений</Empty>}
-          <div className="chat stack">
-            {data.items.map((item) => (
-              <div className={'bubble ' + (item.mine ? 'mine' : '')} key={item.id}>
-                <small>
-                  {item.mine ? 'Вы' : expected_role === 'student' ? 'Преподаватель' : 'Ученик'}
-                </small>
-                <p className="answer">{item.text ?? 'Сообщение удалено'}</p>
-                {open && item.text && (item.mine || expected_role === 'teacher') && (
-                  <Form
-                    secondary
-                    label="Удалить сообщение"
-                    run={(_, key) =>
-                      api.POST('/api/v2/lessons/{lesson_id}/chat/{message_id}/delete', {
-                        params: { path: { lesson_id, message_id: item.id } },
-                        headers: withKey(key),
-                        body: { epoch, expected_role },
-                      })
-                    }
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-          {open && (
-            <Form
-              reset
-              version={epoch}
-              label="Отправить"
-              run={(data, key) =>
-                api.POST('/api/v2/lessons/{lesson_id}/chat', {
-                  params: { path: { lesson_id } },
-                  headers: withKey(key),
-                  body: { epoch, expected_role, text: value(data, 'text') },
-                })
-              }
-            >
-              <Note name="text" label="Сообщение" maxLength={2000} required />
-            </Form>
-          )}
-        </div>
-      )}
-    </Remote>
-  );
-}
 type Point = [number, number];
 const point = (data: unknown): data is Point =>
   Array.isArray(data) && data.length === 2 && data.every(Number.isFinite);
@@ -258,11 +170,15 @@ function BoardPanel({ room, connected }: Props) {
   );
   return <Remote query={query}>{(data) => <Canvas room={room} data={data} />}</Remote>;
 }
-export function Classroom({ room, connected }: Props) {
+export function Classroom({ room, connected, chatRevision = 0 }: Props & { chatRevision?: number }) {
   const { lesson, classroom } = room;
   const session = [...useScope(), lesson.id, classroom.epoch].join('-');
   const [panel, setPanel] = useState('');
   const [visitedChat, setVisitedChat] = useState(false);
+  const [seen, setSeen] = useState(chatRevision);
+  useEffect(() => {
+    if (panel === 'Чат' || !classroom.open) setSeen(chatRevision);
+  }, [chatRevision, panel, classroom.open]);
   if (!lesson.published) return null;
   return (
     <section className="paper stack classroom" key={session} aria-label="Виртуальный класс">
@@ -272,6 +188,13 @@ export function Classroom({ room, connected }: Props) {
         </span>
         {room.role === 'teacher' && (
           <Form
+            version={[lesson.id, lesson.version, classroom.epoch, classroom.open].join('/')}
+            {...(classroom.open
+              ? {
+                  confirm:
+                    'Закрыть виртуальный класс? Звонок прервётся. Доска и чат останутся в истории.',
+                }
+              : {})}
             label={classroom.open ? 'Закрыть класс' : 'Открыть класс'}
             run={(_, key) =>
               api.POST('/api/v2/lessons/{lesson_id}/classroom', {
@@ -294,6 +217,7 @@ export function Classroom({ room, connected }: Props) {
               if (name === 'Чат') setVisitedChat(true);
               setPanel(panel === name ? '' : name);
             }}
+            aria-label={name}
             aria-expanded={panel === name}
           >
             {name === 'Чат' ? (
@@ -302,6 +226,14 @@ export function Classroom({ room, connected }: Props) {
               <Presentation size={18} aria-hidden />
             )}
             {name}
+            {name === 'Чат' && panel !== 'Чат' && chatRevision !== seen && classroom.open && (
+              <span
+                className="dot"
+                role="img"
+                aria-label="В чате есть изменения"
+                title="В чате есть изменения"
+              />
+            )}
           </button>
         ))}
       </div>
@@ -309,7 +241,7 @@ export function Classroom({ room, connected }: Props) {
       {!classroom.open && panel && <small>История доступна только для чтения.</small>}
       {visitedChat && (
         <div hidden={panel !== 'Чат'}>
-          <ChatPanel room={room} connected={connected} />
+          <ChatPanel room={room} connected={connected} visible={panel === 'Чат'} />
         </div>
       )}
       {panel === 'Доска' && <BoardPanel room={room} connected={connected} />}

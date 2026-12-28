@@ -173,7 +173,13 @@ test('360px pupil sees a current lesson in local time and review before a long w
   await fits(page);
   await page.goto('/#words');
   await expect(page.getByRole('heading', { name: 'Повторение на сегодня' })).toBeInViewport();
-  await expect(page.getByLabel('Ваш ответ')).toBeVisible();
+  const training = page.getByRole('button', { name: 'Повторить слова' });
+  await training.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: 'Тренировка слов' }).getByLabel('Ваш ответ'),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(training).toBeFocused();
   await expect(page.getByRole('button', { name: 'К списку слов' })).toBeEnabled();
   await page.getByRole('button', { name: 'К списку слов' }).press('Enter');
   const search = page.getByRole('searchbox');
@@ -243,4 +249,64 @@ test('notification opens the published report month rather than the current mont
   await page.goBack();
   await expect(page.getByLabel('Месяц', { exact: true })).toHaveValue('2038-02');
   await expect(page.getByText('February report')).toBeVisible();
+});
+
+test('bell keeps the same screen across sizes, restores focus and retries only unread receipts', async ({
+  page,
+}) => {
+  const items = Array.from({ length: 102 }, (_, index) => ({
+    key: 'task-' + index,
+    kind: 'homework',
+    title: 'Тема задания ' + index,
+    lesson_id: 4,
+    block_id: 5,
+    due: '2038-04-06',
+    report_month: null,
+    read: index === 101,
+  }));
+  const home = { unread: 101, notifications: items.slice(0, 3), lessons: [], homework: [] };
+  const receipts: string[][] = [];
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await pupil(page, { home, notifications: { items, next_cursor: null } });
+  await page.route('**/api/v2/notifications/read', (route) => {
+    const { keys } = route.request().postDataJSON() as { keys: string[] };
+    receipts.push(keys);
+    if (receipts.length === 2)
+      return route.fulfill({ status: 503, json: { code: 'offline', message: 'Сбой' } });
+    for (const item of items) if (keys.includes(item.key)) item.read = true;
+    home.unread = items.filter((item) => !item.read).length;
+    return route.fulfill({ json: {} });
+  });
+  const bell = page.getByRole('button', { name: 'Уведомления' });
+  const panel = page.getByRole('dialog', { name: 'Уведомления' });
+  await expect(bell).toHaveAccessibleDescription('Непрочитанных уведомлений: 101');
+  await bell.press('Enter');
+  await expect(panel.getByRole('button', { name: 'Закрыть' })).toBeFocused();
+  await expect(panel.getByText('Сдать до 6 апреля').first()).toBeVisible();
+  expect(await panel.evaluate((n) => n.matches(':modal'))).toBe(false);
+  const a = await bell.boundingBox(),
+    b = await panel.boundingBox();
+  expect(Math.abs(a!.x + a!.width - b!.x - b!.width)).toBeLessThan(20);
+  expect(b!.y).toBeGreaterThan(a!.y);
+  await page.keyboard.press('Escape');
+  await expect(bell).toBeFocused();
+  await bell.click();
+  await page.getByRole('heading', { name: 'Сегодня', exact: true }).click();
+  await expect(panel).toBeHidden();
+  await bell.click();
+  await page.setViewportSize({ width: 320, height: 540 });
+  await expect(page.locator('dialog:modal')).toBeVisible();
+  await fits(page);
+  await expect(panel.getByRole('link').first()).toHaveAttribute('href', '#work/4/5');
+  const readAll = panel.getByRole('button', { name: 'Прочитать все' });
+  await readAll.click();
+  await expect(panel.getByRole('alert')).toContainText('повторите');
+  await expect(panel.getByRole('status')).toHaveText('Непрочитанные · 1');
+  await readAll.click();
+  await expect(panel.getByRole('status')).toHaveText('Непрочитанные · 0');
+  expect(receipts).toEqual([items.slice(0, 100).map((item) => item.key), ['task-100'], ['task-100']]);
+  await page.keyboard.press('Escape');
+  await expect(bell).toBeFocused();
+  await expect(bell).not.toHaveAttribute('aria-describedby');
+  await expect(page).toHaveURL(/#today$/);
 });

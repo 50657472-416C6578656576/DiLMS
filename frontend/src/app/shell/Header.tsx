@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import {
-  Bell,
   BookMarked,
   CalendarDays,
   Files,
@@ -11,7 +10,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { useWork } from '../../features/practice';
-import { useHome } from '../../features/notifications';
+import { NoticeBell } from '../../features/notifications';
 import { useAccount } from '../../shared/api/queries';
 import { safeUrl } from '../../shared/lib/navigation';
 import { isActiveWork } from '../student/work';
@@ -29,17 +28,6 @@ function StudentCount({ id }: { id: number }) {
   const work = useWork(id);
   const count = work.isSuccess ? work.data.filter(isActiveWork).length : 0;
   return count > 0 ? <b id="nav-count">{count}</b> : null;
-}
-function NoticeDot() {
-  const home = useHome();
-  return home.isSuccess && home.data.unread > 0 ? (
-    <span
-      id="nav-unread"
-      className="notice-dot"
-      role="img"
-      aria-label={'Непрочитанных уведомлений: ' + home.data.unread}
-    />
-  ) : null;
 }
 function activeSection(section: string, teacher: boolean) {
   if (section === 'lesson') return 'calendar';
@@ -112,16 +100,7 @@ export function Header({ section }: { section: string }) {
           {mascot && <Panda role={teacher ? 'teacher' : 'student'} />}
         </nav>
         <div className="studio-actions">
-          <a
-            href="#inbox"
-            title="Уведомления"
-            aria-label="Уведомления"
-            aria-describedby={!room ? 'nav-unread' : undefined}
-            aria-current={section === 'inbox' ? 'page' : undefined}
-          >
-            <Bell size={18} />
-            {!room && <NoticeDot />}
-          </a>
+          <NoticeBell inRoom={room} />
           {messenger && (
             <a
               className="studio-contact"

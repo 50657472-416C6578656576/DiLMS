@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   BookMarked,
   CalendarDays,
@@ -6,15 +6,18 @@ import {
   ChevronRight,
   ClipboardCheck,
   CreditCard,
+  Pencil,
   Plus,
   Search,
   UserPlus,
 } from 'lucide-react';
 import './students.css';
 import { api, read, withKey } from '../../../shared/api/client';
-import { useRead } from '../../../shared/api/queries';
+import { useAccount, useRead } from '../../../shared/api/queries';
 import { go } from '../../../shared/lib/navigation';
 import { Field, Zone, Form, fieldName, value, Note, Private, Remote, Empty } from '../../../shared/ui';
+import { Dialog } from '../../../shared/ui/Dialog';
+import { toast } from '../../../shared/ui/toast';
 import { Invite } from './Access';
 import { fetchCard, listStudents, type Student } from '../api';
 
@@ -32,31 +35,49 @@ function person(data: FormData) {
   };
 }
 function StudentFields({ card }: { card?: Card }) {
+  const zone = useAccount().timezone;
+  const levels = useId();
   return (
     <>
-      <Field name="name" defaultValue={card?.name} required />
-      <Zone zone={card?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} />
-      <Field name="level" defaultValue={card?.level} />
-      <Field name="goal" defaultValue={card?.goal} />
+      <div className="student-fields">
+        <Field
+          name="name"
+          defaultValue={card?.name}
+          autoComplete="off"
+          maxLength={150}
+          required
+          data-autofocus
+        />
+        <Field name="level" defaultValue={card?.level} list={levels} maxLength={80} />
+        <datalist id={levels}>
+          {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level) => (
+            <option key={level} value={level} />
+          ))}
+        </datalist>
+      </div>
+      <Zone zone={card?.timezone ?? zone} />
+      <Note name="goal" label="Цель обучения" defaultValue={card?.goal} rows={2} maxLength={4000} />
+      <details className="private">
+        <summary>Профессия, интересы и пожелания · только мне</summary>
+        <div className="stack">
+          <Note name="profession" defaultValue={card?.profession} rows={2} maxLength={4000} />
+          <Note name="interests" defaultValue={card?.interests} rows={2} maxLength={4000} />
+          <Note name="preferences" defaultValue={card?.preferences} rows={2} maxLength={4000} />
+        </div>
+      </details>
       <Field
         name="call_url"
         type="url"
-        pattern="https://.*"
+        pattern="https://.+"
+        maxLength={2048}
         placeholder="https://"
         defaultValue={card?.call_url}
       />
-      <details>
-        <summary>Чем интересуется ученик</summary>
-        <div className="stack">
-          <Note name="profession" defaultValue={card?.profession} />
-          <Note name="interests" defaultValue={card?.interests} />
-          <Note name="preferences" defaultValue={card?.preferences} />
-        </div>
-      </details>
+      <small>Эта ссылка появится в занятиях, для которых не указана другая ссылка.</small>
     </>
   );
 }
-function NewStudent() {
+function NewStudent({ close }: { close: () => void }) {
   return (
     <Form
       label={
@@ -64,18 +85,51 @@ function NewStudent() {
           <Plus size={16} /> Добавить ученика
         </>
       }
+      actions={
+        <button type="button" className="quiet" onClick={close}>
+          Свернуть анкету
+        </button>
+      }
       reset
       run={async (data, key) => {
         const card = await read(
           api.POST('/api/v2/students', { body: person(data), headers: withKey(key) }),
         );
+        close();
         go('student/' + card.id);
+        history.replaceState({ ...history.state, inviteStudent: card.id }, '');
       }}
     >
-      <div className="student-fields">
-        <StudentFields />
-      </div>
+      <StudentFields />
     </Form>
+  );
+}
+
+function EditStudent({ card }: { card: Card }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <>
+      <button type="button" className="quiet" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+        <Pencil size={16} /> Изменить анкету
+      </button>
+      {editing && (
+        <Dialog title="Профиль ученика" onClose={() => setEditing(false)} wide>
+          <Form
+            version={card.version}
+            run={async (data) => {
+              await api.PATCH('/api/v2/students/{student_id}', {
+                params: { path: { student_id: card.id } },
+                body: { ...person(data), expected_version: card.version },
+              });
+              setEditing(false);
+              toast('Профиль обновлён');
+            }}
+          >
+            <StudentFields card={card} />
+          </Form>
+        </Dialog>
+      )}
+    </>
   );
 }
 
@@ -83,6 +137,9 @@ function RestoreStudent({ card }: { card: Card }) {
   return (
     <Form
       label="Восстановить"
+      confirm={
+        'Восстановить профиль «' + card.name + '»? Отменённые занятия нужно будет запланировать заново.'
+      }
       secondary
       run={() =>
         api.POST('/api/v2/students/{student_id}/restore', {
@@ -174,11 +231,11 @@ export function Students({
   scheduleNotice?: ReactNode;
 }) {
   const [archived, setArchived] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<boolean>();
   const [term, setTerm] = useState('');
   const students = useRead(['students', archived], (signal) => listStudents(signal, archived));
   const first = !archived && students.isSuccess && !students.data.length;
-  const open = !archived && (first || creating);
+  const open = !archived && (creating ?? first);
   const search = archived ? 'Поиск в архиве' : 'Поиск по имени';
   function selectArchive(archive: boolean) {
     setArchived(archive);
@@ -188,23 +245,16 @@ export function Students({
     <main className="stack">
       <div className="inline between">
         <h1>Ученики</h1>
-        {!archived && students.isSuccess && !first && (
-          <button
-            className={creating ? 'quiet' : ''}
-            aria-expanded={creating}
-            aria-controls="new-student"
-            onClick={() => setCreating(!creating)}
-          >
-            {!creating && <UserPlus size={17} />}
-            {creating ? 'Свернуть анкету' : 'Добавить ученика'}
+        {!archived && students.isSuccess && (
+          <button type="button" aria-haspopup="dialog" onClick={() => setCreating(true)}>
+            <UserPlus size={17} /> Добавить ученика
           </button>
         )}
       </div>
-      <section id="new-student" className="paper stack" hidden={!open}>
-        <h2>Новый ученик</h2>
+      <Dialog title="Новый ученик" open={open} preserve wide onClose={() => setCreating(false)}>
         {first && <p>Добавьте первого ученика и отправьте ему код приглашения из его карточки.</p>}
-        <NewStudent />
-      </section>
+        <NewStudent close={() => setCreating(false)} />
+      </Dialog>
       <section className="paper stack student-directory">
         <div className="inline between">
           <div className="segments">
@@ -278,6 +328,7 @@ export function StudentPage({
                   <h1>{student.name}</h1>
                   <p>{[student.level, student.timezone, student.goal].filter(Boolean).join(' · ')}</p>
                 </div>
+                <EditStudent card={student} />
               </div>
               {!student.linked && (
                 <section className="paper inline between">
@@ -285,7 +336,7 @@ export function StudentPage({
                     <h2>Приглашение в студию</h2>
                     <p>У ученика ещё нет аккаунта.</p>
                   </div>
-                  <Invite key={id} id={id} />
+                  <Invite key={id} id={id} name={student.name} />
                 </section>
               )}
               <div className="inline student-actions">
@@ -335,23 +386,13 @@ export function StudentPage({
                       );
                     })}
                   </Private>
-                  <details className="paper">
-                    <summary>Изменить анкету</summary>
-                    <Form
-                      version={student.version}
-                      run={(data) =>
-                        api.PATCH('/api/v2/students/{student_id}', {
-                          params,
-                          body: { ...person(data), expected_version: student.version },
-                        })
-                      }
-                    >
-                      <StudentFields card={student} />
-                    </Form>
-                  </details>
                   <Form
                     label="В архив"
-                    confirm="Закрыть доступ и отменить будущие встречи?"
+                    confirm={
+                      'Перенести профиль «' +
+                      student.name +
+                      '» в архив? Ученик потеряет доступ к студии. Все будущие запланированные занятия будут отменены и не восстановятся автоматически. История, работы и сохранённые заметки останутся. Несохранённые изменения пропадут.'
+                    }
                     secondary
                     run={async () => {
                       await api.POST('/api/v2/students/{student_id}/archive', {

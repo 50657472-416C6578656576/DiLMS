@@ -192,11 +192,21 @@ class CopyDate(TimeSlot):
     include_outline: bool = False
 
 
+class CopyGoal(Input):
+    source_version: Version
+    text: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class CopyPreview(SeriesPreview):
+    goal: str | None
+
+
 class CopyRequest(Input):
     source_student_id: Identifier
     student_id: Identifier
     timezone: Zone
     dates: Annotated[list[CopyDate], Field(min_length=1, max_length=52)]
+    copy_goal: CopyGoal | None = None
 
 
 class CopyCommand(CopyRequest):
