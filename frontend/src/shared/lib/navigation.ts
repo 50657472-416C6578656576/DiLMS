@@ -1,5 +1,5 @@
 import { tr } from '../i18n';
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 const unsaved = new Set<symbol>();
 export function hasUnsavedChanges() {
   return unsaved.size > 0;
@@ -8,7 +8,8 @@ export function canLeave() {
   return !unsaved.size || window.confirm(tr('Остались несохранённые изменения. Покинуть страницу?'));
 }
 export function useWarnOnLeave(dirty: boolean) {
-  useEffect(() => {
+  // The navigation guard must agree with the visible form before the next browser event.
+  useLayoutEffect(() => {
     if (!dirty) return;
     const key = Symbol();
     unsaved.add(key);

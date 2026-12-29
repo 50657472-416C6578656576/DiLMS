@@ -1,5 +1,5 @@
 import { locale, tr } from '../../../shared/i18n';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Bookmark,
@@ -98,8 +98,16 @@ function StudentFields({ card }: { card?: Card }) {
   );
 }
 function NewStudent({ close, onEdit }: { close: () => void; onEdit: () => void }) {
+  const [created, setCreated] = useState<number>();
+  useEffect(() => {
+    // Let the completed form release its unsaved-change guard before navigating.
+    if (created === undefined) return;
+    go('student/' + created);
+    history.replaceState({ ...history.state, inviteStudent: created }, '');
+  }, [created]);
   return (
     <Form
+      key={created}
       label={
         <>
           <Plus size={16} />
@@ -111,7 +119,6 @@ function NewStudent({ close, onEdit }: { close: () => void; onEdit: () => void }
           {tr('Свернуть анкету')}
         </button>
       }
-      reset
       onEdit={onEdit}
       run={async (data, key) => {
         const card = await read(
@@ -121,8 +128,7 @@ function NewStudent({ close, onEdit }: { close: () => void; onEdit: () => void }
           }),
         );
         close();
-        go('student/' + card.id);
-        history.replaceState({ ...history.state, inviteStudent: card.id }, '');
+        setCreated(card.id);
       }}
     >
       <StudentFields />

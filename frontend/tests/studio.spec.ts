@@ -43,6 +43,9 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
   await page.getByRole('link', { name: 'Ученики' }).click();
   await page.getByLabel('Имя', { exact: true }).fill('Тестовый ученик');
   await page.getByLabel('Часовой пояс').fill('Asia/Almaty');
+  const enrolmentPrompts: string[] = [];
+  const recordPrompt = (dialog: { type(): string }) => enrolmentPrompts.push(dialog.type());
+  page.on('dialog', recordPrompt);
   await page
     .getByRole('dialog', { name: 'Новый ученик' })
     .getByRole('button', { name: 'Добавить ученика' })
@@ -51,6 +54,8 @@ test('teacher creates a studio, student joins on mobile and submits the publishe
     .getByRole('dialog', { name: 'Приглашение ученика' })
     .getByRole('button', { name: 'Создать код' })
     .click();
+  page.off('dialog', recordPrompt);
+  expect(enrolmentPrompts).toEqual([]);
   const invitation = await page.locator('output').innerText();
   await page.getByRole('button', { name: 'Скрыть', exact: true }).click();
   const first = page.getByRole('textbox', { name: 'Остановились на', exact: true });
