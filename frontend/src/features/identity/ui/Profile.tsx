@@ -1,10 +1,12 @@
+import { Language } from '../../../shared/ui/Language';
+import { tr } from '../../../shared/i18n';
 import { useId, useRef, useState } from 'react';
 import { logout } from '../api';
 import { canLeave, safeUrl } from '../../../shared/lib/navigation';
 import { LogOut } from 'lucide-react';
 import { api, RequestError } from '../../../shared/api/client';
 import { useAccount } from '../../../shared/api/queries';
-import { Field, Form, Note, value, number, ru } from '../../../shared/ui';
+import { Field, Form, Note, value, number, uiText } from '../../../shared/ui';
 import { ChangePassword, type PasswordChanged } from './ChangePassword';
 import './Profile.css';
 
@@ -22,7 +24,7 @@ function ProfileZone({ zone }: { zone: string }) {
   ]);
   return (
     <label>
-      Часовой пояс
+      {tr('Часовой пояс')}
       <select name="timezone" defaultValue={zone} required>
         {Array.from(zones, (item) => (
           <option key={item} value={item}>
@@ -59,14 +61,16 @@ function StudioIntro({
       <div className="profile-field">
         <Note
           name="slogan"
-          label="Слоган на странице входа"
+          label={tr('Слоган на странице входа')}
           rows={2}
           maxLength={250}
           aria-describedby={id + '-help'}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
-        <small id={id + '-help'}>До 250 символов. Оставьте поле пустым, чтобы скрыть слоган.</small>
+        <small id={id + '-help'}>
+          {tr('До 250 символов. Оставьте поле пустым, чтобы скрыть слоган.')}
+        </small>
         <div className="inline between">
           <button
             type="button"
@@ -75,7 +79,7 @@ function StudioIntro({
             aria-controls={id}
             onClick={() => setPreview(!preview)}
           >
-            {preview ? 'Скрыть предпросмотр' : 'Предпросмотр'}
+            {preview ? tr('Скрыть предпросмотр') : tr('Предпросмотр')}
           </button>
           {text !== slogan && (
             <button
@@ -86,14 +90,14 @@ function StudioIntro({
                 onRestore();
               }}
             >
-              Вернуть сохранённый слоган
+              {tr('Вернуть сохранённый слоган')}
             </button>
           )}
         </div>
         <div id={id} className="profile-preview" hidden={!preview}>
-          <span className="eyebrow">Учебная студия</span>
+          <span className="eyebrow">{tr('Учебная студия')}</span>
           <strong dir="auto">{title.trim() || 'DiLMS'}</strong>
-          <p dir="auto">{text.trim() || 'Слоган скрыт'}</p>
+          <p dir="auto">{text.trim() || tr('Слоган скрыт')}</p>
         </div>
       </div>
     </>
@@ -108,7 +112,7 @@ function MessengerField({ url }: { url: string }) {
     <div className="profile-field">
       <Field
         name="messenger_url"
-        label="Ссылка на мессенджер"
+        label={tr('Ссылка на мессенджер')}
         type="url"
         pattern="[Hh][Tt][Tt][Pp][Ss]://.*"
         placeholder="https://"
@@ -120,12 +124,13 @@ function MessengerField({ url }: { url: string }) {
         onChange={(event) => setDraft(event.target.value)}
       />
       <small id={hint}>
-        Укажите HTTPS-ссылку на чат, чтобы ученики увидели кнопку «Написать преподавателю» в шапке
-        студии. Чтобы убрать кнопку, очистите поле.
+        {tr(
+          'Укажите HTTPS-ссылку на чат, чтобы ученики увидели кнопку «Написать преподавателю» в шапке студии. Чтобы убрать кнопку, очистите поле.',
+        )}
       </small>
       {link && (
         <a href={link} target="_blank" rel="noopener noreferrer">
-          Проверить ссылку
+          {tr('Проверить ссылку')}
         </a>
       )}
     </div>
@@ -156,7 +161,7 @@ export function Profile({
         throw new RequestError(
           409,
           error.code,
-          'Скопируйте нужные правки перед загрузкой новых настроек. При загрузке они пропадут.',
+          tr('Скопируйте нужные правки перед загрузкой новых настроек. При загрузке они пропадут.'),
         );
       }
       throw error;
@@ -166,17 +171,18 @@ export function Profile({
   return (
     <main className="stack">
       <div className="inline between">
-        <h1>Настройки</h1>
+        <h1>{tr('Настройки')}</h1>
+        <Language />
         {studio && (
           <button type="button" className="link profile-jump" onClick={() => account.current?.focus()}>
-            Аккаунт ↓
+            {tr('Аккаунт ↓')}
           </button>
         )}
       </div>
       <div className="columns profile-layout">
         {user.role === 'student' && (
           <section className="paper stack">
-            <h2>Профиль</h2>
+            <h2>{tr('Профиль')}</h2>
             <Form
               showOnEdit
               version={user.version}
@@ -199,7 +205,7 @@ export function Profile({
         )}
         {studio && (
           <section className="paper stack">
-            <h2>Моя студия</h2>
+            <h2>{tr('Моя студия')}</h2>
             <Form
               showOnEdit
               commandScope={String(resetRevision)}
@@ -231,7 +237,7 @@ export function Profile({
               <div className="profile-pair">
                 <Field
                   name="teacher"
-                  label="Имя преподавателя"
+                  label={tr('Имя преподавателя')}
                   required
                   maxLength={150}
                   defaultValue={studio.teacher}
@@ -242,7 +248,7 @@ export function Profile({
                 <div className="profile-field">
                   <Field
                     name="duration"
-                    label="Продолжительность урока, мин"
+                    label={tr('Продолжительность урока, мин')}
                     type="number"
                     min={1}
                     max={120}
@@ -251,13 +257,15 @@ export function Profile({
                     defaultValue={studio.duration}
                   />
                   <small id={hint + '-duration'}>
-                    От 1 до 120 минут для новых занятий. Расписание уже созданных уроков не изменится.
+                    {tr(
+                      'От 1 до 120 минут для новых занятий. Расписание уже созданных уроков не изменится.',
+                    )}
                   </small>
                 </div>
                 <div className="profile-field">
                   <Field
                     name="voice_minutes"
-                    label="Лимит голосового ответа, мин"
+                    label={tr('Лимит голосового ответа, мин')}
                     type="number"
                     min={1}
                     max={10}
@@ -266,33 +274,40 @@ export function Profile({
                     defaultValue={studio.voice_minutes}
                   />
                   <small id={hint + '-voice'}>
-                    От 1 до 10 минут на один ответ. Уже отправленные записи сохранятся целиком.
+                    {tr('От 1 до 10 минут на один ответ. Уже отправленные записи сохранятся целиком.')}
                   </small>
                 </div>
               </div>
               <label>
-                <input type="checkbox" name="mascot" defaultChecked={studio.mascot} /> Показывать панду
+                <input type="checkbox" name="mascot" defaultChecked={studio.mascot} />
+                {tr(' Показывать панду')}
               </label>
             </Form>
           </section>
         )}
-        <aside className="paper stack profile-account" aria-label="Аккаунт" ref={account} tabIndex={-1}>
+        <aside
+          className="paper stack profile-account"
+          aria-label={tr('Аккаунт')}
+          ref={account}
+          tabIndex={-1}
+        >
           <div>
-            <div className="eyebrow">{ru.roles[user.role]}</div>
+            <div className="eyebrow">{uiText.roles[user.role]}</div>
             <strong>{user.name}</strong>
             {user.username && (
               <p>
-                Логин · <b>{user.username}</b>
+                {tr('Логин · ')}
+                <b>{user.username}</b>
               </p>
             )}
           </div>
           {user.role === 'teacher' && (
             <>
               <a className="button quiet" href="#connections">
-                Подключения и предложения
+                {tr('Подключения и предложения')}
               </a>
               <a className="button quiet" href="#drafts">
-                Материалы из чата
+                {tr('Материалы из чата')}
               </a>
             </>
           )}
@@ -300,7 +315,8 @@ export function Profile({
           <Form
             label={
               <>
-                <LogOut size={18} /> Выйти из аккаунта
+                <LogOut size={18} />
+                {tr(' Выйти из аккаунта')}
               </>
             }
             secondary

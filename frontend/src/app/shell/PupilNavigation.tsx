@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import {
   createContext,
   useContext,
@@ -18,9 +19,9 @@ import type { parseRoute } from '../route';
 import { nextStudent, useLessonClock, type Meeting } from './lessonClock';
 
 const links = [
-  { to: 'words', label: 'Словарь', Icon: BookMarked },
-  { to: 'progress', label: 'Прогресс', Icon: ChartNoAxesCombined },
-  { to: 'billing', label: 'Оплата', Icon: Wallet },
+  { to: 'words', label: tr('Словарь'), Icon: BookMarked },
+  { to: 'progress', label: tr('Прогресс'), Icon: ChartNoAxesCombined },
+  { to: 'billing', label: tr('Оплата'), Icon: Wallet },
 ];
 type Route = ReturnType<typeof parseRoute>;
 type Props = { route: Route; children: ReactNode };
@@ -174,7 +175,7 @@ export function QuestionCount({ studentId }: { studentId: number }) {
     return home && availableData(home)?.word_questions?.[studentId];
   });
   return count ? (
-    <strong aria-label={'Вопросы без ответа · ' + count} title="Вопросы без ответа">
+    <strong aria-label={tr('Вопросы без ответа · ') + count} title={tr('Вопросы без ответа')}>
       {count}
     </strong>
   ) : null;
@@ -194,15 +195,15 @@ export function PupilPanel() {
     .join('')
     .toUpperCase();
   const placeholder = loading
-    ? 'Загружаем…'
+    ? tr('Загружаем…')
     : studentId
-      ? 'Ученик недоступен'
+      ? tr('Ученик недоступен')
       : people.length
-        ? 'Выберите ученика'
-        : 'Нет активных учеников';
+        ? tr('Выберите ученика')
+        : tr('Нет активных учеников');
   return (
     <div className="pupil-panel">
-      <nav aria-label="Панель ученика">
+      <nav aria-label={tr('Панель ученика')}>
         {error || (
           <label className="pupil-switch">
             <span className="pupil-initials" aria-hidden="true">
@@ -210,9 +211,9 @@ export function PupilPanel() {
             </span>
             <span id={description}>{pupil?.name || placeholder}</span>
             <ChevronDown size={16} aria-hidden />
-            {pupil && choice === 'auto' && <small aria-hidden="true">Автоматически</small>}
+            {pupil && choice === 'auto' && <small aria-hidden="true">{tr('Автоматически')}</small>}
             <select
-              aria-label="Выбор ученика"
+              aria-label={tr('Выбор ученика')}
               aria-describedby={description}
               disabled={!people.length}
               value={pupil ? choice : ''}
@@ -227,10 +228,11 @@ export function PupilPanel() {
               )}
               {pupil && choice === 'context' && (
                 <option value="context" disabled>
-                  Открыт раздел · {pupil.name}
+                  {tr('Открыт раздел · ')}
+                  {pupil.name}
                 </option>
               )}
-              <option value="auto">Автоматически</option>
+              <option value="auto">{tr('Автоматически')}</option>
               {people.map((person) => (
                 <option value={person.id} key={person.id}>
                   {person.name}

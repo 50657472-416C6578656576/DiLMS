@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n';
 import { useAccount, useRead } from '../shared/api/queries';
 import { Remote, Empty } from '../shared/ui';
 import { listStudents } from '../features/identity';
@@ -35,7 +36,7 @@ function Content({
     return pupil !== undefined ? (
       <Ledger key={id} student_id={id} studentName={pupil} />
     ) : (
-      <Empty>Оплата доступна преподавателю.</Empty>
+      <Empty>{tr('Оплата доступна преподавателю.')}</Empty>
     );
   if (section === 'progress')
     return (
@@ -80,22 +81,22 @@ function TeacherStudy(props: Props) {
         const selected = id || panelStudent;
         const pupil = items.find((person) => person.id === selected && !person.archived);
         if (wordId !== undefined && (!id || !pupil))
-          return <Empty>Слово из закладки недоступно в этом словаре.</Empty>;
+          return <Empty>{tr('Слово из закладки недоступно в этом словаре.')}</Empty>;
         if (!pupil) {
           if (!items.some((person) => !person.archived))
-            return <Empty>Добавьте ученика, чтобы открыть раздел.</Empty>;
-          if (!selected) return <Empty>Выберите ученика в панели, чтобы открыть раздел.</Empty>;
+            return <Empty>{tr('Добавьте ученика, чтобы открыть раздел.')}</Empty>;
+          if (!selected) return <Empty>{tr('Выберите ученика в панели, чтобы открыть раздел.')}</Empty>;
           return (
             <Empty>
               {
                 {
-                  bookmarks: 'Закладки недоступны.',
-                  words: 'Словарь недоступен.',
-                  progress: 'Прогресс недоступен.',
-                  billing: 'Оплата недоступна.',
+                  bookmarks: tr('Закладки недоступны.'),
+                  words: tr('Словарь недоступен.'),
+                  progress: tr('Прогресс недоступен.'),
+                  billing: tr('Оплата недоступна.'),
                 }[section]
               }{' '}
-              Выберите активного ученика.
+              {tr('Выберите активного ученика.')}
             </Empty>
           );
         }
@@ -120,15 +121,24 @@ export default function Study(props: Props) {
   return (
     <main className="stack">
       <h1>
-        {{ bookmarks: 'На потом', words: 'Словарь', progress: 'Прогресс', billing: 'Оплата' }[section]}
+        {
+          {
+            bookmarks: tr('На потом'),
+            words: tr('Словарь'),
+            progress: tr('Прогресс'),
+            billing: tr('Оплата'),
+          }[section]
+        }
       </h1>
       {user.role === 'teacher' ? (
         <TeacherStudy {...props} />
       ) : user.role !== 'student' || !user.student_id ? (
-        <Empty>Профиль ученика недоступен.</Empty>
+        <Empty>{tr('Профиль ученика недоступен.')}</Empty>
       ) : section === 'words' && !!id && id !== user.student_id ? (
         <Empty>
-          {wordId !== undefined ? 'Слово из закладки недоступно в этом словаре.' : 'Словарь недоступен.'}
+          {wordId !== undefined
+            ? tr('Слово из закладки недоступно в этом словаре.')
+            : tr('Словарь недоступен.')}
         </Empty>
       ) : (
         <Content {...props} id={user.student_id} />

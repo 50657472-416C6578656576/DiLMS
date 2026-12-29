@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { api, read } from '../../../shared/api/client';
 import { claimDevice, stop } from '../../../shared/lib/device';
 import { socketUrl } from './events';
@@ -162,10 +163,10 @@ export class VideoCall {
       this.peerMedia?.({ mic: frame.mic, camera: frame.camera, screen: frame.screen });
       this.status(
         frame.screen
-          ? 'Собеседник показывает экран'
+          ? tr('Собеседник показывает экран')
           : frame.mic
-            ? 'Звонок подключён'
-            : 'Микрофон собеседника выключен',
+            ? tr('Звонок подключён')
+            : tr('Микрофон собеседника выключен'),
       );
     }
   }
@@ -178,10 +179,10 @@ export class VideoCall {
     stop(this.remote);
     this.other.srcObject = null;
     if (!peer) {
-      this.status('Ждём собеседника');
+      this.status(tr('Ждём собеседника'));
       return;
     }
-    this.status('Согласуем подключение…');
+    this.status(tr('Согласуем подключение…'));
     const remote = new MediaStream();
     this.remote = remote;
     const pc = new RTCPeerConnection(this.config);
@@ -199,7 +200,7 @@ export class VideoCall {
       if (this.pc !== pc || this.closed) return;
       if (pc.connectionState === 'failed') this.close();
       if (pc.connectionState === 'connected') {
-        this.status('Звонок подключён');
+        this.status(tr('Звонок подключён'));
         this.broadcast();
       }
     };
@@ -253,7 +254,7 @@ export class VideoCall {
       this.tracks[kind] = track;
       track.onended = () => {
         if (this.tracks[kind] !== track || this.closed) return;
-        void this.toggle(kind, false).catch(() => this.status('Проверьте доступ к устройствам.'));
+        void this.toggle(kind, false).catch(() => this.status(tr('Проверьте доступ к устройствам.')));
       };
     }
   }

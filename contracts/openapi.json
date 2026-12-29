@@ -10304,7 +10304,7 @@
         "operationId": "modules_integrations_api_tunnels_add_tunnel",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -10454,7 +10454,7 @@
         "operationId": "modules_practice_api_assignments_create_homework",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -10496,7 +10496,7 @@
                     "contentSchema": {
                       "$ref": "#/components/schemas/Homework"
                     },
-                    "description": "Сериализованный JSON по схеме Homework.",
+                    "description": "A JSON string that conforms to the Homework schema.",
                     "type": "string"
                   }
                 },
@@ -10507,7 +10507,7 @@
               }
             }
           },
-          "description": "Вложите до пяти файлов attachments или отправьте JSON без файлов.",
+          "description": "Include up to five files in `attachments` or send JSON without files.",
           "required": true
         },
         "responses": {
@@ -10658,7 +10658,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -10709,7 +10709,7 @@
                     "contentSchema": {
                       "$ref": "#/components/schemas/SubmitAnswer"
                     },
-                    "description": "Сериализованный JSON по схеме SubmitAnswer.",
+                    "description": "A JSON string that conforms to the SubmitAnswer schema.",
                     "type": "string"
                   }
                 },
@@ -10720,7 +10720,7 @@
               }
             }
           },
-          "description": "Для голосового ответа обязателен multipart с одним WAV в audio. Для обычной домашней работы допустимо до пяти файлов attachments.",
+          "description": "Voice answers require multipart/form-data with one WAV file in `audio`. For other homework answers, include up to five files in `attachments`.",
           "required": true
         },
         "responses": {
@@ -10752,7 +10752,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -10801,7 +10801,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -10914,7 +10914,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -10972,7 +10972,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -11021,7 +11021,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -11253,7 +11253,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -11299,7 +11299,7 @@
                     "contentSchema": {
                       "$ref": "#/components/schemas/RevisionIn"
                     },
-                    "description": "Сериализованный JSON по схеме RevisionIn.",
+                    "description": "A JSON string that conforms to the RevisionIn schema.",
                     "type": "string"
                   }
                 },
@@ -11310,7 +11310,7 @@
               }
             }
           },
-          "description": "При замене аудио передайте WAV в audio, для замены файла используйте attachments.",
+          "description": "To replace audio, upload a WAV file in `audio`. To replace a file, use `attachments`.",
           "required": true
         },
         "responses": {
@@ -11333,7 +11333,7 @@
         "operationId": "modules_progress_api_bookmarks_save_bookmark",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -11617,7 +11617,7 @@
         "operationId": "modules_integrations_api_drafts_import_proposal",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -11724,7 +11724,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -11815,7 +11815,7 @@
         "operationId": "modules_practice_api_independent_independent_submit",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -11936,7 +11936,7 @@
         "operationId": "modules_planning_api_series_create_series",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -12020,7 +12020,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -12063,7 +12063,7 @@
         "operationId": "modules_planning_api_program_swap_topics",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -12185,7 +12185,7 @@
         "operationId": "modules_planning_api_calendar_create_lesson",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -12440,7 +12440,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -12596,7 +12596,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -12657,7 +12657,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -12709,7 +12709,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -12919,7 +12919,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13031,7 +13031,7 @@
         "operationId": "modules_content_api_library_copy_library",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13115,7 +13115,7 @@
         "operationId": "modules_content_api_library_save_library",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13271,7 +13271,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13317,7 +13317,7 @@
                     "contentSchema": {
                       "$ref": "#/components/schemas/NewBlock"
                     },
-                    "description": "Сериализованный JSON по схеме NewBlock.",
+                    "description": "A JSON string that conforms to the NewBlock schema.",
                     "type": "string"
                   }
                 },
@@ -13328,7 +13328,7 @@
               }
             }
           },
-          "description": "Для аудирования загрузите WAV в audio, для файла используйте attachments.",
+          "description": "For a listening exercise, upload a WAV file in `audio`. For a file block, use `attachments`.",
           "required": true
         },
         "responses": {
@@ -13399,7 +13399,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13596,7 +13596,7 @@
         "operationId": "modules_progress_api_mistakes_oral_mistake",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13684,7 +13684,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13781,7 +13781,7 @@
         "operationId": "modules_notifications_api_read_notifications",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13824,7 +13824,7 @@
         "operationId": "modules_vocabulary_api_entries_ask_phrase",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13876,7 +13876,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -13950,7 +13950,7 @@
         "operationId": "modules_planning_api_program_copy_program",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -14034,7 +14034,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -14395,7 +14395,7 @@
         "operationId": "modules_identity_api_create_student",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -14527,7 +14527,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -14742,7 +14742,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -15441,7 +15441,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -15669,7 +15669,7 @@
             }
           },
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -15761,7 +15761,7 @@
         "operationId": "modules_integrations_api_tunnels_add_personal_tunnel",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -15969,7 +15969,7 @@
         "operationId": "modules_vocabulary_api_batches_publish_exercises",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -16044,7 +16044,7 @@
         "operationId": "modules_vocabulary_api_reviews_review_word",
         "parameters": [
           {
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,

@@ -1,3 +1,4 @@
+import { locale, tr } from '../shared/i18n';
 import { type ReactNode } from 'react';
 import { useAccount } from '../shared/api/queries';
 import { Illustration } from './shell/Illustration';
@@ -5,7 +6,7 @@ import { useStudio } from './shell/Studio';
 
 export function DayHeading({ children }: { children?: ReactNode }) {
   const { timezone } = useAccount();
-  const date = new Intl.DateTimeFormat('ru-RU', {
+  const date = new Intl.DateTimeFormat(locale, {
     timeZone: timezone,
     weekday: 'long',
     day: 'numeric',
@@ -17,7 +18,7 @@ export function DayHeading({ children }: { children?: ReactNode }) {
         <p className="studio-kicker">
           {date} · {timezone.split('/').at(-1)?.replaceAll('_', ' ')}
         </p>
-        <h1>Сегодня</h1>
+        <h1>{tr('Сегодня')}</h1>
       </div>
       {children}
     </div>

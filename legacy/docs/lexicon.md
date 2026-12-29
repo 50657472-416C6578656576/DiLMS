@@ -1,26 +1,26 @@
-# Англо-русские подсказки
+# English–Russian vocabulary suggestions
 
-При обычном поиске DiLMS сначала проверяет [учебные примеры](../apps/backend/studio/lexicon_seed.json), затем локальный [индекс WikDict](../apps/backend/studio/wikdict.zip). Студия может показывать эти подсказки без доступа к интернету. Запрос к внешнему словарю запускается отдельной кнопкой. Слово или фраза уходят в этот сервис только по явному запросу пользователя.
+For a standard lookup, DiLMS first checks the [teaching examples](../apps/backend/studio/lexicon_seed.json), then the local [WikDict index](../apps/backend/studio/wikdict.zip). The studio can display these suggestions offline. A separate button starts an external dictionary lookup. DiLMS sends the word or phrase to that service only at the user's explicit request.
 
-## Источник и лицензия
+## Source and license
 
-В индекс вошли все 64 622 записи англо-русского словаря FreeDict+WikDict от 26 ноября 2026 года. Издатель и составитель выгрузки — Karl Bartel, [WikDict](https://www.wikdict.com/page/download). Основа словаря — материалы участников [Wiktionary](https://www.wiktionary.org/), обработанные проектом [DBnary](https://kaiko.getalp.org/about-dbnary/). Словарь входит в проект [FreeDict](https://freedict.org/).
+The index includes all 64,622 entries from the November 26, 2026 release of the FreeDict+WikDict English–Russian dictionary. Karl Bartel of [WikDict](https://www.wikdict.com/page/download) compiled and published the export. The dictionary draws on material from [Wiktionary](https://www.wiktionary.org/) contributors, processed by the [DBnary](https://kaiko.getalp.org/about-dbnary/) project. The dictionary is part of the [FreeDict](https://freedict.org/) project.
 
-Исходные данные и адаптированный словарный индекс распространяются по лицензии [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/). Внутри архива в файле `NOTICE.txt` указаны авторство, источники, версия, лицензия и изменения.
+The source data and the adapted dictionary index are distributed under the [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) license. The `NOTICE.txt` file inside the archive lists the credits, sources, version, license and modifications.
 
-[Сборщик](../infra/build_lexicon.py) преобразует TEI в JSON, очищает вики-разметку, убирает знаки ударения из русских переводов, объединяет варианты написания и берёт одну полную транскрипцию, когда она есть. В индекс попали 83 058 групп переводов. У каждой группы сохраняются собственные определения. Для 2 384 групп определения в выгрузке отсутствуют.
+The [build script](../infra/build_lexicon.py) converts TEI to JSON, strips wiki markup, removes stress marks from Russian translations, merges spelling variants and selects one complete phonetic transcription when available. The index contains 83,058 translation groups. Each group retains its own definitions. The export has no definitions for 2,384 groups.
 
-## Как работает поиск
+## How lookup works
 
-После нормализации регистра, пробелов, дефисов и апострофов остаётся 59 357 ключей. [Поиск](../apps/backend/studio/wikdict.py) выбирает один из 128 разделов архива по CRC32 ключа в UTF-8. Каждый процесс держит в памяти до восьми недавно прочитанных разделов.
+Normalizing case, whitespace, hyphens and apostrophes leaves 59,357 keys. The [lookup code](../apps/backend/studio/wikdict.py) selects one of 128 archive partitions using the CRC32 of the UTF-8 encoded key. Each process caches up to eight recently read partitions in memory.
 
-Пользователь видит до четырёх разных переводов. В начале списка идут учебные варианты, каждый отдельно для тренировки. Индекс дополняет их другими значениями и синонимами. Приоритет получают строчное написание и повторяющиеся переводы. Порядок подсказок не отражает частотность в живой речи. Для выбора подходящего значения полезно сверить определение с контекстом урока.
+Users see up to four distinct translations. The teaching examples come first, each available separately for practice. The index supplements them with other meanings and synonyms. Lowercase spellings and translations that occur multiple times take priority. Suggestion order does not reflect frequency in everyday speech. Compare the definition with the lesson context to choose the right meaning.
 
-## Воспроизводимая сборка
+## Reproducible build
 
-Исходный [файл TEI](https://download.wikdict.com/dictionaries/tei/recommended/eng-rus.tei) занимает 34 211 898 байт. Адрес указывает на рекомендуемый выпуск и со временем может измениться. Сборщик сверяет SHA-256 перед разбором XML. Для точного повторения сборки нужен сохранённый выпуск 2026.11.26.
+The source [TEI file](https://download.wikdict.com/dictionaries/tei/recommended/eng-rus.tei) is 34,211,898 bytes. The URL points to the recommended release, which may change over time. The build script verifies the SHA-256 checksum before parsing the XML. To reproduce this build exactly, use a saved copy of release 2026.11.26.
 
-Запустите из корня проекта в окружении Python 3.13 со стандартной библиотекой.
+Run these commands from the project root using Python 3.13 and its standard library.
 
 ```sh
 mkdir -p work/lexicon
@@ -30,13 +30,13 @@ python infra/build_lexicon.py work/lexicon/eng-rus.tei --output work/lexicon/reb
 cmp apps/backend/studio/wikdict.zip work/lexicon/rebuilt.zip
 ```
 
-Контрольные суммы SHA-256 для проверенной сборки на Python 3.13.7 и zlib 1.2.12
+The following SHA-256 checksums are for the build verified with Python 3.13.7 and zlib 1.2.12.
 
-| Файл | SHA-256 |
+| File | SHA-256 |
 | --- | --- |
 | `eng-rus.tei` | `8cfcbc715f7e58580b1d3e2696c8f069fac6b3970eb2141acef3f114a659811d` |
 | `wikdict.zip` | `954a2dfbd68a259bffe73e3d6e828c32e6a476c5235ac28698390df545a72758` |
 
-В архиве фиксированы порядок ключей и разделов, дата, права и уровень сжатия. Другие версии zlib могут дать отличающиеся сжатые байты при том же содержимом.
+The archive uses a fixed order for keys and partitions, a fixed timestamp, fixed permissions and a fixed compression level. Other zlib versions may produce different compressed bytes for identical content.
 
-Для перехода на новый выпуск проверьте лицензию и структуру TEI, обновите версию и контрольную сумму в сборщике, подпись источника в интерфейсе, этот документ и [тесты](../apps/backend/studio/tests/test_wikdict.py). Без `--output` сборщик заменяет словарный архив в проекте. После замены перезапустите процессы Django, чтобы очистить кэш.
+To upgrade to a new release, check the license and TEI structure. Update the version and checksum in the build script, the source attribution in the UI, this document and the [tests](../apps/backend/studio/tests/test_wikdict.py). Without `--output`, the script replaces the dictionary archive in the project. Restart the Django processes after replacement to clear the cache.

@@ -1,5 +1,28 @@
-import { expect, it } from 'vitest';
-import { parseRoute, normalizeHash, workOrigin } from './route';
+import { renderHook } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
+import { expect, it, vi } from 'vitest';
+import { parseRoute, normalizeHash, useRoute, workOrigin } from './route';
+
+it.each(['#today', ''])('keeps an inbox navigation during startup from "%s"', (initial) => {
+  history.replaceState(null, '', '/' + initial);
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const { result, unmount } = renderHook(() => {
+    // The address can change after the first render, before the hashchange subscription.
+    useLayoutEffect(() => {
+      history.replaceState(null, '', '/#inbox');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }, []);
+    return useRoute();
+  });
+  try {
+    expect(result.current.section).toBe('inbox');
+    expect(location.hash).toBe('#inbox');
+  } finally {
+    unmount();
+    history.replaceState(null, '', '/');
+  }
+});
+
 it('preserves V1 lesson and profile links and keeps a stable revision-independent block', () => {
   expect(parseRoute('#student/42/2027-02')).toMatchObject({
     section: 'student',

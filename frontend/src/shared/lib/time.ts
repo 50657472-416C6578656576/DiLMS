@@ -1,3 +1,4 @@
+import { locale, tr } from '../i18n';
 import { Temporal } from '@js-temporal/polyfill';
 import { RequestError } from '../api/client';
 export function local(iso: string, zone: string) {
@@ -16,12 +17,14 @@ export function asZoned(value: string, timeZone: string, days = 0) {
     throw new RequestError(
       422,
       'calendar.dst',
-      'Такое местное время отсутствует или встречается дважды. Выберите другое время или часовой пояс.',
+      tr(
+        'Такое местное время отсутствует или встречается дважды. Выберите другое время или часовой пояс.',
+      ),
     );
   }
 }
 export function dateLabel(iso: string, timeZone: string) {
-  return new Intl.DateTimeFormat('ru-RU', {
+  return new Intl.DateTimeFormat(locale, {
     timeZone,
     weekday: 'short',
     day: 'numeric',
@@ -41,4 +44,13 @@ export function monthRange(month: string, zone: string) {
     from: asZoned(month + '-01T00:00', zone),
     to: asZoned(monthAt(month, 1) + '-01T00:00', zone),
   };
+}
+
+export function dateOnly(iso: string) {
+  return new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(iso + 'T00:00:00Z'));
 }

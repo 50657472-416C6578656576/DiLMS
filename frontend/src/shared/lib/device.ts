@@ -1,9 +1,10 @@
+import { tr } from '../i18n';
 import { RequestError } from '../api/client';
 export function claimDevice() {
   const blocked = new RequestError(
     409,
     'device.busy',
-    'Устройства заняты в другой вкладке или браузер не поддерживает блокировку.',
+    tr('Устройства заняты в другой вкладке или браузер не поддерживает блокировку.'),
   );
   if (!navigator.locks) return Promise.reject(blocked);
   return new Promise<() => void>((resolve, reject) => {

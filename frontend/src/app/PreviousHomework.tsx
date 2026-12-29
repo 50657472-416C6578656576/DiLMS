@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n';
 import { useEffect } from 'react';
 import { api, read, RequestError } from '../shared/api/client';
 import { useRead } from '../shared/api/queries';
@@ -24,17 +25,17 @@ export default function PreviousHomework({ revisionId }: { revisionId: number })
 
   return (
     <main className="stack">
-      <h1>Домашняя работа</h1>
+      <h1>{tr('Домашняя работа')}</h1>
       {query.isError ? (
         query.error instanceof RequestError && query.error.denied ? (
-          <Empty>Работа по этой ссылке недоступна.</Empty>
+          <Empty>{tr('Работа по этой ссылке недоступна.')}</Empty>
         ) : (
           <Problem error={query.error} retry={() => void query.refetch()} />
         )
       ) : (
         <Waiting />
       )}
-      <a href={list}>К списку домашних работ</a>
+      <a href={list}>{tr('К списку домашних работ')}</a>
     </main>
   );
 }

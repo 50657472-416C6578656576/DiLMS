@@ -1,13 +1,13 @@
-# ADR 001 · Одна студия на установку
+# ADR 001 · One studio per installation
 
-[Реестр](README.md) · [Границы системы](../overview.md)
+[Decision log](README.md) · [System boundaries](../overview.md)
 
-**Статус.** Персональная LMS и независимые установки согласованы. Детали распределения компонентов предложены в R0.
+**Status.** The project owner has agreed to a personal LMS with independent installations. R0 proposes how to distribute the components.
 
-**Контекст.** Один владелец, десятки учеников и парные уроки. Бронирование, перенос, списание и возврат занятия требуют согласованного результата. Отдельная установка должна восстанавливаться независимо.
+**Context.** Each installation serves one owner and dozens of students in one-on-one lessons. Booking, rescheduling, charging for a lesson and refunding it must produce consistent results. Each installation must be recoverable independently.
 
-**Решение.** Один модульный сервер и PostgreSQL, единый выпуск прикладных операций. Хранилище объектов, Redis для передачи событий, TURN и MCP имеют отдельные процессы и минимальные права. На установку выделяем собственные секреты, хранилища и резервные копии. В запросах обязательна проверка принадлежности ученику даже в единственной студии.
+**Decision.** Use a single modular server and PostgreSQL. Release all application operations together. Object storage, Redis for event delivery, TURN and MCP run in separate processes with minimal privileges. Give each installation its own secrets, data stores and backups. Every request must verify that the data belongs to the correct student, even in a single studio.
 
-**Альтернативы.** Общая SaaS-база потребовала бы сквозной изоляции арендаторов и отдельного процесса переноса одной студии. Разделение планирования, практики и оплат на сервисы усложнило бы подтверждение сквозных операций. Для сегодняшней нагрузки их преимущества не подтверждены.
+**Alternatives.** A shared SaaS database would require end-to-end tenant isolation and a separate process for migrating one studio. Splitting planning, practice and billing into services would complicate committing operations across those services. The benefits of either option remain unproven for the current workload.
 
-**Цена и пересмотр.** С ростом числа установок дорожают обновления и проверка копий. Нужен повторяемый выпуск и отчёт о версии на каждой установке. Вернуться к выбору при появлении нескольких независимых преподавателей с общими учениками или требовании централизованного управления. Опыт применения проверяемых границ описан в [Shopify Engineering](https://shopify.engineering/deconstructing-monolith-designing-software-maximizes-developer-productivity).
+**Cost and review.** Upgrades and backup verification become more expensive as the number of installations grows. We need a repeatable release process and a version report for each installation. Revisit this decision if independent teachers start sharing students or centralized management becomes a requirement. [Shopify Engineering](https://shopify.engineering/deconstructing-monolith-designing-software-maximizes-developer-productivity) describes its experience with enforceable module boundaries.

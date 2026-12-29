@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import { availableData } from '../../../shared/api/queries';
@@ -56,8 +57,8 @@ export function NoticeBell({ inRoom }: { inRoom: boolean }) {
         className="notice-bell"
         type="button"
         ref={trigger}
-        title="Уведомления"
-        aria-label="Уведомления"
+        title={tr('Уведомления')}
+        aria-label={tr('Уведомления')}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-describedby={count ? id : undefined}
@@ -69,20 +70,26 @@ export function NoticeBell({ inRoom }: { inRoom: boolean }) {
             id={id}
             role="img"
             className="notice-dot"
-            aria-label={'Непрочитанных уведомлений: ' + count}
+            aria-label={tr('Непрочитанных уведомлений: ') + count}
           />
         )}
       </button>
       {open &&
         (compact ? (
-          <Dialog title="Уведомления" returnFocus={trigger} onClose={close}>
+          <Dialog title={tr('Уведомления')} returnFocus={trigger} onClose={close}>
             {content}
           </Dialog>
         ) : (
-          <section className="notice-popover" role="dialog" aria-label="Уведомления">
+          <section className="notice-popover" role="dialog" aria-label={tr('Уведомления')}>
             <div className="inline between">
-              <h2>Уведомления</h2>
-              <button type="button" ref={dismiss} aria-label="Закрыть" className="quiet" onClick={close}>
+              <h2>{tr('Уведомления')}</h2>
+              <button
+                type="button"
+                ref={dismiss}
+                aria-label={tr('Закрыть')}
+                className="quiet notice-close"
+                onClick={close}
+              >
                 <X size={19} aria-hidden />
               </button>
             </div>

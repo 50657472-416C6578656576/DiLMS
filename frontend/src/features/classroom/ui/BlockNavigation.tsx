@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { go } from '../../../shared/lib/navigation';
 import { kindName } from '../../../shared/ui';
@@ -13,7 +14,7 @@ type Props = { blocks: Block[]; id: number; path: string };
 function description(block: Block, index: number) {
   const text = block.prompt.trim().replace(/\s+/g, ' ') || block.assets?.[0]?.filename || '';
   const excerpt = text.length > 50 ? text.slice(0, 49) + '…' : text;
-  return [index + 1, kindName(block.kind), block.visible === false && 'Скрыто', excerpt]
+  return [index + 1, kindName(block.kind), block.visible === false && tr('Скрыто'), excerpt]
     .filter(Boolean)
     .join(' · ');
 }
@@ -122,16 +123,16 @@ export function BlockNavigation({ blocks, id, path }: Props) {
   const tabStop = blocks.some((block) => block.id === cursor) ? cursor : current;
   const labels = blocks.map(description);
   return (
-    <nav className="block-nav" aria-label="Блоки урока">
+    <nav className="block-nav" aria-label={tr('Блоки урока')}>
       <select
         className="block-picker"
-        aria-label="Перейти к блоку"
+        aria-label={tr('Перейти к блоку')}
         value=""
         onKeyDown={openPicker}
         onChange={(event) => navigate(Number(event.currentTarget.value))}
       >
         <option value="" disabled hidden>
-          Блоки
+          {tr('Блоки')}
         </option>
         {blocks.map((block, index) => (
           <option value={block.id} key={block.id}>
@@ -142,7 +143,7 @@ export function BlockNavigation({ blocks, id, path }: Props) {
       <div
         className="numbers"
         role="toolbar"
-        aria-label="Номера блоков"
+        aria-label={tr('Номера блоков')}
         ref={strip}
         onKeyDown={moveFocus}
         onBlur={(event) => {
@@ -153,7 +154,7 @@ export function BlockNavigation({ blocks, id, path }: Props) {
           <button
             key={block.id}
             title={labels[index]}
-            aria-label={'Блок ' + (index + 1) + (block.visible === false ? ', скрыт' : '')}
+            aria-label={tr('Блок ') + (index + 1) + (block.visible === false ? tr(', скрыт') : '')}
             aria-controls={'block-' + block.id}
             tabIndex={tabStop === block.id ? 0 : -1}
             onFocus={() => setCursor(block.id)}

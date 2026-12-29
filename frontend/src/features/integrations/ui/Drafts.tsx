@@ -1,3 +1,5 @@
+import { dateOnly } from '../../../shared/lib/time';
+import { locale, tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api, read, withKey, collect, RequestError, type Read } from '../../../shared/api/client';
@@ -15,14 +17,14 @@ type Draft = Read<'/api/v2/drafts'>['items'][number];
 function describe(item: Draft, zone: string) {
   return [
     item.author_role === 'support'
-      ? 'Администратор'
+      ? tr('Администратор')
       : item.author_role === 'teacher'
-        ? 'Преподаватель'
+        ? tr('Преподаватель')
         : '',
     item.created_at && dateLabel(item.created_at, zone),
-    item.mode === 'homework' ? 'Домашняя работа' : 'Урок',
-    item.due && 'до ' + item.due.split('-').reverse().join('.'),
-    'Блоков ' + item.blocks.length,
+    item.mode === 'homework' ? tr('Домашняя работа') : tr('Урок'),
+    item.due && tr('до ') + dateOnly(item.due),
+    tr('Блоков ') + item.blocks.length,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -48,14 +50,16 @@ export function Drafts({
   const teacher = role === 'teacher';
   const lesson = teacher ? room?.lesson : undefined;
   const destination = lesson
-    ? `Урок «${lesson.title}» · ${room?.student_name?.trim() || 'Ученик №' + lesson.student_id} · ${new Intl.DateTimeFormat(
-        'ru-RU',
-        {
+    ? tr(
+        'Урок «{0}» · {1} · {2}',
+        lesson.title,
+        room?.student_name?.trim() || tr('Ученик №') + lesson.student_id,
+        new Intl.DateTimeFormat(locale, {
           dateStyle: 'short',
           timeStyle: 'short',
           timeZone: timezone,
-        },
-      ).format(new Date(lesson.start))}`
+        }).format(new Date(lesson.start)),
+      )
     : '';
   const [created, setCreated] = useState<number>();
   const [notice, setNotice] = useState<{ message: string; appliedId: number | undefined }>();
@@ -99,7 +103,7 @@ export function Drafts({
       <section className="paper stack draft-queue">
         <div className="inline between">
           <h2 tabIndex={-1} ref={header}>
-            {support ? 'Мои черновики' : 'Предложения'}
+            {support ? tr('Мои черновики') : tr('Предложения')}
           </h2>
           <button
             type="button"
@@ -108,7 +112,7 @@ export function Drafts({
             onClick={() => void drafts.refetch()}
           >
             <RefreshCw size={16} className={drafts.isFetching ? 'spinner' : undefined} />
-            Обновить список
+            {tr('Обновить список')}
           </button>
         </div>
         {compact && composer}
@@ -131,7 +135,8 @@ export function Drafts({
                     {notice.appliedId && (
                       <>
                         {' '}
-                        · <a href={'#drafts/' + notice.appliedId}>Открыть применённый черновик</a>
+                        ·{' '}
+                        <a href={'#drafts/' + notice.appliedId}>{tr('Открыть применённый черновик')}</a>
                       </>
                     )}
                   </p>
@@ -165,8 +170,10 @@ export function Drafts({
                 ) : (
                   <p>
                     {support
-                      ? 'Здесь появятся ваши черновики, которые ждут проверки преподавателя.'
-                      : 'Нет новых предложений. Импортируйте JSON из чата или отправьте материалы через MCP.'}
+                      ? tr('Здесь появятся ваши черновики, которые ждут проверки преподавателя.')
+                      : tr(
+                          'Нет новых предложений. Импортируйте JSON из чата или отправьте материалы через MCP.',
+                        )}
                   </p>
                 )}
               </>
@@ -182,7 +189,8 @@ export function Drafts({
 function UnavailableDraft() {
   return (
     <p role="status">
-      Черновик недоступен. <a href="#drafts">К списку</a>
+      {tr('Черновик недоступен. ')}
+      <a href="#drafts">{tr('К списку')}</a>
     </p>
   );
 }
@@ -203,18 +211,21 @@ function DraftHistory({ draftId, updatedAt }: { draftId: number; updatedAt: numb
     (role === 'support' && (item.author_role !== 'support' || item.lesson_id || item.material_id))
   )
     return <UnavailableDraft />;
-  if (item.state === 'pending') return <p role="status">Очередь изменилась. Обновите список.</p>;
+  if (item.state === 'pending') return <p role="status">{tr('Очередь изменилась. Обновите список.')}</p>;
   if (item.state !== 'applied') return <UnavailableDraft />;
   return (
     <details ref={focusDraft}>
       <summary>
         {item.title}
-        <small>Черновик применён · {describe(item, timezone)}</small>
+        <small>
+          {tr('Черновик применён · ')}
+          {describe(item, timezone)}
+        </small>
       </summary>
       <div className="stack">
         <DraftExport item={item} />
         <DraftSelection item={item} />
-        <a href="#drafts">К списку</a>
+        <a href="#drafts">{tr('К списку')}</a>
       </div>
     </details>
   );
@@ -223,7 +234,7 @@ function DraftHistory({ draftId, updatedAt }: { draftId: number; updatedAt: numb
 function DraftExport({ item }: { item: Draft }) {
   return (
     <div className="inline">
-      <a href={'#drafts/' + item.id}>Ссылка на черновик</a>
+      <a href={'#drafts/' + item.id}>{tr('Ссылка на черновик')}</a>
       <CopyValue
         text={JSON.stringify({
           title: item.title,
@@ -231,8 +242,8 @@ function DraftExport({ item }: { item: Draft }) {
           mode: item.mode,
           due: item.due,
         })}
-        label="Скопировать JSON"
-        preview="Показать JSON"
+        label={tr('Скопировать JSON')}
+        preview={tr('Показать JSON')}
       />
     </div>
   );
@@ -265,7 +276,7 @@ function DraftReview({
             lesson.material_id,
             lesson.material_version,
           ].join('/')}
-          label="Применить выбранное"
+          label={tr('Применить выбранное')}
           disabled={disabled || lesson.status === 'cancelled'}
           confirm={(data) => confirmDraft(data, destination, item.blocks.length)}
           run={async (data, key) => {
@@ -287,15 +298,17 @@ function DraftReview({
               }),
             );
             done(
-              (homework ? 'Заданий выдано на дом' : 'Добавлено скрытых блоков') + ' · ' + result.created,
+              (homework ? tr('Заданий выдано на дом') : tr('Добавлено скрытых блоков')) +
+                ' · ' +
+                result.created,
               item.id,
             );
           }}
         >
           <p>
             {lesson.status === 'cancelled'
-              ? 'Встреча отменена. Добавить задания нельзя.'
-              : `${destination}. Проверьте вопросы и ключи.`}
+              ? tr('Встреча отменена. Добавить задания нельзя.')
+              : tr('{0}. Проверьте вопросы и ключи.', destination)}
           </p>
           <DraftSelection item={item} published={lesson.published} />
         </Form>
@@ -304,14 +317,14 @@ function DraftReview({
           {teacher ? (
             <p>
               {item.lesson_id ? (
-                <a href={'#lesson/' + item.lesson_id}>Перейти к уроку</a>
+                <a href={'#lesson/' + item.lesson_id}>{tr('Перейти к уроку')}</a>
               ) : (
-                <a href="#calendar">Выбрать урок в календаре</a>
+                <a href="#calendar">{tr('Выбрать урок в календаре')}</a>
               )}
-              . В уроке откройте «Предложения», выберите задания и подтвердите добавление.
+              {tr('. В уроке откройте «Предложения», выберите задания и подтвердите добавление.')}
             </p>
           ) : (
-            <p>Преподаватель проверит материалы и выберет урок. Ученики не видят черновик.</p>
+            <p>{tr('Преподаватель проверит материалы и выберет урок. Ученики не видят черновик.')}</p>
           )}
           <DraftSelection item={item} />
         </>
@@ -328,13 +341,16 @@ function DraftReview({
             }
           }}
         >
-          К списку
+          {tr('К списку')}
         </button>
         <Form
-          label="Отклонить"
+          label={tr('Отклонить')}
           secondary
           disabled={disabled}
-          confirm={`Удалить предложение «${item.title}»? Оно исчезнет из очереди. Восстановить его будет нельзя.`}
+          confirm={tr(
+            'Удалить предложение «{0}»? Оно исчезнет из очереди. Восстановить его будет нельзя.',
+            item.title,
+          )}
           run={async () => {
             await api.DELETE('/api/v2/drafts/{draft_id}', {
               params: {
@@ -342,7 +358,7 @@ function DraftReview({
                 query: { expected_version: item.version },
               },
             });
-            done('Черновик удалён.');
+            done(tr('Черновик удалён.'));
           }}
         />
       </div>

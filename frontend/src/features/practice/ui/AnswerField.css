@@ -10,7 +10,7 @@
   list-style: none;
 }
 .answer-order:empty::before {
-  content: 'Здесь появится ваш ответ';
+  content: attr(data-empty);
   color: var(--soft);
 }
 .answer-order li {

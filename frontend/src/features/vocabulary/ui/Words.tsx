@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { stopPronunciation } from '../model/pronunciation';
 import {
@@ -67,14 +68,15 @@ function Archive({ student_id, onRestored }: { student_id: number; onRestored: (
   return (
     <>
       <button type="button" className="link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <ArchiveIcon size={16} aria-hidden /> Архив
+        <ArchiveIcon size={16} aria-hidden />
+        {tr(' Архив')}
       </button>
       {open && (
-        <Dialog title="Архив слов" onClose={() => setOpen(false)}>
+        <Dialog title={tr('Архив слов')} onClose={() => setOpen(false)}>
           <Remote query={archive}>
             {({ items }) => {
               const visible = selectionOf(items, filters);
-              if (!items.length) return <Empty>В архиве пока нет слов.</Empty>;
+              if (!items.length) return <Empty>{tr('В архиве пока нет слов.')}</Empty>;
               return (
                 <div className="word-archive">
                   <WordFilters
@@ -94,14 +96,14 @@ function Archive({ student_id, onRestored }: { student_id: number; onRestored: (
                       />
                     ))
                   ) : (
-                    <Empty>Нет слов в этой подборке.</Empty>
+                    <Empty>{tr('Нет слов в этой подборке.')}</Empty>
                   )}
                 </div>
               );
             }}
           </Remote>
           <button type="button" className="quiet" onClick={() => setOpen(false)}>
-            Активные
+            {tr('Активные')}
           </button>
         </Dialog>
       )}
@@ -143,11 +145,11 @@ function Questions({
   const title = (
     <>
       <MessageCircleQuestionMark size={19} aria-hidden />
-      Как это сказать?
+      {tr('Как это сказать?')}
     </>
   );
   return (
-    <section className="word-questions" aria-label="Вопросы о переводе">
+    <section className="word-questions" aria-label={tr('Вопросы о переводе')}>
       <div className="inline between">
         {teacher ? (
           <h2 className="inline">{title}</h2>
@@ -156,16 +158,21 @@ function Questions({
             <summary>
               {title}
               <ChevronDown size={16} aria-hidden />
-              {dirty && <small>Черновик вопроса</small>}
+              {dirty && <small>{tr('Черновик вопроса')}</small>}
             </summary>
             <Form
               reset
-              label="Задать вопрос"
+              label={tr('Задать вопрос')}
               onDirtyChange={setDirty}
               version={room ? room.lesson.id + '/' + room.lesson.version : null}
               compare={
                 room && (
-                  <p>Проверьте урок перед отправкой вопроса. Сейчас выбран «{room.lesson.title}».</p>
+                  <p>
+                    {tr(
+                      'Проверьте урок перед отправкой вопроса. Сейчас выбран «{0}».',
+                      room.lesson.title,
+                    )}
+                  </p>
                 )
               }
               run={(data, key) =>
@@ -177,19 +184,25 @@ function Questions({
             >
               <Note
                 name="phrase"
-                label="Фраза по-русски"
+                label={tr('Фраза по-русски')}
                 required
                 rows={2}
                 maxLength={500}
-                placeholder="Например, «Давай перенесём встречу на завтра»"
+                placeholder={tr('Например, «Давай перенесём встречу на завтра»')}
               />
               <small>
-                Ответ преподавателя появится в словаре.{room && ' Урок «' + room.lesson.title + '».'}
+                {tr('Ответ преподавателя появится в словаре.')}
+                {room && tr(' Урок «{0}».', room.lesson.title)}
               </small>
             </Form>
           </details>
         )}
-        {!!questions.length && <small role="status">Ждут ответа · {questions.length}</small>}
+        {!!questions.length && (
+          <small role="status">
+            {tr('Ждут ответа · ')}
+            {questions.length}
+          </small>
+        )}
       </div>
       {!!questions.length && (
         <ul>
@@ -201,26 +214,26 @@ function Questions({
                   <strong>{question.phrase}</strong>
                   <small className="inline">
                     {question.lesson_id == null ? (
-                      'Вне уроков'
+                      tr('Вне уроков')
                     ) : (
                       <>
                         <BookOpen size={14} aria-hidden />
-                        {source?.title || 'Урок №' + question.lesson_id}
+                        {source?.title || tr('Урок №') + question.lesson_id}
                       </>
                     )}
                   </small>
                 </div>
                 <Form
-                  label={teacher ? 'Ответить и сохранить' : 'Отозвать вопрос'}
+                  label={teacher ? tr('Ответить и сохранить') : tr('Отозвать вопрос')}
                   secondary={!teacher}
                   version={
                     teacher
                       ? [question.version, question.lesson_id, source?.version, source?.hidden].join('/')
                       : question.version
                   }
-                  compare={teacher && <p>Проверьте вопрос и урок перед отправкой ответа.</p>}
+                  compare={teacher && <p>{tr('Проверьте вопрос и урок перед отправкой ответа.')}</p>}
                   previewError={
-                    teacher && !!source?.hidden && 'Ответ можно сохранить после публикации урока.'
+                    teacher && !!source?.hidden && tr('Ответ можно сохранить после публикации урока.')
                   }
                   onDirtyChange={(dirty) => {
                     if (!dirty) updateAnswer(question.id, '');
@@ -252,7 +265,7 @@ function Questions({
                     <>
                       <Field
                         name="term"
-                        label="Как сказать по-английски"
+                        label={tr('Как сказать по-английски')}
                         lang="en"
                         required
                         maxLength={160}
@@ -271,16 +284,18 @@ function Questions({
       )}
       {removed.map((id) => (
         <div key={id}>
-          <p role="alert">Вопрос закрыт или недоступен. Скопируйте свой ответ перед закрытием.</p>
+          <p role="alert">
+            {tr('Вопрос закрыт или недоступен. Скопируйте свой ответ перед закрытием.')}
+          </p>
           <input
-            aria-label="Несохранённый ответ"
+            aria-label={tr('Несохранённый ответ')}
             lang="en"
             readOnly
             value={answers[id]}
             onFocus={(event) => event.currentTarget.select()}
           />
           <button type="button" className="link" onClick={() => updateAnswer(id, '')}>
-            Убрать ответ
+            {tr('Убрать ответ')}
           </button>
         </div>
       ))}
@@ -319,9 +334,18 @@ function TeacherReviewCounts({
   if (!(fresh || due || later)) return null;
   return (
     <div className="review-counts">
-      <span>Новых · {fresh}</span>
-      <span>К повторению · {due}</span>
-      <span>Позже · {later}</span>
+      <span>
+        {tr('Новых · ')}
+        {fresh}
+      </span>
+      <span>
+        {tr('К повторению · ')}
+        {due}
+      </span>
+      <span>
+        {tr('Позже · ')}
+        {later}
+      </span>
     </div>
   );
 }
@@ -369,11 +393,11 @@ export function Words({
           <div className="word-training">
             <h2 className="inline">
               <Layers size={18} aria-hidden />
-              {teacher ? 'Тренировка слов' : 'Повторение на сегодня'}
+              {teacher ? tr('Тренировка слов') : tr('Повторение на сегодня')}
             </h2>
             {empty ? (
               <>
-                <small>Добавьте первое слово, чтобы начать повторение.</small>
+                <small>{tr('Добавьте первое слово, чтобы начать повторение.')}</small>
                 <button
                   type="button"
                   onClick={() => {
@@ -382,7 +406,7 @@ export function Words({
                     add.current.querySelector('input')?.focus();
                   }}
                 >
-                  Добавить первое слово
+                  {tr('Добавить первое слово')}
                 </button>
               </>
             ) : !teacher ? (
@@ -405,7 +429,7 @@ export function Words({
                     ready={list.isSuccess && list.fetchStatus === 'idle'}
                   />
                 )}
-                <small>Предпросмотр не изменит результаты ученика.</small>
+                <small>{tr('Предпросмотр не изменит результаты ученика.')}</small>
               </>
             )}
             {dictionary && !empty && selection && (
@@ -426,7 +450,10 @@ export function Words({
                   )}
                   {selection !== dictionary && (
                     <small>
-                      В подборке · {selection.length} из {dictionary?.length}
+                      {tr('В подборке · ')}
+                      {selection.length}
+                      {tr(' из ')}
+                      {dictionary?.length}
                     </small>
                   )}
                 </>
@@ -437,7 +464,8 @@ export function Words({
                 disabled={!dictionary}
                 onClick={() => search.current?.focus()}
               >
-                <Search size={16} aria-hidden /> К списку слов
+                <Search size={16} aria-hidden />
+                {tr(' К списку слов')}
               </button>
             </div>
           )}
@@ -466,9 +494,9 @@ export function Words({
               <section className="paper word-entries">
                 <div className="inline between">
                   <h2>
-                    Слова{' '}
+                    {tr('Слова')}{' '}
                     <span>
-                      · {visible !== items ? visible.length + ' из ' : ''}
+                      · {visible !== items ? visible.length + tr(' из ') : ''}
                       {items.length}
                     </span>
                   </h2>
@@ -477,8 +505,8 @@ export function Words({
                     <button
                       type="button"
                       className="quiet word-refresh"
-                      aria-label="Обновить словарь"
-                      title="Обновить словарь"
+                      aria-label={tr('Обновить словарь')}
+                      title={tr('Обновить словарь')}
                       disabled={list.isFetching}
                       onClick={() => {
                         void refresh('words', student_id);
@@ -491,7 +519,7 @@ export function Words({
                   </div>
                 </div>
                 {wordId !== undefined && !target && (
-                  <p role="status">Слово из закладки недоступно в этом словаре.</p>
+                  <p role="status">{tr('Слово из закладки недоступно в этом словаре.')}</p>
                 )}
                 <WordFilters
                   sources={sources}
@@ -518,13 +546,13 @@ export function Words({
                     <BookOpen size={24} aria-hidden />
                     {items.length ? (
                       <>
-                        <strong>Нет слов в этой подборке.</strong>
-                        <p>Измените запрос или сбросьте фильтры.</p>
+                        <strong>{tr('Нет слов в этой подборке.')}</strong>
+                        <p>{tr('Измените запрос или сбросьте фильтры.')}</p>
                       </>
                     ) : (
                       <>
-                        <strong>Здесь появятся слова и фразы</strong>
-                        <p>Добавьте слово и перевод, чтобы начать.</p>
+                        <strong>{tr('Здесь появятся слова и фразы')}</strong>
+                        <p>{tr('Добавьте слово и перевод, чтобы начать.')}</p>
                       </>
                     )}
                   </div>

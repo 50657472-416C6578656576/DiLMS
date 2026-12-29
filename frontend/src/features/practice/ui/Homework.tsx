@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useState } from 'react';
 import { api, withKey, multipart, type Read } from '../../../shared/api/client';
 import { Field, statusName, value } from '../../../shared/ui';
@@ -34,7 +35,7 @@ function Issue({ room, block }: Props) {
   const [original, setOriginal] = useState({ priority: previous, sourceVersion: source?.version });
   return (
     <HomeworkForm
-      title="Дать на дом"
+      title={tr('Дать на дом')}
       version={[
         lesson.version,
         block.version,
@@ -47,7 +48,7 @@ function Issue({ room, block }: Props) {
       commandScope={String(revision)}
       replayAfterRefresh
       reset
-      label="Выдать задание"
+      label={tr('Выдать задание')}
       previewError={attachmentIssue(added)}
       onDirtyChange={(dirty) => {
         if (dirty) setOriginal({ priority: previous, sourceVersion: source?.version });
@@ -58,13 +59,16 @@ function Issue({ room, block }: Props) {
       }}
       compare={
         <>
-          {original.priority !== previous && <p>Главное задание изменилось. Проверьте приоритет.</p>}
+          {original.priority !== previous && (
+            <p>{tr('Главное задание изменилось. Проверьте приоритет.')}</p>
+          )}
           {original.sourceVersion !== source?.version && (
-            <p>Работа на уроке изменилась. Проверьте ответ перед выдачей.</p>
+            <p>{tr('Работа на уроке изменилась. Проверьте ответ перед выдачей.')}</p>
           )}
           <p>
-            Блок сейчас {block.visible ? 'открыт' : 'скрыт'}.
-            {source && ' Работа на уроке · ' + statusName(source.status)}
+            {tr('Блок сейчас ')}
+            {block.visible ? tr('открыт') : tr('скрыт')}.
+            {source && tr(' Работа на уроке · ') + statusName(source.status)}
           </p>
         </>
       }
@@ -94,44 +98,46 @@ function Issue({ room, block }: Props) {
     >
       {!block.visible && (
         <label>
-          <input type="checkbox" name="confirm" required /> Открыть скрытый блок ученику
+          <input type="checkbox" name="confirm" required />
+          {tr(' Открыть скрытый блок ученику')}
         </label>
       )}
       {carry ? (
         <>
           <label>
-            Как начать
+            {tr('Как начать')}
             <select name="mode">
-              <option value="continue">Продолжить с сохранённого места</option>
-              <option value="fresh">С чистого листа</option>
+              <option value="continue">{tr('Продолжить с сохранённого места')}</option>
+              <option value="fresh">{tr('С чистого листа')}</option>
             </select>
           </label>
           <small>
             {block.kind === 'voice'
-              ? 'При продолжении перенесём отметку о помощи. Голосовой ответ нужно записать заново.'
-              : 'При продолжении перенесём сохранённый ответ и отметку о помощи.'}
+              ? tr('При продолжении перенесём отметку о помощи. Голосовой ответ нужно записать заново.')
+              : tr('При продолжении перенесём сохранённый ответ и отметку о помощи.')}
           </small>
         </>
       ) : (
-        source && <small>Ответ уже сдан. Домашнее задание начнётся с чистого листа.</small>
+        source && <small>{tr('Ответ уже сдан. Домашнее задание начнётся с чистого листа.')}</small>
       )}
       <Field
         name="skill"
-        label="Навык или тема"
+        label={tr('Навык или тема')}
         defaultValue={block.skill}
-        placeholder="Например, Past Simple"
+        placeholder={tr('Например, Past Simple')}
         maxLength={120}
       />
       <HomeworkOptions priority={previous} />
       {primary && (
         <small>
-          Сейчас главное задание · Блок {room.blocks.indexOf(primary) + 1} ·{' '}
+          {tr('Сейчас главное задание · Блок ')}
+          {room.blocks.indexOf(primary) + 1} ·{' '}
           {primary.prompt.length > 100 ? primary.prompt.slice(0, 100) + '…' : primary.prompt}
         </small>
       )}
       <AnswerFiles
         files={added}
-        label="Файлы к заданию"
+        label={tr('Файлы к заданию')}
         attach={(files) => {
           setAdded(files);
           setRevision((n) => n + 1);
@@ -144,13 +150,15 @@ function Issue({ room, block }: Props) {
             checked={!!steps}
             onChange={(event) => setSteps(event.currentTarget.checked)}
           />{' '}
-          Добавить закрепление
+          {tr('Добавить закрепление')}
         </label>
       )}
       {steps !== undefined && canAdapt && (
         <Examples enabled={steps} changed={() => setRevision((n) => n + 1)} />
       )}
-      <small>Предыдущие попытки сохранятся. До отправки домашний ответ видит только ученик.</small>
+      <small>
+        {tr('Предыдущие попытки сохранятся. До отправки домашний ответ видит только ученик.')}
+      </small>
     </HomeworkForm>
   );
 }

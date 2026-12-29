@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
 import { ChevronRight, CalendarDays } from 'lucide-react';
@@ -35,8 +36,8 @@ function History({ id, zone }: { id: number; zone: string }) {
         <ol>
           {rows.map((row) => (
             <li key={row.version}>
-              {row.start ? dateLabel(row.start, zone) : 'Дата неизвестна'} · {row.duration} мин ·{' '}
-              {row.status && statusName(row.status)}
+              {row.start ? dateLabel(row.start, zone) : tr('Дата неизвестна')} · {row.duration}
+              {tr(' мин ·')} {row.status && statusName(row.status)}
             </li>
           ))}
         </ol>
@@ -86,9 +87,9 @@ export function EditLesson({
       )
     : [];
   return (
-    <Dialog title="Настройки занятия" onClose={onClose}>
+    <Dialog title={tr('Настройки занятия')} onClose={onClose}>
       <div>
-        <h3>{lesson.title || 'Без темы'}</h3>
+        <h3>{lesson.title || tr('Без темы')}</h3>
         <small>
           {studentName && studentName + ' · '}
           {zone}
@@ -96,7 +97,7 @@ export function EditLesson({
       </div>
       <Form
         version={version}
-        label="Изменить встречу"
+        label={tr('Изменить встречу')}
         onDirtyChange={setDirty}
         run={async (data) => {
           await api.PATCH('/api/v2/lessons/{lesson_id}', {
@@ -110,7 +111,7 @@ export function EditLesson({
             },
           });
           onClose();
-          toast('Занятие обновлено');
+          toast(tr('Занятие обновлено'));
         }}
       >
         <Field
@@ -123,7 +124,7 @@ export function EditLesson({
         <Field name="duration" type="number" min={1} max={120} required defaultValue={lesson.duration} />
         <Field name="call_url" type="url" pattern="https://.*" defaultValue={lesson.call_url} />
         <label>
-          Статус
+          {tr('Статус')}
           <select name="status" defaultValue={lesson.status}>
             {statuses.map((status) => (
               <option key={status} value={status}>
@@ -136,7 +137,7 @@ export function EditLesson({
       {!!swap.length && (
         <Form
           secondary
-          label="Обменять темы"
+          label={tr('Обменять темы')}
           disabled={dirty}
           track={false}
           version={version}
@@ -153,11 +154,11 @@ export function EditLesson({
               },
             });
             onClose();
-            toast('Темы занятий поменялись местами');
+            toast(tr('Темы занятий поменялись местами'));
           }}
         >
           <label>
-            Вторая встреча
+            {tr('Вторая встреча')}
             <select name="other" required>
               {swap.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
@@ -169,7 +170,7 @@ export function EditLesson({
         </Form>
       )}
       {dirty && (series || !!swap.length) && (
-        <small>Перед переносом серии или обменом темами сохраните изменения встречи.</small>
+        <small>{tr('Перед переносом серии или обменом темами сохраните изменения встречи.')}</small>
       )}
       {series && (
         <MoveFollowing
@@ -192,7 +193,7 @@ export function EditLesson({
       )}
       <div className="inline between">
         <button className="link" aria-expanded={history} onClick={() => setHistory(!history)}>
-          История
+          {tr('История')}
         </button>
         <MoveToTrash lesson={lesson} studentName={studentName} dirty={dirty} onDeleted={onClose} />
       </div>
@@ -205,7 +206,10 @@ function MoveDates({ items, zone }: { items: TeacherLesson[]; zone: string }) {
   const [selected, setSelected] = useState<number[]>([]);
   return (
     <>
-      <p>Перенесутся только отмеченные занятия этого месяца. Часовой пояс · {zone}.</p>
+      <p>
+        {tr('Перенесутся только отмеченные занятия этого месяца. Часовой пояс · ')}
+        {zone}.
+      </p>
       {items.some((item) => item.individual_time) && (
         <label>
           <input
@@ -214,13 +218,13 @@ function MoveDates({ items, zone }: { items: TeacherLesson[]; zone: string }) {
             checked={individual}
             onChange={(event) => setIndividual(event.target.checked)}
           />
-          Включить индивидуальные переносы
+          {tr('Включить индивидуальные переносы')}
         </label>
       )}
       {items.map((item) => {
         const available = !item.individual_time || individual;
         const checked = available && selected.includes(item.id);
-        const name = (item.title.trim() || 'Без темы') + ' · ' + dateLabel(item.start, zone);
+        const name = (item.title.trim() || tr('Без темы')) + ' · ' + dateLabel(item.start, zone);
         return (
           <div key={item.id} className="series-date">
             <label>
@@ -238,12 +242,12 @@ function MoveDates({ items, zone }: { items: TeacherLesson[]; zone: string }) {
                 }
               />
               {name}
-              {item.individual_time ? ' · отдельный перенос' : ''}
+              {item.individual_time ? tr(' · отдельный перенос') : ''}
             </label>
             <Field
               name={'date' + item.id}
-              label="Новое время"
-              aria-label={'Новое время · ' + name}
+              label={tr('Новое время')}
+              aria-label={tr('Новое время · ') + name}
               type="datetime-local"
               disabled={!checked}
               required
@@ -274,7 +278,7 @@ function SeriesMove({
   const first = items[0];
   const last = items.at(-1);
   if (!first || !last) return null;
-  const title = 'Перенести серию №' + series + (studentName ? ' · ' + studentName : '');
+  const title = tr('Перенести серию №') + series + (studentName ? ' · ' + studentName : '');
   return (
     <>
       <button
@@ -288,13 +292,15 @@ function SeriesMove({
         <small>
           {dateLabel(first.start, zone)}
           {first !== last && ' — ' + dateLabel(last.start, zone)}
-          {' · '}занятий в этом месяце {items.length}
+          {' · '}
+          {tr('занятий в этом месяце ')}
+          {items.length}
         </small>
       </button>
       {open && (
         <Dialog title={title} onClose={() => setOpen(false)}>
           <Form
-            label="Подтвердить перенос"
+            label={tr('Подтвердить перенос')}
             version={[first.series_version, ...items.map((item) => item.id + '/' + item.version)].join(
               ',',
             )}
@@ -315,7 +321,7 @@ function SeriesMove({
                 throw new RequestError(
                   422,
                   'calendar.no_dates',
-                  'Отметьте занятия и укажите новое время.',
+                  tr('Отметьте занятия и укажите новое время.'),
                 );
               await api.POST('/api/v2/lesson-series/{series_id}/moves', {
                 params: { path: { series_id: series } },
@@ -329,7 +335,7 @@ function SeriesMove({
               });
               setOpen(false);
               onMoved?.();
-              toast('Расписание серии обновлено · перенесено занятий ' + dates.length);
+              toast(tr('Расписание серии обновлено · перенесено занятий ') + dates.length);
             }}
           >
             <MoveDates items={items} zone={zone} />
@@ -339,18 +345,18 @@ function SeriesMove({
     </>
   );
 }
-const dayFormat = new Intl.DateTimeFormat('ru-RU', {
+const dayFormat = new Intl.DateTimeFormat(locale, {
   timeZone: 'UTC',
   day: 'numeric',
   month: 'long',
 });
-const weekdayFormat = new Intl.DateTimeFormat('ru-RU', {
+const weekdayFormat = new Intl.DateTimeFormat(locale, {
   timeZone: 'UTC',
   weekday: 'long',
   day: 'numeric',
   month: 'long',
 });
-const shortDay = new Intl.DateTimeFormat('ru-RU', {
+const shortDay = new Intl.DateTimeFormat(locale, {
   timeZone: 'UTC',
   day: 'numeric',
   month: 'short',
@@ -375,18 +381,18 @@ function PupilLesson({
     <article className="entry calendar-lesson">
       <div className="row pupil-row">
         <time className="pupil-time" id={detail + '-time'} dateTime={lesson.start}>
-          {day ? time : date === current ? 'Сегодня' : shortDay.format(new Date(date))}
-          <small>{day ? lesson.duration + ' мин' : time}</small>
+          {day ? time : date === current ? tr('Сегодня') : shortDay.format(new Date(date))}
+          <small>{day ? lesson.duration + tr(' мин') : time}</small>
         </time>
         <div className="pupil-copy">
           <h3>
             <a href={'#lesson/' + lesson.id} aria-describedby={detail + '-time ' + detail}>
-              {lesson.title.trim() || 'Без темы'}
+              {lesson.title.trim() || tr('Без темы')}
             </a>
           </h3>
           <small id={detail} className="pupil-status" data-status={lesson.status}>
             {statusName(lesson.status)}
-            {!day && ' · ' + lesson.duration + ' мин'}
+            {!day && ' · ' + lesson.duration + tr(' мин')}
           </small>
         </div>
         <ChevronRight size={17} aria-hidden="true" />
@@ -421,8 +427,8 @@ function MonthGrid({
 }) {
   const first = Temporal.PlainDate.from(month + '-01');
   return (
-    <div className="calendar-month" role="group" aria-label="Выбор дня">
-      {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
+    <div className="calendar-month" role="group" aria-label={tr('Выбор дня')}>
+      {[tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')].map((day) => (
         <span key={day}>{day}</span>
       ))}
       {Array.from({ length: first.daysInMonth }, (_, i) => {
@@ -436,7 +442,7 @@ function MonthGrid({
             style={i === 0 ? { gridColumnStart: first.dayOfWeek } : undefined}
             aria-label={
               counts
-                ? label + ', занятий ' + count + (cancelled ? ', отменено ' + cancelled : '')
+                ? label + tr(', занятий ') + count + (cancelled ? tr(', отменено ') + cancelled : '')
                 : label
             }
             aria-pressed={selected === date}
@@ -511,7 +517,7 @@ export function Schedule({
       <div className="inline between">
         <div>
           <div className="eyebrow">{zone}</div>
-          <h1>{teacher ? 'Календарь' : 'Мои уроки'}</h1>
+          <h1>{teacher ? tr('Календарь') : tr('Мои уроки')}</h1>
         </div>
         {teacher && (
           <div className="inline calendar-actions">
@@ -524,7 +530,7 @@ export function Schedule({
                 }
               }}
             >
-              {trash ? 'К расписанию' : 'Корзина'}
+              {trash ? tr('К расписанию') : tr('Корзина')}
             </button>
             {!trash && (
               <PlanningActions
@@ -542,20 +548,20 @@ export function Schedule({
       </div>
       {trash ? (
         <section className="paper stack">
-          <h2>Корзина</h2>
+          <h2>{tr('Корзина')}</h2>
           <Trash zone={zone} people={people} loadArchived={loadArchived} />
         </section>
       ) : (
         <div className={teacher ? 'calendar-layout' : 'calendar-layout pupil-calendar'}>
-          <section aria-label="Календарь на месяц" className="paper stack calendar-picker">
+          <section aria-label={tr('Календарь на месяц')} className="paper stack calendar-picker">
             <MonthPicker month={month} route={route} />
             {teacher && !!people.length && (
               <select
-                aria-label="По ученику"
+                aria-label={tr('По ученику')}
                 value={studentId}
                 onChange={(event) => go(route(month, Number(event.target.value)))}
               >
-                <option value="0">Все ученики</option>
+                <option value="0">{tr('Все ученики')}</option>
                 {people.map((person) => (
                   <option key={person.id} value={person.id}>
                     {person.name}
@@ -574,20 +580,20 @@ export function Schedule({
             <div className="inline between">
               {current.startsWith(month) ? (
                 <button className="link" onClick={() => pick(current)}>
-                  Сегодня
+                  {tr('Сегодня')}
                 </button>
               ) : !studentId ? (
-                <a href={'#calendar/day/' + current}>Сегодня</a>
+                <a href={'#calendar/day/' + current}>{tr('Сегодня')}</a>
               ) : (
-                <a href={'#' + route(current.slice(0, 7))}>Текущий месяц</a>
+                <a href={'#' + route(current.slice(0, 7))}>{tr('Текущий месяц')}</a>
               )}
               <button className="link" onClick={() => pick('')}>
-                Весь месяц
+                {tr('Весь месяц')}
               </button>
             </div>
           </section>
           {!teacher && !day && goal}
-          <section ref={agenda} className="paper stack calendar-list" aria-label="Список занятий">
+          <section ref={agenda} className="paper stack calendar-list" aria-label={tr('Список занятий')}>
             <Remote query={lessons}>
               {(items) => {
                 const shown = day
@@ -604,17 +610,22 @@ export function Schedule({
                 return (
                   <>
                     <div className="inline between" aria-live="polite">
-                      <h2>{day ? weekdayFormat.format(new Date(day)) : 'Занятия за месяц'}</h2>
+                      <h2>{day ? weekdayFormat.format(new Date(day)) : tr('Занятия за месяц')}</h2>
                       <span className="badge">{shown.length - cancelled}</span>
                     </div>
-                    {!!cancelled && <small>Отменено занятий · {cancelled}</small>}
+                    {!!cancelled && (
+                      <small>
+                        {tr('Отменено занятий · ')}
+                        {cancelled}
+                      </small>
+                    )}
                     {!shown.length && (
                       <Empty>
                         <CalendarDays />{' '}
-                        {day ? 'На этот день занятий нет.' : 'В этом месяце пока нет уроков.'}
+                        {day ? tr('На этот день занятий нет.') : tr('В этом месяце пока нет уроков.')}
                         {!teacher && day && !!items.length && (
                           <button className="link" onClick={() => pick('')}>
-                            Показать занятия за месяц
+                            {tr('Показать занятия за месяц')}
                           </button>
                         )}
                       </Empty>
@@ -633,10 +644,11 @@ export function Schedule({
                           <div className="row">
                             <div>
                               <small>
-                                {dateLabel(item.start, zone)} · {item.duration} мин
+                                {dateLabel(item.start, zone)} · {item.duration}
+                                {tr(' мин')}
                               </small>
                               <h3>
-                                <a href={'#lesson/' + item.id}>{item.title || 'Без темы'}</a>
+                                <a href={'#lesson/' + item.id}>{item.title || tr('Без темы')}</a>
                               </h3>
                               <small>
                                 {[
@@ -644,13 +656,13 @@ export function Schedule({
                                   teacher &&
                                     'series_id' in item &&
                                     item.series_id &&
-                                    'Серия №' + item.series_id,
+                                    tr('Серия №') + item.series_id,
                                   teacher &&
                                     'individual_time' in item &&
                                     item.individual_time &&
-                                    'Индивидуальный перенос',
+                                    tr('Индивидуальный перенос'),
                                   statusName(item.status),
-                                  'published' in item && !item.published && 'Скрыто',
+                                  'published' in item && !item.published && tr('Скрыто'),
                                 ]
                                   .filter(Boolean)
                                   .join(' · ')}
@@ -661,7 +673,7 @@ export function Schedule({
                               aria-haspopup="dialog"
                               onClick={() => setEditing(item.id)}
                             >
-                              Изменить
+                              {tr('Изменить')}
                             </button>
                           </div>
                         </article>

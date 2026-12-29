@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
 import { timerKey } from '../../../shared/lib/timers';
@@ -66,17 +67,21 @@ export function LessonTimer({
   };
   const elapsed = Math.floor(duration(clock, now) / 1000);
   const action = running
-    ? 'Приостановить таймер'
+    ? tr('Приостановить таймер')
     : clock.elapsed
-      ? 'Продолжить таймер'
-      : 'Запустить таймер';
+      ? tr('Продолжить таймер')
+      : tr('Запустить таймер');
   return (
-    <section className="paper inline between" role="group" aria-label="Таймер занятия">
+    <section className="paper inline between" role="group" aria-label={tr('Таймер занятия')}>
       <div role="timer" style={{ fontVariantNumeric: 'tabular-nums' }}>
         <div>
-          Прошло <b>{display(elapsed)}</b>
+          {tr('Прошло ')}
+          <b>{display(elapsed)}</b>
         </div>
-        <small>Осталось {display(Math.max(0, minutes * 60 - elapsed))}</small>
+        <small>
+          {tr('Осталось ')}
+          {display(Math.max(0, minutes * 60 - elapsed))}
+        </small>
       </div>
       <div className="inline">
         <button
@@ -97,8 +102,8 @@ export function LessonTimer({
         <button
           type="button"
           className="quiet"
-          aria-label="Сбросить таймер"
-          title="Сбросить таймер"
+          aria-label={tr('Сбросить таймер')}
+          title={tr('Сбросить таймер')}
           disabled={!running && !clock.elapsed}
           onClick={() => update(initial)}
         >

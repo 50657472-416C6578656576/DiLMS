@@ -1,171 +1,171 @@
-# Архитектура DiLMS
+# DiLMS architecture
 
-> Эта страница описывает первую версию и её первоначальный план развития. Для следующей версии подготовлен [технический проект DiLMS 2.0](../../docs/architecture/overview.md) с новой схемой данных, API и этапами переноса.
+> This page describes V1 and its original development plan. The [DiLMS 2.0 technical design](../../docs/architecture/overview.md) covers the new data model, API and migration stages for the next version.
 
-Сервер приложения — **модульный монолит на Django**. У одной инсталляции один преподаватель, десятки учеников и обычно один активный урок. Планирование, публикация, проверка и история используют общие данные и требуют согласованных транзакций. Их удобно выпускать вместе. Медиасервер появится отдельно, когда понадобится встроенная связь.
+The application server is a **modular monolith built with Django**. Each installation serves one teacher, dozens of students and usually one active lesson. Scheduling, publishing, review and history share data and require consistent transactions. Releasing them together simplifies deployment. The original plan called for a separate media server once built-in calls were needed.
 
-## Первая установка
+## Initial deployment
 
 ```mermaid
 flowchart LR
-    T["Преподаватель"] --> G["nginx · HTTPS"]
-    S["Ученик"] --> G
-    G --> UI["React · статическая сборка"]
-    G -->|"/api и /ws"| A["Django · ASGI"]
-    C["Чат"] --> G
+    T["Teacher"] --> G["nginx · HTTPS"]
+    S["Student"] --> G
+    G --> UI["React · static build"]
+    G -->|"/api and /ws"| A["Django · ASGI"]
+    C["Chat"] --> G
     G -->|"/mcp"| M["Node.js · MCP SDK"]
-    M -->|"ограниченный API"| A
+    M -->|"restricted API"| A
     A --> DB[("PostgreSQL")]
-    A <-->|"уведомления"| R[("Redis")]
-    A --> F["Приватный S3 · SeaweedFS или облако"]
-    DB --> B["Локальные резервные копии"]
+    A <-->|"notifications"| R[("Redis")]
+    A --> F["Private S3 · SeaweedFS or cloud"]
+    DB --> B["Local backups"]
     F --> B
-    T -.-> V["Внешний звонок"]
+    T -.-> V["External call"]
     S -.-> V
 ```
 
-Для пилота достаточно одного VPS с Docker Compose. Клиент и API доступны на одном адресе. nginx раздаёт клиент, проксирует HTTP и WebSocket к приложению. База и Redis находятся во внутренней сети. Для звонков предусмотрен отдельный ретранслятор с ограниченными правами, при его включении дополнительно публикуется порт 3478/UDP и TCP.
+A single VPS running Docker Compose is sufficient for the pilot. The client and API share one address. nginx serves the client and proxies HTTP and WebSocket traffic to the application. The database and Redis run on an internal network. Calls can use a separate relay with limited permissions. Enabling it also exposes port 3478 over UDP and TCP.
 
-Сервер хранит только ключи файлов в моделях, авторизует каждое чтение и не публикует адрес бакета. Запись голоса проходит проверку формата и длительности перед загрузкой. Клиент преобразует звук в WAV PCM16, моно, 16 кГц. Максимум за 10 минут составляет 19 200 044 байта вместе с заголовком. Исходный файл до 32 МБ декодируется в браузере. На сервер попадает только преобразованный звук. Студия задаёт лимит от 1 до 10 минут, который повторно проверяется после записи объекта. Ограничение относится к новым попыткам и сохраняет возможность повторить успешно принятый запрос при потере ответа. Публикация попытки повторно проверяет права, состояние задания и версию под блокировкой. Повтор с тем же идентификатором и содержимым не создаёт вторую запись. Сами аудиоданные и ключи недоступны через MCP. [Резервирование и перенос](storage.md).
+The server stores only file keys in the models, authorizes each read and keeps the bucket address private. It validates the format and duration of voice recordings before upload to storage. The client converts audio to 16 kHz mono PCM16 WAV. The 10-minute maximum is 19,200,044 bytes including the header. The browser decodes source files up to 32 MB. Only the converted audio reaches the server. The studio sets a limit of 1 to 10 minutes, which the server checks again after writing the object. The limit applies to new attempts. A client can still retry a previously accepted request if the response was lost. When committing an attempt, the server rechecks permissions, assignment state and version under a lock. A retry with the same ID and content creates no duplicate. MCP has no access to the audio data or keys. See [backup and migration](storage.md).
 
-Библиотека принадлежит преподавателю. У блока из шаблона собственный идентификатор и новая история. Сервер сверяет снимок содержимого и версию назначения перед копированием. Порядок частей фразы и точный набор выбранных вариантов проверяются на сервере.
+The teacher owns the library. Each block created from a template gets its own ID and a fresh history. The server checks the content snapshot and destination version before copying. It also validates the order of phrase segments and the exact set of selected options.
 
-### Что запущено в MVP
+### Components running in the MVP
 
-| Компонент | Реализация |
+| Component | Implementation |
 | --- | --- |
-| Веб | Статическая сборка React и TypeScript через Vite. nginx раздаёт клиент и проксирует HTTP и WebSocket. Собственный образ не требует Node.js при работе |
-| Приложение | Python 3.13, Django 5.2, Uvicorn, Channels. Сессии Django, CSRF, JSON и multipart. Типы клиента находятся в `apps/frontend/src/types.ts` |
-| MCP | Отдельный процесс Node.js 22 с официальным SDK. Принимает Streamable HTTP через nginx. Локальный адаптер stdio для тестовой студии использует тот же каталог инструментов |
-| Данные | PostgreSQL хранит расписание, упражнения, попытки и заметки. Вложения читаются через Django после проверки доступа. В локальной разработке доступны SQLite и события в памяти |
-| События | Redis и channels_redis связывают процессы ASGI. После транзакции сервер отправляет событие без содержимого урока. При подключении и после разрыва клиент заново запрашивает доступное состояние |
+| Web | Static React and TypeScript build using Vite. nginx serves the client and proxies HTTP and WebSocket traffic. The dedicated web image runs without Node.js |
+| Application | Python 3.13, Django 5.2, Uvicorn, Channels. Django sessions, CSRF, JSON and multipart requests. Client types live in `apps/frontend/src/types.ts` |
+| MCP | Separate Node.js 22 process using the official SDK. Accepts Streamable HTTP through nginx. The local stdio adapter for the test studio uses the same tool catalog |
+| Data | PostgreSQL stores the schedule, exercises, attempts and notes. Django checks access before serving attachments. Local development supports SQLite and in-memory events |
+| Events | Redis and channels_redis connect ASGI processes. After a transaction commits, the server sends an event without lesson content. The client requests the state it can access on every connection and reconnection |
 
-Контейнеры веба и приложения можно обновлять независимо, сохраняя совместимость API. У них разные обязанности и жизненные циклы. Бизнес-логика и транзакции сосредоточены в одном серверном приложении. MCP-сервер обращается к Django с токеном пользователя. У него нет паролей БД, доступа к томам PostgreSQL и вложениям или ключа подписи Django. WebRTC передаёт аудио и видео отдельно от учебных запросов. При необходимости трафик идёт через TURN.
+The web and application containers can be updated independently while preserving API compatibility. They have separate responsibilities and lifecycles. One server application owns the business logic and transactions. The MCP server calls Django with a user token. It has no access to database passwords, PostgreSQL volumes, attachments or the Django signing key. WebRTC carries audio and video separately from lesson requests. Traffic goes through TURN when necessary.
 
-### Границы данных
+### Data boundaries
 
-- `SupportAdmin` связывает единственный технический аккаунт с обычным пользователем Django. Роль не даёт прав `staff` или `superuser`. При первой регистрации запрос создаётся в серверной сессии. Оператор подтверждает его на сервере. Срок одобрения ограничен сутками и временем жизни сессии. Сервер проверяет одобрение и создаёт аккаунт под блокировкой строки в одной транзакции.
-- Для администратора сервер формирует отдельный ответ с метаданными аккаунтов и агрегатами. Администратор не получает профиль ученика, уроки, ответы, приватные файлы или события комнат. При отзыве доступа к сеансам удаляются сессии выбранного пользователя и отправляется сигнал закрытия сокетов. Сам аккаунт остаётся активным.
-- `Studio` допускает единственного владельца. Профиль `Student` привязывается к пользователю по одноразовому приглашению. Сервер хранит хеш приглашения. Архивирование закрывает доступ.
-- `Plan` задаёт цель месяца. `Lesson` хранит время и статус встречи, `Material` — содержание и заметки. Блокировка записи студии сериализует изменения календаря. Интервалы сравниваются в UTC.
-- `Block` объединяет упражнение и его состояние у одного ученика. После начала работы нельзя подменить вопрос. `Snapshot` хранит предыдущие данные при редактировании или переводе на дом. `Attempt` фиксирует отправленный ответ. Повторный запрос с тем же идентификатором не дублирует попытку.
-- Ученик получает на сервере только опубликованные уроки и видимые блоки. Ключи и личные заметки исключены из ответа. Домашний черновик скрыт от преподавателя, включая режим предпросмотра.
-- `TeachingDraft` хранит предложение из чата или импорта JSON. Уникальность пары автора и `request_id` защищает от дублей. При подтверждении Django в одной транзакции проверяет права, актуальность занятия и выбранных блоков, создаёт задания и помечает черновик применённым.
-- `McpConnection` связывает хеш отзываемого токена с аккаунтом, адресом ресурса, сроком и отдельными разрешениями. Django проверяет их при каждом вызове. Сервер раздельно проверяет три разрешения для отправленных ответов (`Attempt`), заметок к уроку (`Material.private_note`) и записей в карточке ученика (`Student.notes`). Данные каждого типа доступны только по запросу для конкретного занятия. [Роли и примеры](ai.md).
-- В текущем комплекте резервные копии локальные. Вынос за пределы сервера, шифрование и периодическая проверка восстановления входят в эксплуатационный план. См. [инструкцию](deployment.md).
+- `SupportAdmin` links the single support administrator account to a regular Django user. The role grants neither `staff` nor `superuser` privileges. On initial registration, the request is created in the server-side session. An operator approves it on the server. Approval lasts at most 24 hours and expires with the session. In one transaction, the server checks approval and creates the account under a row lock.
+- The server builds a separate response for the support administrator containing account metadata and aggregate counts. It excludes student profiles, lessons, answers, private files and room events. Revoking sessions deletes the selected user's sessions and sends a signal to close their sockets. The account itself stays active.
+- `Studio` allows a single owner. A one-time invitation links a `Student` profile to a user. The server stores a hash of the invitation. Archiving the profile revokes access.
+- `Plan` sets the monthly goal. `Lesson` stores the meeting time and status. `Material` stores the content and notes. Locking the studio row serializes calendar changes. The server compares intervals in UTC.
+- `Block` combines an exercise with its state for one student. Once work begins, the question cannot be replaced in place. `Snapshot` preserves previous data when a block is edited or assigned as homework. `Attempt` records a submitted answer. A repeated request with the same ID creates no duplicate attempt.
+- The server sends students only published lessons and visible blocks. The response excludes answer keys and private notes. Homework drafts are hidden from the teacher, including in preview mode.
+- `TeachingDraft` stores a suggestion from chat or a JSON import. A unique constraint on the author and `request_id` prevents duplicates. On confirmation, Django checks permissions and verifies that the lesson and selected blocks are current, creates the assignments and marks the draft as applied in one transaction.
+- `McpConnection` associates the hash of a revocable token with an account, resource URL, expiration time and individual permissions. Django checks these on every call. The server checks three distinct permissions for submitted answers (`Attempt`), lesson notes (`Material.private_note`) and student profile notes (`Student.notes`). Each data type is available only on request for a specific lesson. See [roles and examples](ai.md).
+- The current distribution stores backups locally. The operations plan covers off-site transfer, encryption and regular restore tests. See the [deployment guide](deployment.md).
 
-## Целевая модель для следующих версий
+## Target model for later versions
 
-Далее приведены проектные решения на вырост. Полная независимая версионность материалов, отдельные сущности для повторения и домашней работы, расширенные настройки и мониторинг пока остаются в плане. Текущая схема определена в [моделях Django](../apps/backend/studio/models.py).
+The following design decisions anticipate future growth. Full independent versioning of materials, separate entities for review and homework, advanced settings and monitoring are still planned. The [Django models](../apps/backend/studio/models.py) define the current schema.
 
-| Модуль | Основные данные | Ответственность |
+| Module | Main data | Responsibilities |
 | --- | --- | --- |
-| Доступ и настройки | User, StudioSettings, Invitation, StudentProfile | Единственный владелец, приглашения, настройки, архивирование |
-| Планирование | StudyPlan, PlanItem, Meeting | Цель и порядок тем, время, статус встречи, ссылка на звонок |
-| Материалы | Lesson, LessonRevision, Block, AnswerKey, Asset | Редактирование и публикация, ключи, валидация и права на вложения |
-| Занятие | LessonSession, BlockVisibility, SharedSummary, TeacherNote | Открытые задания, текущий блок, конспект, приватная панель |
-| Практика | Assignment, AssignmentItem, WorkItem, AnswerDraft, Attempt, Feedback | Дедлайн, продолжение работы, проверка, попытки и комментарии |
-| Повторение | ReviewItem | Связь между навыком, конкретной попыткой и будущей разминкой |
+| Access and settings | User, StudioSettings, Invitation, StudentProfile | Single owner, invitations, settings, archiving |
+| Planning | StudyPlan, PlanItem, Meeting | Goal and topic order, meeting time and status, call link |
+| Materials | Lesson, LessonRevision, Block, AnswerKey, Asset | Editing and publishing, answer keys, validation and attachment permissions |
+| Lesson | LessonSession, BlockVisibility, SharedSummary, TeacherNote | Revealed assignments, current block, summary, private panel |
+| Practice | Assignment, AssignmentItem, WorkItem, AnswerDraft, Attempt, Feedback | Due date, resuming work, review, attempts and feedback |
+| Review | ReviewItem | Link between a skill, a specific attempt and a future warm-up |
 
-Это границы ответственности внутри одного проекта. На старте достаточно нескольких Django-приложений, общих функций для проверки доступа и прикладных операций вроде `publish_lesson`, `reveal_block`, `assign_homework` и `submit_attempt`. HTTP, события и будущий помощник вызывают одни и те же операции.
+These responsibilities belong to one project. A few Django apps, shared access checks and application operations such as `publish_lesson`, `reveal_block`, `assign_homework` and `submit_attempt` are sufficient to start. HTTP handlers, events and a future assistant call the same operations.
 
-### Четыре решения, которые дорого менять
+### Four decisions that are costly to change
 
-**1. Тема, встреча и материал живут отдельно.** Элемент программы можно создать до выбора даты. Встреча имеет стабильный ID и может быть без темы. Перенос меняет время и оставляет запись в истории. При перестановке тем уже проведённые занятия и история не меняются. Видимость даты, темы и содержания управляется раздельно.
+**1. Topics, meetings and materials are separate.** A teacher can create a curriculum item before choosing a date. A meeting has a stable ID and can exist without a topic. Rescheduling changes the time and records an event in the history. Reordering topics leaves completed lessons and history intact. The date, topic and content have separate visibility controls.
 
-Месяц генерируется как конечный набор встреч с предпросмотром. Локальное время и дни недели интерпретируются в выбранной зоне IANA. Каждую дату переводим в UTC отдельно с учётом перехода часов. Неоднозначные или несуществующие часы требуют явного выбора. Храним исходную зону, начало и конец, проверяем длительность от 1 до 120 минут. При планировании сервер проверяет занятые интервалы под блокировкой студии по правилу `[start, end)`. Соседние уроки разрешены. Статусы — запланировано, проведено, отменено, пропущено. Перенос — событие в истории. Отмена не удаляет материал.
+The system generates a finite set of meetings for a month and shows a preview. It interprets local times and weekdays in the selected IANA time zone. Each date converts to UTC separately to account for clock changes. Ambiguous or nonexistent local times require an explicit choice. The system stores the original zone, start and end times and validates durations of 1 to 120 minutes. During scheduling, the server locks the studio and checks occupied intervals using the `[start, end)` convention. Back-to-back lessons are allowed. The statuses are scheduled, completed, canceled and missed. Rescheduling is a history event. Cancellation preserves the materials.
 
-**Прогресс ученика.** При редактировании будущего занятия конспект и личная заметка не помечают прогресс как изменённый. Старые материалы не содержат историю по отдельным полям. Миграция 0033 считает пустые поля продолжения и повторения после двух и более сохранений возможной намеренной очисткой. Такая запись до уточнения прогресса может помешать обновлению карточки из более раннего урока.
+**Student progress.** When editing a future lesson, changes to the summary and private note do not mark progress as changed. Older materials lack per-field history. After two or more saves, migration 0033 treats empty continuation and review fields as potentially cleared on purpose. Until progress is clarified, such a record can prevent an earlier lesson from updating the profile.
 
-**Корзина встреч.** Удаление заполняет `Lesson.deleted_at`, увеличивает ревизию, закрывает класс и освобождает время. Восстановление проверяет профиль, ревизию и наличие свободного интервала. Обе операции выполняются под блокировкой студии. История оплат пополняется компенсирующей операцией по прежней цене только при наличии соответствующего списания. Физической очистки нет. `Lesson.objects` выбирает действующие встречи, а `all_objects` нужен для корзины и защиты от повторного создания. В запросах через связи условие по `deleted_at` проверяется явно. Общий материал остаётся доступен через другие действующие встречи с тем же учеником.
+**Meeting trash.** Deleting a meeting sets `Lesson.deleted_at`, increments the revision, closes the classroom and frees the time slot. Restoring it checks the profile, revision and slot availability. Both operations lock the studio. The payment ledger receives a compensating entry at the original rate only if a corresponding debit exists. There is no physical deletion. `Lesson.objects` selects active meetings. The trash and duplicate-creation checks use `all_objects`. Queries across relations check `deleted_at` explicitly. Shared material remains accessible through other active meetings with the same student.
 
-**2. Исправление начатого задания создаёт новый блок.** В транзакции под блокировкой встречи проверяем версию ответа и исходную видимость. Сохраняем положение блока, назначение на дом, срок, приоритет и пометку для разминки. Старый блок остаётся с попытками. Поле `superseded_by` указывает на действующую редакцию из того же материала. При следующем исправлении привязка всех прежних версий обновляется. Повторная отправка по прежнему идентификатору отклоняется. История сужается до доступных участнику полей. Для исправления снятого с публикации упражнения учитываем выдачу подсказки в уже доступном задании. Сама по себе прежняя отметка о включении подсказки в скрытом черновике не открывает его ученику. Скрытие текущего задания закрывает для ученика и предыдущие голосовые записи. Текущая статистика исключает заменённые формулировки.
+**2. Correcting an assignment already in progress creates a new block.** The server checks the answer version and original visibility in a transaction under a meeting lock. It preserves the block position, homework assignment, due date, priority and warm-up flag. The old block keeps its attempts. The `superseded_by` field points to the current revision in the same material. Each subsequent correction updates the links from all previous versions. The server rejects submissions to an old ID. History includes only fields accessible to the participant. For corrections to an unpublished exercise, the server accounts for hints already given while the assignment was accessible. A previous hint-enabled flag alone cannot reveal a hidden draft to the student. Hiding the current assignment also hides previous voice recordings from the student. Current statistics exclude superseded versions of the question.
 
-**3. Ответ и место его выполнения разделены.** Сохранённое значение принадлежит блоку, каждая отправка создаёт `Attempt`. Преподаватель может продолжить работу на дому или оставить классный ответ в истории и выдать чистый бланк. На домашнем этапе преподаватель видит отправленные ответы. Незавершённая правка остаётся личной даже в истории предшествующих версий. При копировании переносятся только отмеченные материалы, без ответов, личных заметок и комментариев.
+**3. The answer is independent of where the student works on it.** The saved value belongs to the block. Each submission creates an `Attempt`. The teacher can let the student continue at home or keep the classroom answer in the history and issue a blank form. During homework, the teacher sees submitted answers. Unfinished edits remain private even in the history of earlier versions. Copying transfers only the selected materials and excludes answers, private notes and feedback.
 
-**4. Ключи и заметки доступны по отдельному контракту.** Общий конспект, методические комментарии, ключ ответа и личная запись — разные сущности либо отдельные защищённые поля с явной выдачей. Предпросмотр использует ученическое представление без права сдачи. Для показа экрана открывается отдельное чистое окно только с общим материалом. Демонстрация всего рабочего стола остаётся рискованной.
+**4. Answer keys and notes have a separate access contract.** The shared summary, teaching guidance, answer key and private note are distinct entities or separately protected fields that require explicit disclosure. Preview uses the student view with submission disabled. Screen sharing opens a separate clean window showing only shared material. Sharing the entire desktop remains risky.
 
-## Права и сохранность
+## Permissions and data protection
 
-При установке создаётся единственный владелец. Сервер и ограничение БД запрещают второго. Владелец приглашает учеников по одноразовой ссылке с истечением срока и возможностью отзыва. В БД хранится хеш токена. Получатель задаёт пароль. Открытой регистрации и выбора роли при входе нет. Доступ через Django-сессии с Secure, HttpOnly, SameSite и CSRF-защитой. Ограничиваем частоту входов и погашения приглашений. Для пилота восстановление доступа может инициировать владелец.
+Setup creates a single owner. Server checks and a database constraint prevent creation of a second owner. The owner invites students using one-time links that expire and can be revoked. The database stores a hash of the token. The recipient chooses a password. There is no open registration or role selection at sign-in. Access uses Django sessions with Secure, HttpOnly and SameSite cookies and CSRF protection. Sign-in attempts and invitation redemption are rate-limited. For the pilot, the owner can initiate account recovery.
 
-| Объект | Преподаватель | Ученик |
+| Object | Teacher | Student |
 | --- | --- | --- |
-| Расписание и профиль | Управляет в своей установке | Видит свои опубликованные встречи и редактирует разрешённые поля |
-| Материал и файл | Черновики и все версии | Только открытое ему содержимое и связанные с ним файлы |
-| Ответ на занятии | Наблюдает и комментирует | Вводит свой ответ, видит индикатор совместного режима |
-| Домашка | Видит статус, сданные попытки и комментарии | Видит свои черновики, попытки и проверку. Вне урока ввод не транслируется |
-| Заметки и ключи | Полный доступ | Закрыты. После проверки выдаётся только разрешённая обратная связь |
+| Schedule and profile | Manages them within the installation | Sees their own published meetings and edits permitted fields |
+| Material and file | Has access to drafts and all versions | Sees only content revealed to them and the associated files |
+| In-class answer | Watches and comments | Enters their own answer and sees an indicator for shared mode |
+| Homework | Sees status, submitted attempts and feedback | Sees their own drafts, attempts and review results. Input outside class is private |
+| Notes and answer keys | Has full access | Has no access. Only permitted feedback is returned after review |
 
-Каждое чтение и изменение проверяет пользователя, объект и состояние. Это касается списков, вложений, выгрузок, выдачи событий и интеграций. Архивирование сохраняет историю, отзывает доступ, закрывает подписки и инвалидирует сессии. Для приватных данных отключаем публичное кэширование. При выходе очищаем клиентский кэш.
+Every read and write checks the user, object and state. These checks cover lists, attachments, exports, event delivery and integrations. Archiving preserves history, revokes access, closes subscriptions and invalidates sessions. Public caching is disabled for private data. Sign-out clears the client cache.
 
-Файлы выдаются через авторизованный запрос. Для MVP ограничиваем типы и размер, проверяем содержимое, исключаем HTML и SVG пользователя, PDF отдаём как вложение. Форматируемый текст хранится в разрешённой структуре, произвольные скрипты и iframe запрещены. Внешние ссылки допускают HTTPS, адрес звонка не попадает в аналитику, предпросмотр и логи.
+File downloads require authorization. For the MVP, the server restricts types and sizes, validates content, rejects user-supplied HTML and SVG and serves PDFs as attachments. Rich text uses an allowlisted structure. Arbitrary scripts and iframes are prohibited. External links must use HTTPS. Call URLs stay out of analytics, previews and logs.
 
-## Совместная работа без совместного редактирования текста
+## Collaboration without simultaneous text editing
 
-1. Клиент загружает доступный ему снимок по HTTP. Подписывается на события занятия через WebSocket с проверкой сессии, Origin и участия. После подключения сверяет версию снимка, чтобы закрыть окно между запросом и подпиской.
-2. Преподаватель открывает блок. Ученик меняет ответ. Изменения идут через HTTP. Для текста отправляем после короткой паузы около 350 мс, при непрерывном вводе ставим предельный интервал, при выборе варианта отправляем сразу. На один ответ выполняется одна запись за раз.
-3. Сервер проверяет версию черновика и право записи, сохраняет изменения в PostgreSQL. После фиксации транзакции рассылает только разрешённым адресатам тип события, идентификатор и номер версии. Получатель обновляет нужный фрагмент через свой HTTP-контракт. Личные поля отсутствуют в общем потоке.
-4. При конфликте версий возвращаем 409, сохраняем локальный ввод и предлагаем сравнить варианты. Сдача дожидается сохранения. Повтор одного запроса с тем же ключом идемпотентности возвращает прежний результат. Новая осознанная попытка получает новый ключ.
-5. При обрыве показываем статус. После восстановления получаем актуальный снимок, затем предлагаем дослать несохранённый ввод. При недоступности канала временно опрашиваем HTTP. В активном уроке периодически сверяем версии даже при открытом соединении. Гарантия восстановления относится к подтверждённым сервером данным. Полный офлайн-режим отложен.
+1. The client loads the snapshot it can access over HTTP. It subscribes to lesson events over a WebSocket after session, Origin and participation checks. After connecting, it checks the snapshot version to cover the gap between the request and subscription.
+2. The teacher reveals a block. The student edits an answer. Changes go through HTTP. The client sends text after a short pause of about 350 ms, enforces a maximum interval during continuous typing and sends option selections immediately. Only one write per answer can be in flight at a time.
+3. The server checks the draft version and write permission and saves changes in PostgreSQL. After the transaction commits, it sends only the event type, ID and version number to authorized recipients. Each recipient refreshes the relevant fragment through their own HTTP contract. The shared stream excludes private fields.
+4. On a version conflict, the server returns 409. The client preserves local input and offers to compare versions. Submission waits for the save to finish. Repeating a request with the same idempotency key returns the previous result. A deliberate new attempt gets a new key.
+5. The client displays connection loss. On reconnection, it fetches a current snapshot and then offers to send unsaved input. If the event channel is unavailable, the client temporarily polls over HTTP. During an active lesson, it checks versions periodically even with an open connection. Recovery is guaranteed for data acknowledged by the server. Full offline support is deferred.
 
-Не транслируем каждое нажатие клавиши и не храним клавиатурную историю. У поля ответа один автор. Для одновременного изменения общего текста позже можно отдельно проверить CRDT. Проблема конкурентного рисования тоже ограничена доской.
+The system neither broadcasts every keystroke nor stores a keystroke history. Each answer field has one author. CRDTs could be evaluated separately later for simultaneous editing of shared text. Concurrent drawing is likewise a concern specific to the whiteboard.
 
-## Где живут настройки
+## Where settings live
 
-| Где | Что хранить | Как менять |
+| Location | What to store | How to change it |
 | --- | --- | --- |
-| Секреты и параметры развёртывания | Домен, разрешённые хосты, подключение к БД и Redis, ключ Django, хранилище, почта, ключи интеграций, разрешение на их использование | Переменные окружения и секреты хостинга. В репозитории только шаблон без значений |
-| Настройки студии в БД | Название, отображаемое имя, логотип, акцент, маскот, длительность по умолчанию, часовой пояс, язык, доступные возможности, лимит ИИ в пределах системного | Мастер первого запуска и экран настроек владельца |
-| Профиль и отдельные объекты | Зона ученика, цели, уровень, ссылка ученика, исключение для встречи, правила подсказок | Интерфейс. Приоритет ссылки — встреча, затем ученик. Общая ссылка на всю студию по умолчанию отсутствует |
-| Код и миграции | Схемы блоков, правила доступа, ограничения целостности и совместимость версий | Ревью, тесты, выпуск |
+| Secrets and deployment parameters | Domain, allowed hosts, database and Redis connections, Django key, storage, email, integration keys and permission to use them | Environment variables and hosting secrets. The repository contains only a template without values |
+| Studio settings in the database | Name, display name, logo, accent color, mascot, default duration, time zone, language, available features, AI quota within the system limit | First-run wizard and owner's settings screen |
+| Profile and individual objects | Student time zone, goals, level, student call link, meeting override, hint rules | Through the UI. The meeting link takes priority over the student link. There is no studio-wide link by default |
+| Code and migrations | Block schemas, access rules, integrity constraints and version compatibility | Review, tests, release |
 
-Настройки по умолчанию применяются при создании, их смена не переписывает прошлые встречи. Функция доступна, когда разрешена установкой и включена владельцем. Язык интерфейса и язык учебного материала независимы. Демонстрационный набор данных подключается только явной командой. Для нового преподавателя разворачиваем отдельный комплект с другими секретами, БД и хранилищем. Общий каталог арендаторов пока не нужен.
+Defaults apply at creation time. Changing them preserves previous meetings. A feature is available when the installation permits it and the owner enables it. The interface language and the language of the learning materials are independent. Loading demo data requires an explicit command. Each new teacher gets a separate deployment with its own secrets, database and storage. There is no need for a shared tenant directory yet.
 
 <a id="media"></a>
-## Доска и встроенный звонок
+## Whiteboard and built-in calls
 
-Класс принадлежит одной встрече. Преподаватель открывает ограниченную по времени сессию. При закрытии, отмене, переносе, скрытии или архивировании сессия становится недействительной. Номер сессии проверяется при каждой записи. Обмен темами для встреч, где уже был открыт класс, заблокирован, чтобы история не оказалась рядом с другой темой.
+A classroom belongs to one meeting. The teacher opens a time-limited session. Closing the classroom, canceling, rescheduling, hiding or archiving invalidates the session. Every write checks the session number. Meetings where the classroom has already opened cannot exchange topics, so the history stays with the correct topic.
 
-Доска хранит типизированные операции рисования и текста, подтверждённые в транзакции. Отмена привязана к идентификатору собственного действия. Очистка начинает новое поколение доски. Для чата храним упорядоченные ревизии без HTML, удалённое сообщение заменяется пустой записью. Клиент загружает историю и изменения через HTTP, обычный WebSocket сообщает, что перечитать.
+The whiteboard stores typed drawing and text operations committed in a transaction. Undo targets the ID of an action by the same user. Clearing the whiteboard starts a new generation. Chat stores ordered revisions without HTML. A deleted message leaves an empty record. The client loads history and changes over HTTP. The regular WebSocket signals what to refetch.
 
-Звонок использует отдельный WebSocket. Для подключения требуются действующий вход, разрешённый Origin и одноразовый билет из защищённого POST. Билет передаётся первым сообщением. Идентификаторы сессии и билета в таблице CallSeat хранятся в виде хешей. В базе нет описаний SDP, адресов ICE и звука. Преподаватель и ученик занимают по одному месту. При завершении сеанса или потере сигнализации клиент закрывает соединение и останавливает треки. [Принятые решения, инструкция по подключению и проверки](virtual-class.md).
+Calls use a separate WebSocket. A connection requires a valid login, an allowed Origin and a single-use ticket from a protected POST request. The client sends the ticket in the first message. The CallSeat table stores session and ticket identifiers as hashes. The database stores no SDP descriptions, ICE addresses or audio. The teacher and student occupy one seat each. When the session ends or signaling is lost, the client closes the connection and stops the tracks. See [decisions, connection instructions and checks](virtual-class.md).
 
-## Репозиторий и эксплуатация
+## Repository and operations
 
-Структура GitHub-репозитория — `apps/backend/`, `apps/frontend/`, `apps/mcp/`, `infra/`, `docs/`. Код и документацию изменяем вместе. Для значимых решений оставляем короткую запись с причинами и условиями пересмотра. Перед открытой публикацией владелец выбирает лицензию и проверяет права на материалы.
+The GitHub repository structure for V1 is `apps/backend/`, `apps/frontend/`, `apps/mcp/`, `infra/` and `docs/`. Update code and documentation together. For significant decisions, keep a short record of the rationale and the conditions for revisiting them. Before making the project public, the owner chooses a license and verifies the rights to the materials.
 
-- **Качество.** uv и pnpm с фиксированными зависимостями. В GitHub Actions проверять Ruff, типы Python и TypeScript, ESLint, миграции на чистой PostgreSQL, тесты прав и автопроверки, актуальность OpenAPI, сборку и Playwright. В отдельном тесте отключать Redis во время сохранения.
-- **Портфолио.** Команда запуска демонстрации с синтетическими аккаунтами, короткая запись занятия из двух окон, схема данных и один воспроизводимый сценарий потери связи. Публичная демонстрация физически изолирована от рабочей установки.
-- **Выпуск.** Образ с версией коммита, резервная копия до миграций, проверка входа, урока и сохранения после выпуска. Откат приложения допустим при совместимой схеме. Необратимые изменения требуют проверенного восстановления.
-- **Наблюдаемость.** Доступность приложения и БД, ошибки, задержка сохранения, разрывы WebSocket, свободное место и возраст копии. В журнале только технические идентификаторы и действия без текстов, файлов, ссылок, ответов, токенов и запросов к ИИ.
-- **Резервирование.** Предложение для пилота — каждый час копировать БД и новые файлы за пределы VPS, хранить суточные копии 30 дней. Согласовать цель потери данных до часа и восстановления до четырёх часов. Проверить восстановление до первого ученика и повторять ежемесячно. Ключи восстановления хранить отдельно.
+- **Quality.** Use uv and pnpm with pinned dependencies. In GitHub Actions, check Ruff, Python and TypeScript types, ESLint, migrations against a clean PostgreSQL database, permissions and automatic grading tests, OpenAPI freshness, the build and Playwright. In a separate test, disconnect Redis during a save.
+- **Portfolio.** Provide a command to launch a demo with synthetic accounts, a short recording of a lesson in two windows, a data model diagram and one reproducible connection-loss scenario. Physically isolate the public demo from the live installation.
+- **Release.** Tag the image with the commit version, back up before migrations and check sign-in, opening a lesson and saving after release. Application rollback requires a compatible schema. Irreversible changes require a tested restore procedure.
+- **Observability.** Monitor application and database availability, errors, save latency, WebSocket disconnects, free space and backup age. Log only technical identifiers and actions. Exclude text, files, links, answers, tokens and AI requests.
+- **Backups.** For the pilot, the proposal is to copy the database and new files off the VPS every hour and keep daily backups for 30 days. Agree on a recovery point objective of up to one hour and a recovery time objective of up to four hours. Test recovery before onboarding the first student and repeat monthly. Keep recovery keys separately.
 
-### Домашняя работа и журнал ошибок
+### Homework and mistake log
 
-Одна активная приоритетная работа на материал обеспечена частичным уникальным ограничением. Смена приоритета сверяет предыдущий выбор под блокировкой урока. Навык сохраняется и на отправленной попытке, поэтому назначение новой темы дома не меняет старый классный ответ.
+A partial unique constraint allows one active priority assignment per material. Changing the priority checks the previous selection under a lesson lock. The submitted attempt also stores the skill, so assigning a new topic for homework leaves the earlier classroom answer unchanged.
 
-Объект Adaptation хранит проверенные примеры, объяснение, счётчики и текущий черновик. Дополнительные попытки отделены от первичного ответа. Сервер скрывает будущие примеры, а преподавателю и в предпросмотр не отдаёт текст черновика. Клиенты получают только уведомление об изменении урока, затем заново читают разрешённое состояние. Журнал Mistake принадлежит преподавателю. Перепроверка MistakeWarmup связывает запись с новым скрытым блоком. Выдача не включает в блок ответы или личные заметки. API журнала и дополнительных шагов не расширяет разрешения MCP.
+The Adaptation object stores reviewed examples, an explanation, counters and the current draft. Additional attempts are separate from the initial answer. The server hides future examples and excludes draft text from the teacher's view and preview. Clients receive only a lesson change notification and then reload the state they can access. The teacher owns the Mistake log. A MistakeWarmup follow-up links the entry to a new hidden block. Assigning it keeps answers and private notes out of the block. The APIs for the log and additional steps leave MCP permissions unchanged.
 
-### Рабочее место
+### Workspace
 
-Предпросмотр серии и её запись используют одно вычисление дат в поясе преподавателя. Под блокировкой студии сервер повторно сравнивает версии всех встреч, состав переноса и занятость. Перенос сохраняет идентификатор встречи и её материал. Переход через границу статуса проведения пишет движение в журнал в той же транзакции. Записи неизменяемы, списание и восстановление различаются ревизией встречи. Оплата и ручная корректировка имеют уникальный идентификатор запроса.
+Series preview and creation use the same date calculation in the teacher's time zone. Under a studio lock, the server rechecks the versions of all meetings, the set of meetings being moved and slot availability. Rescheduling preserves the meeting ID and material. A transition into or out of completed status writes a ledger entry in the same transaction. Entries are immutable. The meeting revision distinguishes a debit from a reversal. Payments and manual adjustments have unique request IDs.
 
-Профиль и заметки передают исходное значение изменяемого поля. Очередь сохраняет ввод, поступивший во время запроса. При конфликте редактор показывает обе версии. Черновики личных полей не записываются в хранилище браузера. Таймер хранит только время в пределах вкладки.
+Profile and note updates include the original value of the field being edited. A queue preserves input received during the request. On conflict, the editor shows both versions. The client keeps drafts of private fields out of browser storage. The timer keeps its time only within the tab.
 
-Уведомления вычисляются из доступного пользователю состояния и ближайших дат. В базе остаётся отметка о прочтении для конкретного пользователя и события. Тексты заметок и ответов в неё не копируются. Администратор не получает финансовую сводку или уведомления преподавателя.
+Notifications are computed from the state accessible to the user and upcoming dates. The database stores a read marker for a specific user and event. It omits the text of notes and answers. The support administrator receives neither the financial summary nor the teacher's notifications.
 
-### Прогресс
+### Progress
 
-Учебный месяц ограничен полуинтервалом от полуночи первого числа до начала следующего месяца по времени ученика. Занятия и текущие статусы их домашних работ относятся к месяцу занятия. Оценки и попытки относятся к месяцу отправки. Посещаемость считается по проведённым и пропущенным, часы по продолжительности проведённых. Два назначения не удваивают счётчик одного и того же блока.
+A study month is a half-open interval from midnight on the first day to the start of the next month in the student's time zone. Lessons and the current statuses of their homework belong to the month of the lesson. Grades and attempts belong to the month of submission. Attendance uses completed and missed lessons. Hours use the duration of completed lessons. Assigning the same block twice counts it only once.
 
-Первая попытка определяется за всю историю отдельно для классной и домашней работы. Самостоятельный результат учитывает первые ответы с автоматической проверкой без подсказок. Открытый ответ без оценки не считается ошибкой. Название навыка фиксируется при отправке. Повторяемость учитывает разные задания с ошибками по этому навыку. Метрики словаря используют актуальную редакцию видимых слов. Оценка привязана к попытке и имеет собственную ревизию.
+The system identifies the first attempt across the entire history separately for classwork and homework. The independent score includes first answers graded automatically without hints. An ungraded open answer does not count as a mistake. The skill name is captured at submission. Recurrence counts distinct assignments with mistakes in that skill. Vocabulary metrics use the current revision of visible words. Each grade belongs to an attempt and has its own revision.
 
-Ученик видит только опубликованный снимок текста отчёта. Показатели рядом рассчитываются заново по доступным материалам. Дальнейшие правки учителя остаются в черновике до публикации. При отзыве удаляются опубликованная копия и её уведомление. Самостоятельные занятия используют общую проверку ответов, с повторной проверкой доступа к исходному заданию. В отдельную таблицу записываются результат, отметка о подсказке и данные для безопасного повтора запроса без текста ответа.
+The student sees only the published snapshot of the report text. The accompanying metrics are recalculated from accessible materials. Further teacher edits remain in a draft until publication. Withdrawal removes the published copy and its notification. Independent practice uses the shared answer checker and rechecks access to the original assignment. A separate table stores the result, hint flag and information needed to retry the request safely, excluding the answer text.
 
 
-### Закладки и архив слов
+### Bookmarks and vocabulary archive
 
-Закладка принадлежит конкретному аккаунту ученика. Доступ преподавателя привязан к получателю и содержимому. При чтении и предоставлении доступа повторно проверяются владелец, пара участников и доступность исходного блока или записи словаря. Отозвать доступ и удалить закладку её владелец может даже после скрытия оригинала. Для таких разрешений владелец видит только номер и версию закладки, без текста и ссылки на материал. Публикация замены задания не переносит на неё согласие на обсуждение. В списке закладок ссылка на урок определяется по актуальному материалу. Ссылка, скопированная до перестановки тем, сохраняет адрес встречи. Если блок переехал, интерфейс предлагает заново открыть его из списка. Закладки, история замен и архив слов не расширяют доступ MCP.
+Each bookmark belongs to a specific student account. Teacher access is tied to the recipient and content. Reading or sharing a bookmark rechecks ownership, the participant pair and access to the original block or vocabulary entry. The owner can revoke access and delete the bookmark even after the original is hidden. For such grants, the owner sees only the bookmark number and version, without text or a link to the material. Publishing a replacement assignment does not transfer consent to discuss it. In the bookmark list, the lesson link follows the current material. A link copied before topics were reordered keeps the meeting address. If the block moved, the interface suggests reopening it from the list. Bookmarks, replacement history and the vocabulary archive leave MCP access unchanged.
 
-Архивирование слова сохраняет его идентификатор, примеры, историю и план повторения. Если преподаватель убрал слово в архив, пока урок был скрыт, восстановить его может только преподаватель. Последующая публикация урока сама по себе не открывает черновик. Обычная выдача, тренировки и создание упражнений используют только активные доступные записи. Для проверки пропуска учитываются все подходящие примеры, включая вторые и последующие примеры у других слов. При повторе запроса после потери подтверждения используется исходный идентификатор попытки.
+Archiving a word preserves its ID, examples, history and review schedule. If the teacher archived a word while its lesson was hidden, only the teacher can restore it. Publishing the lesson later does not reveal the draft. Regular listings, practice and exercise generation use only active, accessible entries. Gap-fill checking considers all matching examples, including second and subsequent examples for other words. A retry after a lost acknowledgment uses the original attempt ID.

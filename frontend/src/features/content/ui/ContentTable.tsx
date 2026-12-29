@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useState } from 'react';
 import { tableRows } from '../model/table';
 import './Builder.css';
@@ -8,7 +9,7 @@ export function ContentTable({ prompt, options }: { prompt: string; options: Tab
   const rows = tableRows(prompt, options);
   const headings = options.length ? rows.shift() : undefined;
   return (
-    <div className="table content-table" role="region" aria-label="Таблица" tabIndex={0}>
+    <div className="table content-table" role="region" aria-label={tr('Таблица')} tabIndex={0}>
       <table>
         {headings && (
           <>
@@ -50,7 +51,7 @@ export function TableEditor({ options }: { options: TableOptions }) {
     <>
       <div className="builder-dimensions">
         <label>
-          Столбцы
+          {tr('Столбцы')}
           <select value={width} onChange={(event) => setWidth(Number(event.target.value))}>
             {[2, 3, 4, 5, 6].map((n) => (
               <option key={n}>{n}</option>
@@ -58,7 +59,7 @@ export function TableEditor({ options }: { options: TableOptions }) {
           </select>
         </label>
         <label>
-          Строки данных
+          {tr('Строки данных')}
           <select value={height - 1} onChange={(event) => setHeight(Number(event.target.value) + 1)}>
             {Array.from({ length: 19 }, (_, i) => (
               <option key={i}>{i + 1}</option>
@@ -66,7 +67,7 @@ export function TableEditor({ options }: { options: TableOptions }) {
           </select>
         </label>
       </div>
-      <div className="table builder-grid" role="region" aria-label="Ячейки таблицы" tabIndex={0}>
+      <div className="table builder-grid" role="region" aria-label={tr('Ячейки таблицы')} tabIndex={0}>
         {rows.map((row, i) => (
           <div key={i}>
             <input type="hidden" name="row" value={JSON.stringify(row)} />
@@ -76,8 +77,8 @@ export function TableEditor({ options }: { options: TableOptions }) {
                 rows={2}
                 maxLength={300}
                 required={!options.length && (i === 0 || (j === 0 && !row.some((cell) => cell.trim())))}
-                aria-label={i ? `Строка ${i}, столбец ${j + 1}` : `Заголовок ${j + 1}`}
-                placeholder={i ? '' : `Заголовок ${j + 1}`}
+                aria-label={i ? tr('Строка {0}, столбец {1}', i, j + 1) : tr('Заголовок {0}', j + 1)}
+                placeholder={i ? '' : tr('Заголовок {0}', j + 1)}
                 value={cell}
                 onChange={(event) => {
                   const next = [...cells];

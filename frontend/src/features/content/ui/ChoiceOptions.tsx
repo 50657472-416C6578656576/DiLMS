@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useRef, useState } from 'react';
 import { Note } from '../../../shared/ui';
 import './selection.css';
@@ -24,7 +25,7 @@ export function ChoiceOptions({
   const lines = splitLines(text);
   const checked = multiple || selected.length === 1 ? selected : [];
   const invalid = lines.length < 2 || lines.length > 100;
-  const countHint = 'Введите от 2 до 100 вариантов.';
+  const countHint = tr('Введите от 2 до 100 вариантов.');
 
   function update(next: string) {
     const nextLines = splitLines(next);
@@ -60,7 +61,7 @@ export function ChoiceOptions({
       )}
       <Note
         name="options"
-        label="Варианты по одному на строку"
+        label={tr('Варианты по одному на строку')}
         placeholder={'opens\nopen\nopened'}
         value={text}
         onChange={(event) => update(event.target.value)}
@@ -74,7 +75,7 @@ export function ChoiceOptions({
         <small>{countHint}</small>
       ) : (
         <fieldset className="content-selection">
-          <legend>{multiple ? 'Правильные ответы' : 'Правильный ответ'}</legend>
+          <legend>{multiple ? tr('Правильные ответы') : tr('Правильный ответ')}</legend>
           {lines.map((option, index) => {
             const id = index + 1;
             return (

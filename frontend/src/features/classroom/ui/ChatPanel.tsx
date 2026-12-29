@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowDown } from 'lucide-react';
@@ -13,13 +14,13 @@ type Props = { room: Live; connected: boolean; visible: boolean };
 export function LocalDraft({ text, discard }: { text: string; discard: () => void }) {
   return (
     <div className="stack">
-      <Note label="Черновик только у вас" name="draft" readOnly value={text} />
-      <small>Скопируйте текст до выхода из урока или повторного открытия класса.</small>
+      <Note label={tr('Черновик только у вас')} name="draft" readOnly value={text} />
+      <small>{tr('Скопируйте текст до выхода из урока или повторного открытия класса.')}</small>
       <Form
-        label="Удалить черновик"
+        label={tr('Удалить черновик')}
         secondary
         refresh={false}
-        confirm="Удалить неотправленный текст?"
+        confirm={tr('Удалить неотправленный текст?')}
         run={async () => discard()}
       />
     </div>
@@ -99,7 +100,7 @@ function History({
   const { timezone } = useAccount();
   const time = useMemo(
     () =>
-      new Intl.DateTimeFormat('ru-RU', {
+      new Intl.DateTimeFormat(locale, {
         timeZone: timezone,
         day: 'numeric',
         month: 'short',
@@ -174,34 +175,36 @@ function History({
   }, [items, visible]);
 
   return (
-    <section className="stack lesson-chat" aria-label="Чат занятия">
-      {before !== null && <Form secondary refresh={false} label="Раньше" run={() => previous(before)} />}
+    <section className="stack lesson-chat" aria-label={tr('Чат занятия')}>
+      {before !== null && (
+        <Form secondary refresh={false} label={tr('Раньше')} run={() => previous(before)} />
+      )}
       <div
         className="chat stack"
         ref={viewport}
         role="log"
-        aria-label="Сообщения"
+        aria-label={tr('Сообщения')}
         tabIndex={0}
         onScroll={(event) => remember(event.currentTarget)}
       >
-        {!items.length && <Empty>Пока нет сообщений</Empty>}
+        {!items.length && <Empty>{tr('Пока нет сообщений')}</Empty>}
         {items.map((item) =>
           before !== null && item.id < before ? null : (
             <div className={'bubble ' + (item.mine ? 'mine' : '')} key={item.id}>
               <small>
-                {item.mine ? 'Вы' : expected_role === 'student' ? 'Преподаватель' : 'Ученик'}
+                {item.mine ? tr('Вы') : expected_role === 'student' ? tr('Преподаватель') : tr('Ученик')}
                 {' · '}
                 <time dateTime={item.created_at}>{time.format(new Date(item.created_at))}</time>
               </small>
               <p className="answer" dir="auto">
-                {item.text ?? 'Сообщение удалено'}
+                {item.text ?? tr('Сообщение удалено')}
               </p>
               {open && item.text && (item.mine || expected_role === 'teacher') && (
                 <Form
                   secondary
-                  label="Удалить сообщение"
+                  label={tr('Удалить сообщение')}
                   version={item.revision}
-                  confirm="Удалить сообщение у обоих участников? Восстановить текст будет нельзя."
+                  confirm={tr('Удалить сообщение у обоих участников? Восстановить текст будет нельзя.')}
                   run={(_, key) =>
                     api.POST('/api/v2/lessons/{lesson_id}/chat/{message_id}/delete', {
                       params: { path: { lesson_id, message_id: item.id } },
@@ -217,7 +220,8 @@ function History({
       </div>
       {away && (
         <button type="button" className="quiet chat-latest" onClick={latest}>
-          <ArrowDown size={16} aria-hidden /> К последним сообщениям
+          <ArrowDown size={16} aria-hidden />
+          {tr(' К последним сообщениям')}
         </button>
       )}
       {!open && draft && <LocalDraft text={draft} discard={() => setDraft('')} />}
@@ -226,7 +230,7 @@ function History({
           track={false}
           reset
           version={epoch}
-          label="Отправить"
+          label={tr('Отправить')}
           success={false}
           disabled={!canSend}
           run={async (form, key) => {
@@ -241,8 +245,8 @@ function History({
         >
           <Note
             name="text"
-            label="Сообщение"
-            aria-label="Сообщение"
+            label={tr('Сообщение')}
+            aria-label={tr('Сообщение')}
             rows={2}
             autoComplete="off"
             value={draft}
@@ -263,11 +267,15 @@ function History({
           />
           <div className="inline between">
             {length > 2000 ? (
-              <small role="alert">В сообщении {length} символов. Максимум 2000.</small>
+              <small role="alert">
+                {tr('В сообщении ')}
+                {length}
+                {tr(' символов. Максимум 2000.')}
+              </small>
             ) : (
               <small>{length} / 2000</small>
             )}
-            <small className="chat-shortcut">Отправить — Ctrl + Enter или ⌘ + Enter.</small>
+            <small className="chat-shortcut">{tr('Отправить — Ctrl + Enter или ⌘ + Enter.')}</small>
           </div>
         </Form>
       )}

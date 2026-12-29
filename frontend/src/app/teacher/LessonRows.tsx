@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { useState } from 'react';
 import { PlanDialog } from '../../features/content';
 import { ClipboardList, ChevronRight, Pencil } from 'lucide-react';
@@ -17,7 +18,7 @@ export function StudentName({ lesson, roster, zone }: { lesson: Lesson; roster: 
     <span>
       {student.name}
       {offset && (
-        <span className="desk-difference" title="Разница с вашим временем в начале занятия">
+        <span className="desk-difference" title={tr('Разница с вашим временем в начале занятия')}>
           {offset}
         </span>
       )}
@@ -59,16 +60,16 @@ export function LessonRows({
           <a className="desk-row" href={'#lesson/' + item.id}>
             <time dateTime={item.start}>
               {sameDay ? when.slice(11) : shortDate(when.slice(0, 10), current)}
-              <small>{sameDay ? item.duration + ' мин' : when.slice(11)}</small>
+              <small>{sameDay ? item.duration + tr(' мин') : when.slice(11)}</small>
             </time>
             <span className="desk-row-copy">
-              <strong>{item.title || 'Без темы'}</strong>
+              <strong>{item.title || tr('Без темы')}</strong>
               <small className="desk-detail">
                 {roster && <StudentName lesson={item} roster={roster} zone={zone} />}
                 <span className="desk-status" data-status={item.status}>
                   {statusName(item.status)}
                 </span>
-                {'published' in item && !item.published && <span>Скрыто</span>}
+                {'published' in item && !item.published && <span>{tr('Скрыто')}</span>}
               </small>
             </span>
             {!edit && <ChevronRight size={17} />}
@@ -80,8 +81,8 @@ export function LessonRows({
                   className="quiet"
                   type="button"
                   aria-haspopup="dialog"
-                  aria-label={'План урока · ' + (item.title || 'Без темы')}
-                  title="План урока"
+                  aria-label={tr('План урока · ') + (item.title || tr('Без темы'))}
+                  title={tr('План урока')}
                   onClick={() => setPlan(item.id)}
                 >
                   <ClipboardList size={16} />
@@ -91,7 +92,7 @@ export function LessonRows({
                 className="quiet"
                 type="button"
                 aria-haspopup="dialog"
-                aria-label={'Изменить занятие · ' + (item.title || 'Без темы')}
+                aria-label={tr('Изменить занятие · ') + (item.title || tr('Без темы'))}
                 onClick={() => setEditing(item.id)}
               >
                 <Pencil size={16} />

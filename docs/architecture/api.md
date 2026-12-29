@@ -1,134 +1,136 @@
-# HTTP API DiLMS 2.0
+# DiLMS 2.0 HTTP API
 
-[Обзор R0](overview.md) · [Права и состав полей](authorization.md) · [Синхронизация](realtime.md)
+[R0 overview](overview.md) · [Permissions and response fields](authorization.md) · [Synchronization](realtime.md)
 
-Это проект внешнего контракта, по которому в R1–R10 появятся схемы Django Ninja и генерируемый клиент. V1 продолжает обслуживать старые маршруты до [переключения](migration.md). Ключевое отличие при переходе — назначение имеет собственный ID. Номер встречи, блока и назначения не взаимозаменяемы.
+This draft defines the external contract for the Django Ninja schemas and generated client planned for R1–R10. V1 continues to serve the old routes until [cutover](migration.md). A key change for migration is that each assignment has its own ID. Lesson, block and assignment IDs are not interchangeable.
 
-## Правила протокола
+## Protocol rules
 
-- Префикс `/api/v2`, без завершающего слеша. Ресурсы во множественном числе, поля `snake_case`. HTTP GET и HEAD не изменяют предметные данные. Для операций с побочными эффектами не используем редиректы с дополнением слеша.
-- На одном origin браузер отправляет сессионную cookie Django и `X-CSRFToken` для небезопасных методов, включая вход и первоначальную настройку. `GET /session` инициализирует CSRF и сообщает состояние первичного входа без персональных данных. После смены сессии обновить токен. Для закрытых ответов и файлов `Cache-Control: private, no-store`. Прокси не записывает тело, токены, адреса звонков и параметры с личными данными.
-- JSON в UTF-8. Числовые публичные ID — целые от 1 до 2⁵³−1. Счётчик `version` целый от нуля, время — RFC 3339 со смещением, в ответах UTC, календарные даты — `YYYY-MM-DD`, месяц — `YYYY-MM`. Зона отдельной строкой IANA. Суммы десятичными строками с двумя знаками и кодом валюты. Секреты и UUID передаются строками.
-- Типы Pydantic проверяют данные до вызова операции. Схемы записи закрыты для лишних полей. `PATCH` различает пропуск и явную очистку. Для версий применяется `expected_version` сущности, для независимого текста — сравнение прежнего значения конкретного поля. Для двух изменяемых объектов передаются обе версии. Для PUT с созданием по известному адресу (например, цели месяца) `expected_version=null` означает ожидаемое отсутствие записи. Версия 0 относится к уже созданной строке.
-- Списки используют `limit` (по умолчанию 25, максимум 100), непрозрачный `cursor` и ответ `{items,next_cursor}`. Порядок устойчивый, например `(start,id)`. Курсор связан с фильтром и направлением, сервер заново ограничивает выборку по текущим правам. У чата и доски отдельные курсоры. У комнаты — ограниченный набор текущих блоков, последняя разрешённая попытка и нужные квитанции, старую историю дочитывают отдельно.
-- Одиночное чтение и изменение — 200, создание — 201, успешный выход или удаление без тела — 204. При повторе создания с тем же ключом возвращаем тот же статус успеха, ID и результат исходной операции с учётом текущих прав. Ответ на запись не является снимком всей комнаты.
+The UI sends `X-DiLMS-Language` (`en` or `ru`) to keep errors and notifications in the language of the current tab. When the header is missing or invalid, the server uses the `dilms_language` cookie and defaults to Russian. The preference has no effect on access control, error codes, stored text or event identities.
 
-## Карта маршрутов
+- Use the `/api/v2` prefix with no trailing slash. Use plural resource names and `snake_case` fields. HTTP GET and HEAD leave domain data unchanged. For operations with side effects, avoid redirects that append a slash.
+- For same-origin requests, the browser sends the Django session cookie and includes `X-CSRFToken` for unsafe methods, including sign-in and initial setup. `GET /session` initializes CSRF protection and reports the initial sign-in state without exposing personal data. Refresh the token after a session change. Set `Cache-Control: private, no-store` on private responses and files. The proxy must omit bodies, tokens, call URLs and parameters containing personal data from its logs.
+- Use UTF-8 JSON. Public numeric IDs are integers from 1 to 2⁵³−1. The `version` counter is a nonnegative integer. Use RFC 3339 timestamps with an offset and return them in UTC. Use `YYYY-MM-DD` for calendar dates and `YYYY-MM` for months. Send the IANA time zone as a separate string. Represent monetary amounts as decimal strings with two fractional digits and a currency code. Send secrets and UUIDs as strings.
+- Pydantic types validate input before the operation runs. Write schemas reject extra fields. `PATCH` distinguishes an omitted field from an explicit request to clear it. For versioned entities, check `expected_version`. For independently editable text, compare the previous value of the specific field. When changing two objects, send both versions. For a PUT that creates a record at a known URL, such as a monthly goal, `expected_version=null` means the client expects no existing record. Version 0 refers to an existing row.
+- Lists use `limit` (default 25, maximum 100), an opaque `cursor` and a response of the form `{items,next_cursor}`. Use a stable sort order such as `(start,id)`. The cursor is tied to the filter and direction. The server reapplies current permissions to each query. Chat and the whiteboard have separate cursors. The room contains a bounded set of current blocks, the latest accessible attempt and the necessary receipts. Fetch older history separately.
+- Return 200 for a single read or update, 201 for creation and 204 for a successful sign-out or deletion with no response body. Retrying creation with the same key returns the original success status, ID and result, subject to current permissions. A write response does not include a full room snapshot.
 
-В таблицах указан путь после `/api/v2`. Для каждого маршрута задаётся постоянное уникальное `operationId` в OpenAPI. В скобках `{id}` обозначает ID ресурса слева. Таблицы фиксируют поверхность по сценариям. Окончательная машинная схема каждого модуля создаётся одновременно с ним. Права всегда проверяет сервер, [матрица](authorization.md) применяется также к связанным объектам.
+## Route map
 
-### Установка, пользователи и главная
+The tables show paths relative to `/api/v2`. Each route has a stable, unique OpenAPI `operationId`. The placeholder `{id}` identifies the resource immediately to its left. The tables define the API surface by workflow. Each module ships with its final machine-readable schema. The server always checks permissions and applies the [access matrix](authorization.md) to related objects as well.
 
-| Метод и путь | Контракт и эффект |
+### Setup, users and the home page
+
+| Method and path | Contract and effect |
 | --- | --- |
-| `GET /session`, `POST /session`, `DELETE /session` | Состояние входа и публичное оформление (название, слоган, талисман), вход, выход с отзывом текущей сессии |
-| `POST /setup/requests`, `POST /setup/support` | Заявка в сессии и завершение после подтверждения оператором вне HTTP. Одноразовое подтверждение проверяется под блокировкой |
-| `POST /setup/teacher`, `POST /admin/teacher-invitations` | Первичный владелец по установочному разрешению или приглашению, максимум один |
-| `GET /me`, `PATCH /me`, `POST /me/password`, `PATCH /studio` | `{id,role,name,timezone}` с ролью `teacher`, `student` или `support`. Для гостя 401. Ученик меняет своё имя и зону по версии своего профиля. Смена пароля отзывает другие сессии. Параметры студии меняет владелец |
-| `GET /admin/accounts`, `POST /admin/accounts/{id}/revocations` | Метаданные и отзыв сеансов. Аккаунт остаётся активным |
-| `GET /students`, `POST /students`, `GET /students/{id}`, `PATCH /students/{id}` | Создание, карточка в пределах роли, редактирование профильных полей |
-| `POST /students/{id}/invitations`, `POST /invitations/redeem` | Однократная выдача ссылки, погашение приглашения. Повтор выдачи не раскрывает старый секрет |
-| `POST /students/{id}/archive`, `POST /students/{id}/restore` | Архивирование с закрытием доступа либо восстановление без возобновления старых сессий |
-| `GET /home`, `GET /notifications`, `POST /notifications/read` | Ролевая сводка с ближайшими делами, отдельный список и отметка только доступных ключей. Ответ содержит подтверждённые ключи, без повторной сборки главной |
+| `GET /session`, `POST /session`, `DELETE /session` | Sign-in state and public branding (name, tagline, mascot), sign-in and sign-out that revokes the current session |
+| `POST /setup/requests`, `POST /setup/support` | Submit a request bound to the session and complete setup after the operator confirms it outside HTTP. Check the single-use confirmation under a lock |
+| `POST /setup/teacher`, `POST /admin/teacher-invitations` | Create at most one initial owner using setup authorization or an invitation |
+| `GET /me`, `PATCH /me`, `POST /me/password`, `PATCH /studio` | `{id,role,name,timezone}` with the role `teacher`, `student` or `support`. Guests receive 401. Students change their own name and time zone using their profile version. Changing a password revokes other sessions. The owner changes studio settings |
+| `GET /admin/accounts`, `POST /admin/accounts/{id}/revocations` | Retrieve account metadata and revoke sessions. The account remains active |
+| `GET /students`, `POST /students`, `GET /students/{id}`, `PATCH /students/{id}` | Create a student, retrieve a profile with fields allowed for the caller’s role and edit profile fields |
+| `POST /students/{id}/invitations`, `POST /invitations/redeem` | Issue a link once and redeem an invitation. Reissuing a link never reveals the previous secret |
+| `POST /students/{id}/archive`, `POST /students/{id}/restore` | Archive a profile to revoke access or restore it without reviving old sessions |
+| `GET /home`, `GET /notifications`, `POST /notifications/read` | Return a role-specific summary of upcoming tasks and a separate notification list. Mark only accessible keys as read. Return the confirmed keys without rebuilding the home page |
 
-### Планирование, материалы и практика
+### Planning, materials and practice
 
-| Метод и путь | Контракт и эффект |
+| Method and path | Contract and effect |
 | --- | --- |
-| `GET /students/{id}/lessons`, `GET /lessons` | Интервал `from` включительно, `to` исключительно. У преподавателя общий календарь, у ученика только собственные доступные встречи |
-| `POST /lessons`, `GET /lessons/{id}`, `PATCH /lessons/{id}` | Пара ученик/материал, время, длительность, версия. Смена статуса и проводка журнала атомарны |
-| `POST /lesson-series/previews`, `POST /lesson-series`, `POST /lesson-series/{id}/moves` | Проверка конкретных дат, создание, перенос по подтверждённым датам и версиям, с явным решением об исключениях |
-| `GET /lessons/trash`, `DELETE /lessons/{id}`, `POST /lessons/{id}/restore` | Корзина. Для DELETE параметр запроса `expected_version`, для восстановления версия в теле. Удаление логическое |
-| `GET /students/{id}/plans`, `PUT /students/{id}/plans/{month}`, `POST /lesson-swaps` | Цель месяца и программа, обмен будущими темами одного ученика с обеими версиями и ID |
-| `POST /program-copy/previews`, `POST /program-copies` | Предпросмотр выбранных тем и дат, повторная проверка перед копированием. Персональные данные, файлы и попытки не входят |
-| `GET /lessons/{id}/room`, `GET /lessons/{id}/preview` | Ролевые снимки. Второй доступен только преподавателю в режиме ученика |
-| `PATCH /lessons/{id}/notes` | `{material_id,field,previous,value}`. Для `continuation` и `revision` обязательно ещё `expected_profile_version`. Сравнить контекст, прежнее значение поля и при изменении карточки версию поля профиля. Вернуть значение и версию заметки, для этих двух полей также актуальные `profile_value,profile_version`. Ученику доступен только опубликованный общий конспект на чтение |
-| `PATCH /materials/{id}`, `POST /materials/{id}/publications` | Изменение метаданных либо публикация и снятие. При публикации проверяем `expected_version,published,lesson_id,lesson_version` и полный подтверждённый список видимых блоков `visible_blocks[{id,version,revision_id}]` |
-| `POST /materials/{id}/blocks`, `PUT /materials/{id}/order` | Добавить блок либо проверить полный набор текущих ID и переставить за одну транзакцию |
-| `POST /blocks/{id}/revisions`, `PATCH /blocks/{id}`, `DELETE /blocks/{id}` | Редакция по ожидаемой версии и прежней видимости, изменение видимости, удаление неиспользованного блока с параметром запроса `expected_version`. При исправлении начатой работы сохранить историю и сменить назначение |
-| `GET /library/items`, `POST /library/items`, `PATCH /library/items/{id}`, `DELETE /library/items/{id}`, `POST /library/copies` | Шаблоны и копия выбранных блоков по снимку и версии назначения. В копии нет ответов, личных данных и закрытых ссылок |
-| `POST /assignments` | Выдать на дом по `lesson_id, material_id, block_revision_id`, предыдущей видимости и версии. Для перехода из класса нужны `source_assignment_id` и его версия, режим `continue` или `fresh`. Если блок скрыт, преподаватель отдельно подтверждает раскрытие |
-| `GET /students/{id}/assignments` | Работы конкретного ученика по режиму, сроку и состоянию с актуальной ссылкой на доступную встречу. Каждая работа представлена один раз |
-| `GET /assignments/{id}`, `GET /assignments/{id}/history`, `PATCH /assignments/{id}` | Текущее задание, разрешённые редакции, сроки и приоритет. Конфликт срока не затирает ответ. Приоритет меняется с проверкой предыдущего главного задания |
-| `PUT /assignments/{id}/draft`, `POST /assignments/{id}/attempts`, `POST /assignments/{id}/hints` | Сохранение черновика, отправка и раскрытие подсказки. В классе общая видимость ввода, дома приватная |
-| `GET /assignments/{id}/attempts`, `POST /attempts/{id}/feedback`, `PUT /attempts/{id}/grade` | История, комментарий с `expected_feedback_version` (`null` для первого комментария) к попытке действующей редакции (в том числе из класса после перехода на дом), решение по последней основной попытке текущего назначения, оценка и признак теста с собственной версией |
-| `PUT /assignments/{id}/steps/{step}/draft`, `POST /assignments/{id}/steps/{step}/attempts` | Закрепление. Сервер сверяет доступный шаг 1–3 и версию ветки. У основной попытки шаг 0 |
-| `GET /assets/{id}`, `HEAD /assets/{id}` | Ролевое чтение, проверка текущей и исторической видимости и сессии, 206 для допустимого диапазона аудио, 416 для неверного. Закрытое хранилище не выдаёт браузеру ключ или прямой URL |
+| `GET /students/{id}/lessons`, `GET /lessons` | The interval includes `from` and excludes `to`. The teacher sees the full calendar. Students see only their own accessible lessons |
+| `POST /lessons`, `GET /lessons/{id}`, `PATCH /lessons/{id}` | Student and material pair, start time, duration and version. The status change and ledger entry are atomic |
+| `POST /lesson-series/previews`, `POST /lesson-series`, `POST /lesson-series/{id}/moves` | Validate specific dates, create a series and reschedule it using confirmed dates and versions, with an explicit decision on exceptions |
+| `GET /lessons/trash`, `DELETE /lessons/{id}`, `POST /lessons/{id}/restore` | Move lessons to the trash using soft deletion. Pass `expected_version` as a query parameter for DELETE and the version in the request body for restoration |
+| `GET /students/{id}/plans`, `PUT /students/{id}/plans/{month}`, `POST /lesson-swaps` | Monthly goal and study plan. Swap future topics for the same student using both IDs and versions |
+| `POST /program-copy/previews`, `POST /program-copies` | Preview the selected topics and dates and revalidate them before copying. Exclude personal data, files and attempts |
+| `GET /lessons/{id}/room`, `GET /lessons/{id}/preview` | Return role-specific snapshots. Only the teacher viewing the lesson as a student can access the second route |
+| `PATCH /lessons/{id}/notes` | `{material_id,field,previous,value}`. For `continuation` and `revision`, also require `expected_profile_version`. Check the context, previous field value and, when updating the profile, the profile field version. Return the note value and version. For these two fields also return the current `profile_value,profile_version`. Students have read-only access to published shared notes |
+| `PATCH /materials/{id}`, `POST /materials/{id}/publications` | Update metadata, publish material or withdraw it from publication. On publication, check `expected_version,published,lesson_id,lesson_version` and the full confirmed list of visible blocks `visible_blocks[{id,version,revision_id}]` |
+| `POST /materials/{id}/blocks`, `PUT /materials/{id}/order` | Add a block or validate the complete set of current IDs and reorder the blocks in a single transaction |
+| `POST /blocks/{id}/revisions`, `PATCH /blocks/{id}`, `DELETE /blocks/{id}` | Create a revision using the expected version and previous visibility, change visibility or delete an unused block with the `expected_version` query parameter. When correcting work already in progress, preserve its history and replace the assignment |
+| `GET /library/items`, `POST /library/items`, `PATCH /library/items/{id}`, `DELETE /library/items/{id}`, `POST /library/copies` | Manage templates and copy selected blocks using a snapshot and the destination version. Exclude answers, personal data and private links from the copy |
+| `POST /assignments` | Assign homework using `lesson_id, material_id, block_revision_id`, the previous visibility and the version. Moving classwork to homework requires `source_assignment_id`, its version and either `continue` or `fresh` mode. The teacher must separately confirm disclosure of a hidden block |
+| `GET /students/{id}/assignments` | List a specific student’s assignments by mode, deadline and status with a current link to an accessible lesson. List each assignment once |
+| `GET /assignments/{id}`, `GET /assignments/{id}/history`, `PATCH /assignments/{id}` | Current assignment, accessible revisions, deadlines and priority. A deadline conflict preserves the answer. Check the previous priority assignment before changing priority |
+| `PUT /assignments/{id}/draft`, `POST /assignments/{id}/attempts`, `POST /assignments/{id}/hints` | Save a draft, submit an answer and reveal a hint. Both participants see classwork input. Homework input is private |
+| `GET /assignments/{id}/attempts`, `POST /attempts/{id}/feedback`, `PUT /attempts/{id}/grade` | Return history and add feedback with `expected_feedback_version` (`null` for the first comment) to an attempt on the current revision, including a classwork attempt after a move to homework. Record a decision on the latest main attempt for the current assignment. The grade and test flag have their own version |
+| `PUT /assignments/{id}/steps/{step}/draft`, `POST /assignments/{id}/steps/{step}/attempts` | Reinforcement. The server checks that the requested step (1–3) is available and verifies the branch version. The main attempt uses step 0 |
+| `GET /assets/{id}`, `HEAD /assets/{id}` | Read according to the caller’s role, checking the session and both current and historical visibility. Return 206 for a valid audio range and 416 for an invalid range. Private storage never exposes an object key or direct URL to the browser |
 
-**Публикация и раскрытие.** Первое раскрытие упражнения создаёт классное назначение, кроме прямой выдачи на дом. Для каждой операции, которая может создать назначение, клиент явно передаёт встречу `lesson_id` и её `lesson_version`. Сервер сверяет их с материалом, учеником, видимостью и редакцией под блокировками. При публикации дополнительно сверяем полный перечень выбранных блоков и версию материала. Правка набора или его порядка меняет эту версию. Расхождение даёт 409 без частичной выдачи. До выбора встречи доступна подготовка. Если встреч несколько, источником служит подтверждённая встреча. Дальнейший выбор удобной ссылки это поле не изменяет.
+**Publication and disclosure.** Revealing an exercise for the first time creates a classwork assignment unless the teacher assigns it directly as homework. For each operation that can create an assignment, the client explicitly sends the lesson’s `lesson_id` and `lesson_version`. Under lock, the server checks these against the material, student, visibility and revision. Publication also requires checking the complete list of selected blocks and the material version. Changing the set or its order advances this version. Any mismatch returns 409 without assigning any part of the work. The teacher can prepare material before choosing a lesson. If several lessons share the material, the confirmed lesson is the source. Selecting a more convenient link later leaves this field unchanged.
 
-### Занятие, словарь и остальные области
+### Classroom, vocabulary and other areas
 
-| Метод и путь | Контракт и эффект |
+| Method and path | Contract and effect |
 | --- | --- |
-| `POST /lessons/{id}/classroom` | Преподаватель передаёт `{open,epoch,expected_version}`. В ответе состояние `{open,epoch,until,relay}` |
-| `GET /lessons/{id}/chat`, `POST /lessons/{id}/chat`, `POST /lessons/{id}/chat/{message_id}/delete` | История `before` либо изменения `after`, отправка и удаление. Запись несёт `epoch,expected_role` |
-| `GET /lessons/{id}/board`, `POST /lessons/{id}/board/actions` | Дельта `after` и команда `{epoch,expected_role,after,generation,kind,payload}` |
-| `POST /lessons/{id}/calls/join` | `{epoch}` → `{ticket,config}`. Новый вход заменяет билет. [Правила WS](realtime.md) |
-| `GET /students/{id}/vocabulary`, `POST /students/{id}/vocabulary`, `PATCH /vocabulary/entries/{id}`, `GET /vocabulary/entries/{id}/history` | Фильтры и архив, редакция по версии, история примеров. Архивирование и восстановление меняют доступность с проверкой прав |
-| `POST /phrase-requests`, `POST /phrase-requests/{id}/resolutions`, `DELETE /phrase-requests/{id}` | Вопрос, ответ преподавателя с добавлением или сохранением существующей пары, отзыв своего открытого вопроса |
-| `POST /lexicon/lookups`, `GET /students/{id}/reviews`, `POST /vocabulary/review-attempts` | Локальный поиск или явно выбранный внешний, очередь повторения и первая зачётная попытка по местной дате |
-| `POST /vocabulary/exercise-previews`, `POST /vocabulary/exercise-batches` | Вычисление и публикация утверждённого набора. Пример ниже |
-| `GET /students/{id}/bookmarks`, `POST /bookmarks`, `PATCH /bookmarks/{id}`, `DELETE /bookmarks/{id}` | Личное сохранение, явное приглашение к обсуждению конкретного фрагмента и отзыв |
-| `GET /students/{id}/independent`, `POST /independent/attempts` | Набор до пяти доступных упражнений, самостоятельный результат без изменения учебных попыток |
-| `GET /students/{id}/mistakes`, `POST /mistakes`, `PATCH /mistakes/{id}`, `POST /mistakes/{id}/warmups` | Закрытый журнал преподавателя, исправление, последующая проверка |
-| `GET /students/{id}/progress`, `GET /students/{id}/reports/{month}`, `PUT /students/{id}/reports/{month}`, `POST /reports/{id}/publications` | Сводка за месяц по зоне ученика, черновик, публикация или отзыв снимка |
-| `GET /billing`, `GET /students/{id}/ledger`, `PUT /students/{id}/rate`, `POST /students/{id}/entries` | Сводка по валютам, журнал и тариф, оплата или корректировка. Списание за встречу вызывается только из прикладной операции планирования |
-| `GET /drafts`, `POST /drafts`, `GET /drafts/{id}`, `POST /drafts/{id}/applications`, `DELETE /drafts/{id}` | Импорт, просмотр, подтверждение преподавателем выбранных индексов с проверкой цели, отклонение |
-| `GET /connections`, `POST /connections`, `PATCH /connections/{id}`, `DELETE /connections/{id}` | Подключения автора, выдача секрета один раз, отзыв. У OAuth через доступный туннель есть `tunnel_id`. При согласии на продление `refresh_expires_at` показывает его срок отдельно от `expires_at` текущего токена. Только преподаватель меняет права своего действующего локального токена с проверкой полного прежнего набора флагов `previous`. Для OAuth нужно новое согласие |
-| `GET /tunnels` | Общие туннели и личные туннели текущего преподавателя. `server_configured` описывает настройки сервера, `at_limit` учитывает все четыре места, `chatgpt_cimd` и `mcp_url` показывают параметры подключения. `status` зависит от состояния и свежести сообщений воркера. Только управляющий получает `version`. Браузер не получает ключ, владельца и служебную ревизию |
-| `POST /tunnels`, `PATCH /tunnels/{id}`, `DELETE /tunnels/{id}` и аналогичные пути `/admin/tunnels` | Преподаватель управляет только своими туннелями, техадминистратор только общими через административные пути. При создании обязателен `Idempotency-Key`, при изменении и удалении — `expected_version`. Удаление атомарно отзывает все допуски этого ресурса |
-| `POST /mcp/execute` | Отдельный вход от Node по Bearer, браузерная сессия полномочий не даёт. Белый список инструментов и гранты, `apply` отсутствует. Внешний `/mcp`, OAuth и discovery сохраняют собственный протокол вне префикса V2 |
+| `POST /lessons/{id}/classroom` | The teacher sends `{open,epoch,expected_version}`. The response contains the state `{open,epoch,until,relay}` |
+| `GET /lessons/{id}/chat`, `POST /lessons/{id}/chat`, `POST /lessons/{id}/chat/{message_id}/delete` | Fetch history with `before` or changes with `after`, send a message or delete one. Writes include `epoch,expected_role` |
+| `GET /lessons/{id}/board`, `POST /lessons/{id}/board/actions` | Fetch changes with `after` and send a command of the form `{epoch,expected_role,after,generation,kind,payload}` |
+| `POST /lessons/{id}/calls/join` | `{epoch}` → `{ticket,config}`. Rejoining replaces the ticket. See the [WebSocket rules](realtime.md) |
+| `GET /students/{id}/vocabulary`, `POST /students/{id}/vocabulary`, `PATCH /vocabulary/entries/{id}`, `GET /vocabulary/entries/{id}/history` | Filter entries, view the archive, edit by version and retrieve example history. Archiving and restoring entries change availability after permission checks |
+| `POST /phrase-requests`, `POST /phrase-requests/{id}/resolutions`, `DELETE /phrase-requests/{id}` | Ask a question, let the teacher answer by adding a pair or keeping an existing one, or withdraw one’s own open question |
+| `POST /lexicon/lookups`, `GET /students/{id}/reviews`, `POST /vocabulary/review-attempts` | Search locally or explicitly opt into external lookup. Retrieve the review queue and record the first qualifying attempt for the local date |
+| `POST /vocabulary/exercise-previews`, `POST /vocabulary/exercise-batches` | Compute a batch and publish the approved selection. See the example below |
+| `GET /students/{id}/bookmarks`, `POST /bookmarks`, `PATCH /bookmarks/{id}`, `DELETE /bookmarks/{id}` | Save a private bookmark, explicitly invite the teacher to discuss a specific excerpt or withdraw the invitation |
+| `GET /students/{id}/independent`, `POST /independent/attempts` | Return up to five accessible exercises and record independent practice results without changing assignment attempts |
+| `GET /students/{id}/mistakes`, `POST /mistakes`, `PATCH /mistakes/{id}`, `POST /mistakes/{id}/warmups` | Maintain the teacher’s private mistake log, correct entries and follow up on mistakes |
+| `GET /students/{id}/progress`, `GET /students/{id}/reports/{month}`, `PUT /students/{id}/reports/{month}`, `POST /reports/{id}/publications` | Return a monthly summary in the student’s time zone, save a draft and publish or withdraw a snapshot |
+| `GET /billing`, `GET /students/{id}/ledger`, `PUT /students/{id}/rate`, `POST /students/{id}/entries` | Return a summary by currency, ledger and rate. Record a payment or adjustment. Only a planning operation in the application layer can trigger a lesson charge |
+| `GET /drafts`, `POST /drafts`, `GET /drafts/{id}`, `POST /drafts/{id}/applications`, `DELETE /drafts/{id}` | Import and view drafts, let the teacher confirm selected indices after target validation or reject a draft |
+| `GET /connections`, `POST /connections`, `PATCH /connections/{id}`, `DELETE /connections/{id}` | Manage the caller’s connections, issue a secret once and revoke access. OAuth connections through an accessible tunnel include `tunnel_id`. If the user consents to renewal, `refresh_expires_at` shows the renewal deadline separately from the current token’s `expires_at`. Only the teacher can change permissions on their own active local token, after checking the complete set of previous flags in `previous`. OAuth requires fresh consent |
+| `GET /tunnels` | List shared tunnels and the current teacher’s personal tunnels. `server_configured` describes server configuration, `at_limit` accounts for all four slots, and `chatgpt_cimd` and `mcp_url` give connection parameters. `status` depends on the worker’s state and how recently it reported. Only a user who can manage the tunnel receives `version`. The browser never receives the key, owner or internal revision |
+| `POST /tunnels`, `PATCH /tunnels/{id}`, `DELETE /tunnels/{id}` and corresponding routes under `/admin/tunnels` | Teachers manage only their own tunnels. Support administrators manage only shared tunnels through the administrative routes. Creation requires `Idempotency-Key`. Updates and deletion require `expected_version`. Deletion atomically revokes all grants for the resource |
+| `POST /mcp/execute` | Node uses a separate Bearer-authenticated endpoint. A browser session grants no access. Calls require an allowlisted tool and the relevant grants. The API has no `apply` tool. The external `/mcp` endpoint, OAuth and discovery retain their own protocol outside the V2 prefix |
 
-## Три операции в деталях
+## Three operations in detail
 
-### Чтение комнаты
+### Reading the room
 
-Верхняя граница — объединение `TeacherRoom | StudentRoom | PreviewRoom` по `role`. Каждая схема явно перечисляет поля, в том числе у вложенных объектов. Используем отдельные конструкторы, без сериализации произвольной модели через `__dict__`.
+The top-level response is a union of `TeacherRoom | StudentRoom | PreviewRoom` discriminated by `role`. Each schema explicitly lists its fields, including those of nested objects. Use separate constructors and avoid serializing arbitrary models via `__dict__`.
 
-| Путь в ответе | Смысл |
+| Response path | Meaning |
 | --- | --- |
-| `role`, `lesson`, `summary`, `blocks[]` | `teacher`, `student` или `preview`. Доступный ID и время встречи, разрешённые данные и порядок блоков |
-| `blocks[].id`, `revision_id`, `kind`, `prompt` | Стабильный блок, конкретная редакция, тип и отображаемое содержимое. Ключи и необъявленные подсказки исключены у ученика и в предпросмотре |
-| `blocks[].assignment` | Отсутствует у информационного блока. У работы как минимум `id,version,mode,status`. Домашний `draft` доступен только самому ученику. Для восстановления его собственных отправок `attempts[].receipt` содержит UUID ключа, когда он существует |
-| `classroom` | Состояние класса только при наличии соответствующего доступа. Нет в предпросмотре. Адрес `call_url` в предпросмотр не входит |
-| `private_note`, `outline`, `profile_progress` и служебные признаки | Только в преподавательской проекции по [матрице](authorization.md) |
+| `role`, `lesson`, `summary`, `blocks[]` | `teacher`, `student` or `preview`. The accessible lesson’s ID and time, permitted data and block order |
+| `blocks[].id`, `revision_id`, `kind`, `prompt` | Stable block ID, specific revision, type and content to display. The student and preview responses exclude answer keys and unrevealed hints |
+| `blocks[].assignment` | Absent for an informational block. An assignment includes at least `id,version,mode,status`. Only the student can access their own homework `draft`. To help students recover their own submissions, `attempts[].receipt` contains the key’s UUID when one exists |
+| `classroom` | Classroom state is available only with the corresponding access. The preview excludes both this state and `call_url` |
+| `private_note`, `outline`, `profile_progress` and internal flags | Only in the teacher’s view, as specified by the [access matrix](authorization.md) |
 
-В `TeacherRoom.profile_progress` для `continuation` и `revision` есть `{value,version}` по каждому полю профиля. До создания строки версия равна `null`. Если параллельно изменили то же поле в карточке и заметка должна его обновить, сервер возвращает `409 profile.version_conflict` без частичной записи. Для исторической правки, не затрагивающей карточку, версия карточки не препятствует сохранению самой заметки. [Сценарий V1](../../legacy/apps/backend/studio/tests/test_student_fields.py#L115).
+In `TeacherRoom.profile_progress`, `continuation` and `revision` each have a `{value,version}` pair for the corresponding profile field. The version is `null` until the row is created. If a concurrent profile edit changed the same field and the note needs to update it, the server returns `409 profile.version_conflict` without a partial write. For a historical edit that leaves the profile untouched, the profile version does not prevent saving the note itself. See the [V1 scenario](../../legacy/apps/backend/studio/tests/test_student_fields.py#L115).
 
-### Сохранение и отправка
+### Saving and submitting an answer
 
-Упражнение с пропуском, исходная версия 6. `PUT /api/v2/assignments/102/draft` с новым `Idempotency-Key` принимает
+Consider a fill-in-the-blank exercise at version 6. The client sends `PUT /api/v2/assignments/102/draft` with a new `Idempotency-Key` and the following body.
 
 ```json
 {"expected_version":6,"answer":{"type":"text","value":"open"}}
 ```
 
-Сервер отвечает 200 после фиксации.
+The server returns 200 after commit.
 
 ```json
 {"assignment_id":102,"version":7,"status":"draft"}
 ```
 
-Клиент завершает очередь сохранения и отправляет `POST /api/v2/assignments/102/attempts` с другим ключом, например `8fae53da-53c6-4c64-b712-24d2ae38fb78`.
+The client drains the save queue and sends `POST /api/v2/assignments/102/attempts` with a different key, such as `8fae53da-53c6-4c64-b712-24d2ae38fb78`.
 
 ```json
 {"expected_version":7,"answer":{"type":"text","value":"open"}}
 ```
 
-Ответ 201 при первой сдаче и при подтверждённом повторе той же команды.
+The server returns 201 both for the initial submission and for a confirmed retry of the same command.
 
 ```json
 {"id":581,"assignment_id":102,"version":8,"status":"correct","result":{"correct":true,"assisted":false}}
 ```
 
-`answer` — размеченное объединение. `text` содержит строку, `choice` один ID варианта, `multi` набор без дублей, `order` упорядоченные ID вхождений, `match` пары ID, `listening` ответы по ID вопросов, `voice` указывает на часть аудио. Варианты относятся к зафиксированной редакции. В `order` ID позволяют проверить состав и кратность, правильность определяется порядком значений. Два одинаковых слова взаимозаменяемы. Черновик допускает неполные ответы и очистку, сдача валидирует полноту. При голосе или ручной проверке `correct=null`, статус `submitted`. Версия в квитанции историческая, клиент не заменяет ей более новое состояние.
+`answer` is a discriminated union. `text` contains a string, `choice` a single option ID, `multi` a set without duplicates, `order` an ordered sequence of occurrence IDs, `match` pairs of IDs, `listening` answers keyed by question ID and `voice` a reference to the audio part. Options belong to the fixed revision. For `order`, IDs allow the server to check membership and multiplicity. The order of the values determines correctness, so two identical words are interchangeable. A draft can be incomplete or cleared. Submission requires a complete answer. Voice answers and answers requiring manual review have `correct=null` and status `submitted`. The receipt records the version at the time of the operation. The client must preserve any newer state.
 
-Для файлов к выдаче или сдаче — `multipart/form-data` с единственной частью `payload` (те же JSON-поля) и повторяемым `attachments`. До пяти PDF, JPEG, PNG или WebP суммарно до 10 МиБ, изображения до 25 Мп. Пустой свободный ответ допускается с вложением. Для голоса — одна часть `audio`, WAV PCM16 mono 16 кГц, лимит студии 1–10 минут. Голос и файлы не сохраняются через `draft`. Проверяются размер, структура и тип содержимого. [Порядок работы с объектом](backend.md) одинаков для вложений и материалов.
+For files attached when assigning or submitting work, use `multipart/form-data` with exactly one `payload` part (the same JSON fields) and a repeatable `attachments` part. Accept up to five PDF, JPEG, PNG or WebP files totaling at most 10 MiB. Limit each image to 25 megapixels. A free-text answer may be empty if it includes an attachment. For voice, use a single `audio` part containing 16 kHz mono PCM16 WAV audio. The studio sets a limit of 1–10 minutes. The `draft` endpoint does not save voice recordings or files. Validate size, structure and content type. Attachments and materials follow the same [object handling procedure](backend.md).
 
-### Выдача упражнений из словаря
+### Assigning vocabulary exercises
 
-Предпросмотр не создаёт блоков и не меняет интервал повторений. Тело `POST /vocabulary/exercise-previews` выглядит так.
+A preview creates no blocks and leaves the review interval unchanged. The following example shows the body of `POST /vocabulary/exercise-previews`.
 
 ```json
 {
@@ -138,37 +140,37 @@
 }
 ```
 
-Ответ 200 доступен только преподавателю.
+Only the teacher can access the 200 response.
 
 ```json
-{"preview":[{"prompt":"Как сказать по-английски? «открывать» — ___","accepted":["open"]}]}
+{"preview":[{"prompt":"How do you say the Russian verb “otkryvat’” in English? ___","accepted":["open"]}]}
 ```
 
-При подтверждении в `POST /vocabulary/exercise-batches` клиент отправляет тот же выбор плюс `confirmed`, равный массиву `preview`, и новый ключ. Под блокировками сервер проверяет `lesson_version` встречи, `expected_version` материала и версии 1–20 уникальных активных слов, принадлежность, видимость и цель. По всему видимому ученику словарю повторно рассчитывает уникальные вопросы и все допустимые варианты, включая вторые примеры и невыбранные слова. Если результат изменился, возвращает `409 vocabulary.preview_changed` без частичной записи. Для `warmup` срок отсутствует и блоки скрыты. Для `homework` нужна публикация. Создание редакций, назначений при выдаче на дом, состава набора и квитанции атомарно.
+To confirm with `POST /vocabulary/exercise-batches`, the client sends the same selection with `confirmed` set to the `preview` array and a new key. Under lock, the server checks the lesson’s `lesson_version`, the material’s `expected_version`, the versions of 1–20 distinct active words, ownership, visibility and the target. It recomputes unique questions and all accepted answers across the entire vocabulary visible to the student, including second examples and unselected words. If the result has changed, it returns `409 vocabulary.preview_changed` without a partial write. For `warmup`, the blocks are hidden and have no deadline. For `homework`, the material must be published. Creating revisions, homework assignments when applicable, batch membership and the receipt is atomic.
 
-Ответ 201 содержит стабильные `id,created,material_id` и актуальное `lesson_id`. При повторе преподавателем сначала проверяется право на квитанцию этого ученика. Если исходная встреча по-прежнему вне корзины и содержит тот же материал, возвращаем её. Иначе выбираем первую по `(start,id)` доступную встречу этого же ученика с этим материалом вне корзины. При отсутствии такой встречи `lesson_id=null`, интерфейс показывает подтверждение без кнопки перехода. Ранее принятая выдача не выполняется заново даже после обмена темами.
+The 201 response contains stable `id,created,material_id` values and the current `lesson_id`. When the teacher retries, first check access to the receipt for this student. Return the original lesson if it is still outside the trash and contains the same material. Otherwise, choose the first accessible lesson in `(start,id)` order for the same student and material, excluding lessons in the trash. If none qualifies, return `lesson_id=null`. The UI shows confirmation without a navigation button. A previously accepted request never assigns the work again, even after a topic swap.
 
-## Конфликты и повторы
+## Conflicts and retries
 
-`Idempotency-Key` обязателен для POST с долговременным учебным или финансовым эффектом, сообщений, доски, изменения класса и PUT черновиков. Без него работают вход, первичное подтверждение и одноразовые секреты, билеты звонка, вычисление предпросмотра, поиск и чтение. Для остальных PUT, PATCH и DELETE используем сравнение версии или прежнего поля. При DELETE числовой `expected_version` передаётся в строке запроса. Исключения — выход `DELETE /session` действует на текущую сессию без версии, для отзыва `DELETE /connections/{id}` после проверки автора достаточно ID. После неоднозначной сетевой ошибки без ключа клиент сначала читает состояние. Для выдачи потерянного секрета требуется явное перевыпускание с отзывом прежнего. Внешний MCP использует свой `request_id` с проверкой области автора.
+`Idempotency-Key` is required for POST operations with lasting instructional or financial effects, messages, whiteboard actions, classroom changes and draft PUT requests. Sign-in, initial confirmation, single-use secrets, call tickets, preview computation, searches and reads work without it. For other PUT, PATCH and DELETE requests, compare the version or previous field value. For DELETE, send the numeric `expected_version` in the query string. There are two exceptions. Sign-out via `DELETE /session` acts on the current session without a version. Revocation via `DELETE /connections/{id}` requires only the ID once the server verifies the owner. After an ambiguous network error on a request without a key, the client reads the current state first. Recovering a lost secret requires explicit reissuance and revocation of the previous secret. External MCP calls use their own `request_id`, which the server checks within the caller’s scope.
 
-1. Аутентифицировать, проверить CSRF, роль и текущие права на цель или доступную квитанцию. Ключ не даёт доступа к скрытому объекту. Для новых команд загрузить и заблокировать актуальную цель. Порядок и конкурентный повтор описаны в [backend](backend.md).
-2. Сравнить `(actor_id,operation,key)` и отпечаток команды, включая цель, исходную версию, семантические значения и данные вложений. Тот же ключ с другой нагрузкой даёт `409 command.key_reused`. При совпадении вернуть разрешённый результат до проверки устаревшей версии. Не повторять списание, уведомление или создание попытки.
-3. Для нового ключа проверить состояние и версию. Изменить предметные данные и записать квитанцию в одной транзакции. При откате нет ни результата, ни публикации. В журнал приложения не писать исходный запрос или ответ.
+1. Authenticate the caller and check CSRF, the role and current permissions on the target or accessible receipt. A key grants no access to a hidden object. For new commands, load and lock the current target. The [backend design](backend.md) covers lock order and concurrent retries.
+2. Compare `(actor_id,operation,key)` and the command fingerprint, including the target, initial version, semantic values and attachment data. Reusing the key with a different payload returns `409 command.key_reused`. On a match, return the authorized result before checking for a stale version. Never repeat a charge, send another notification or create another attempt.
+3. For a new key, check the state and version. Change domain data and record the receipt in one transaction. A rollback leaves no result and publishes no event. Keep raw requests and responses out of application logs.
 
 ```json
 {
   "code":"assignment.version_conflict",
-  "message":"Ответ изменён в другой вкладке",
+  "message":"Answer changed in another tab",
   "details":{"expected_version":7,"actual_version":8}
 }
 ```
 
-| Статус | Поведение клиента |
+| Status | Client behavior |
 | --- | --- |
-| 400 / 413 / 415 / 422 | Исправить синтаксис, размер, формат или поля соответственно. Не включать отправленное значение в ошибку |
-| 401 / 403 / 404 | Вход, запрет действия или объект отсутствует/невидим. Убрать закрытые данные и остановить повторы |
-| 409 | Для устаревшей версии перечитать, дать сравнить варианты. Для отличающегося ключа не создавать новую попытку автоматически |
-| 429 / 503 | Уважать `Retry-After`, ограничить повторы с тем же ключом. При отказе Redis после commit не превращать успешную запись в ошибку |
+| 400 / 413 / 415 / 422 | Correct the syntax, size, format or fields, respectively. Exclude the submitted value from the error |
+| 401 / 403 / 404 | Sign-in required, action forbidden or object missing or hidden, respectively. Remove private data and stop retries |
+| 409 | For a stale version, fetch the current state and let the user compare versions. For a key mismatch, never create a new attempt automatically |
+| 429 / 503 | Honor `Retry-After` and limit retries with the same key. If Redis fails after commit, preserve the successful write result |
 
-Для JSON-ошибок приложения обязателен `{code,message,details}`. Значения `details` ограничены полями конкретной схемы. Прокси может вернуть пустое тело или HTML, поэтому клиент сохраняет локализованное запасное сообщение. Исключения протоколов OAuth/MCP, бинарные ответы и HEAD обрабатываются отдельно. [Django Ninja](https://django-ninja.dev/guide/errors/) требует собственного обработчика для такого конверта. CSRF, ошибки маршрутизации и 500 проверяются также вне обработчика Ninja.
+Application errors in JSON must use `{code,message,details}`. Restrict `details` to the fields of the specific schema. A proxy may return an empty body or HTML, so the client keeps a localized fallback message. Handle OAuth and MCP protocol exceptions, binary responses and HEAD separately. [Django Ninja](https://django-ninja.dev/guide/errors/) requires a custom handler for this envelope. Also test CSRF failures, routing errors and 500 responses outside the Ninja handler.

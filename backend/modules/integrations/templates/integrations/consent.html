@@ -1,11 +1,11 @@
-<!doctype html>
-<html lang="ru">
+{% load dilms %}<!doctype html>
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- The proxy sets no-referrer globally. A same-origin form needs Origin for Django CSRF. -->
   <meta name="referrer" content="same-origin">
-  <title>Подключение к DiLMS</title>
+  <title>{{ "Подключение к DiLMS"|ui:lang }}</title>
   <style nonce="{{ nonce }}">
     * { box-sizing: border-box }
     body { margin: 0; background: #f6f6f0; color: #18312c; font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif }
@@ -23,34 +23,37 @@
 <body>
 <main>
 {% if error %}
-  <h1>Подключение к DiLMS</h1>
-  <p>{{ error }}</p>
-  {% if login %}<p><a href="/#connections" target="_blank" rel="noreferrer">Откройте DiLMS</a> в этом браузере, войдите в нужный аккаунт и снова нажмите «Подключить» в ChatGPT.</p>{% endif %}
+  <h1>{{ "Подключение к DiLMS"|ui:lang }}</h1>
+  <p>{{ error|ui:lang }}</p>
+  {% if login %}
+    <p><a href="/#connections" target="_blank" rel="noreferrer">{{ "Откройте DiLMS"|ui:lang }}</a>
+      {{ "в этом браузере, войдите в нужный аккаунт и снова нажмите «Подключить» в ChatGPT."|ui:lang }}</p>
+  {% endif %}
 {% else %}
-  <h1>Разрешить доступ к DiLMS?</h1>
-  <p>Вы вошли как <strong>{{ account }}</strong> · {{ role }}</p>
-  <small>Клиент {{ client }}</small>
-  <small>Ресурс {{ resource }}</small>
-  <p>Запрошенные разрешения</p>
+  <h1>{{ "Разрешить доступ к DiLMS?"|ui:lang }}</h1>
+  <p>{{ "Вы вошли как"|ui:lang }} <strong>{{ account }}</strong> · {{ role|ui:lang }}</p>
+  <small>{{ "Клиент"|ui:lang }} {{ client }}</small>
+  <small>{{ "Ресурс"|ui:lang }} {{ resource }}</small>
+  <p>{{ "Запрошенные разрешения"|ui:lang }}</p>
   <ul>
-    <li>Читать и создавать черновики</li>
-    {% if grants.read_lessons %}<li>Читать уроки и задания</li>{% endif %}
-    {% if grants.read_answers %}<li>Читать отправленные ответы</li>{% endif %}
-    {% if grants.read_notes %}<li>Читать личные заметки к урокам</li>{% endif %}
-    {% if grants.read_profile_notes %}<li>Читать личные заметки в карточках учеников</li>{% endif %}
-    {% if offline %}<li>Продлевать доступ без повторного входа в течение 30 дней</li>{% endif %}
+    <li>{{ "Читать и создавать черновики"|ui:lang }}</li>
+    {% if grants.read_lessons %}<li>{{ "Читать уроки и задания"|ui:lang }}</li>{% endif %}
+    {% if grants.read_answers %}<li>{{ "Читать отправленные ответы"|ui:lang }}</li>{% endif %}
+    {% if grants.read_notes %}<li>{{ "Читать личные заметки к урокам"|ui:lang }}</li>{% endif %}
+    {% if grants.read_profile_notes %}<li>{{ "Читать личные заметки в карточках учеников"|ui:lang }}</li>{% endif %}
+    {% if offline %}<li>{{ "Продлевать доступ без повторного входа в течение 30 дней"|ui:lang }}</li>{% endif %}
   </ul>
-  <p>Задания выдаёт только преподаватель. Отозвать доступ можно в разделе «Мои подключения».</p>
+  <p>{{ "Задания выдаёт только преподаватель. Отозвать доступ можно в разделе «Мои подключения»."|ui:lang }}</p>
   <form method="post" action="/oauth/authorize">
     {% csrf_token %}
     <input type="hidden" name="ticket" value="{{ ticket }}">
     {% if grants.read_lessons or offline %}
-      <button name="decision" value="drafts">Только черновики</button>
-      <button name="decision" value="allow">Разрешить всё перечисленное</button>
+      <button name="decision" value="drafts">{{ "Только черновики"|ui:lang }}</button>
+      <button name="decision" value="allow">{{ "Разрешить всё перечисленное"|ui:lang }}</button>
     {% else %}
-      <button name="decision" value="allow">Разрешить</button>
+      <button name="decision" value="allow">{{ "Разрешить"|ui:lang }}</button>
     {% endif %}
-    <button name="decision" value="deny">Отказать</button>
+    <button name="decision" value="deny">{{ "Отказать"|ui:lang }}</button>
   </form>
 {% endif %}
 </main>

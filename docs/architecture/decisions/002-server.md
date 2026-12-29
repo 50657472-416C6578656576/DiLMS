@@ -1,13 +1,13 @@
-# ADR 002 · Django Ninja и граница асинхронности
+# ADR 002 · Django Ninja and the boundary between sync and async code
 
-[Реестр](README.md) · [Сервер](../backend.md)
+[Decision log](README.md) · [Backend](../backend.md)
 
-**Статус.** Направление Django Ninja согласовано. Конкретный набор совместимых зависимостей предстоит зафиксировать и проверить в R1.
+**Status.** The project owner has agreed to use Django Ninja. R1 will pin and verify a compatible set of dependencies.
 
-**Контекст.** У V1 уже есть Django-сессии, CSRF, Channels, проверки ролей, ORM и согласованные транзакции. При этом входные словари разбираются вручную, клиент приводит неизвестный JSON к выбранному типу.
+**Context.** V1 already has Django sessions, CSRF protection, Channels, role checks, the ORM and consistent transactions. It parses input dictionaries by hand, and the client casts unknown JSON to a type of its choosing.
 
-**Решение.** Django 5.2, Ninja и Pydantic для HTTP, Django ORM и PostgreSQL для записи. Транзакционный обработчик синхронный. Долгоживущие соединения и сигнализация работают через ASGI и Channels. Внешний ввод-вывод отделяем от блокировок. На границе API явно задаём схемы ответов и проверяем фактические cookie, CSRF, multipart и ошибки. Основания — [схемы ответов Ninja](https://django-ninja.dev/guide/responses/), [CSRF Django](https://docs.djangoproject.com/en/5.2/howto/csrf/) и [ограничения async в Django](https://docs.djangoproject.com/en/5.2/topics/async/).
+**Decision.** Use Django 5.2, Ninja and Pydantic for HTTP, and Django ORM and PostgreSQL for writes. The transactional handler runs synchronously. ASGI and Channels handle long-lived connections and signaling. Keep external I/O outside locks. Define response schemas explicitly at the API boundary and test actual cookie handling, CSRF, multipart requests and errors. See [Ninja response schemas](https://django-ninja.dev/guide/responses/), [Django CSRF protection](https://docs.djangoproject.com/en/5.2/howto/csrf/) and [Django async limitations](https://docs.djangoproject.com/en/5.2/topics/async/).
 
-**Альтернативы.** У собственного HTTP-слоя ниже цена начала перехода, но потребуется поддерживать схему и сериализацию. FastAPI с SQLAlchemy даёт асинхронные сессии, одновременно потребуется переделать интеграцию авторизации, миграций и доступа к данным. [Синхронные обработчики FastAPI](https://fastapi.tiangolo.com/async/) используют пул потоков. [SQLAlchemy](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#using-asyncsession-with-concurrent-tasks) требует отдельную AsyncSession для конкурентных задач.
+**Alternatives.** A custom HTTP layer would cost less at the start of the transition but would require us to maintain the schema and serialization. FastAPI with SQLAlchemy offers asynchronous sessions and would require us to rework integration with authorization, migrations and data access. [Synchronous FastAPI handlers](https://fastapi.tiangolo.com/async/) use a thread pool. [SQLAlchemy](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#using-asyncsession-with-concurrent-tasks) requires a separate AsyncSession for each concurrent task.
 
-**Цена и пересмотр.** Остаются адаптация sync/async и зависимость от ORM. Если на профиле R11 задержку определяют занятые потоки при независимом I/O, сравнить одинаковый сценарий с теми же данными, правами, числом соединений и БД. Медленный SQL, длинная блокировка и избыточная проекция требуют собственного исправления.
+**Cost and review.** We still need to bridge sync and async code and depend on the ORM. If the R11 profile shows that threads occupied by independent I/O dominate latency, compare implementations using the same workflow, data, permissions, connection count and database. Slow SQL, long-held locks and oversized projections each need their own fixes.

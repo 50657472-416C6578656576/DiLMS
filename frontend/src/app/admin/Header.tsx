@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { useEffect } from 'react';
 import { Files, LayoutDashboard, LogOut, Plug } from 'lucide-react';
 import { ChangePassword, logout } from '../../features/identity';
@@ -9,9 +10,9 @@ import book from '../shell/book.svg';
 import './admin.css';
 
 const links = [
-  { to: 'today', label: 'Обзор', short: 'Обзор', Icon: LayoutDashboard },
-  { to: 'connections', label: 'Подключения MCP', short: 'MCP', Icon: Plug },
-  { to: 'drafts', label: 'Материалы из чата', short: 'Материалы', Icon: Files },
+  { to: 'today', label: tr('Обзор'), short: tr('Обзор'), Icon: LayoutDashboard },
+  { to: 'connections', label: tr('Подключения MCP'), short: 'MCP', Icon: Plug },
+  { to: 'drafts', label: tr('Материалы из чата'), short: tr('Материалы'), Icon: Files },
 ];
 
 export function adminPage(section: string) {
@@ -32,9 +33,9 @@ export function AdminHeader({
   const page = adminPage(section);
   const title =
     page === 'settings'
-      ? 'Смена пароля'
+      ? tr('Смена пароля')
       : page === 'today'
-        ? 'Техническая панель'
+        ? tr('Техническая панель')
         : links.find((link) => link.to === page)?.label;
   const name = session.name || 'DiLMS';
   useEffect(() => {
@@ -51,7 +52,7 @@ export function AdminHeader({
           <img width="35" height="35" alt="" src={book} />
           <span>{name}</span>
         </a>
-        <nav aria-label="Разделы технической панели">
+        <nav aria-label={tr('Разделы технической панели')}>
           {links.map(({ to, label, short, Icon }) => (
             <a
               key={to}
@@ -71,7 +72,7 @@ export function AdminHeader({
           label={
             <>
               <LogOut size={18} />
-              Выйти
+              {tr('Выйти')}
             </>
           }
           secondary

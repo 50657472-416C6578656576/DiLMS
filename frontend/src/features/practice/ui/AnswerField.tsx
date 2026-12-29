@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useId } from 'react';
 import { ArrowLeft, ArrowLeftRight, RotateCcw } from 'lucide-react';
 import type { Answer, Question } from '../api';
@@ -5,7 +6,7 @@ import './AnswerField.css';
 
 function unsupported(answer: never) {
   void answer;
-  return 'Обновите приложение для этого типа ответа.';
+  return tr('Обновите приложение для этого типа ответа.');
 }
 export function answerReady(question: Question, answer: Answer, hasFiles = false): boolean {
   switch (answer.type) {
@@ -56,15 +57,15 @@ export function AnswerField({
       };
       return (
         <label>
-          Ваш ответ
+          {tr('Ваш ответ')}
           {question.kind === 'gap' ? (
-            <input {...field} placeholder="Введите пропущенное слово" enterKeyHint="done" />
+            <input {...field} placeholder={tr('Введите пропущенное слово')} enterKeyHint="done" />
           ) : (
             <textarea
               {...field}
               rows={4}
               placeholder={
-                question.kind === 'fix' ? 'Напишите исправленное предложение' : 'Напишите ответ'
+                question.kind === 'fix' ? tr('Напишите исправленное предложение') : tr('Напишите ответ')
               }
             />
           )}
@@ -73,8 +74,8 @@ export function AnswerField({
     }
     case 'choice':
       return (
-        <div className="stack options" role="radiogroup" aria-label="Выберите один вариант">
-          <small>Выберите один вариант</small>
+        <div className="stack options" role="radiogroup" aria-label={tr('Выберите один вариант')}>
+          <small>{tr('Выберите один вариант')}</small>
           {options.map((option) => (
             <label key={option.id}>
               <input
@@ -90,8 +91,8 @@ export function AnswerField({
       );
     case 'multi':
       return (
-        <div className="stack options" role="group" aria-label="Выберите все подходящие варианты">
-          <small>Выберите все подходящие варианты</small>
+        <div className="stack options" role="group" aria-label={tr('Выберите все подходящие варианты')}>
+          <small>{tr('Выберите все подходящие варианты')}</small>
           {options.map((option) => (
             <label key={option.id}>
               <input
@@ -127,17 +128,29 @@ export function AnswerField({
       return (
         <>
           <small>
-            Выбирайте слова по порядку. Нажмите на слово в ответе, чтобы вернуть его вниз. Стрелки меняют
-            соседние слова местами.
+            {tr(
+              'Выбирайте слова по порядку. Нажмите на слово в ответе, чтобы вернуть его вниз. Стрелки меняют соседние слова местами.',
+            )}
           </small>
-          <ol className="answer-order" aria-label="Составленный ответ" aria-live="polite">
+          <ol
+            data-empty={tr('Здесь появится ваш ответ')}
+            className="answer-order"
+            aria-label={tr('Составленный ответ')}
+            aria-live="polite"
+          >
             {answer.value.map((id, index) => (
               <li key={id}>
                 {index > 0 && (
                   <button
                     type="button"
                     className="link"
-                    aria-label={`Поменять местами ${index} «${words[index - 1]}» и ${index + 1} «${words[index]}»`}
+                    aria-label={tr(
+                      'Поменять местами {0} «{1}» и {2} «{3}»',
+                      index,
+                      words[index - 1],
+                      index + 1,
+                      words[index],
+                    )}
                     disabled={words[index - 1] === words[index]}
                     onClick={() => swap(index)}
                   >
@@ -147,7 +160,7 @@ export function AnswerField({
                 <button
                   type="button"
                   className="quiet"
-                  aria-label={`Убрать «${words[index]}» из позиции ${index + 1}`}
+                  aria-label={tr('Убрать «{0}» из позиции {1}', words[index], index + 1)}
                   onClick={() => set(answer.value.filter((word) => word !== id))}
                 >
                   {words[index]}
@@ -156,13 +169,13 @@ export function AnswerField({
             ))}
           </ol>
           {missing.length > 0 && (
-            <div className="inline" role="group" aria-label="Оставшиеся слова">
+            <div className="inline" role="group" aria-label={tr('Оставшиеся слова')}>
               {missing.map((option) => (
                 <button
                   className="quiet"
                   type="button"
                   key={option.id}
-                  aria-label={'Добавить «' + option.text + '»'}
+                  aria-label={tr('Добавить «{0}»', option.text)}
                   onClick={() => set([...answer.value, option.id])}
                 >
                   + {option.text}
@@ -173,10 +186,12 @@ export function AnswerField({
           {answer.value.length > 0 && (
             <div className="inline">
               <button type="button" className="link" onClick={() => set(answer.value.slice(0, -1))}>
-                <ArrowLeft size={16} aria-hidden /> Шаг назад
+                <ArrowLeft size={16} aria-hidden />
+                {tr(' Шаг назад')}
               </button>
               <button type="button" className="link" onClick={() => set([])}>
-                <RotateCcw size={16} aria-hidden /> Сначала
+                <RotateCcw size={16} aria-hidden />
+                {tr(' Сначала')}
               </button>
             </div>
           )}
@@ -200,9 +215,9 @@ export function AnswerField({
       return (
         <>
           <small>
-            Подберите пару для каждой строки. Если вариант уже выбран, ответы поменяются местами.
+            {tr('Подберите пару для каждой строки. Если вариант уже выбран, ответы поменяются местами.')}
           </small>
-          <ol aria-label="Варианты для пар">
+          <ol aria-label={tr('Варианты для пар')}>
             {variants.map((item) => (
               <li key={item.id}>{item.text}</li>
             ))}
@@ -216,7 +231,7 @@ export function AnswerField({
                   value={answer.value.find((pair) => pair.left === left)?.right ?? ''}
                   onChange={(event) => changePair(left, Number(event.target.value))}
                 >
-                  <option value="">Выберите пару</option>
+                  <option value="">{tr('Выберите пару')}</option>
                   {variants.map((item, index) => (
                     <option key={item.id} value={item.id}>
                       {index + 1} · {item.text}
@@ -231,13 +246,13 @@ export function AnswerField({
     case 'listening':
       return (
         <>
-          <small>Ответьте на каждый вопрос</small>
+          <small>{tr('Ответьте на каждый вопрос')}</small>
           {options.map(({ id, text: prompt }) => (
             <label key={id}>
               {prompt}
               <input
                 {...composition}
-                placeholder="Ваш ответ"
+                placeholder={tr('Ваш ответ')}
                 maxLength={2000}
                 value={answer.value.find((row) => row.id === id)?.text ?? ''}
                 onChange={(event) => {

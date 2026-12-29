@@ -1,111 +1,111 @@
-# От проекта к переключению студии
+# From design to studio cutover
 
-[Обзор](overview.md) · [Инженерные критерии](engineering.md) · [Перенос](migration.md) · [Функциональность V1](../../legacy/docs/roadmap.md)
+[Overview](overview.md) · [Engineering criteria](engineering.md) · [Migration](migration.md) · [V1 features](../../legacy/docs/roadmap.md)
 
-**Граница R0.** Результат — проверяемый проект и решения для обсуждения. Принимаем его, когда можно проследить сценарий от экрана через права, HTTP и транзакцию до данных и обратного обновления, для всех моделей V1 есть путь переноса, а у каждого раздела продукта есть критерий приёмки. Схемы, ссылки и примеры проверяются отдельно. R0 не включает разработку V2, остановку V1 и выпуск.
+**R0 scope.** R0 delivers a verifiable design and decisions for discussion. We accept the design when we can trace a workflow from the screen through authorization, HTTP and the transaction to stored data and back to the updated screen, every V1 model has a migration path and every product area has acceptance criteria. Check diagrams, links and examples separately. V2 development, V1 shutdown and release are outside R0.
 
-## Последовательность
+## Sequence
 
-Порядок рекомендуемый. Стрелка показывает необходимый предшествующий результат. Независимые работы можно вести параллельно при согласованных контрактах.
+This is the recommended order. An arrow indicates a prerequisite. Independent work can proceed in parallel once the contracts are agreed.
 
 ```mermaid
 flowchart LR
-    R1["R1 Основа"] --> R2["R2 Доступ"]
-    R2 --> R3["R3 Планирование"]
-    R3 --> R4["R4 Материалы"]
-    R4 --> R5["R5 Практика"]
-    R5 --> R6["R6 Класс"]
-    R5 --> R7["R7 Словарь"]
-    R7 --> R8["R8 Прогресс"]
-    R5 --> R9["R9 Оплаты и уведомления"]
-    R7 --> R10["R10 Интеграции"]
-    R6 --> R11["R11 Переход"]
+    R1["R1 Foundation"] --> R2["R2 Access"]
+    R2 --> R3["R3 Planning"]
+    R3 --> R4["R4 Materials"]
+    R4 --> R5["R5 Practice"]
+    R5 --> R6["R6 Classroom"]
+    R5 --> R7["R7 Vocabulary"]
+    R7 --> R8["R8 Progress"]
+    R5 --> R9["R9 Billing and notifications"]
+    R7 --> R10["R10 Integrations"]
+    R6 --> R11["R11 Cutover"]
     R8 --> R11
     R9 --> R11
     R10 --> R11
 ```
 
-Каждый предметный этап включает сервер, миграции своей схемы, клиент, контроль ролей, обработку конфликтов и тесты. В том же этапе создаём синтетические данные V1, преобразование в соответствующие таблицы V2 и сверку. Это позволяет уточнить неоднозначности переноса до R11. Изменение V1 после исходного среза влечёт обновление карты и проверки соответствующего этапа.
+Each domain stage includes server code, its own schema migrations, the client, role checks, conflict handling and tests. In the same stage, create synthetic V1 data, transform it into the corresponding V2 tables and reconcile the results. This lets us resolve migration ambiguities before R11. Any V1 change after the baseline snapshot requires updating the mapping and checks for the corresponding stage.
 
-### R1 · Рабочая основа
+### R1 · Working foundation
 
-- Создать изолированные `backend`, `frontend`, `contracts`. Зафиксировать совместимые версии, установку из lock-файлов, конфигурацию ASGI, PostgreSQL, Redis, приватного S3 и отдельный CI без зависимости V1 от V2.
-- Провести один технический запрос из React через сгенерированный клиент в Ninja. Состояние готовности различает недоступную БД и отказ необязательной подсистемы. В публичном ответе нет конфигурации. Проверить подключение Channels и обмен тестовым сигналом между процессами.
-- **Приёмка.** Два чистых запуска с разными параметрами не видят данные и события друг друга. Проверки ловят испорченный тип, закрытый импорт внутри функции и рассинхронизацию OpenAPI. Измерительный стенд сохраняет конфигурацию и воспроизводит базовый профиль V1. Установки V1 работают без V2.
+- Create isolated `backend`, `frontend` and `contracts` components. Pin compatible versions, install from lockfiles and configure ASGI, PostgreSQL, Redis, private S3 and separate CI so V1 has no dependency on V2.
+- Send one technical request from React through the generated client to Ninja. Readiness distinguishes database unavailability from failure of an optional subsystem. The public response exposes no configuration. Verify the Channels connection and exchange a test signal between processes.
+- **Acceptance.** Two clean instances started with different settings cannot see each other’s data or events. Checks catch a broken type, a forbidden import inside a function and OpenAPI drift. The benchmark environment records its configuration and reproduces the V1 baseline profile. V1 installations work without V2.
 
-### R2 · Студия, аккаунты и доступ
+### R2 · Studio, accounts and access
 
-- Перенести первичный запуск, настройки, приглашения, профили, смену пароля, отзыв сеансов и техническую панель. Ввести `Actor`, CSRF, общие ошибки и жизненный цикл кеша.
-- **Приёмка.** Из двух одновременных погашений приглашения успешно одно. Преподаватель приглашает ученика, тот меняет свою зону. Чужой ученик и поддержка не получают анкету и заметки. Архив блокирует уже открытый кабинет. Восстановление требует нового входа. Привилегия поддержки при конфликте ролей не даёт учебного доступа.
+- Port initial setup, settings, invitations, profiles, password changes, session revocation and the support panel. Introduce `Actor`, CSRF protection, common errors and the cache lifecycle.
+- **Acceptance.** Exactly one of two concurrent attempts to redeem an invitation succeeds. The teacher invites a student, who changes their own time zone. Another student and the support administrator cannot see the student’s profile details or notes. Archiving blocks access even in an open dashboard. Restoring a profile requires a new sign-in. If roles conflict, support privileges confer no access to teaching data.
 
-### R3 · Программа и расписание
+### R3 · Study plan and schedule
 
-- Добавить `StudyPlan`, `PlanItem`, `Lesson`, серии, переносы, корзину, историю и минимальный `Material` с темой, планом и публикацией. Операции проверки начатой работы подключить к реальной практике в R5, списания за переходы — в R9.
-- **Приёмка.** На [примере из пилота](../../legacy/docs/mvp.md#L51) создать восемь дат и перенести только одну. Проверить одновременное бронирование одного слота разными учениками, переход часов, обмен двух тем, выборочное копирование и восстановление при занятом слоте. После архивации нет активных будущих встреч.
+- Add `StudyPlan`, `PlanItem`, `Lesson`, recurring series, rescheduling, trash, history and a minimal `Material` with a topic, plan and publication state. Connect checks for work in progress to actual practice in R5 and charges for status changes to billing in R9.
+- **Acceptance.** Use the [pilot example](../../legacy/docs/mvp.md#L51) to create eight dates and reschedule just one. Test different students booking the same slot concurrently, a daylight saving time transition, swapping two topics, selective copying and restoration when the slot is occupied. No active future lessons remain after archiving.
 
-### R4 · Материалы, медиа и библиотека
+### R4 · Materials, media and library
 
-- Реализовать конструктор, неизменяемые редакции всех видов блоков, порядок, планы и заметки, шаблоны, копию и ролевой предпросмотр. Приватные файлы проходят подготовку, привязку, проверку чтения и очистку.
-- **Приёмка.** Преподаватель создаёт урок, копирует только выбранные блоки другому ученику. Копии скрыты, чужие ответы и персональные файлы отсутствуют. Ученик не получает ключи и панель. В предпросмотре нет адреса звонка. Конфликт правки или старое окно после обмена темами не переписывает данные. Из двух вкладок изменить «Повторить» в карточке и затем в занятии. При конфликте версии карточки ни одно поле второго запроса не записывается. Выдачу упражнений включить в R5.
+- Implement the builder, immutable revisions for all block types, ordering, plans and notes, templates, copying and role-specific preview. Private files go through preparation, linking, read authorization and cleanup.
+- **Acceptance.** The teacher creates a lesson and copies only selected blocks to another student. Copies are hidden and contain no other student’s answers or personal files. The student receives neither answer keys nor the teacher panel. The preview excludes the call URL. An edit conflict or a stale window after a topic swap cannot overwrite data. In two tabs, change “Review” on the profile card first and then in the lesson. If the card version conflicts, the second request writes no fields. Enable exercise assignment in R5.
 
-### R5 · Назначения, попытки и проверка
+### R5 · Assignments, attempts and review
 
-- Реализовать классное и домашнее назначения, все форматы ответов, черновик, сдачу, файлы и голос, оценку, помощь, приоритет, возврат, историю, самостоятельный повтор. Добавить общую квитанцию повторяемых команд и связать ограничения R3–R4 с реальной работой. Структуру данных для закрепления согласовать с R8.
-- **Приёмка.** В классе начать ответ, выдать на дом обоими способами на разных упражнениях. С телефона сохранить и дважды сдать после обрыва. Одна попытка, старый ввод не затирает новый. Преподаватель видит сданное и историю, личный черновик закрыт. После выдачи на дом той же редакции можно комментировать прежнюю классную сдачу. Новая домашняя подсказка закрыта до ошибки, даже если на занятии уже была помощь. Перестановка двух одинаковых слов не меняет результат. После исправления вопроса прежний ответ привязан к своей редакции. Проверить отзыв во время загрузки, откат при отказе и [размер квитанции](engineering.md).
+- Implement classwork and homework assignments, all answer formats, drafts, submission, files and voice, grading, help, priority, returning work, history and independent review. Add a common receipt for retryable commands and connect the R3–R4 restrictions to actual student work. Coordinate the reinforcement data structure with R8.
+- **Acceptance.** Start an answer in class and use both ways of assigning homework on different exercises. On a phone, save and submit twice after a disconnection. There is one attempt, and old input cannot overwrite new input. The teacher sees submitted work and history while the personal draft stays private. After assigning the same revision as homework, the teacher can still comment on the earlier classwork submission. A new homework hint stays hidden until a mistake, even if the student received help in class. Swapping two identical words leaves the result unchanged. After a question is corrected, the previous answer remains linked to its own revision. Check revocation during upload, rollback on failure and [receipt size](engineering.md).
 
-### R6 · Живой класс
+### R6 · Live classroom
 
-- Подключить доставку изменений, опрос при обрыве, чат, доску, WebRTC, TURN и внешнюю ссылку. Закрывать доступ при изменении публикации, архивации, отмене, истечении времени и смене сеанса.
-- **Приёмка.** Провести занятие с двумя клиентами и попыткой входа третьего. Достичь p95 меньше секунды по [протоколу](engineering.md). Удалить одно уведомление, перезапустить Redis, проверить восстановление по HTTP. Устаревший `epoch` не меняет доску, чат и звонок. При отказе звонка доступные задания по-прежнему сохраняются.
+- Connect change delivery, polling on disconnect, chat, whiteboard, WebRTC, TURN and an external meeting link. Revoke access on publication changes, archiving, cancellation, expiry and session changes.
+- **Acceptance.** Run a lesson with two clients and attempt to join from a third. Achieve a p95 below one second under the [test protocol](engineering.md). Drop one notification, restart Redis and verify recovery over HTTP. A stale `epoch` cannot change the whiteboard, chat or call. If the call fails, participants can still save work on available assignments.
 
-### R7 · Словарь и подборки
+### R7 · Vocabulary and exercise sets
 
-- Перенести слова и вопросы, историю примеров, словарные подсказки, озвучку, расписание, повторение, генерацию разминки и ДЗ из подтверждённого набора.
-- **Приёмка.** Ученик добавляет два примера с телефона, оба участника видят историю. Изменение конкурирующего варианта в другом слове после предпросмотра блокирует устаревшую выдачу. Повтор успешной команды при двух встречах одного материала и после обмена темами с удалением исходной встречи возвращает ту же подборку. Когда подходящей встречи нет, ссылка пуста. Не появляется второй набор.
+- Port words and questions, example history, dictionary suggestions, pronunciation audio, scheduling, review and generation of warm-ups and homework from a confirmed set.
+- **Acceptance.** A student adds two examples from a phone, and both participants see the history. Changing a competing answer option in another word after preview blocks the stale assignment. Retrying a successful command returns the same set both when two lessons use one material and when topics have been swapped and the original lesson deleted. If no lesson qualifies, the link is empty. No second set appears.
 
-### R8 · Ошибки, закрепление и прогресс
+### R8 · Mistakes, reinforcement and progress
 
-- Интегрировать ошибки из ответов и устной речи, правила, повторные задачи, разминки, закладки и их согласия, показатели, сравнение работ и месячные отчёты.
-- **Приёмка.** После ошибки сохранить исходную попытку, провести 2–3 шага закрепления с проверкой версии ветки и назначить повтор. Различать работу с помощью и без неё. При повторе запроса нет двойного учёта. Ученик видит только опубликованный отчёт. После отзыва согласия или скрытия источника цитата недоступна преподавателю.
+- Integrate mistakes from answers and speech, rules, follow-up tasks, warm-ups, bookmarks and the associated consent, metrics, comparisons of student work and monthly reports.
+- **Acceptance.** After a mistake, retain the original attempt, complete 2–3 reinforcement steps while checking the branch version and schedule a review. Distinguish work completed with help from unaided work. Retrying a request never counts the same work twice. The student sees only the published report. Once consent is withdrawn or the source is hidden, the teacher can no longer access the excerpt.
 
-### R9 · Оплаты и уведомления
+### R9 · Billing and notifications
 
-- Подключить тарифы, пакеты, журнал, коррекции, сводку по валютам и персональные уведомления к событиям предыдущих этапов. При появлении нового источника его владелец добавляет соответствующую проверку уведомлений.
-- **Приёмка.** Завершить занятие, повторить команду, изменить статус и восстановить встречу. Проверить журнал после каждого перехода и отдельные суммы валют. После сдачи и проверки уведомлены только адресаты. Прочитанное не появляется снова при простом обновлении страницы. Скрытый источник не выдаёт данные через уведомление.
+- Connect rates, packages, the ledger, adjustments, totals by currency and personal notifications to events from previous stages. Whenever a new source appears, its owner adds the corresponding notification check.
+- **Acceptance.** Complete a lesson, retry the command, change the status and restore the lesson. Verify the ledger after each transition and check separate totals for each currency. Only the intended recipients receive submission and review notifications. A page refresh cannot make a read notification appear unread again. A notification never exposes data from a hidden source.
 
-### R10 · Помощник и подключения
+### R10 · Assistant and connections
 
-- Реализовать ручной импорт, MCP, OAuth, согласия и отзыв, управление туннелями. Подключить применение предложения к обычным сценариям редактора.
-- **Приёмка.** Внешний клиент создаёт одно предложение при повторе запроса. Поддержка не получает учебных прав. Без отдельных разрешений не читаются личные заметки и отправленные ответы. Даже с полными грантами нет доступа к словарю и выдаче. Преподаватель проверяет адресата и применяет выбранное через браузер. Отозванная сессия или связь не позволяют продолжить. Проверить конфликт удаления туннеля со сменой ключа и повторное создание с тем же ID. Старые полномочия туннеля отклоняются, прямое подключение студии сохраняется.
+- Implement manual import, MCP, OAuth, consent and revocation, and tunnel management. Apply proposals through the standard editor workflows.
+- **Acceptance.** An external client creates a single proposal even when it retries the request. The support administrator gains no teaching permissions. Private notes and submitted answers require separate permissions to read. Even full grants exclude access to vocabulary and assigning work. The teacher verifies the recipient and applies the selected items in the browser. A revoked session or connection cannot continue to operate. Test a conflict between tunnel deletion and key rotation, then recreate the tunnel with the same ID. Old tunnel credentials are rejected. The studio’s direct connection keeps working.
 
-### R11 · Перенос и выпуск одной установки
+### R11 · Migration and release for one installation
 
-- Собрать все преобразования, сверить изменения V1, выполнить [репетицию переноса](migration.md) и восстановление на чистой установке. Согласовать окно обслуживания и допустимое время восстановления по измерениям. Проверить прежние ссылки, обновление клиента, мониторинг и инструкции оператору.
-- **Приёмка до допуска.** Все 17 строк ниже пройдены, включая два последовательных урока, выдачу, проверку, повтор и отчёт. Среди обязательных примеров — неизвестная эпоха чата и доски, удалённое сообщение, архивация без даты, смена значения слова после тренировки и назначение с недоказанной исходной встречей. Полная сверка данных и медиа, независимость второй установки, остановка посередине и повтор переноса, возврат V1 до открытия записи V2 и восстановление V2 после новой записи проверены.
-- **Выпуск.** Оператор принимает решение для конкретной студии. Переключение возможно только после сверки последнего снимка. При неуспехе действуют [правила отката](migration.md). Удаление прежней установки в этот этап не входит.
+- Combine all transformations, reconcile V1 changes, run a [migration rehearsal](migration.md) and restore to a clean installation. Agree on a maintenance window and an acceptable recovery time based on measurements. Check old links, client upgrades, monitoring and operator instructions.
+- **Release criteria.** All 17 rows below pass, including two consecutive lessons, assignment, review, repetition and reporting. Required cases include an unknown chat and whiteboard epoch, a deleted message, archiving without a date, a change to a word’s meaning after practice and an assignment whose original lesson cannot be established. Verify full data and media reconciliation, independence of a second installation, stopping midway and rerunning migration, reverting to V1 before opening V2 for writes and recovering V2 after a new write.
+- **Release.** The operator decides for each studio. Cutover requires reconciliation of the final snapshot. On failure, follow the [rollback rules](migration.md). Deleting the previous installation is outside this stage.
 
-## Покрытие существующих сценариев
+## Coverage of existing workflows
 
-Нумерация взята из колонки «Что доступно сейчас» [плана V1](../../legacy/docs/roadmap.md). В последнем столбце указаны ориентиры в [тестах Django](../../legacy/apps/backend/studio/tests), [браузерном цикле](../../legacy/infra/browser_cycle.py) и смежных проверках. В V2 переносим ожидаемое поведение, включая проверки отказов. Изменённые адреса и DTO требуют новых тестов. Обнаруженные дефекты V1 фиксируем отдельными регрессионными сценариями.
+The numbering comes from the “What is available now” column of the [V1 roadmap](../../legacy/docs/roadmap.md). The last column points to [Django tests](../../legacy/apps/backend/studio/tests), the [browser cycle](../../legacy/infra/browser_cycle.py) and related checks. Carry expected behavior into V2, including failure checks. Changed endpoints and DTOs require new tests. Cover known V1 defects with separate regression cases.
 
-| № | Сценарий | Этапы | Опорные проверки V1 |
+| No. | Workflow | Stages | V1 reference checks |
 | --- | --- | --- | --- |
-| 1 | Кабинеты, приглашения, профиль, архив, поддержка | R2, R3, R6 | `test_cycle`, `test_support`, `test_student_fields`, `test_change_password`, `check_profile_fields` |
-| 2 | Расписание, часовые пояса, серии, переносы, корзина | R3 | `test_series`, `test_lesson_trash`, `check_stale_lesson_form` |
-| 3 | Программа, обмен темами, копирование и публикация | R3–R5 | `test_program`, `test_continuity`, `check_continuity` |
-| 4 | Конструктор, вложения, версии и порядок | R4, R5 | `test_toolkit`, `test_objects`, `test_versions`, `check_builder` |
-| 5 | Все виды упражнений, автопроверка и голос | R4, R5 | `test_formats`, `test_voice`, `check_replaced_question` |
-| 6 | Класс, звонок, экран, доска, чат, живые ответы | R6 | `test_class_access`, `test_events`, `test_calls`, `test_board`, `test_chat`, `check_virtual_class` |
-| 7 | Учительская панель, конспект, таймер, ошибки | R4–R8 | `check_teacher_desk`, `check_block_navigation`, `check_toolkit` |
-| 8 | ДЗ, файлы, выдача, возврат и история | R5, R9 | `test_assignment_flow`, `test_priority`, `test_objects`, `check_toolkit` |
-| 9 | Адаптивное закрепление и отложенный повтор | R5, R8 | `test_adaptive`, `test_repetition`, `check_adaptive` |
-| 10 | Словарь, тренировки, подсказки и выдача | R7 | `test_vocabulary`, `test_lexicon`, `test_wikdict`, `test_training`, `test_vocabulary_exercises`, `check_word_homework` |
-| 11 | Ошибки, история и разминка | R8 | `test_mistakes`, `check_adaptive` |
-| 12 | Помощник, импорт, MCP, OAuth и туннели | R10 | `test_drafts`, `test_mcp_tools`, `test_mcp_oauth`, `test_tunnels`, [MCP](../../legacy/apps/mcp/test), `check_connection_permissions` |
-| 13 | Прогресс, оценки, сравнение и отчёты | R8 | `test_progress`, `test_reports`, `check_progress` |
-| 14 | Библиотека и копирование | R4 | `test_library`, `check_builder` |
-| 15 | Оплаты, пакеты, тарифы, остатки | R9 | `test_billing`, `test_notices` |
-| 16 | Самостоятельная практика, вопросы и закладки | R5, R7, R8 | `test_independent`, `test_bookmarks`, `test_repetition`, `check_vocabulary` |
-| 17 | Интерфейс, синхронизация, права и восстановление | R1–R11 | `check_usability`, `check_support`, `test_events`, [проверка восстановления](../../legacy/infra/restore-drill.sh) |
+| 1 | Dashboards, invitations, profile, archive, support | R2, R3, R6 | `test_cycle`, `test_support`, `test_student_fields`, `test_change_password`, `check_profile_fields` |
+| 2 | Schedule, time zones, recurring series, rescheduling, trash | R3 | `test_series`, `test_lesson_trash`, `check_stale_lesson_form` |
+| 3 | Study plan, topic swaps, copying and publication | R3–R5 | `test_program`, `test_continuity`, `check_continuity` |
+| 4 | Builder, attachments, versions and ordering | R4, R5 | `test_toolkit`, `test_objects`, `test_versions`, `check_builder` |
+| 5 | All exercise types, automatic grading and voice | R4, R5 | `test_formats`, `test_voice`, `check_replaced_question` |
+| 6 | Classroom, calls, screen sharing, whiteboard, chat, live answers | R6 | `test_class_access`, `test_events`, `test_calls`, `test_board`, `test_chat`, `check_virtual_class` |
+| 7 | Teacher panel, shared notes, timer, mistakes | R4–R8 | `check_teacher_desk`, `check_block_navigation`, `check_toolkit` |
+| 8 | Homework, files, assigning and returning work, history | R5, R9 | `test_assignment_flow`, `test_priority`, `test_objects`, `check_toolkit` |
+| 9 | Adaptive reinforcement and delayed review | R5, R8 | `test_adaptive`, `test_repetition`, `check_adaptive` |
+| 10 | Vocabulary, practice, suggestions and assignments | R7 | `test_vocabulary`, `test_lexicon`, `test_wikdict`, `test_training`, `test_vocabulary_exercises`, `check_word_homework` |
+| 11 | Mistakes, history and warm-ups | R8 | `test_mistakes`, `check_adaptive` |
+| 12 | Assistant, import, MCP, OAuth and tunnels | R10 | `test_drafts`, `test_mcp_tools`, `test_mcp_oauth`, `test_tunnels`, [MCP](../../legacy/apps/mcp/test), `check_connection_permissions` |
+| 13 | Progress, grades, comparisons and reports | R8 | `test_progress`, `test_reports`, `check_progress` |
+| 14 | Library and copying | R4 | `test_library`, `check_builder` |
+| 15 | Billing, packages, rates, balances | R9 | `test_billing`, `test_notices` |
+| 16 | Independent practice, questions and bookmarks | R5, R7, R8 | `test_independent`, `test_bookmarks`, `test_repetition`, `check_vocabulary` |
+| 17 | UI, synchronization, permissions and recovery | R1–R11 | `check_usability`, `check_support`, `test_events`, [recovery drill](../../legacy/infra/restore-drill.sh) |
 
-**Решения по ходу проекта.** В R1 подтвердить набор зависимостей на сборке. В R5 согласовать с преподавателем отображение перенесённой истории и частично известных старых ответов. В R6 проверить профиль связи на целевых устройствах. К R11 определить допустимое окно, политику хранения копий и возможность восстановления на конкретном хосте. Сроки и аппаратный бюджет до этих замеров остаются открытыми.
+**Decisions during implementation.** Confirm the dependency set in an R1 build. In R5, agree with the teacher on how to display migrated history and old answers with incomplete information. In R6, test the connection profile on target devices. By R11, determine the acceptable maintenance window, backup retention policy and recovery options on the specific host. The schedule and hardware budget remain open until these measurements are available.

@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Cable, Plus, RefreshCw } from 'lucide-react';
 import { api, read, RequestError, withKey, type Read } from '../../../shared/api/client';
@@ -21,16 +22,17 @@ function useTunnelRoutes() {
 function tunnelError(cause: unknown) {
   // A response to a credential change must never echo the request or a proxy error.
   const error = cause instanceof RequestError ? cause : null;
-  let message = 'Сервер не подтвердил изменение. Проверьте статус перед повторной попыткой.';
+  let message = tr('Сервер не подтвердил изменение. Проверьте статус перед повторной попыткой.');
   if (error?.code === 'tunnel.config')
-    message = 'Хранилище ключей не настроено. Проверьте настройки сервера DiLMS.';
+    message = tr('Хранилище ключей не настроено. Проверьте настройки сервера DiLMS.');
   else if (error?.code === 'tunnel.exists')
-    message = 'Такой ID уже добавлен или достигнут лимит туннелей. Проверьте список.';
+    message = tr('Такой ID уже добавлен или достигнут лимит туннелей. Проверьте список.');
   else if (error?.status === 409)
-    message = 'Туннель уже изменён. Сверьте данные перед повторной попыткой.';
-  else if (error?.denied) message = 'Туннель недоступен. Проверьте права и обновите список.';
-  else if (error?.status === 422) message = 'Проверьте данные туннеля и введите ключ проекта заново.';
-  else if (error?.status === 429) message = 'Слишком много запросов. Повторите позже.';
+    message = tr('Туннель уже изменён. Сверьте данные перед повторной попыткой.');
+  else if (error?.denied) message = tr('Туннель недоступен. Проверьте права и обновите список.');
+  else if (error?.status === 422)
+    message = tr('Проверьте данные туннеля и введите ключ проекта заново.');
+  else if (error?.status === 429) message = tr('Слишком много запросов. Повторите позже.');
   return new RequestError(error?.status ?? 0, 'tunnel.change', message, error?.retryAfter);
 }
 
@@ -58,14 +60,13 @@ function Credentials({
       }}
     >
       <Form
-        label={item ? 'Сохранить новый ключ' : 'Добавить'}
+        label={item ? tr('Сохранить новый ключ') : tr('Добавить')}
         version={item?.version ?? null}
         disabled={disabled}
-        track={false}
         refresh={false}
         actions={
           <button type="button" className="quiet" disabled={disabled} onClick={onCancel}>
-            Отмена
+            {tr('Отмена')}
           </button>
         }
         run={async (form, commandId) => {
@@ -76,7 +77,9 @@ function Credentials({
             throw new RequestError(
               422,
               'tunnel.key',
-              'Введите ограниченный ключ проекта OpenAI с префиксом sk-. Административный ключ не подходит.',
+              tr(
+                'Введите ограниченный ключ проекта OpenAI с префиксом sk-. Административный ключ не подходит.',
+              ),
               0,
               ['tunnel_key'],
             );
@@ -89,7 +92,7 @@ function Credentials({
                     body: { expected_version: item.version, api_key },
                   }),
                 ),
-              'Ключ заменён. После проверки связи отзовите прежний ключ в OpenAI Platform.',
+              tr('Ключ заменён. После проверки связи отзовите прежний ключ в OpenAI Platform.'),
             );
             return;
           }
@@ -99,7 +102,7 @@ function Credentials({
             throw new RequestError(
               422,
               'tunnel.invalid',
-              'Укажите название без ключа или токена. Затем введите ключ ещё раз.',
+              tr('Укажите название без ключа или токена. Затем введите ключ ещё раз.'),
               0,
               ['tunnel_name'],
             );
@@ -107,7 +110,7 @@ function Credentials({
             throw new RequestError(
               422,
               'tunnel.invalid',
-              'Скопируйте полный ID туннеля из OpenAI Platform и введите ключ ещё раз.',
+              tr('Скопируйте полный ID туннеля из OpenAI Platform и введите ключ ещё раз.'),
               0,
               ['tunnel_id'],
             );
@@ -119,26 +122,30 @@ function Credentials({
                   body: { name, tunnel_id, api_key },
                 }),
               ),
-            'Туннель добавлен. Установка связи может занять несколько секунд.',
+            tr('Туннель добавлен. Установка связи может занять несколько секунд.'),
           );
         }}
       >
         {item ? (
-          <p>Новый ключ заменит текущий ключ туннеля «{item.name}». Связь ненадолго прервётся.</p>
+          <p>
+            {tr('Новый ключ заменит текущий ключ туннеля «')}
+            {item.name}
+            {tr('». Связь ненадолго прервётся.')}
+          </p>
         ) : (
           <div className="mcp-fields">
             <Field
-              label="Название туннеля"
+              label={tr('Название туннеля')}
               id="tunnel_name"
               name="name"
               autoFocus={routes.admin}
               required
               maxLength={60}
               autoComplete="off"
-              defaultValue={routes.admin ? '' : 'Мой ChatGPT'}
+              defaultValue={routes.admin ? '' : tr('Мой ChatGPT')}
             />
             <Field
-              label="ID туннеля"
+              label={tr('ID туннеля')}
               name="tunnel_id"
               autoFocus={!routes.admin}
               placeholder="tunnel_…"
@@ -150,7 +157,7 @@ function Credentials({
           </div>
         )}
         <label>
-          {item ? 'Новый ключ проекта OpenAI' : 'Ключ проекта OpenAI'}
+          {item ? tr('Новый ключ проекта OpenAI') : tr('Ключ проекта OpenAI')}
           <input
             ref={key}
             id="tunnel_key"
@@ -164,12 +171,13 @@ function Credentials({
           />
         </label>
         <small>
-          Используйте{' '}
+          {tr('Используйте')}{' '}
           <a href={keys} target="_blank" rel="noreferrer">
-            отдельный ключ проекта
+            {tr('отдельный ключ проекта')}
           </a>{' '}
-          только с правами Tunnels Read и Use. После сохранения посмотреть ключ в DiLMS нельзя. Не
-          отправляйте его в чат.
+          {tr(
+            'только с правами Tunnels Read и Use. После сохранения посмотреть ключ в DiLMS нельзя. Не отправляйте его в чат.',
+          )}
         </small>
       </Form>
     </div>
@@ -206,10 +214,16 @@ function TunnelActions({
           refresh={false}
           confirm={
             item.enabled
-              ? `Отключить туннель «${item.name}»? Доступ через него приостановится. Подключения OAuth сохранятся.`
-              : `Включить туннель «${item.name}»? Действующие подключения снова получат доступ через него.`
+              ? tr(
+                  'Отключить туннель «{0}»? Доступ через него приостановится. Подключения OAuth сохранятся.',
+                  item.name,
+                )
+              : tr(
+                  'Включить туннель «{0}»? Действующие подключения снова получат доступ через него.',
+                  item.name,
+                )
           }
-          label={item.enabled ? 'Отключить' : 'Включить'}
+          label={item.enabled ? tr('Отключить') : tr('Включить')}
           run={() =>
             save(
               () =>
@@ -219,7 +233,7 @@ function TunnelActions({
                     body: { expected_version: item.version, enabled: !item.enabled },
                   }),
                 ),
-              item.enabled ? 'Туннель отключён.' : 'Туннель включён.',
+              item.enabled ? tr('Туннель отключён.') : tr('Туннель включён.'),
             )
           }
         />
@@ -232,7 +246,7 @@ function TunnelActions({
           aria-expanded={editing}
           onClick={(event) => onRotate(event.currentTarget)}
         >
-          {editing ? 'Скрыть форму' : 'Сменить ключ'}
+          {editing ? tr('Скрыть форму') : tr('Сменить ключ')}
         </button>
       )}
       <div className="mcp-danger">
@@ -240,8 +254,11 @@ function TunnelActions({
           secondary
           disabled={disabled}
           refresh={false}
-          label="Удалить"
-          confirm={`Удалить туннель «${item.name}» из DiLMS? Ключ в студии будет удалён, а подключения OAuth через этот туннель отозваны. В OpenAI Platform туннель и ключ останутся. Прямые подключения сохранятся.`}
+          label={tr('Удалить')}
+          confirm={tr(
+            'Удалить туннель «{0}» из DiLMS? Ключ в студии будет удалён, а подключения OAuth через этот туннель отозваны. В OpenAI Platform туннель и ключ останутся. Прямые подключения сохранятся.',
+            item.name,
+          )}
           run={() =>
             save(
               () =>
@@ -251,7 +268,7 @@ function TunnelActions({
                     query: { expected_version: item.version },
                   },
                 }),
-              'Туннель удалён из DiLMS. Подключения через него отозваны.',
+              tr('Туннель удалён из DiLMS. Подключения через него отозваны.'),
               true,
             )
           }
@@ -262,12 +279,12 @@ function TunnelActions({
 }
 
 const statuses = {
-  unknown: 'Статус неизвестен',
-  disabled: 'Отключён',
-  online: 'В сети',
-  pending: 'Подключается',
-  offline: 'Нет связи',
-  error: 'Ошибка подключения',
+  unknown: tr('Статус неизвестен'),
+  disabled: tr('Отключён'),
+  online: tr('В сети'),
+  pending: tr('Подключается'),
+  offline: tr('Нет связи'),
+  error: tr('Ошибка подключения'),
 };
 function Status({ item, stale }: { item: Tunnel; stale: boolean }) {
   const status = stale ? 'unknown' : item.status;
@@ -339,10 +356,11 @@ export function Tunnels({
       onClick={(event) => toggle('add', event.currentTarget)}
     >
       {editor === 'add' ? (
-        'Скрыть форму'
+        tr('Скрыть форму')
       ) : (
         <>
-          <Plus size={18} /> Добавить туннель
+          <Plus size={18} />
+          {tr(' Добавить туннель')}
         </>
       )}
     </button>
@@ -353,8 +371,8 @@ export function Tunnels({
       {query.isError && (
         <p role="alert" className="problem">
           {denied
-            ? 'Нет доступа к туннелям.'
-            : 'Не удалось обновить статус. Проверьте соединение и повторите попытку.'}
+            ? tr('Нет доступа к туннелям.')
+            : tr('Не удалось обновить статус. Проверьте соединение и повторите попытку.')}
         </p>
       )}
       {notice && !busy && query.isSuccess && (
@@ -366,23 +384,26 @@ export function Tunnels({
         <>
           {!configured && !query.isError && admin && (
             <p>
-              Туннели не настроены на сервере. Для подключения нужны хранилище ключей и служба туннелей.
-              После настройки обновите статус.
+              {tr(
+                'Туннели не настроены на сервере. Для подключения нужны хранилище ключей и служба туннелей. После настройки обновите статус.',
+              )}
             </p>
           )}
           {!configured && !query.isError && !admin && query.data?.chatgpt_cimd && query.data.mcp_url && (
-            <p>Добавление туннелей здесь недоступно. Используйте ссылку студии без ключа OpenAI.</p>
+            <p>
+              {tr('Добавление туннелей здесь недоступно. Используйте ссылку студии без ключа OpenAI.')}
+            </p>
           )}
           {admin && !items.length && !query.isError && configured && (
-            <p>Туннелей пока нет. Через туннель ChatGPT подключается к MCP-серверу DiLMS.</p>
+            <p>{tr('Туннелей пока нет. Через туннель ChatGPT подключается к MCP-серверу DiLMS.')}</p>
           )}
           {full && !query.isError && (
             <p>
-              Достигнут лимит туннелей в студии.
+              {tr('Достигнут лимит туннелей в студии.')}
               {!admin &&
                 query.data?.chatgpt_cimd &&
                 query.data.mcp_url &&
-                ' Можно подключиться по ссылке без ключа.'}
+                tr(' Можно подключиться по ссылке без ключа.')}
             </p>
           )}
           {admin && canAdd && editor === 'add' && !query.isError && (
@@ -400,23 +421,23 @@ export function Tunnels({
                         ) : (
                           <>
                             <strong>{item.name}</strong>
-                            <small>{'version' in item ? 'Личный' : 'Общий'}</small>
+                            <small>{'version' in item ? tr('Личный') : tr('Общий')}</small>
                           </>
                         )}
                         <Status item={item} stale={query.isError} />
                       </div>
-                      <CopyValue text={item.tunnel_id} label="Скопировать ID" />
+                      <CopyValue text={item.tunnel_id} label={tr('Скопировать ID')} />
                       {admin && 'version' in item && item.last_seen !== undefined && (
                         <small>
                           {item.last_seen ? (
                             <>
-                              Последняя связь ·{' '}
+                              {tr('Последняя связь ·')}{' '}
                               <time dateTime={item.last_seen}>
-                                {new Date(item.last_seen).toLocaleString('ru-RU')}
+                                {new Date(item.last_seen).toLocaleString(locale)}
                               </time>
                             </>
                           ) : (
-                            'Связи ещё не было'
+                            tr('Связи ещё не было')
                           )}
                         </small>
                       )}
@@ -427,10 +448,16 @@ export function Tunnels({
                           <p>
                             <small>
                               {item.status === 'error' && 'version' in item
-                                ? 'Проверьте ID и права ключа в OpenAI Platform. При необходимости смените ключ.'
+                                ? tr(
+                                    'Проверьте ID и права ключа в OpenAI Platform. При необходимости смените ключ.',
+                                  )
                                 : 'version' in item
-                                  ? 'Обновите статус через минуту. Проверьте ID и срок действия ключа. Если нужно, смените ключ.'
-                                  : 'Обновите статус через минуту. Для подключения выберите туннель со статусом «В сети».'}
+                                  ? tr(
+                                      'Обновите статус через минуту. Проверьте ID и срок действия ключа. Если нужно, смените ключ.',
+                                    )
+                                  : tr(
+                                      'Обновите статус через минуту. Для подключения выберите туннель со статусом «В сети».',
+                                    )}
                             </small>
                           </p>
                         )}
@@ -439,8 +466,8 @@ export function Tunnels({
                           {connections.some(
                             (connection) => connection.oauth && connection.tunnel_id === item.tunnel_id,
                           )
-                            ? 'Есть разрешение OAuth для вашего аккаунта'
-                            : 'У вас пока нет подключения OAuth через этот туннель'}
+                            ? tr('Есть разрешение OAuth для вашего аккаунта')
+                            : tr('У вас пока нет подключения OAuth через этот туннель')}
                         </small>
                       )}
                     </div>
@@ -475,36 +502,39 @@ export function Tunnels({
           <div className="inline between">
             {admin && configured && (
               <details className="mcp-guide">
-                <summary>Как настроить туннель</summary>
+                <summary>{tr('Как настроить туннель')}</summary>
                 <ol>
                   <li>
-                    Создайте туннель в{' '}
+                    {tr('Создайте туннель в')}{' '}
                     <a href={platform} target="_blank" rel="noreferrer">
                       OpenAI Platform
                     </a>{' '}
-                    с правами Tunnels Read и Manage. Свяжите его с нужным рабочим пространством ChatGPT.
+                    {tr(
+                      'с правами Tunnels Read и Manage. Свяжите его с нужным рабочим пространством ChatGPT.',
+                    )}
                   </li>
                   <li>
-                    Скопируйте Tunnel ID и создайте{' '}
+                    {tr('Скопируйте Tunnel ID и создайте')}{' '}
                     <a href={keys} target="_blank" rel="noreferrer">
-                      отдельный ключ проекта
+                      {tr('отдельный ключ проекта')}
                     </a>{' '}
-                    только с правами Tunnels Read и Use. В «Добавить туннель» укажите ID и ключ.
+                    {tr('только с правами Tunnels Read и Use. В «Добавить туннель» укажите ID и ключ.')}
                   </li>
                   <li>
-                    Дождитесь статуса «В сети». Каждый пользователь подтверждает доступ к DiLMS через
-                    OAuth отдельно.
+                    {tr(
+                      'Дождитесь статуса «В сети». Каждый пользователь подтверждает доступ к DiLMS через OAuth отдельно.',
+                    )}
                   </li>
                 </ol>
                 <a href={guide} target="_blank" rel="noreferrer">
-                  Инструкция OpenAI
+                  {tr('Инструкция OpenAI')}
                 </a>
               </details>
             )}
             <small>
-              {query.isError ? 'Последние данные' : 'Проверено'} ·{' '}
+              {query.isError ? tr('Последние данные') : tr('Проверено')} ·{' '}
               {new Date(query.dataUpdatedAt).toLocaleTimeString(
-                'ru-RU',
+                locale,
                 admin ? {} : { timeZone: user.timezone },
               )}
             </small>
@@ -513,7 +543,7 @@ export function Tunnels({
       )}
     </>
   );
-  const title = admin ? 'Туннели OpenAI' : 'Подключить ChatGPT';
+  const title = admin ? tr('Туннели OpenAI') : tr('Подключить ChatGPT');
   return (
     <section className="paper stack mcp-tunnels" aria-label={title}>
       <div className="inline between">
@@ -524,7 +554,7 @@ export function Tunnels({
           <button
             type="button"
             className="link"
-            aria-label="Обновить статус"
+            aria-label={tr('Обновить статус')}
             disabled={busy || query.isFetching}
             onClick={() => {
               setNotice('');
@@ -534,7 +564,8 @@ export function Tunnels({
           >
             <RefreshCw size={16} className={query.isFetching ? 'spinner' : ''} />
             <span>
-              Обновить<span className="mcp-refresh-detail"> статус</span>
+              {tr('Обновить')}
+              <span className="mcp-refresh-detail">{tr(' статус')}</span>
             </span>
           </button>
           {admin && addButton}

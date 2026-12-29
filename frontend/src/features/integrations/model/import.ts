@@ -1,8 +1,9 @@
+import { tr } from '../../../shared/i18n';
 import { RequestError, type Body } from '../../../shared/api/client';
 type Draft = Body<'/api/v2/drafts'>;
 type Block = Draft['blocks'][number];
 const bad = () =>
-  new RequestError(422, 'draft.json', 'Проверьте JSON с названием и блоками предложения.');
+  new RequestError(422, 'draft.json', tr('Проверьте JSON с названием и блоками предложения.'));
 function list(raw: unknown) {
   if (raw == null) return [];
   if (!Array.isArray(raw) || !raw.every((x): x is string => typeof x === 'string')) throw bad();

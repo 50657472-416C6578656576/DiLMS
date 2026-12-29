@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUp, KeyRound, Plug, RefreshCw } from 'lucide-react';
 import { api, read, collect, RequestError, type Body } from '../../../shared/api/client';
@@ -12,10 +13,10 @@ import { CopyValue } from './CopyValue';
 type Grants = Body<'/api/v2/connections'>['grants'];
 const flags = ['read_lessons', 'read_answers', 'read_notes', 'read_profile_notes'] as const;
 const labels = {
-  read_lessons: 'Материалы и расписание',
-  read_answers: 'Сданные ответы',
-  read_notes: 'Личные заметки к урокам',
-  read_profile_notes: 'Личные записи в карточках',
+  read_lessons: tr('Материалы и расписание'),
+  read_answers: tr('Сданные ответы'),
+  read_notes: tr('Личные заметки к урокам'),
+  read_profile_notes: tr('Личные записи в карточках'),
 };
 const draftsOnly: Grants = {
   read_lessons: false,
@@ -25,7 +26,9 @@ const draftsOnly: Grants = {
 };
 
 function describeGrants(current: Grants) {
-  return ['Черновики', ...flags.filter((flag) => current[flag]).map((flag) => labels[flag])].join(' · ');
+  return [tr('Черновики'), ...flags.filter((flag) => current[flag]).map((flag) => labels[flag])].join(
+    ' · ',
+  );
 }
 
 function GrantsFields({ current }: { current?: Grants }) {
@@ -52,8 +55,12 @@ function GrantsFields({ current }: { current?: Grants }) {
       ))}
       <small>
         {selected.read_lessons
-          ? 'Ответы и личные заметки могут содержать персональные данные. Черновики ответов учеников останутся закрыты. Личные записи в карточках — это заметки преподавателя в профилях учеников.'
-          : 'Для доступа к ответам и личным записям сначала разрешите чтение материалов и расписания.'}
+          ? tr(
+              'Ответы и личные заметки могут содержать персональные данные. Черновики ответов учеников останутся закрыты. Личные записи в карточках — это заметки преподавателя в профилях учеников.',
+            )
+          : tr(
+              'Для доступа к ответам и личным записям сначала разрешите чтение материалов и расписания.',
+            )}
       </small>
     </>
   );
@@ -74,11 +81,11 @@ async function connectionRequest<T>(request: Promise<T>, fallback: string) {
   } catch (cause) {
     const error = cause instanceof RequestError ? cause : null;
     let message = fallback;
-    if (error?.denied) message = 'Подключение недоступно. Проверьте права и обновите список.';
+    if (error?.denied) message = tr('Подключение недоступно. Проверьте права и обновите список.');
     else if (error?.code === 'grant.dependency')
-      message = 'Сначала разрешите чтение материалов и расписания.';
+      message = tr('Сначала разрешите чтение материалов и расписания.');
     else if (error?.code === 'connection.changed')
-      message = 'Разрешения изменились. Сверьте их с текущими перед сохранением.';
+      message = tr('Разрешения изменились. Сверьте их с текущими перед сохранением.');
     throw new RequestError(error?.status ?? 0, 'connection.error', message, error?.retryAfter);
   }
 }
@@ -89,22 +96,23 @@ function LocalAddress() {
   if (query.isError)
     return (
       <div className="inline problem" role="alert">
-        Не удалось получить адрес MCP.
+        {tr('Не удалось получить адрес MCP.')}
         <button type="button" className="quiet" onClick={() => void query.refetch()}>
-          Повторить
+          {tr('Повторить')}
         </button>
       </div>
     );
   return query.data.mcp_url ? (
     <div className="mcp-direct stack">
       <p>
-        Укажите этот адрес в настройках локального MCP-клиента. Вставьте ключ в поле Bearer-токена. Не
-        отправляйте токен в чат.
+        {tr(
+          'Укажите этот адрес в настройках локального MCP-клиента. Вставьте ключ в поле Bearer-токена. Не отправляйте токен в чат.',
+        )}
       </p>
-      <CopyValue text={query.data.mcp_url} label="Скопировать адрес MCP" />
+      <CopyValue text={query.data.mcp_url} label={tr('Скопировать адрес MCP')} />
     </div>
   ) : (
-    <p>Адрес MCP в этой студии не настроен. Откройте рабочую студию с MCP по HTTPS.</p>
+    <p>{tr('Адрес MCP в этой студии не настроен. Откройте рабочую студию с MCP по HTTPS.')}</p>
   );
 }
 
@@ -137,7 +145,7 @@ export function Connections() {
         collect((cursor) =>
           read(api.GET('/api/v2/connections', { signal, params: { query: cursor ? { cursor } : {} } })),
         ),
-        'Не удалось обновить список подключений.',
+        tr('Не удалось обновить список подключений.'),
       ),
     teacher ? 15_000 : undefined,
     teacher || user.role === 'support',
@@ -157,7 +165,7 @@ export function Connections() {
   if (!teacher && user.role !== 'support')
     return (
       <main>
-        <p role="alert">Подключения недоступны для вашей роли.</p>
+        <p role="alert">{tr('Подключения недоступны для вашей роли.')}</p>
       </main>
     );
 
@@ -170,19 +178,22 @@ export function Connections() {
   const local = (
     <section className="paper stack">
       <h2 ref={localHeading} tabIndex={-1} className="inline mcp-target">
-        <KeyRound size={21} /> Локальный доступ
+        <KeyRound size={21} />
+        {tr(' Локальный доступ')}
       </h2>
       <p>
         {teacher &&
-          'Для ChatGPT локальный токен не нужен. По умолчанию клиент может только читать и создавать черновики. '}
-        Токен для MCP-клиента действует 30 дней. DiLMS покажет его только один раз.
+          tr(
+            'Для ChatGPT локальный токен не нужен. По умолчанию клиент может только читать и создавать черновики. ',
+          )}
+        {tr('Токен для MCP-клиента действует 30 дней. DiLMS покажет его только один раз.')}
       </p>
       <details onToggle={(event) => setShowAddress(event.currentTarget.open)}>
-        <summary>Адрес MCP и настройка клиента</summary>
+        <summary>{tr('Адрес MCP и настройка клиента')}</summary>
         {showAddress && <LocalAddress />}
       </details>
       <Form
-        label="Создать подключение"
+        label={tr('Создать подключение')}
         reset
         success={false}
         disabled={query.isError || query.isPending || !!issued}
@@ -191,7 +202,7 @@ export function Connections() {
           setNotice('');
           const name = value(data, 'name').trim();
           if (!name || /sk-[\w-]{16,}|dilms_[\w-]{48}/.test(name))
-            throw new RequestError(422, 'connection.name', 'Укажите название без ключа или токена.');
+            throw new RequestError(422, 'connection.name', tr('Укажите название без ключа или токена.'));
           try {
             const { id, token } = await connectionRequest(
               read(
@@ -199,7 +210,7 @@ export function Connections() {
                   body: { name, grants: teacher ? grants(data) : draftsOnly },
                 }),
               ),
-              'Не удалось получить токен. Проверьте список подключений перед новой попыткой.',
+              tr('Не удалось получить токен. Проверьте список подключений перед новой попыткой.'),
             );
             setIssued({ id, name, token, before: query.dataUpdatedAt });
           } finally {
@@ -209,25 +220,28 @@ export function Connections() {
       >
         <Field
           name="name"
-          label="Название"
-          placeholder="Например, рабочий ноутбук"
+          label={tr('Название')}
+          placeholder={tr('Например, рабочий ноутбук')}
           maxLength={100}
           required
         />
         {teacher && <GrantsFields />}
       </Form>
       {issued && !denied && !removed && (
-        <Dialog title="Ключ создан" returnFocus={localHeading} onClose={() => setIssued(null)}>
+        <Dialog title={tr('Ключ создан')} returnFocus={localHeading} onClose={() => setIssued(null)}>
           <p>
-            Подключение «{issued.name}» создано. Скопируйте токен в настройки клиента. После закрытия
-            окна посмотреть его снова не получится.
+            {tr('Подключение «')}
+            {issued.name}
+            {tr(
+              '» создано. Скопируйте токен в настройки клиента. После закрытия окна посмотреть его снова не получится.',
+            )}
           </p>
           <div className="token stack">
-            <CopyValue text={issued.token} label="Скопировать токен" />
+            <CopyValue text={issued.token} label={tr('Скопировать токен')} />
           </div>
-          <small>Не отправляйте токен в чат и не используйте его для туннеля.</small>
+          <small>{tr('Не отправляйте токен в чат и не используйте его для туннеля.')}</small>
           <button type="button" className="quiet" onClick={() => setIssued(null)}>
-            Скрыть токен
+            {tr('Скрыть токен')}
           </button>
         </Dialog>
       )}
@@ -237,19 +251,21 @@ export function Connections() {
     <section className="paper stack">
       <div className="inline between">
         <h2 ref={listHeading} tabIndex={-1} className="inline mcp-target">
-          <Plug size={21} /> Мои подключения
+          <Plug size={21} />
+          {tr(' Мои подключения')}
         </h2>
         <button
           type="button"
           className="link"
-          aria-label="Обновить подключения"
+          aria-label={tr('Обновить подключения')}
           disabled={query.isFetching}
           onClick={() => {
             setNotice('');
             void query.refetch();
           }}
         >
-          <RefreshCw size={16} className={query.isFetching ? 'spinner' : ''} /> Обновить
+          <RefreshCw size={16} className={query.isFetching ? 'spinner' : ''} />
+          {tr(' Обновить')}
         </button>
       </div>
       {notice && !denied && (
@@ -267,18 +283,26 @@ export function Connections() {
                     <div className="mcp-description">
                       <h3>{item.name}</h3>
                       {item.created_at && (
-                        <small>Создано {dateLabel(item.created_at, user.timezone)}</small>
+                        <small>
+                          {tr('Создано ')}
+                          {dateLabel(item.created_at, user.timezone)}
+                        </small>
                       )}
                       <p>
-                        {item.oauth ? 'OAuth · токен' : 'Локальный токен'} до{' '}
-                        {dateLabel(item.expires_at, user.timezone)}
+                        {item.oauth ? tr('OAuth · токен') : tr('Локальный токен')}
+                        {tr(' до')} {dateLabel(item.expires_at, user.timezone)}
                       </p>
                       {item.refresh_expires_at && (
-                        <p>Автопродление до {dateLabel(item.refresh_expires_at, user.timezone)}</p>
+                        <p>
+                          {tr('Автопродление до ')}
+                          {dateLabel(item.refresh_expires_at, user.timezone)}
+                        </p>
                       )}
                       {item.oauth && (
                         <small>
-                          {item.tunnel_id ? `Через туннель ${item.tunnel_id}` : 'Прямое подключение'}
+                          {item.tunnel_id
+                            ? tr('Через туннель {0}', item.tunnel_id)
+                            : tr('Прямое подключение')}
                         </small>
                       )}
                     </div>
@@ -287,8 +311,11 @@ export function Connections() {
                         secondary
                         disabled={query.isError}
                         refresh={false}
-                        confirm={`Отозвать подключение «${item.name}»? Клиент сразу потеряет доступ к DiLMS. Для повторного входа потребуется новое подключение.`}
-                        label="Отозвать"
+                        confirm={tr(
+                          'Отозвать подключение «{0}»? Клиент сразу потеряет доступ к DiLMS. Для повторного входа потребуется новое подключение.',
+                          item.name,
+                        )}
+                        label={tr('Отозвать')}
                         run={async () => {
                           setNotice('');
                           try {
@@ -296,10 +323,10 @@ export function Connections() {
                               api.DELETE('/api/v2/connections/{connection_id}', {
                                 params: { path: { connection_id: item.id } },
                               }),
-                              'Сервер не подтвердил отзыв. Проверьте список подключений.',
+                              tr('Сервер не подтвердил отзыв. Проверьте список подключений.'),
                             );
                             setIssued((current) => (current?.id === item.id ? null : current));
-                            setNotice(`Подключение «${item.name}» отозвано.`);
+                            setNotice(tr('Подключение «{0}» отозвано.', item.name));
                           } finally {
                             await refresh('connections');
                           }
@@ -311,7 +338,9 @@ export function Connections() {
                     <>
                       <p>{describeGrants(item.grants)}</p>
                       {item.oauth ? (
-                        <small>Чтобы изменить права, отзовите доступ и подключите клиент заново.</small>
+                        <small>
+                          {tr('Чтобы изменить права, отзовите доступ и подключите клиент заново.')}
+                        </small>
                       ) : (
                         <button
                           type="button"
@@ -322,7 +351,7 @@ export function Connections() {
                             setEditingId(item.id);
                           }}
                         >
-                          Изменить доступ
+                          {tr('Изменить доступ')}
                         </button>
                       )}
                     </>
@@ -331,23 +360,27 @@ export function Connections() {
               ))}
             </ul>
           ) : query.isError ? null : (
-            <p>Активных подключений пока нет.</p>
+            <p>{tr('Активных подключений пока нет.')}</p>
           )
         }
       </Remote>
       {editing && (
-        <Dialog title="Изменить доступ" onClose={() => setEditingId(undefined)}>
-          <p>Права подключения «{editing.name}» изменятся сразу. Ключ останется прежним.</p>
+        <Dialog title={tr('Изменить доступ')} onClose={() => setEditingId(undefined)}>
+          <p>
+            {tr('Права подключения «')}
+            {editing.name}
+            {tr('» изменятся сразу. Ключ останется прежним.')}
+          </p>
           {query.isError && <Problem error={query.error} retry={() => void query.refetch()} />}
           <Form
-            label="Сохранить доступ"
+            label={tr('Сохранить доступ')}
             disabled={query.isError}
             version={JSON.stringify(editing.grants)}
             refresh={false}
             confirm={(form) =>
-              'Изменить доступ для «' +
+              tr('Изменить доступ для «') +
               editing.name +
-              '»? После сохранения клиенту будут доступны следующие данные.\n' +
+              tr('»? После сохранения клиенту будут доступны следующие данные.\n') +
               describeGrants(grants(form))
             }
             run={async (form) => {
@@ -357,10 +390,10 @@ export function Connections() {
                     params: { path: { connection_id: editing.id } },
                     body: { previous: editing.grants, grants: grants(form) },
                   }),
-                  'Сервер не подтвердил изменение разрешений.',
+                  tr('Сервер не подтвердил изменение разрешений.'),
                 );
                 setEditingId(undefined);
-                setNotice('Доступ подключения «' + editing.name + '» обновлён.');
+                setNotice(tr('Доступ подключения «') + editing.name + tr('» обновлён.'));
               } finally {
                 await refresh('connections');
               }
@@ -378,24 +411,25 @@ export function Connections() {
       {!teacher && (
         <div className="inline">
           <a className="inline" href="#today">
-            <ArrowLeft size={17} /> К технической панели
+            <ArrowLeft size={17} />
+            {tr(' К технической панели')}
           </a>
         </div>
       )}
       <div className="inline between">
         <h1 ref={pageHeading} tabIndex={-1} className="mcp-target">
-          {teacher ? 'Подключения' : 'Подключения MCP'}
+          {teacher ? tr('Подключения') : tr('Подключения MCP')}
         </h1>
         {teacher && (
-          <nav className="mcp-jumps" aria-label="Разделы подключений">
+          <nav className="mcp-jumps" aria-label={tr('Разделы подключений')}>
             <button type="button" className="quiet" onClick={() => jumpTo(listHeading.current)}>
-              Мои подключения
+              {tr('Мои подключения')}
             </button>
             <button type="button" className="quiet" onClick={() => jumpTo(localHeading.current)}>
-              Локальный MCP
+              {tr('Локальный MCP')}
             </button>
             <button type="button" className="quiet" onClick={openImport}>
-              Импорт JSON
+              {tr('Импорт JSON')}
             </button>
           </nav>
         )}
@@ -405,8 +439,9 @@ export function Connections() {
       )}
       {!teacher && (
         <p>
-          Здесь только ваши подключения. Они могут читать и создавать ваши черновики без доступа к
-          урокам. Выдачу материалов ученику подтверждает преподаватель.
+          {tr(
+            'Здесь только ваши подключения. Они могут читать и создавать ваши черновики без доступа к урокам. Выдачу материалов ученику подтверждает преподаватель.',
+          )}
         </p>
       )}
       <div className="columns">
@@ -428,7 +463,8 @@ export function Connections() {
       {teacher && (
         <div className="inline">
           <button type="button" className="link" onClick={() => jumpTo(pageHeading.current)}>
-            <ArrowUp size={17} /> К настройке ChatGPT
+            <ArrowUp size={17} />
+            {tr(' К настройке ChatGPT')}
           </button>
         </div>
       )}

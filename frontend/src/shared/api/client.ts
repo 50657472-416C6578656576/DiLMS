@@ -1,3 +1,4 @@
+import { language, tr } from '../i18n';
 import createClient from 'openapi-fetch';
 import type { paths } from './generated/schema';
 
@@ -41,7 +42,11 @@ async function verified(signal: AbortSignal) {
     signal.throwIfAborted();
   } while (pending !== suspended);
   if (!allowed)
-    throw new RequestError(0, 'transport.recheck', 'Нет подтверждения сеанса. Проверьте соединение.');
+    throw new RequestError(
+      0,
+      'transport.recheck',
+      tr('Нет подтверждения сеанса. Проверьте соединение.'),
+    );
 }
 
 export class RequestError extends Error {
@@ -63,21 +68,21 @@ export class RequestError extends Error {
 }
 
 const errors: Record<number, string> = {
-  400: 'Проверьте заполнение полей.',
-  401: 'Войдите в студию ещё раз.',
-  403: 'Нет доступа к действию.',
-  404: 'Запись недоступна.',
-  409: 'Запись изменена. Сравните варианты.',
-  413: 'Файл слишком большой.',
-  415: 'Тип файла не поддерживается.',
-  422: 'Проверьте введённые данные.',
-  429: 'Слишком много запросов. Повторите позже.',
-  503: 'Сервис временно недоступен.',
+  400: tr('Проверьте заполнение полей.'),
+  401: tr('Войдите в студию ещё раз.'),
+  403: tr('Нет доступа к действию.'),
+  404: tr('Запись недоступна.'),
+  409: tr('Запись изменена. Сравните варианты.'),
+  413: tr('Файл слишком большой.'),
+  415: tr('Тип файла не поддерживается.'),
+  422: tr('Проверьте введённые данные.'),
+  429: tr('Слишком много запросов. Повторите позже.'),
+  503: tr('Сервис временно недоступен.'),
 };
 export function message(error: unknown) {
   return error instanceof RequestError
     ? error.message
-    : 'Не удалось получить подтверждение. Проверьте соединение.';
+    : tr('Не удалось получить подтверждение. Проверьте соединение.');
 }
 
 export function asError(response: Response, body: unknown) {
@@ -92,7 +97,7 @@ export function asError(response: Response, body: unknown) {
   const reason =
     code && 'message' in data && typeof data.message === 'string'
       ? data.message
-      : (errors[response.status] ?? 'Не удалось выполнить запрос.');
+      : (errors[response.status] ?? tr('Не удалось выполнить запрос.'));
   const delay = response.headers.get('Retry-After');
   const ms =
     delay && !Number.isFinite(Number(delay)) ? Date.parse(delay) - Date.now() : Number(delay) * 1000;
@@ -123,6 +128,8 @@ export const api = createClient<StudioPaths>({
     if (!['/api/v2/session', '/api/v2/me', '/api/v2/health'].includes(path) || request.method !== 'GET')
       await verified(current.signal);
     current.signal.throwIfAborted();
+    // Another tab can change the shared cookie while this one still has unsaved edits.
+    request.headers.set('X-DiLMS-Language', language);
     if (!['GET', 'HEAD'].includes(request.method)) {
       request.headers.set('X-CSRFToken', csrf);
       if (
@@ -157,7 +164,8 @@ export async function read<T extends { data?: unknown; response: Response }>(
   const result = await request;
   current.signal.throwIfAborted();
   const data: T['data'] = result.data;
-  if (data == null) throw new RequestError(0, 'transport.empty', 'Не удалось прочитать ответ сервера.');
+  if (data == null)
+    throw new RequestError(0, 'transport.empty', tr('Не удалось прочитать ответ сервера.'));
   return data;
 }
 

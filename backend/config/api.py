@@ -36,29 +36,29 @@ api = NinjaAPI(
 
 @api.exception_handler(Problem)
 def problem(request: HttpRequest, exc: Problem) -> JsonResponse:
-    return exc.response()
+    return exc.response(request)
 
 
 @api.exception_handler(ValidationError)
 def invalid(request: HttpRequest, exc: ValidationError) -> JsonResponse:
     # Pydantic's input/ctx may contain credentials or submitted learning material.
-    return Problem(422, "invalid_input", "Проверьте поля запроса").response()
+    return Problem(422, "invalid_input", "Проверьте поля запроса").response(request)
 
 
 @api.exception_handler(HttpError)
 def invalid_http(request: HttpRequest, exc: HttpError) -> JsonResponse:
-    return Problem(exc.status_code, "invalid_request", "Не удалось обработать запрос").response()
+    return Problem(exc.status_code, "invalid_request", "Не удалось обработать запрос").response(request)
 
 
 @api.exception_handler(Http404)
 @api.exception_handler(ObjectDoesNotExist)
 def missing(request: HttpRequest, exc: Exception) -> JsonResponse:
-    return Problem(404, "not_found", "Объект не найден").response()
+    return Problem(404, "not_found", "Объект не найден").response(request)
 
 
 @api.exception_handler(PermissionDenied)
 def forbidden(request: HttpRequest, exc: PermissionDenied) -> JsonResponse:
-    return Problem(403, "forbidden", "Недостаточно прав").response()
+    return Problem(403, "forbidden", "Недостаточно прав").response(request)
 
 
 class Readiness(Schema):

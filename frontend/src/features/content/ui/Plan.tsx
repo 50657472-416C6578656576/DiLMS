@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../../shared/api/client';
 import { useRead } from '../../../shared/api/queries';
@@ -33,14 +34,18 @@ function PlanForm({ room, close }: Props & { room: Teacher }) {
       compare={
         swapped ? (
           <p>
-            Тема встречи изменилась на «{latest.title || 'Без темы'}». Загрузите её план, чтобы
-            продолжить. Черновик текущего плана будет удалён.
+            {tr('Тема встречи изменилась на «')}
+            {latest.title || tr('Без темы')}
+            {tr('». Загрузите её план, чтобы продолжить. Черновик текущего плана будет удалён.')}
           </p>
         ) : (
           <>
-            <p>Если оставите свой вариант, при сохранении он заменит тему и весь план.</p>
+            <p>{tr('Если оставите свой вариант, при сохранении он заменит тему и весь план.')}</p>
             <details>
-              <summary>План на сервере · {latest.title || 'Без темы'}</summary>
+              <summary>
+                {tr('План на сервере · ')}
+                {latest.title || tr('Без темы')}
+              </summary>
               <fieldset disabled className="stack" key={identity}>
                 <OutlineFields outline={room.outline} prefix="server-" />
               </fieldset>
@@ -48,7 +53,7 @@ function PlanForm({ room, close }: Props & { room: Teacher }) {
           </>
         )
       }
-      label="Сохранить план"
+      label={tr('Сохранить план')}
       run={async (data) => {
         await api.PATCH('/api/v2/materials/{material_id}', {
           params: { path: { material_id: lesson.material_id } },
@@ -56,16 +61,22 @@ function PlanForm({ room, close }: Props & { room: Teacher }) {
         });
         if (activePlan.current === identity) {
           close();
-          toast('План урока сохранён');
+          toast(tr('План урока сохранён'));
         }
       }}
     >
-      <Field name="title" label="Тема урока" defaultValue={lesson.title} maxLength={250} required />
+      <Field
+        name="title"
+        label={tr('Тема урока')}
+        defaultValue={lesson.title}
+        maxLength={250}
+        required
+      />
       <p>
         {latest.published
-          ? 'Ученик увидит тему сразу после сохранения.'
-          : 'Ученик увидит тему после публикации.'}{' '}
-        План виден только вам. Задание на дом выдаётся отдельно в уроке.
+          ? tr('Ученик увидит тему сразу после сохранения.')
+          : tr('Ученик увидит тему после публикации.')}{' '}
+        {tr('План виден только вам. Задание на дом выдаётся отдельно в уроке.')}
       </p>
       <OutlineFields outline={outline} />
     </Form>
@@ -80,7 +91,7 @@ function LoadPlan({ lessonId, close }: Props & { lessonId: number }) {
         room.role === 'teacher' ? (
           <PlanForm room={room} close={close} />
         ) : (
-          <p role="alert">План недоступен</p>
+          <p role="alert">{tr('План недоступен')}</p>
         )
       }
     </Remote>
@@ -89,7 +100,7 @@ function LoadPlan({ lessonId, close }: Props & { lessonId: number }) {
 
 export function PlanDialog(props: Props & ({ room: Teacher } | { lessonId: number })) {
   return (
-    <Dialog title="План урока" onClose={props.close}>
+    <Dialog title={tr('План урока')} onClose={props.close}>
       {'room' in props ? <PlanForm {...props} /> : <LoadPlan {...props} />}
     </Dialog>
   );

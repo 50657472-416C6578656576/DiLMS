@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api, read, withKey, type Read } from '../../../shared/api/client';
 import { useAccount, useRefresh } from '../../../shared/api/queries';
@@ -11,10 +12,12 @@ type Props = {
   report: Report | null;
 };
 
-const outline = 'Достижения\n\n\nРекомендации\n\n\nЦели на следующий месяц\n';
+const outline = tr('Достижения\n\n\nРекомендации\n\n\nЦели на следующий месяц\n');
 
 function incompleteOutline(text: string) {
-  const sections = text.split(/^(?:Достижения|Рекомендации|Цели на следующий месяц)$/m);
+  const sections = text.split(
+    /^(?:Достижения|Рекомендации|Цели на следующий месяц|Achievements|Recommendations|Goals for next month)\r?$/m,
+  );
   return sections.slice(1).some((section) => !section.trim());
 }
 
@@ -91,11 +94,11 @@ function ReportDraft({ path, report: source }: Props) {
     return (
       <>
         <h3 ref={heading} tabIndex={-1}>
-          Так увидит ученик
+          {tr('Так увидит ученик')}
         </h3>
         <p className="answer hint">{report.text}</p>
         <Form
-          label="Опубликовать"
+          label={tr('Опубликовать')}
           run={(_, key) => publish(report, true, key)}
           actions={
             <button
@@ -106,7 +109,7 @@ function ReportDraft({ path, report: source }: Props) {
                 setPreview(undefined);
               }}
             >
-              Вернуться к правкам
+              {tr('Вернуться к правкам')}
             </button>
           }
         />
@@ -117,30 +120,30 @@ function ReportDraft({ path, report: source }: Props) {
   return (
     <>
       {preview !== undefined && !visible && (
-        <p role="alert">Отчёт изменился. Проверьте обновлённый текст перед публикацией.</p>
+        <p role="alert">{tr('Отчёт изменился. Проверьте обновлённый текст перед публикацией.')}</p>
       )}
       <p role="status">
         {receipt &&
           receipt.version === report?.version &&
           (!editor.dirty || !receipt.published) &&
-          (receipt.published ? 'Отчёт опубликован. ' : 'Отчёт скрыт. ')}
+          (receipt.published ? tr('Отчёт опубликован. ') : tr('Отчёт скрыт. '))}
         {visible
-          ? 'Ученик видит эту версию.'
+          ? tr('Ученик видит эту версию.')
           : report?.published
-            ? 'Ученик видит последнюю опубликованную версию. Правки видны только вам.'
-            : 'Черновик виден только вам.'}
+            ? tr('Ученик видит последнюю опубликованную версию. Правки видны только вам.')
+            : tr('Черновик виден только вам.')}
       </p>
       {published && !visible && (
         <details>
-          <summary>Что сейчас видит ученик</summary>
+          <summary>{tr('Что сейчас видит ученик')}</summary>
           <p className="answer">{published}</p>
         </details>
       )}
       <fieldset className="stack" ref={fields} disabled={busy} onChange={() => setPreview(undefined)}>
         <small>
-          Что уже получается самостоятельно? Что и как повторить? Какая цель на следующий месяц?
+          {tr('Что уже получается самостоятельно? Что и как повторить? Какая цель на следующий месяц?')}
         </small>
-        <AutoNote name="text" label="Комментарий к результатам" editor={editor} rows={8}>
+        <AutoNote name="text" label={tr('Комментарий к результатам')} editor={editor} rows={8}>
           {!editor.text.trim() && (
             <button
               type="button"
@@ -150,10 +153,12 @@ function ReportDraft({ path, report: source }: Props) {
                 editor.edit(outline);
               }}
             >
-              Вставить план отчёта
+              {tr('Вставить план отчёта')}
             </button>
           )}
-          {incomplete && <small>Заполните все три раздела или удалите ненужные заголовки.</small>}
+          {incomplete && (
+            <small>{tr('Заполните все три раздела или удалите ненужные заголовки.')}</small>
+          )}
         </AutoNote>
       </fieldset>
       <div className="inline">
@@ -165,16 +170,16 @@ function ReportDraft({ path, report: source }: Props) {
             setPreview(report?.version);
           }}
         >
-          Предпросмотр отчёта
+          {tr('Предпросмотр отчёта')}
         </button>
         {report?.published && (
           <Form
             secondary
-            label="Скрыть отчёт"
+            label={tr('Скрыть отчёт')}
             disabled={editor.pending || (editor.dirty && !editor.error && !editor.conflict)}
             version={report.version}
             commandScope={String(report.version)}
-            confirm="Ученик больше не увидит этот отчёт. Скрыть его?"
+            confirm={tr('Ученик больше не увидит этот отчёт. Скрыть его?')}
             run={(_, key) => publish(report, false, key)}
           />
         )}

@@ -1,62 +1,62 @@
-# Как подключить свой ChatGPT к DiLMS
+# Connect your ChatGPT account to DiLMS
 
-Откройте **Подключения → Подключить ChatGPT** в кабинете преподавателя. Нажмите **Скопировать инструкцию для ChatGPT** и вставьте текст в новый чат. Если у помощника есть доступ к нужным вкладкам, он сможет подготовить формы и проверить результат. В обычном чате он проведёт вас по шагам. Вход, выпуск и ввод секретного ключа, принятие предупреждений и подтверждение прав остаются за вами. Не передавайте помощнику пароли, коды входа, ключи или скриншоты с ними.
+In the teacher workspace, open **Connections → Connect ChatGPT**. Select **Copy instructions for ChatGPT** and paste the text into a new chat. If the assistant has access to the relevant tabs, it can help fill out the forms and verify the result. In a regular chat, it can guide you through each step. Sign in, create and enter the secret key, acknowledge warnings and approve permissions yourself. Never share passwords, login codes, keys or screenshots containing them with an assistant.
 
-## Где подключаться
+## Where to start
 
-В рабочей V2 преподаватель может подключить свой аккаунт с нуля. Для этого не нужно создавать учётную запись технического администратора DiLMS или просить его добавить туннель. Службы студии запускаются один раз при установке.
+Teachers can set up their own connections in a deployed V2 studio. They do not need a DiLMS support administrator account or an administrator to add the tunnel. The studio services are set up once during installation.
 
-На [локальном стенде](http://teacher.localhost:5174/#connections) доступен пример. Выберите «Личное» или «Пространство команды» и откройте «Пример заполнения и проверка привязки». Демо работает только на этом компьютере, без шлюза MCP и входа по HTTPS из ChatGPT. Не выпускайте для него ключ и не публикуйте его в интернете. Для реального подключения откройте тот же раздел рабочей студии. Локально можно использовать **Подключения → Предложения → Импортировать из чата** для JSON.
+The [local playground](http://teacher.localhost:5174/#connections) includes an example. Select **Personal** or **Team workspace**, then open **Example and workspace check**. The demo runs only on this computer, without an MCP gateway or HTTPS sign-in from ChatGPT. Do not issue a key for it or expose it to the internet. For a live connection, open the same screen in your deployed studio. To import JSON locally, use **Connections → Suggestions → Import from chat**.
 
-## 1. Выберите пространство в ChatGPT
+## 1. Choose your ChatGPT workspace
 
-Войдите в DiLMS как преподаватель. В том же браузере откройте [ChatGPT Plugins](https://chatgpt.com/plugins). Выбор в мастере DiLMS меняет подсказки. В самом ChatGPT выберите пространство через меню профиля.
+Sign in to DiLMS as a teacher. Open [ChatGPT Plugins](https://chatgpt.com/plugins) in the same browser. The workspace choice in the DiLMS wizard changes the instructions you see. Use the profile menu in ChatGPT to switch workspaces.
 
-- Для личного аккаунта выберите личное пространство. Создавать команду не требуется.
-- Для команды запомните название целевого пространства. Убедитесь, что доступны [свои MCP-серверы](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) и что вы вправе подключать студию в этом пространстве.
+- For an individual account, choose the personal workspace. You do not need to create a team.
+- For a team, note the name of the target workspace. Check that it supports [custom MCP servers](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) and that you have permission to connect your studio there.
 
-Если DiLMS уже установлен, сверьте его Server URL или Tunnel ID с данными этой студии. Подключайте существующий плагин только при совпадении. Если это другая студия, оставьте её подключение без изменений. Одного совпадения имени, роли и прав недостаточно. В остальных случаях найдите **+ → Add custom MCP server**. Если кнопки нет, проверьте, где вы вошли и какие права предоставляет OpenAI. До этой проверки ключ не нужен.
+If DiLMS is already installed, compare its Server URL or Tunnel ID with this studio’s details. Connect the existing plugin only if they match. Leave any other studio’s connection intact. A matching name, role and permission list alone cannot identify a studio. Otherwise, look for **+ → Add custom MCP server**. If the option is missing, check which account and workspace you are using and which permissions OpenAI grants you. You do not need a key for this check.
 
-## 2. Подключите свою студию
+## 2. Connect your studio
 
-| Что доступно | Что выбрать в Connection |
+| Available route | What to select under Connection |
 | --- | --- |
-| Студия доступна из ChatGPT по HTTPS | В «Без туннеля по HTTPS» нажмите **Скопировать URL**. Вставьте адрес в **Server URL**. Переходите к шагу 3 без ключа и создания туннеля. |
-| Подходящий туннель уже «В сети» | Скопируйте ID в DiLMS. Выберите **Tunnel** и этот ID. Выпускать ключ повторно не нужно. |
-| Для подключения нужен новый туннель | Следуйте инструкции ниже. |
+| ChatGPT can reach the studio over HTTPS | Under **Direct HTTPS connection**, select **Copy URL**. Paste it into **Server URL**. Skip to step 3. No key or tunnel is required. |
+| A suitable tunnel is already **Online** | Copy the ID from DiLMS. Select **Tunnel** and that ID. Reuse the existing key. |
+| You need a new tunnel | Follow the instructions below. |
 
-### Свой туннель с нуля
+### Create a personal tunnel
 
-1. Убедитесь, что в DiLMS доступна кнопка **Добавить туннель**. При отсутствии свободного места выберите действующий туннель или прямое подключение. Не создавайте ключ, пока не убедитесь, что можете его использовать.
-2. В [настройках туннелей OpenAI Platform](https://platform.openai.com/settings/organization/tunnels) выберите личную организацию того же аккаунта или организацию команды, где у вас есть права **Tunnels Read и Manage**. Создайте туннель и дайте ему название.
-3. Откройте настройки этого туннеля. Проверьте, что в списке привязок есть нужная организация Platform. Добавьте также выбранное на шаге 1 **рабочее пространство ChatGPT**. Сохраните изменения и убедитесь, что оно появилось в списке. [Один туннель может быть связан с несколькими пространствами](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). Привязка только к организации Platform не гарантирует, что туннель появится в ChatGPT.
-4. Скопируйте **Tunnel ID**. В DiLMS нажмите **Добавить туннель** и вставьте ID. Для выбора туннеля в ChatGPT нужны **Tunnels Read и Use**.
-5. В той же организации создайте [отдельный ограниченный ключ проекта](https://platform.openai.com/settings/organization/api-keys). Выберите **Restricted**, оставьте только **Tunnels Read и Use**. Вставьте его в поле **Ключ проекта OpenAI** в DiLMS и нажмите **Добавить**. Студия сохраняет его в зашифрованном виде и запускает клиент на сервере. На компьютере преподавателя ничего устанавливать не нужно.
-6. Дождитесь **В сети**. В ChatGPT выберите **Connection → Tunnel** и найдите созданный туннель или вставьте его ID. Если он не виден, проверьте аккаунт, привязку к пространству и права. Простого знания ID недостаточно.
+1. Check that **Add tunnel** is available in DiLMS. If no slots are free, use an existing tunnel or a direct connection. Wait until you know you can use the key before creating it.
+2. In [OpenAI Platform tunnel settings](https://platform.openai.com/settings/organization/tunnels), select the personal organization for the same account or a team organization where you have **Tunnels Read and Manage** permissions. Create and name a tunnel.
+3. Open its settings. Check that the right Platform organization appears in the list of associations. Also add the **ChatGPT workspace** you chose in step 1. Save and check that the workspace appears in the list. [One tunnel can serve several workspaces](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). Associating a Platform organization alone does not guarantee that ChatGPT will list the tunnel.
+4. Copy the **Tunnel ID**. In DiLMS, select **Add tunnel** and paste the ID. Selecting a tunnel in ChatGPT requires **Tunnels Read and Use**.
+5. In the same organization, create a [dedicated restricted project key](https://platform.openai.com/settings/organization/api-keys). Choose **Restricted** and grant only **Tunnels Read and Use**. Paste the key into **OpenAI project key** in DiLMS and select **Add**. The studio stores the key encrypted and starts the client on the server. Teachers do not need to install software on their computers.
+6. Wait for **Online**. In ChatGPT, choose **Connection → Tunnel** and find the tunnel or enter its ID. If it does not appear, check the account, workspace association and permissions. Knowing the ID alone does not grant access.
 
-## 3. Разрешите доступ и проверьте результат
+## 3. Authorize and verify the connection
 
-1. В форме ChatGPT задайте имя **DiLMS**, выберите способ подключения и OAuth. Для автоматической настройки оставьте **CIMD**. Если видны **Default scopes** и **Base scopes**, укажите только `drafts`. Прочтите предупреждение и, если согласны, нажмите **Create as a plugin**, установите и подключите плагин.
-2. В окне DiLMS проверьте логин, роль преподавателя и ресурс. Проверьте перечень разрешений. Если запрошены дополнительные права, выберите **Только черновики** для первого теста. Это исключит также фоновое продление. Обычный токен OAuth действует 15 минут. Для продления в течение 30 дней необходимо отдельно запросить и подтвердить `offline_access` вместе с нужными правами.
-3. Откройте новый чат, выберите плагин через `@` и отправьте контрольный запрос.
+1. Name the plugin **DiLMS** in ChatGPT, select the connection method and choose OAuth. Keep **CIMD** for automatic setup. If **Default scopes** and **Base scopes** are visible, enter only `drafts`. Read the warning. If you agree, select **Create as a plugin**, install the plugin and connect it.
+2. On the DiLMS consent screen, check your username, teacher role, resource and requested permissions. If the client requests additional permissions, select **Drafts only** for the first test. This also excludes background refresh. A standard OAuth token lasts 15 minutes. To allow refresh for 30 days, request and approve `offline_access` explicitly alongside the permissions you need.
+3. Open a new chat, select the plugin with `@` and send this test prompt.
 
-> Вызови только get_workspace без аргументов. Покажи только role и permissions.
+> Call only get_workspace with no arguments. Show only role and permissions.
 
-Ожидаются `teacher` и `["drafts"]`. Этот вызов не читает данные учеников и не создаёт материалы. Если вернулась роль `admin`, отзовите доступ в соответствующем кабинете, войдите как преподаватель и повторите подключение. Статус «В сети» подтверждает работу транспорта. В **Мои подключения** показаны выданный доступ, срок текущего токена и отдельно срок автопродления, если оно разрешено. На открытой странице преподавателя сведения обновляются каждые 15 секунд. Именно успешный вызов из выбранного чата проверяет весь путь. Только преподаватель выдаёт задания после проверки.
+Expect `teacher` and `["drafts"]`. This call neither reads student data nor creates materials. If it returns `admin`, revoke the grant in that account, sign in as a teacher and reconnect. **Online** confirms that the transport works. **My connections** shows granted permissions, token expiry and, when allowed, the separate refresh expiry. The teacher page refreshes these details every 15 seconds while open. A successful call from the chosen chat verifies the whole path. Only the teacher can assign work after reviewing it.
 
-## Если что-то пошло не так
+## Troubleshooting
 
-| Симптом | Действие |
+| Symptom | Action |
 | --- | --- |
-| ChatGPT не находит ID | Проверьте организацию, привязку к пространству и право Use. Подключение только к организации Platform может быть недостаточным. |
-| Статус неизвестен или нет связи | Обновите статус через минуту. Проверьте ID, срок и права ключа. Вместо недоступного общего туннеля можно использовать личный или прямое подключение по HTTPS. |
-| Не открывается согласие | Сначала войдите в DiLMS в том же браузере. Если проверка клиента недоступна, повторите позже. Администратору стоит проверить исходящий доступ к метаданным ChatGPT. |
-| Доступ нужно прекратить | В «Мои подключения» отзовите конкретное подключение. Отключение личного туннеля ставит доступ на паузу. Удаление в DiLMS отзывает все разрешения этого туннеля и удаляет сохранённый ключ. Прямые подключения сохраняются. В Platform ключ и сам туннель нужно отзывать отдельно. |
-| Срок ключа подходит к концу | Создайте новый ограниченный ключ, нажмите **Сменить ключ**, дождитесь свежего статуса «В сети» и отзовите старый ключ в Platform. |
+| ChatGPT cannot find the ID | Check the organization, workspace association and Use permission. A Platform organization alone may be insufficient. |
+| Status unknown or offline | Refresh after a minute. Check the ID, key expiry and permissions. If a shared tunnel is unavailable, try a personal tunnel or direct HTTPS. |
+| Consent screen does not open | Sign in to DiLMS in the same browser first. If client verification is unavailable, try again later. The administrator should check outbound access to ChatGPT metadata. |
+| Access needs to end | Revoke the specific grant under **My connections**. Disabling a personal tunnel pauses access. Deleting it in DiLMS revokes all grants for that tunnel and removes the stored key. Direct connections remain active. Revoke the key and remove the tunnel separately in Platform. |
+| Key expires soon | Create a new restricted key, select **Replace key**, wait for a fresh **Online** status and revoke the old key in Platform. |
 
-## Для администратора установки
+## For installation administrators
 
-- Примените миграции V2. Прежние строки V2 останутся общими. При переходе с V1 подключение оформляется заново. Управлять общими туннелями может техадминистратор, личными — только их владелец. В студии максимум четыре туннеля, включая отключённые.
-- В [установке V2](../deploy/README.md) нужны рабочие `web`, `backend`, `mcp`, `tunnels` и валидный HTTPS-адрес `V2_MCP_ORIGIN` без пути и завершающего слеша. У Django и воркера должны совпадать `V2_MCP_INTERNAL_TOKEN` и `V2_TUNNEL_ENCRYPTION_KEY` из [настроек](../README.md#настройки-установки). Не открывайте `/internal/` наружу. Локальный playground не запускает воркер.
-- Воркеру нужен доступ к MCP по адресу студии и исходящий HTTPS к OpenAI. Для [автоматического OAuth](https://developers.openai.com/plugins/build/auth) сервер DiLMS запрашивает только [стабильный документ ChatGPT](https://chatgpt.com/oauth/client.json) по HTTPS. В `V2_MCP_REDIRECT_URIS` оставьте точный `https://chatgpt.com/connector_platform_oauth_redirect`, он включён по умолчанию. Произвольные адреса клиентов и маски не поддерживаются. Для заранее зарегистрированного публичного клиента сохраняется `V2_MCP_CLIENT_ID`.
-- Не записывайте тела запросов, параметры URL и токены в журналы. При диагностике разделяйте [авторизацию в Platform, связь воркера и вызов инструмента](https://github.com/openai/tunnel-client/blob/master/docs/troubleshooting.md). Сохраняйте время и обезличенный текст ошибки.
+- Apply the V2 migrations. Existing V2 tunnel records remain shared. Users migrating from V1 must reconnect. Support administrators manage shared tunnels. Only the owner can manage a personal tunnel. Each studio supports up to four tunnels, including disabled ones.
+- The [V2 installation](../deploy/README.md) needs running `web`, `backend`, `mcp` and `tunnels` services and a valid `V2_MCP_ORIGIN` HTTPS origin without a path or trailing slash. Django and the worker must use matching `V2_MCP_INTERNAL_TOKEN` and `V2_TUNNEL_ENCRYPTION_KEY` values from [installation settings](../README.md#installation-settings). Keep `/internal/` private. The local playground does not start the worker.
+- The worker needs access to MCP at the studio address and outbound HTTPS to OpenAI. For [automatic OAuth](https://developers.openai.com/plugins/build/auth), the DiLMS server fetches only the [fixed ChatGPT client document](https://chatgpt.com/oauth/client.json) over HTTPS. Keep the exact default `https://chatgpt.com/connector_platform_oauth_redirect` in `V2_MCP_REDIRECT_URIS`. Arbitrary client URLs and wildcards are unsupported. `V2_MCP_CLIENT_ID` remains available for a preregistered public client.
+- Keep request bodies, URL parameters and tokens out of logs. Diagnose [Platform authorization, worker connectivity and tool calls](https://github.com/openai/tunnel-client/blob/master/docs/troubleshooting.md) separately. Record the timestamp and a redacted error message.

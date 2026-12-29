@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { ArrowRight, ChevronRight, Clock3, Video } from 'lucide-react';
 import { useLessons, type Lesson } from '../../features/planning';
 import { useHome } from '../../features/notifications';
@@ -49,8 +50,8 @@ function Desk({ id }: { id: number }) {
     <>
       {next && start ? (
         <MeetingBanner
-          eyebrow={Date.parse(next.start) <= now ? 'Идёт занятие' : 'Ближайшее занятие'}
-          title={next.title || 'Урок'}
+          eyebrow={Date.parse(next.start) <= now ? tr('Идёт занятие') : tr('Ближайшее занятие')}
+          title={next.title || tr('Урок')}
           detail={
             <span className="inline">
               <Clock3 size={17} />
@@ -60,11 +61,13 @@ function Desk({ id }: { id: number }) {
           }
         >
           <a className="button" href={'#lesson/' + next.id}>
-            Открыть урок <ArrowRight size={17} />
+            {tr('Открыть урок ')}
+            <ArrowRight size={17} />
           </a>
           {call && (
             <a className="button quiet" href={call} target="_blank" rel="noreferrer">
-              <Video size={18} /> К звонку
+              <Video size={18} />
+              {tr(' К звонку')}
             </a>
           )}
         </MeetingBanner>
@@ -72,33 +75,34 @@ function Desk({ id }: { id: number }) {
         lessons.isSuccess &&
         work.isSuccess && (
           <MeetingBanner
-            eyebrow={first?.priority ? 'Главное задание' : 'Мой английский'}
-            title={first ? 'Время для практики' : 'Пока нет новых занятий'}
-            detail={first ? null : 'Когда преподаватель добавит занятие, оно появится здесь.'}
+            eyebrow={first?.priority ? tr('Главное задание') : tr('Мой английский')}
+            title={first ? tr('Время для практики') : tr('Пока нет новых занятий')}
+            detail={first ? null : tr('Когда преподаватель добавит занятие, оно появится здесь.')}
           >
             <a className="button" href={first ? workLink(first) : '#words'}>
-              {first ? 'Открыть задание' : 'Открыть словарь'} <ArrowRight size={17} />
+              {first ? tr('Открыть задание') : tr('Открыть словарь')} <ArrowRight size={17} />
             </a>
           </MeetingBanner>
         )
       )}
       <LearningLinks practice />
       <div className="desk-grid" data-priority={!!first || undefined}>
-        <section className="paper stack" aria-label="Расписание">
+        <section className="paper stack" aria-label={tr('Расписание')}>
           <div className="inline between">
-            <h2>{daily.length ? 'Расписание на сегодня' : 'Ближайшие уроки'}</h2>
+            <h2>{daily.length ? tr('Расписание на сегодня') : tr('Ближайшие уроки')}</h2>
             <a className="pupil-more" href="#calendar">
-              Все уроки <ArrowRight size={16} />
+              {tr('Все уроки ')}
+              <ArrowRight size={16} />
             </a>
           </div>
           {lessons.isSuccess &&
             cancellations.map((item) => (
               <p className="inline" key={item.id}>
                 <span className="pupil-status" data-status="cancelled">
-                  Сегодня отменено
+                  {tr('Сегодня отменено')}
                 </span>
                 <time dateTime={item.start}>{local(item.start, zone).slice(11)}</time>
-                {item.title || 'Урок'}
+                {item.title || tr('Урок')}
               </p>
             ))}
           <Remote query={lessons}>
@@ -114,12 +118,12 @@ function Desk({ id }: { id: number }) {
                       <a className="row pupil-row" key={lesson.id} href={'#lesson/' + lesson.id}>
                         <time className="pupil-time" dateTime={lesson.start}>
                           {daily.length ? when.slice(11) : shortDate(when.slice(0, 10), day)}
-                          <small>{daily.length ? lesson.duration + ' мин' : when.slice(11)}</small>
+                          <small>{daily.length ? lesson.duration + tr(' мин') : when.slice(11)}</small>
                         </time>
                         <div className="pupil-copy">
-                          <strong>{lesson.title || 'Урок'}</strong>
+                          <strong>{lesson.title || tr('Урок')}</strong>
                           <small className="pupil-status" data-status={lesson.status}>
-                            {current ? 'Сейчас' : statusName(lesson.status)}
+                            {current ? tr('Сейчас') : statusName(lesson.status)}
                           </small>
                         </div>
                         <ChevronRight size={17} />
@@ -127,16 +131,17 @@ function Desk({ id }: { id: number }) {
                     );
                   })
                 : !cancellations.length && (
-                    <Empty>Расписание свободно. Здесь появятся запланированные встречи.</Empty>
+                    <Empty>{tr('Расписание свободно. Здесь появятся запланированные встречи.')}</Empty>
                   )
             }
           </Remote>
         </section>
-        <section className="paper stack" aria-label="Домашняя работа">
+        <section className="paper stack" aria-label={tr('Домашняя работа')}>
           <div className="inline between">
-            <h2>Домашняя работа</h2>
+            <h2>{tr('Домашняя работа')}</h2>
             <a className="pupil-more" href="#works">
-              Все работы <ArrowRight size={16} />
+              {tr('Все работы ')}
+              <ArrowRight size={16} />
             </a>
           </div>
           <Remote query={work}>
@@ -152,7 +157,7 @@ function Desk({ id }: { id: number }) {
                     nextId={first.id}
                   />
                 ) : (
-                  <Empty>Всё сделано. Сейчас нет заданий, которые нужно сдать.</Empty>
+                  <Empty>{tr('Всё сделано. Сейчас нет заданий, которые нужно сдать.')}</Empty>
                 )}
               </>
             )}
@@ -168,7 +173,11 @@ export default function Today() {
   return (
     <main className="stack studio-today">
       <DayHeading />
-      {user.student_id ? <Desk id={user.student_id} /> : <Empty>Профиль ученика недоступен.</Empty>}
+      {user.student_id ? (
+        <Desk id={user.student_id} />
+      ) : (
+        <Empty>{tr('Профиль ученика недоступен.')}</Empty>
+      )}
     </main>
   );
 }

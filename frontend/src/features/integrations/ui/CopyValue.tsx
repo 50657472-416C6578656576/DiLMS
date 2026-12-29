@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
@@ -40,10 +41,10 @@ export function CopyValue({ text, label, preview }: { text: string; label: strin
         onClick={copy}
       >
         {status === 'copied' ? <Check size={16} /> : <Copy size={16} />}
-        <span aria-live="polite">{status === 'copied' ? 'Скопировано' : label}</span>
+        <span aria-live="polite">{status === 'copied' ? tr('Скопировано') : label}</span>
       </button>
       {status === 'manual' && (
-        <small role="status">Браузер не разрешил копирование. Скопируйте текст вручную.</small>
+        <small role="status">{tr('Браузер не разрешил копирование. Скопируйте текст вручную.')}</small>
       )}
       {preview && (
         <details ref={details}>

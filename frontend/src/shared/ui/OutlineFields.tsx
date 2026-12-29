@@ -1,14 +1,15 @@
+import { tr } from '../i18n';
 import { Note, value } from './index';
 
 // Imported V1 outlines keep their original field names. V2 also accepts free-form lines.
 const fields = {
-  goals: 'Цели урока',
-  grammar: 'Грамматика',
-  vocabulary: 'Лексика',
-  skills: 'Навыки',
-  materials: 'Материалы',
-  outcome: 'Ожидаемый результат',
-  homework: 'План домашней работы',
+  goals: tr('Цели урока'),
+  grammar: tr('Грамматика'),
+  vocabulary: tr('Лексика'),
+  skills: tr('Навыки'),
+  materials: tr('Материалы'),
+  outcome: tr('Ожидаемый результат'),
+  homework: tr('План домашней работы'),
 };
 function splitOutline(lines: string[]) {
   const values = new Map<string, string>();
@@ -28,7 +29,7 @@ export function OutlineFields({ outline, prefix = '' }: { outline: string[]; pre
       {Object.entries(fields).map(([key, label]) => (
         <Note key={key} name={prefix + key} label={label} rows={2} defaultValue={values.get(key)} />
       ))}
-      <Note name={prefix + 'other'} label="Дополнительно" defaultValue={extra.join('\n')} />
+      <Note name={prefix + 'other'} label={tr('Дополнительно')} defaultValue={extra.join('\n')} />
     </>
   );
 }

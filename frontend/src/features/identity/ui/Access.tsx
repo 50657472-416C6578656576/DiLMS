@@ -1,3 +1,5 @@
+import { Language } from '../../../shared/ui/Language';
+import { tr } from '../../../shared/i18n';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Copy, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { api, read, RequestError } from '../../../shared/api/client';
@@ -11,7 +13,7 @@ import './access.css';
 export function Password({
   login,
   name = 'password',
-  label = 'Пароль',
+  label = tr('Пароль'),
 }: {
   login: boolean;
   name?: string;
@@ -19,7 +21,7 @@ export function Password({
 }) {
   const id = useId();
   const [shown, setShown] = useState(false);
-  const action = shown ? 'Скрыть' : 'Показать';
+  const action = shown ? tr('Скрыть') : tr('Показать');
   const creating = !login && name === 'password';
   return (
     <>
@@ -42,7 +44,9 @@ export function Password({
           type="button"
           className="quiet"
           aria-controls={id}
-          title={name === 'password' ? action + ' пароль' : action + ' значение поля «' + label + '»'}
+          title={
+            name === 'password' ? action + tr(' пароль') : action + tr(' значение поля «{0}»', label)
+          }
           onClick={() => setShown(!shown)}
         >
           {shown ? <EyeOff size={19} /> : <Eye size={19} />}
@@ -50,7 +54,7 @@ export function Password({
       </div>
       {creating && (
         <small className="access-hint" id={id + '-hint'}>
-          От 8 символов. Пароль не должен состоять только из цифр или напоминать логин.
+          {tr('От 8 символов. Пароль не должен состоять только из цифр или напоминать логин.')}
         </small>
       )}
     </>
@@ -70,7 +74,7 @@ function accessError(error: unknown) {
   if (!field) return error;
   const message =
     error.code === 'invitation.invalid'
-      ? 'Код не подошёл. Проверьте его или попросите новое приглашение.'
+      ? tr('Код не подошёл. Проверьте его или попросите новое приглашение.')
       : error.message;
   return new RequestError(error.status, error.code, message, error.retryAfter, [field]);
 }
@@ -98,45 +102,46 @@ export function Access({
   useEffect(() => {
     if (previousStep.current === step) return;
     previousStep.current = step;
-    panel.current?.querySelector<HTMLElement>('input, button')?.focus();
+    panel.current?.querySelector<HTMLElement>('input, button:not(.language-switch)')?.focus();
   }, [step]);
   const submit = {
-    login: 'Войти',
-    teacher: 'Создать студию',
-    register: 'Принять приглашение',
-    support: 'Создать администратора',
+    login: tr('Войти'),
+    teacher: tr('Создать студию'),
+    register: tr('Принять приглашение'),
+    support: tr('Создать администратора'),
   };
   const actions = (
     <>
       {mode === 'support' && !approved && (
         <button type="button" className={code ? '' : 'link'} onClick={() => setApproved(true)}>
-          Мне подтвердили доступ
+          {tr('Мне подтвердили доступ')}
         </button>
       )}
       {mode === 'support' && approved && (
         <button type="button" className="link" onClick={() => setApproved(false)}>
-          Вернуться к коду
+          {tr('Вернуться к коду')}
         </button>
       )}
       <div className="inline switches">
         {mode !== 'login' && (
           <button type="button" className="link" onClick={() => setMode('login')}>
-            У меня есть аккаунт
+            {tr('У меня есть аккаунт')}
           </button>
         )}
         {mode !== 'register' && !session.setup_required && (
           <button type="button" className="link" onClick={() => setMode('register')}>
-            У меня есть приглашение
+            {tr('У меня есть приглашение')}
           </button>
         )}
         {mode !== 'teacher' && session.setup_required && (
           <button type="button" className="link" onClick={() => setMode('teacher')}>
-            Создать студию
+            {tr('Создать студию')}
           </button>
         )}
         {mode !== 'support' && session.support_setup_required && (
           <button type="button" className="link" onClick={() => setMode('support')}>
-            <ShieldCheck size={16} /> Настроить поддержку
+            <ShieldCheck size={16} />
+            {tr(' Настроить поддержку')}
           </button>
         )}
       </div>
@@ -145,34 +150,42 @@ export function Access({
   return (
     <main className="welcome">
       <section className="intro stack" data-mascot={session.mascot || undefined}>
-        <span className="eyebrow">Учебная студия</span>
+        <span className="eyebrow">{tr('Учебная студия')}</span>
         <h1>{session.name || 'DiLMS'}</h1>
         {session.slogan && <p>{session.slogan}</p>}
         {illustration}
       </section>
       <section ref={panel} className="paper stack access-form">
-        <h2>{mode === 'login' ? 'Вход в студию' : submit[mode]}</h2>
-        {mode === 'register' && <p>Введите код, который вам прислали, и придумайте логин и пароль.</p>}
+        <div className="access-heading">
+          <h2>{mode === 'login' ? tr('Вход в студию') : submit[mode]}</h2>
+          <Language access />
+        </div>
+        {mode === 'register' && (
+          <p>{tr('Введите код, который вам прислали, и придумайте логин и пароль.')}</p>
+        )}
         {mode === 'teacher' && (
           <p>
-            Создайте аккаунт преподавателя. Подойдёт код настройки от владельца сервера или код
-            приглашения от администратора.
+            {tr(
+              'Создайте аккаунт преподавателя. Подойдёт код настройки от владельца сервера или код приглашения от администратора.',
+            )}
           </p>
         )}
         {mode === 'support' && !approved && (
           <>
             <p>
-              Администратор управляет сеансами и следит за работой сервера. Для преподавания нужен
-              отдельный аккаунт.
+              {tr(
+                'Администратор управляет сеансами и следит за работой сервера. Для преподавания нужен отдельный аккаунт.',
+              )}
             </p>
             <p>
-              Передайте код оператору. Заявка действует 15 минут с момента выдачи кода. После одобрения
-              завершите настройку в этом браузере за 10 минут, пока действует заявка.
+              {tr(
+                'Передайте код оператору. Заявка действует 15 минут с момента выдачи кода. После одобрения завершите настройку в этом браузере за 10 минут, пока действует заявка.',
+              )}
             </p>
             {code && (
               <div className="stack token">
                 <label>
-                  Код для оператора
+                  {tr('Код для оператора')}
                   <input
                     ref={supportCode}
                     readOnly
@@ -187,23 +200,24 @@ export function Access({
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(code);
-                      setCopy('Скопировано');
+                      setCopy(tr('Скопировано'));
                     } catch {
                       supportCode.current?.select();
-                      setCopy('Скопируйте выделенный код вручную');
+                      setCopy(tr('Скопируйте выделенный код вручную'));
                     }
                   }}
                 >
-                  <Copy size={16} /> Скопировать код
+                  <Copy size={16} />
+                  {tr(' Скопировать код')}
                 </button>
                 {copy && <small role="status">{copy}</small>}
               </div>
             )}
             <Form
-              label={code ? 'Запросить новый код' : 'Запросить код'}
+              label={code ? tr('Запросить новый код') : tr('Запросить код')}
               actions={actions}
               secondary={!!code}
-              {...(code ? { confirm: 'Предыдущий код станет недействительным. Заменить его?' } : {})}
+              {...(code ? { confirm: tr('Предыдущий код станет недействительным. Заменить его?') } : {})}
               refresh={false}
               run={async () => {
                 setCode((await read(api.POST('/api/v2/setup/requests'))).code);
@@ -268,7 +282,7 @@ export function Access({
             {(mode === 'teacher' || mode === 'register') && (
               <Field
                 name="token"
-                label={mode === 'teacher' ? 'Код настройки' : 'Код приглашения'}
+                label={mode === 'teacher' ? tr('Код настройки') : tr('Код приглашения')}
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -281,7 +295,7 @@ export function Access({
               name="username"
               required
               maxLength={150}
-              placeholder={mode === 'login' ? undefined : 'Например, alex.english'}
+              placeholder={mode === 'login' ? undefined : tr('Например, alex.english')}
               aria-describedby={mode === 'login' ? undefined : loginHint}
               autoComplete="username"
               autoCapitalize="none"
@@ -289,7 +303,7 @@ export function Access({
             />
             {mode !== 'login' && (
               <small id={loginHint} className="access-hint">
-                Без пробелов. Можно использовать буквы, цифры и знаки @ . + - _
+                {tr('Без пробелов. Можно использовать буквы, цифры и знаки @ . + - _')}
               </small>
             )}
             <Password login={mode === 'login'} />
@@ -297,7 +311,7 @@ export function Access({
               <>
                 <Zone />
                 <small className="access-hint">
-                  Уроки будут показаны по этому времени. Проверьте часовой пояс устройства.
+                  {tr('Уроки будут показаны по этому времени. Проверьте часовой пояс устройства.')}
                 </small>
               </>
             )}
@@ -325,22 +339,29 @@ export function Invite({ id, name }: { id?: number; name?: string }) {
   return (
     <>
       <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {issued ? 'Перевыпустить код' : id ? 'Пригласить ученика' : 'Пригласить преподавателя'}
+        {issued
+          ? tr('Перевыпустить код')
+          : id
+            ? tr('Пригласить ученика')
+            : tr('Пригласить преподавателя')}
       </button>
       {open && (
         <Dialog
-          title={id ? 'Приглашение ученика' : 'Приглашение преподавателя'}
+          title={id ? tr('Приглашение ученика') : tr('Приглашение преподавателя')}
           onClose={() => setOpen(false)}
         >
           {name && (
             <p>
-              Профиль · <strong>{name}</strong>
+              {tr('Профиль · ')}
+              <strong>{name}</strong>
             </p>
           )}
           <p>
             {id
-              ? 'Отправьте ученику адрес студии и код отдельно. На странице входа нужно выбрать «У меня есть приглашение».'
-              : 'Передайте код лично преподавателю. Он понадобится для создания студии.'}
+              ? tr(
+                  'Отправьте ученику адрес студии и код отдельно. На странице входа нужно выбрать «У меня есть приглашение».',
+                )
+              : tr('Передайте код лично преподавателю. Он понадобится для создания студии.')}
           </p>
           <InvitationCode id={id} issued={() => setIssued(true)} close={() => setOpen(false)} />
         </Dialog>
@@ -364,10 +385,10 @@ function InvitationCode({
   if (!token)
     return (
       <Form
-        label="Создать код"
+        label={tr('Создать код')}
         actions={
           <button type="button" className="quiet" onClick={close}>
-            Отмена
+            {tr('Отмена')}
           </button>
         }
         refresh={false}
@@ -376,23 +397,24 @@ function InvitationCode({
           issued();
         }}
       >
-        <p>Новый одноразовый код отменит предыдущий, если он ещё действует.</p>
+        <p>{tr('Новый одноразовый код отменит предыдущий, если он ещё действует.')}</p>
       </Form>
     );
   return (
     <div className="stack token">
-      <b>Одноразовый код</b>
+      <b>{tr('Одноразовый код')}</b>
       {copyState !== 'manual' ? (
         <output>{token.token}</output>
       ) : (
         <label>
-          Скопируйте код вручную
+          {tr('Скопируйте код вручную')}
           <input readOnly ref={code} value={token.token} onFocus={(event) => event.target.select()} />
         </label>
       )}
       <small>
-        Действует до {dateLabel(token.expires_at, Intl.DateTimeFormat().resolvedOptions().timeZone)}.
-        После закрытия окна код исчезнет.
+        {tr('Действует до ')}
+        {dateLabel(token.expires_at, Intl.DateTimeFormat().resolvedOptions().timeZone)}
+        {tr('. После закрытия окна код исчезнет.')}
       </small>
       <div className="inline">
         <button
@@ -411,10 +433,10 @@ function InvitationCode({
             }
           }}
         >
-          <Copy size={16} /> {copyState === 'copied' ? 'Скопировано' : 'Скопировать'}
+          <Copy size={16} /> {copyState === 'copied' ? tr('Скопировано') : tr('Скопировать')}
         </button>
         <button type="button" className="quiet" onClick={close}>
-          Скрыть
+          {tr('Скрыть')}
         </button>
       </div>
     </div>

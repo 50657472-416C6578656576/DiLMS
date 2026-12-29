@@ -1,12 +1,12 @@
-# Развёртывание одной студии
+# Deploying a single studio
 
-Стек пилота — nginx, Django/ASGI, MCP на Node.js, PostgreSQL 17, Redis и закрытое [S3-хранилище](storage.md). Снаружи открыты HTTP для проверки сертификата и HTTPS для сайта. У базы, Redis, MCP и Uvicorn нет опубликованных портов. База и встроенное хранилище используют отдельные именованные тома Compose. Redis хранит временные события.
+The pilot uses nginx, Django/ASGI, a Node.js MCP server, PostgreSQL 17, Redis and private [S3 storage](storage.md). The installation exposes HTTP for certificate validation and HTTPS for the site. PostgreSQL, Redis, MCP and Uvicorn have no published ports. The database and built-in storage use separate named Compose volumes. Redis stores transient events.
 
-## Подготовка
+## Prerequisites
 
-Понадобятся поддерживаемый Linux, Docker Engine с Compose v2, OpenSSL, утилита flock и Certbot. Команды ниже выполняются на сервере в каталоге проекта. Пример пути — `/opt/dilms`. Каталог с кодом и служебными скриптами должен быть доступен для записи только администратору. Каждая установка получает отдельный каталог, имя проекта Compose, набор секретов и хранилища.
+You need a supported Linux distribution, Docker Engine with Compose v2, OpenSSL, flock and Certbot. Run the following commands on the server in the V1 project directory. The examples use `/opt/dilms`. Only the server administrator should have write access to the code and maintenance scripts. Give each installation its own directory, Compose project name, secrets and storage.
 
-Задайте в переменной `SITE_HOST` публичный домен или IPv4 без схемы и порта. HTTP-01 требует доступности порта 80. Для HTTPS подходит порт 443 или другой свободный TCP-порт. Cookies общие для всех портов одного хоста, поэтому не размещайте студию на одном IP-имени с недоверенным приложением.
+Set `SITE_HOST` to a public domain name or IPv4 address without a scheme or port. HTTP-01 validation requires access to port 80. For HTTPS, use port 443 or another available TCP port. Cookies are shared across ports on the same host, so keep the studio and untrusted applications on separate hostnames or IP addresses.
 
 ```sh
 cd /opt/dilms
@@ -17,19 +17,19 @@ docker compose build
 docker compose up -d --no-deps web
 ```
 
-Скрипт один раз создаёт `.env` с правами 0600. Для HTTPS на другом порту передайте его вторым аргументом. Файл содержит отдельные пароли администратора PostgreSQL и роли приложения, ключ Django и одноразовый секрет настройки. Сохраните его резервную копию в защищённом месте. Избегайте вывода полного `docker compose config` в лог.
+The script creates `.env` once with mode 0600. To use a different HTTPS port, pass it as the second argument. The file contains separate passwords for the PostgreSQL administrator and application role, a Django key and a one-time setup secret. Store a backup of this file securely. Keep the full output of `docker compose config` out of logs.
 
-На небольшой машине можно собрать фронтенд заранее. На рабочей машине в каталоге `apps/frontend/` выполните `npm ci` и `npm run build` под Node.js 22, передайте папку `dist/` в одноимённый каталог на сервере и установите в серверном `.env` значение `WEB_DOCKERFILE=infra/web-prebuilt.Dockerfile` перед сборкой. Повторяйте эту операцию для каждой версии интерфейса. Фронтенд после сборки раздаёт nginx. Контейнер MCP запускает Node.js отдельно при любом варианте сборки интерфейса.
+If the server has limited resources, you can build the frontend in advance. On your workstation, run `npm ci` and `npm run build` in `apps/frontend/` using Node.js 22. Copy `dist/` to the corresponding directory on the server and set `WEB_DOCKERFILE=infra/web-prebuilt.Dockerfile` in the server's `.env` before building the image. Repeat this for every frontend release. nginx serves the built frontend. The MCP container runs Node.js separately with either frontend build method.
 
-### Подключение чата
+### Connecting a chat client
 
-Включите в поставку каталог `apps/mcp/` с кодом и lock-файлом и `infra/mcp.Dockerfile`. Сервис `mcp` получает публичный адрес из `SITE_HOST` и `HTTPS_PORT`. При прямом подключении отдельные ключи OpenAI не нужны. Не публикуйте порт 8011 или внутренний маршрут `/api/mcp/execute/`. После запуска проверьте `/.well-known/oauth-protected-resource/mcp` по HTTPS. Поле `resource` должно совпасть с внешним URL `/mcp`. При смене адреса создайте новые подключения.
+Include `apps/mcp/` with its source and lockfile, along with `infra/mcp.Dockerfile`, in the release. The `mcp` service derives its public address from `SITE_HOST` and `HTTPS_PORT`. Direct connections require no separate OpenAI keys. Keep port 8011 and the internal `/api/mcp/execute/` route private. After startup, check `/.well-known/oauth-protected-resource/mcp` over HTTPS. The `resource` field must match the external `/mcp` URL. Create new connections if the address changes.
 
-OAuth выдаёт права только после подтверждения в браузере. [Инструкция для преподавателя](ai.md). Завершение браузерных сеансов и отзыв MCP-ключей выполняются отдельно. При потере устройства отзовите соответствующие подключения в кабинете.
+OAuth grants permissions only after confirmation in the browser. See the [teacher's guide](ai.md). Ending browser sessions and revoking MCP keys are separate operations. If you lose a device, revoke its connections in your account.
 
-### Туннели OpenAI
+### OpenAI tunnels
 
-Опциональный профиль Compose обслуживает до четырёх подключений одной студии. По умолчанию он выключен. Для запуска нужны действующий HTTPS студии, доступ к этому адресу из контейнера и исходящие HTTPS к OpenAI. Порты и настройки VPN менять не требуется. Сначала завершите установку с TLS.
+An optional Compose profile handles up to four connections for one studio. It is disabled by default. It requires working HTTPS for the studio, access to that address from the container and outbound HTTPS access to OpenAI. You can keep the existing ports and VPN settings. Finish the TLS setup first.
 
 ```sh
 ./infra/enable-tunnels.sh
@@ -39,32 +39,32 @@ docker compose up -d --wait backend mcp web tunnels
 docker compose ps
 ```
 
-Скрипт один раз дописывает профиль `tunnels` и два случайных секрета в закрытый `.env`. Если уже используются другие профили, объедините имена через запятую, сохранив предыдущие настройки. Не перезаписывайте `TUNNEL_ENCRYPTION_KEY` при обновлении. Без него прежние ключи из базы нельзя расшифровать. `TUNNEL_WORKER_TOKEN` защищает внутреннюю синхронизацию, маршрут `/internal/` должен оставаться закрытым снаружи.
+The script adds the `tunnels` profile and two random secrets to the protected `.env` file once. If other profiles are already in use, combine the names in a comma-separated list and preserve the existing settings. Keep `TUNNEL_ENCRYPTION_KEY` unchanged during upgrades. Without it, you cannot decrypt existing keys in the database. `TUNNEL_WORKER_TOKEN` protects internal synchronization. Block external access to `/internal/`.
 
-1. В [OpenAI Platform](https://platform.openai.com/settings/organization/tunnels) выберите свою организацию, создайте туннель и привяжите его к нужному рабочему пространству ChatGPT. Для управления нужны права Tunnels Read и Manage. Для личного аккаунта выберите личную организацию. Проверьте права каждого пользователя отдельно.
-2. Создайте [отдельный ограниченный ключ проекта](https://platform.openai.com/settings/organization/api-keys) с Tunnels Read и Use. Не используйте административный ключ. Условия и доступность уточняйте в своей организации OpenAI.
-3. Откройте **Техническая панель → Туннели OpenAI → Добавить туннель**. Введите название, идентификатор и ключ. Клиенту передаётся только его собственный ключ через окружение. Ключ хранится в PostgreSQL зашифрованным. Секреты исключены из ответов интерфейса и журналов.
-4. Обновите статус через минуту. «На связи» требует готовности приложения и недавнего успешного опроса OpenAI. Затем выполните [проверку из ChatGPT](ai.md#удалённое-подключение). Готовность транспорта сама по себе не подтверждает выдачу прав. Для замены ключа сохраните новый, дождитесь связи и отзовите прежний на Platform.
-5. Отключение или удаление останавливает опрос при ближайшей синхронизации, обычно за несколько секунд. При потере связи с Django клиент останавливается после истечения 20-секундного допуска. Управление в DiLMS действует только на эту установку. Для полного отключения также отзовите подключения в личном кабинете, удалите туннель и отзовите его ключ на Platform.
+1. In [OpenAI Platform](https://platform.openai.com/settings/organization/tunnels), select your organization, create a tunnel and link it to the intended ChatGPT workspace. Managing tunnels requires Tunnels Read and Manage permissions. For a personal account, select your personal organization. Check each user's permissions separately.
+2. Create a [dedicated restricted project key](https://platform.openai.com/settings/organization/api-keys) with Tunnels Read and Use permissions. Never use an administrative key. Check terms and availability with your OpenAI organization.
+3. Open **Support panel → OpenAI tunnels → Add tunnel**. Enter the name, ID and key. Each client receives only its own key through the environment. PostgreSQL stores the key in encrypted form. UI responses and logs exclude secrets.
+4. Refresh the status after a minute. “Connected” requires a ready application and a recent successful poll of OpenAI. Then [test the connection from ChatGPT](ai.md#remote-connection). Transport readiness alone does not confirm authorization. To rotate the key, save the new one, wait for the connection and revoke the old key on the Platform.
+5. Disabling or deleting a tunnel stops polling at the next synchronization, usually within a few seconds. If the client loses contact with Django, it stops after a 20-second grace period. Controls in DiLMS affect only this installation. To disconnect completely, also revoke the connections in your account, delete the tunnel and revoke its key on the Platform.
 
-Клиент [OpenAI v0.0.23](https://github.com/openai/tunnel-client/releases/tag/v0.0.23) запускается без Docker socket, доступа к БД, внешних портов и веб-консоли. Поддержаны образы Linux amd64 и arm64 с проверкой SHA-256. Адрес MCP задаётся установкой. Для OAuth разрешена пересылка обнаруженных машинных запросов только на тот же HTTPS-адрес. Вход и согласие открываются в браузере на сайте студии. Если клиент указывает переписанный ресурс, допускается только точный `TUNNEL_RESOURCE_ORIGIN/v1/mcp/<id>` для включённого ID этой установки. Исходное значение origin — `https://api.openai.com`. Сверяйте с фактическим адресом поставщика перед изменением. Не ослабляйте проверку аудитории. В прямом режиме сохраняется адрес самой студии.
+The [OpenAI v0.0.23 client](https://github.com/openai/tunnel-client/releases/tag/v0.0.23) runs without access to the Docker socket or database, external ports or a web console. Linux amd64 and arm64 images support SHA-256 verification. The installation specifies the MCP address. OAuth permits forwarding machine requests to discovered endpoints only on the same HTTPS origin. Sign-in and consent open in the browser on the studio site. If the client sends a rewritten resource, it must exactly match `TUNNEL_RESOURCE_ORIGIN/v1/mcp/<id>` for an enabled ID in this installation. The default origin is `https://api.openai.com`. Check the provider's actual address before changing it. Keep audience validation strict. Direct connections retain the studio's own address.
 
-Для диагностики используйте `docker compose logs --since 5m web mcp tunnels`. В журнале nginx видны этап, метод и статус. Тела, IP, заголовки и параметры OAuth не записываются. Статус менеджера хранится в памяти одного процесса Django в штатной конфигурации. При горизонтальном масштабировании нужен общий кэш. На одном сервере достаточно одного экземпляра менеджера.
+For diagnostics, run `docker compose logs --since 5m web mcp tunnels`. The nginx log shows the stage, method and status. It omits bodies, IP addresses, headers and OAuth parameters. In the standard configuration, a single Django process holds the manager status in memory. Horizontal scaling requires a shared cache. One manager instance is sufficient on a single server.
 
-## Первый сертификат и обновление
+## Initial certificate and renewal
 
-До появления сертификата nginx отдаёт из публичных данных только файлы проверки HTTP-01. Статус `unhealthy` у сервиса web в этот момент ожидаем. Для сертификата на IP нужен [Certbot 5.4 или новее с поддержкой коротких сертификатов](https://letsencrypt.org/2026/03/11/shorter-certs-certbot/). Вызовите **одну** из двух команд для своей ситуации. Переменную `SITE_HOST` нужно задать и в оболочке.
+Until a certificate is available, nginx serves only HTTP-01 challenge files publicly. An `unhealthy` status for the web service is expected at this stage. An IP certificate requires [Certbot 5.4 or later with support for short-lived certificates](https://letsencrypt.org/2026/03/11/shorter-certs-certbot/). Run **one** of the following commands as appropriate. Set `SITE_HOST` in the shell as well.
 
 ```sh
-# Публичный IPv4
+# Public IPv4 address
 certbot certonly --webroot -w /var/www/letsencrypt --cert-name dilms \
   --preferred-profile shortlived --ip-address "$SITE_HOST"
 
-# Либо домен, A-запись которого указывает на сервер
+# Alternatively, a domain whose A record points to the server
 certbot certonly --webroot -w /var/www/letsencrypt --cert-name dilms -d "$SITE_HOST"
 ```
 
-Имя сертификата `dilms` определяет фиксированный путь `/etc/letsencrypt/live/dilms/`. Убедитесь, что это имя свободно перед первичной выдачей. Если в DNS есть AAAA-запись, необходима работающая маршрутизация IPv6 к порту проверки. Комплект nginx по умолчанию слушает IPv4.
+The certificate name `dilms` determines the fixed path `/etc/letsencrypt/live/dilms/`. Check that the name is available before the first issuance. If DNS includes an AAAA record, IPv6 routing to the validation port must work. The supplied nginx configuration listens on IPv4 by default.
 
 ```sh
 docker compose up -d --force-recreate --wait web
@@ -74,60 +74,60 @@ docker compose ps
 curl --fail --show-error "https://$SITE_HOST:${HTTPS_PORT:-443}/api/health/"
 ```
 
-При нестандартном порте задайте `HTTPS_PORT` также в оболочке перед проверкой curl. Первый перезапуск web включает конфигурацию TLS. Проверьте расписание `certbot renew` на хосте. Для шестидневного IP-сертификата запускайте проверку как минимум дважды в сутки и следите за датой истечения. После обновления Certbot вызывает скрипт, проверяющий конфигурацию nginx и выполняющий reload. Если путь установки отличается от `/opt/dilms`, исправьте каталог в установленном hook.
+For a nonstandard port, also set `HTTPS_PORT` in the shell before running the curl check. The first restart of web activates the TLS configuration. Check the host's `certbot renew` schedule. For a six-day IP certificate, check for renewal at least twice daily and monitor the expiration date. After renewal, Certbot runs a script that validates and reloads the nginx configuration. If the installation path differs from `/opt/dilms`, update the directory in the installed hook.
 
-## Первый вход
+## First sign-in
 
-На главной странице до настройки уже доступны вход и две независимые регистрации. Для преподавателя нужен секрет установки, для технического администратора — подтверждение с сервера.
+Before setup, the home page already offers sign-in and two independent registration flows. The teacher needs the setup secret. The support administrator needs approval from the server.
 
-1. В своём браузере выберите **Создать аккаунт администратора → Запросить доступ**. На сервере из каталога проекта выполните команду ниже, заменив `КОД` номером из своей вкладки. Не подтверждайте чужие запросы.
+1. In your browser, select **Create administrator account → Request access**. On the server, run the following command from the project directory, replacing `CODE` with the number from your own tab. Never approve someone else's request.
 
    ```sh
-   docker compose exec backend python manage.py approve_admin КОД
+   docker compose exec backend python manage.py approve_admin CODE
    ```
 
-2. В том же профиле браузера нажмите **Проверить доступ** и придумайте логин и пароль. Подтверждение действует до 24 часов и привязано к этой сессии. Если браузер потерял cookie, создайте новый запрос и подтвердите его. Повторное подтверждение заменяет предыдущее. После создания аккаунта вторую регистрацию сервер отклоняет.
-3. Если преподаватель ещё не зарегистрирован, нажмите **Получить ссылку для преподавателя** и передайте её лично. Преподаватель открывает ссылку на своём устройстве и задаёт собственные данные для входа. Одноразовая ссылка действует до создания студии. Отозвать её заранее можно заменой `SETUP_TOKEN` на новый случайный секрет с перезапуском backend.
+2. In the same browser profile, click **Check access** and choose a username and password. Approval is tied to this session and lasts up to 24 hours. If the browser loses its cookie, submit and approve a new request. Each approval replaces the previous one. Once the account exists, the server rejects a second registration.
+3. If the teacher has yet to register, click **Get teacher link** and share the link privately with the teacher. The teacher opens it on their device and sets their own sign-in credentials. This one-time link works until the studio is created. To revoke it earlier, replace `SETUP_TOKEN` with a new random secret and restart the backend.
 
-Можно начать с преподавателя. На главной странице нажмите **Настроить студию** и введите `SETUP_TOKEN` из защищённого `.env` либо откройте ссылку вида `https://HOST[:PORT]/#setup/TOKEN`. Фрагмент ссылки не попадает в журналы запросов nginx. Не публикуйте его, в том числе в снимках экрана. После регистрации преподавателя обнулите токен в `.env` и выполните `docker compose up -d --wait backend`. Права зарегистрированных пользователей сохранятся.
+You can also register the teacher first. Click **Set up studio** on the home page and enter `SETUP_TOKEN` from the protected `.env`, or open a link of the form `https://HOST[:PORT]/#setup/TOKEN`. The URL fragment stays out of nginx request logs. Keep it private, including in screenshots. Once the teacher registers, clear the token in `.env` and run `docker compose up -d --wait backend`. Registered users retain their permissions.
 
-## Выпуск и проверка
+## Release and verification
 
-При первом обновлении с дискового хранилища выполните [перенос медиа](storage.md) до открытия сайта. Старый том будет доступен только для чтения. Убедитесь, что пользователь приложения внутри образа может читать код и статические файлы. Секреты и резервные копии держите за пределами контекста сборки.
+On the first upgrade from disk storage, [migrate the media files](storage.md) before opening the site. The old volume will be mounted read-only. Verify that the application user inside the image can read the code and static files. Keep secrets and backups outside the build context.
 
-1. Сохраните предыдущую версию и выполните резервное копирование.
-2. Обновите код и при необходимости готовую статику. Сверьте изменения миграций.
-3. Выполните `docker compose build --pull` и `docker compose up -d --wait`. Перед стартом одного экземпляра Uvicorn запускаются миграции.
-4. Проверьте `docker compose ps`, ответ `/api/health/`, вход, открытие урока из двух аккаунтов, сохранение ответа и доступ к приватному вложению. Для диагностики подойдёт `docker compose logs --tail 100 backend`.
-5. Возвращайте предыдущий код только при совместимой схеме. Если миграция несовместима, сначала восстановите копию в отдельной установке.
+1. Save the previous version and run a backup.
+2. Update the code and any prebuilt static assets. Review migration changes.
+3. Run `docker compose build --pull` and `docker compose up -d --wait`. Migrations run before a single Uvicorn instance starts.
+4. Check `docker compose ps`, the `/api/health/` response, sign-in, opening a lesson from two accounts, saving an answer and access to a private attachment. For diagnostics, use `docker compose logs --tail 100 backend`.
+5. Revert to the previous code only if the schema is compatible. If the migration is incompatible, first restore the backup in a separate installation.
 
-Не меняйте пароли PostgreSQL одной заменой в `.env`. Инициализация роли выполняется только на пустом томе. Для действующей установки синхронно меняйте пароль роли в PostgreSQL и серверной конфигурации.
+Editing `.env` alone will not change PostgreSQL passwords. Role initialization runs only on an empty volume. For an existing installation, change the role password in PostgreSQL and the server configuration together.
 
-## Резервное копирование и репетиция
+## Backup and restore drill
 
 ```sh
 snapshot=$(./infra/backup.sh)
 ./infra/restore-drill.sh "$snapshot"
 ```
 
-Первая команда помещает дамп PostgreSQL, архив приватных файлов и контрольные суммы в `backups/<UTC-время>/`. Переменная окружения `BACKUP_DIR` позволяет выбрать другой каталог. Дамп БД снимается до копирования файлов. Во время копирования не запускайте очистку вложений и миграции. Неизменяемые файлы, добавленные позже снимка БД, могут остаться в архиве без ссылок в дампе.
+The first command writes a PostgreSQL dump, an archive of private files and checksums to `backups/<UTC-timestamp>/`. Use the `BACKUP_DIR` environment variable to choose another directory. The database dump precedes the file copy. Keep attachment cleanup and migrations paused while copying. The archive may contain immutable files added after the database snapshot, with no corresponding references in the dump.
 
-Вторая команда проверяет контрольные суммы и восстанавливает дамп в отдельный временный PostgreSQL без внешней сети. Одноразовый контейнер приложения распаковывает копию файлов в собственный слой, проверяет миграции, читает таблицы студии и открывает текущие вложения и файлы из предыдущих версий блоков. Отсутствующий или пустой файл прерывает проверку. Работающие тома не подключаются. Для проверки нужны образы запущенного Compose-проекта и место под восстановленную копию. Сохраняйте доступ к версии приложения, соответствующей схеме дампа.
+The second command verifies the checksums and restores the dump into a separate temporary PostgreSQL instance without external network access. A disposable application container unpacks the files into its own layer, checks migrations, reads the studio tables and opens current attachments and files from previous block versions. A missing or empty file fails the drill. Live volumes stay unmounted. The drill requires the images from the running Compose project and enough space for the restored copy. Retain access to the application version that matches the dump schema.
 
-**Локальная копия не защищает от потери VPS.** Перед работой с реальными учениками настройте автоматическое шифрование и перенос за пределы сервера в выбранное владельцем хранилище, ограничьте срок хранения и контролируйте время последнего успешного запуска. Ключ расшифровки и `.env` храните отдельно. Не оставляйте неограниченный рост каталога с копиями. Проверку восстановления повторяйте после изменения схемы и по расписанию.
+**A local backup cannot protect against loss of the VPS.** Before working with real students, automate encryption and off-site transfer to storage selected by the owner, set a retention limit and monitor the last successful run. Store the decryption key and `.env` separately. Limit the growth of the backup directory. Repeat the restore drill after schema changes and on a regular schedule.
 
-### Вариант внешней копии в Yandex Cloud
+### Off-site backup option in Yandex Cloud
 
-Это план подключения. Скрипт `backup.sh` сам ничего из установки не выгружает.
+This is a proposed setup. The `backup.sh` script does not upload anything from the installation.
 
-1. Пилот можно оставить на VPS. Для отдельной копии выделить закрытый бакет Yandex Object Storage с версионированием и [блокировкой версий](https://yandex.cloud/ru/docs/storage/concepts/object-lock). Дать загрузчику право записи без удаления версий и управления политиками. Хранить ключ восстановления вне сервера. Настроить отдельный доступ для чтения при восстановлении.
-2. Передавать зашифрованные снимки базы, файлов и контрольных сумм. Сохранять идентификатор версии кода и время снимка. Первоначальная цель — не более часа потерянных изменений, почасовые точки за последние сутки и по одной суточной за 30 дней. Срок блокировки и правила очистки согласовать с этими двумя сроками хранения. Контролировать завершение выгрузки и возраст последней пригодной копии независимо от VPS.
-3. До запуска с учениками и далее ежемесячно скачать копию в отдельное окружение, расшифровать, выполнить `restore-drill.sh` и проверить вход и вложения. Засечь время до готовности, цель — четыре часа. Отдельно проверить доступность ключа и защищённой копии `.env` при полной утрате сервера.
-4. Для полного переезда подготовить новую виртуальную машину с поддерживаемой ОС и проверить копию до переключения адреса. При необходимости [Managed Service for PostgreSQL](https://yandex.cloud/ru/docs/managed-postgresql/concepts/backup) позволяет восстановить БД на выбранный момент. Потребуется настроить подключение по TLS и адаптировать Compose и скрипты, которые сейчас ожидают локальный контейнер базы. Файлы уроков восстанавливаются отдельно. При переключении остановить запись на прежней установке, перенести финальную копию, проверить новую студию и только затем открыть доступ. До проверки сохранить старую установку с отключённой записью для отката.
+1. The pilot can stay on the VPS. For the off-site copy, provision a private Yandex Object Storage bucket with versioning and [Object Lock](https://yandex.cloud/ru/docs/storage/concepts/object-lock). Allow the uploader to write without permission to delete versions or manage policies. Store the recovery key off the server. Configure separate read access for restores.
+2. Transfer encrypted snapshots of the database, files and checksums. Record the code version and snapshot time. Initially, aim to lose at most one hour of changes. Keep hourly restore points for the last 24 hours and one daily point for 30 days. Align the lock period and cleanup rules with both retention periods. Monitor upload completion and the age of the latest usable backup independently of the VPS.
+3. Before onboarding students and monthly thereafter, download a backup into a separate environment, decrypt it, run `restore-drill.sh` and test sign-in and attachments. Measure the time until the studio is ready. The target is four hours. Separately verify access to the key and a protected copy of `.env` in the event of complete server loss.
+4. For a full migration, provision a new virtual machine with a supported OS and verify the backup before switching the address. If needed, [Managed Service for PostgreSQL](https://yandex.cloud/ru/docs/managed-postgresql/concepts/backup) supports point-in-time database recovery. Configure a TLS connection and adapt Compose and the scripts that currently expect a local database container. Restore lesson files separately. At cutover, stop writes on the old installation, transfer a final backup, verify the new studio and only then reopen access. Keep the old installation read-only for rollback until verification is complete.
 
-### Восстановление на чистой установке
+### Restoring to a clean installation
 
-Используйте доверенный архив и отдельный проект с **пустыми** томами. Подготовьте прежнюю версию кода и безопасно восстановите настройки. Укажите абсолютный путь к распакованной копии в `SNAPSHOT`. Не запускайте эти команды на рабочей БД. Для [внешнего S3](storage.md) перед запуском укажите отдельный пустой закрытый бакет и его ключи. Никогда не используйте для репетиции исходный бакет из сохранённого `.env`.
+Use a trusted archive and a separate project with **empty** volumes. Prepare the previous code version and securely restore the settings. Set `SNAPSHOT` to the absolute path of the unpacked backup. Never run these commands against the production database. For [external S3](storage.md), specify a separate, empty, private bucket and its credentials before starting. Never use the original bucket from the saved `.env` for a drill.
 
 ```sh
 (cd "$SNAPSHOT" && sha256sum -c SHA256SUMS)
@@ -140,15 +140,15 @@ docker compose run --rm --no-deps -T backend python manage.py media_import --arc
 docker compose up -d --wait backend
 ```
 
-Если в копии есть туннели, **до запуска web и tunnels** отключите их в восстановленной базе. Проверьте сохранённые ключи и права на Platform, перед повторным включением замените устаревшие ключи.
+If the backup includes tunnels, disable them in the restored database **before starting web and tunnels**. Check saved keys and permissions on the Platform and replace outdated keys before re-enabling the tunnels.
 
 ```sh
 docker compose exec -T backend python manage.py shell -c 'from studio.models import OpenAITunnel; OpenAITunnel.objects.update(enabled=False)'
 ```
 
-Затем настройте TLS, откройте доступ только администраторам, проверьте историю, входы и приватность файлов. Отзовите устаревшие приглашения и сессии из копии перед открытием доступа ученикам.
+Then configure TLS, restrict access to administrators and verify the history, sign-ins and file privacy. Revoke stale invitations and sessions from the backup before granting students access.
 
-До открытия восстановленного сервера отзовите также подключения MCP и незавершённые коды авторизации из резервной копии. Так ключ, отозванный после создания снимка, не заработает заново. Для версии схемы с MCP выполните команду **только на восстановленной копии** и подключите клиентов повторно.
+Before opening the restored server, also revoke MCP connections and pending authorization codes from the backup. This prevents a key revoked after the snapshot from becoming valid again. For a schema version with MCP support, run this command **only on the restored copy** and reconnect the clients.
 
 ```sh
 docker compose exec -T backend python manage.py shell -c 'from studio.mcp_models import McpConnection, OAuthCode; OAuthCode.objects.all().delete(); McpConnection.objects.all().delete()'

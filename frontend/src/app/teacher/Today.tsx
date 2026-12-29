@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { useState } from 'react';
 import { ArrowRight, CalendarPlus, Clock3, EyeOff, UserPlus, Video } from 'lucide-react';
 import { BillingOverview } from '../../features/billing';
@@ -31,21 +32,23 @@ function NextLesson({
     const first = !roster.size;
     return (
       <MeetingBanner
-        eyebrow="Ваша студия"
-        title={first ? 'Первый урок начинается здесь' : 'Пора запланировать урок'}
+        eyebrow={tr('Ваша студия')}
+        title={first ? tr('Первый урок начинается здесь') : tr('Пора запланировать урок')}
         detail={
           first
-            ? 'Создайте профиль ученика и отправьте ему код приглашения.'
-            : 'Выберите время и тему. Остальное можно подготовить позже.'
+            ? tr('Создайте профиль ученика и отправьте ему код приглашения.')
+            : tr('Выберите время и тему. Остальное можно подготовить позже.')
         }
       >
         {first ? (
           <a className="button" href="#students">
-            <UserPlus size={18} /> Добавить ученика
+            <UserPlus size={18} />
+            {tr(' Добавить ученика')}
           </a>
         ) : (
           <button className="button" aria-haspopup="dialog" onClick={onNew}>
-            <CalendarPlus size={18} /> Запланировать урок
+            <CalendarPlus size={18} />
+            {tr(' Запланировать урок')}
           </button>
         )}
       </MeetingBanner>
@@ -56,8 +59,8 @@ function NextLesson({
   );
   return (
     <MeetingBanner
-      eyebrow={Date.parse(lesson.start) <= now ? 'Идёт занятие' : 'Ближайшее занятие'}
-      title={lesson.title || 'Без темы'}
+      eyebrow={Date.parse(lesson.start) <= now ? tr('Идёт занятие') : tr('Ближайшее занятие')}
+      title={lesson.title || tr('Без темы')}
       detail={
         <>
           {roster.has(lesson.student_id) && (
@@ -70,18 +73,21 @@ function NextLesson({
           </span>
           {'published' in lesson && !lesson.published && (
             <span className="inline">
-              <EyeOff size={17} /> Скрыто
+              <EyeOff size={17} />
+              {tr(' Скрыто')}
             </span>
           )}
         </>
       }
     >
       <a className="button" href={'#lesson/' + lesson.id}>
-        Открыть урок <ArrowRight size={17} />
+        {tr('Открыть урок ')}
+        <ArrowRight size={17} />
       </a>
       {call && (
         <a className="button quiet" href={call} target="_blank" rel="noreferrer">
-          <Video size={18} /> Видеовстреча
+          <Video size={18} />
+          {tr(' Видеовстреча')}
         </a>
       )}
     </MeetingBanner>
@@ -133,11 +139,12 @@ export default function Today() {
         />
       )}
       <div className="desk-grid" data-priority={reviewFirst || undefined}>
-        <section className="paper stack" aria-label="Расписание">
+        <section className="paper stack" aria-label={tr('Расписание')}>
           <div className="inline between">
-            <h2>{daily.length ? 'Расписание на сегодня' : 'Ближайшие уроки'}</h2>
+            <h2>{daily.length ? tr('Расписание на сегодня') : tr('Ближайшие уроки')}</h2>
             <a className="inline teacher-more" href="#calendar">
-              Календарь <ArrowRight size={16} />
+              {tr('Календарь ')}
+              <ArrowRight size={16} />
             </a>
           </div>
           <Remote query={lessons}>
@@ -153,7 +160,7 @@ export default function Today() {
                       sameDay={!!daily.length}
                     />
                     {!daily.length && !upcoming.length && (
-                      <Empty>Расписание свободно. Здесь появятся запланированные встречи.</Empty>
+                      <Empty>{tr('Расписание свободно. Здесь появятся запланированные встречи.')}</Empty>
                     )}
                   </>
                 )}
@@ -161,11 +168,15 @@ export default function Today() {
             )}
           </Remote>
         </section>
-        <section className="paper stack" aria-label="На проверку">
+        <section className="paper stack" aria-label={tr('На проверку')}>
           <div className="inline between">
-            <h2>На проверку{queue.isSuccess && ' · ' + queue.data.total}</h2>
+            <h2>
+              {tr('На проверку')}
+              {queue.isSuccess && ' · ' + queue.data.total}
+            </h2>
             <a className="inline teacher-more" href="#works">
-              Все работы <ArrowRight size={16} />
+              {tr('Все работы ')}
+              <ArrowRight size={16} />
             </a>
           </div>
           <Remote query={queue}>{({ items }) => <ReviewRows items={items.slice(0, 4)} />}</Remote>

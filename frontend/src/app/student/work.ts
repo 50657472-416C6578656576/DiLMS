@@ -1,3 +1,4 @@
+import { locale, tr } from '../../shared/i18n';
 import { currentStep, editable, type Assignment } from '../../features/practice';
 
 export function isActiveWork(item: Assignment): boolean {
@@ -26,8 +27,8 @@ export function workLink(item: Assignment) {
 }
 
 export function shortDate(day: string, today: string) {
-  if (day === today) return 'Сегодня';
-  return new Intl.DateTimeFormat('ru-RU', {
+  if (day === today) return tr('Сегодня');
+  return new Intl.DateTimeFormat(locale, {
     day: 'numeric',
     month: 'short',
     ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}),
@@ -36,6 +37,6 @@ export function shortDate(day: string, today: string) {
 }
 
 export function deadline(due: string, today: string, active: boolean) {
-  if (due === today) return active ? 'Сдать сегодня' : 'Срок сегодня';
-  return (active && due < today ? 'Срок прошёл · ' : 'До ') + shortDate(due, today);
+  if (due === today) return active ? tr('Сдать сегодня') : tr('Срок сегодня');
+  return (active && due < today ? tr('Срок прошёл · ') : tr('До ')) + shortDate(due, today);
 }

@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useRef, useState, type ComponentProps } from 'react';
 import { api } from '../../../shared/api/client';
 import { Field, Form, value } from '../../../shared/ui';
@@ -32,7 +33,7 @@ export function HomeworkForm({
         actions={
           (!props.showOnEdit || dirty) && (
             <button type="button" className="quiet" onClick={cancel}>
-              Отмена
+              {tr('Отмена')}
             </button>
           )
         }
@@ -45,7 +46,7 @@ export function HomeworkSettings({ work, priority }: { work: Assignment; priorit
   const [original, setOriginal] = useState({ due: work.due, selected: work.priority, priority });
   return (
     <HomeworkForm
-      title="Срок и приоритет"
+      title={tr('Срок и приоритет')}
       showOnEdit
       version={[work.version, priority].join('/')}
       onDirtyChange={(dirty) => {
@@ -53,13 +54,15 @@ export function HomeworkSettings({ work, priority }: { work: Assignment; priorit
       }}
       compare={
         <>
-          {original.priority !== priority && <p>Главное задание изменилось. Проверьте приоритет.</p>}
+          {original.priority !== priority && (
+            <p>{tr('Главное задание изменилось. Проверьте приоритет.')}</p>
+          )}
           <p>
-            Сейчас на сервере ·{' '}
+            {tr('Сейчас на сервере ·')}{' '}
             {work.due
-              ? 'до ' + new Date(work.due).toLocaleDateString('ru-RU', { timeZone: 'UTC' })
-              : 'без срока'}{' '}
-            · {work.priority ? 'главное задание' : 'обычное задание'}
+              ? tr('до ') + new Date(work.due).toLocaleDateString(locale, { timeZone: 'UTC' })
+              : tr('без срока')}{' '}
+            · {work.priority ? tr('главное задание') : tr('обычное задание')}
           </p>
         </>
       }
@@ -103,25 +106,25 @@ export function HomeworkOptions({ work, priority }: { work?: Assignment; priorit
           ref={date}
           name="due"
           type="date"
-          label={work ? 'Срок' : 'Срок сдачи'}
+          label={work ? tr('Срок') : tr('Срок сдачи')}
           defaultValue={work?.due ?? ''}
           onChange={(event) => setHasDate(!!event.currentTarget.value)}
         />
         {hasDate ? (
           <button type="button" className="quiet" onClick={clearDeadline}>
-            Убрать срок
+            {tr('Убрать срок')}
           </button>
         ) : (
-          <small>Без срока</small>
+          <small>{tr('Без срока')}</small>
         )}
       </div>
       <label>
         <input type="checkbox" name="priority" defaultChecked={work?.priority} />
         {replacing
-          ? 'Сделать главным вместо предыдущего задания'
+          ? tr('Сделать главным вместо предыдущего задания')
           : work
-            ? 'Главное задание урока'
-            : 'Главное задание'}
+            ? tr('Главное задание урока')
+            : tr('Главное задание')}
       </label>
     </>
   );

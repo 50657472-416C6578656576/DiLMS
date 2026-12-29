@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { Read } from '../api/client';
 
 type Assignment = Read<'/api/v2/assignments/{assignment_id}'>;
@@ -5,16 +6,16 @@ type Answer = NonNullable<Assignment['draft']>;
 type Question = Pick<Assignment, 'options'>;
 
 export function display(answer: Answer | null, question: Question) {
-  if (!answer) return 'Нет ответа';
+  if (!answer) return tr('Нет ответа');
   const option = (id: number) => question.options.find((row) => row.id === id)?.text ?? '—';
   switch (answer.type) {
     case 'text':
-      return answer.value || 'Пустой ответ';
+      return answer.value || tr('Пустой ответ');
     case 'choice':
-      return answer.value ? option(answer.value) : 'Пустой ответ';
+      return answer.value ? option(answer.value) : tr('Пустой ответ');
     case 'order':
     case 'multi':
-      return answer.value.map(option).join(answer.type === 'multi' ? ', ' : ' ') || 'Пустой ответ';
+      return answer.value.map(option).join(answer.type === 'multi' ? ', ' : ' ') || tr('Пустой ответ');
     case 'listening':
       return question.options
         .map(({ id, text }) => text + ' — ' + (answer.value.find((row) => row.id === id)?.text || '—'))
@@ -28,9 +29,9 @@ export function display(answer: Answer | null, question: Question) {
         })
         .join('\n');
     case 'voice':
-      return 'Голосовой ответ';
+      return tr('Голосовой ответ');
     default:
       answer satisfies never;
-      return 'Обновите приложение для этого типа ответа.';
+      return tr('Обновите приложение для этого типа ответа.');
   }
 }

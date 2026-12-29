@@ -52,6 +52,20 @@ class OperationTests(TestCase):
         self.assertIn("status=422", logs.output[0])
         self.assertNotIn("private-marker", str(logs.output))
 
+    def test_contract_descriptions_and_summaries_are_in_english(self) -> None:
+        def check(value: object) -> None:
+            if isinstance(value, dict):
+                for name, item in value.items():
+                    if name in {"description", "summary"} and isinstance(item, str):
+                        self.assertNotRegex(item, "[А-Яа-яЁё]")
+                    else:
+                        check(item)
+            elif isinstance(value, list):
+                for item in value:
+                    check(item)
+
+        check(CheckedSchema(api, "/api/v2"))
+
     def test_command_headers_and_file_parts_are_in_the_generated_contract(self) -> None:
         paths = CheckedSchema(api, "/api/v2")["paths"]
         attempts = paths["/api/v2/assignments/{assignment_id}/attempts"]["post"]

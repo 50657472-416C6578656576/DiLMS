@@ -1,113 +1,113 @@
 # DiLMS — V1
 
-Это предыдущая версия студии. Перед выполнением команд перейдите в её каталог командой `cd legacy` из корня репозитория. [Основная версия V2](../README.md) запускается отдельно.
+This is the archived version of the studio. Its interface remains in Russian. The V1 documentation translates control labels into English for reference. Start in the repository root and run `cd legacy` before using the commands below. [The main V2 release](../README.md) runs separately.
 
 [![DiLMS V1](https://github.com/50657472-416C6578656576/DiLMS/actions/workflows/legacy.yml/badge.svg)](https://github.com/50657472-416C6578656576/DiLMS/actions/workflows/legacy.yml)
 
-Персональная LMS для индивидуальных занятий английским. В одной установке работает один преподаватель. Ученики входят по приглашениям. Для технической поддержки предусмотрен отдельный аккаунт без доступа к учебным материалам. В настройках преподаватель может поменять название студии, слоган на странице входа, профиль, часовой пояс и длительность уроков, а также отключить панду.
+DiLMS is a personal LMS for one-to-one English lessons. Each installation serves one teacher. Students join by invitation. A separate support administrator account has no access to learning materials. In settings, the teacher can change the studio name, sign-in page tagline, profile, time zone and lesson duration, and turn off the panda.
 
-![Кабинет преподавателя с расписанием и ближайшим уроком](docs/screenshots/today.png)
+![Teacher dashboard with the schedule and next lesson](docs/screenshots/today.png)
 
-[Комната урока со стороны преподавателя](docs/screenshots/lesson.png) · [Упражнение на телефоне ученика](docs/screenshots/homework.png)
+[Teacher's view of the classroom](docs/screenshots/lesson.png) · [Exercise on a student's phone](docs/screenshots/homework.png)
 
-Снимки сделаны в Chromium при прохождении [браузерного теста](infra/browser_cycle.py) с вымышленными аккаунтами.
+These screenshots were captured in Chromium during the [browser test](infra/browser_cycle.py) using fictional accounts.
 
-[Что уже работает и что дальше — план по 17 разделам](docs/roadmap.md)
+[What works and what comes next in the 17-part roadmap](docs/roadmap.md)
 
 
-[Адаптивная домашняя работа](docs/roadmap.md) поддерживает подсказки, объяснение, два или три проверенных преподавателем примера и разминку по ошибкам. На главной ученик может начать с одного приоритетного упражнения.
+[Adaptive homework](docs/roadmap.md) supports hints, an explanation, two or three teacher-reviewed examples and a warm-up based on mistakes. Students can start with one priority exercise on the home page.
 
-## Один урок от начала до конца
+## A lesson from start to finish
 
-1. **Подготовка.** Добавьте ученика, отправьте ему одноразовое приглашение и назначьте занятие. Для серии занятий выберите месяц и дни недели. Календарь проверит пересечения.
-2. **Занятие.** В опубликованном занятии нажмите «Открыть класс». Доступны встроенный звонок, доска и чат. Можно использовать внешнюю ссылку. Соберите урок из текста, ссылок, изображений, PDF и упражнений. Открывайте блоки по одному. В классе преподаватель видит, как ученик набирает ответ.
-3. **Домашняя работа.** Оставьте упражнение на дом со сроком. Теперь черновик видит только ученик. У пропуска и выбора ответа есть автопроверка. На свободный ответ можно дать комментарий и вернуть его на доработку.
-4. **Следующая встреча.** Сохраните общий конспект и личные заметки отдельно. Отметьте сложный вопрос для разминки. В истории останутся попытки и использование подсказки.
+1. **Preparation.** Add a student, send a one-time invitation and schedule a lesson. For a series, choose a month and weekdays. The calendar checks for conflicts.
+2. **Class.** In a published lesson, click **Open classroom**. Use the built-in call, whiteboard and chat, or an external link. Build the lesson from text, links, images, PDFs and exercises. Reveal blocks one at a time. In class, the teacher sees the student type an answer.
+3. **Homework.** Assign an exercise as homework with a due date. Only the student can now see the draft. Gap-fill and choice questions support automatic grading. For an open answer, the teacher can leave feedback and return it for revision.
+4. **Next meeting.** Save the shared summary separately from private notes. Flag a difficult question for the warm-up. The history retains attempts and hint usage.
 
-В профиле ученика можно запланировать до 52 еженедельных занятий и перенести будущие встречи вместе. Сначала проверьте список дат. В классе у преподавателя есть таймер с паузой, заметки сохраняются автоматически. При потере связи дождитесь подтверждения сохранения перед выходом. Колокольчик показывает напоминания внутри студии.
+In the student profile, you can schedule up to 52 weekly lessons and move future meetings together. Review the date list first. In the classroom, the teacher has a timer that can be paused. Notes save automatically. If the connection drops, wait for save confirmation before leaving. The bell shows reminders within the studio.
 
-В профиле ученика откройте **Программа → План урока**. Только преподаватель видит цели, грамматику, лексику, навыки, материалы, ожидаемый результат и план домашней работы. Для переноса тем выберите **Копировать программу**, ученика и месяц. Отметьте занятия, скорректируйте даты, темы и планы, нажмите **Проверить программу** и подтвердите создание. Копии скрыты до публикации. Цель месяца переносится только по отметке и сразу видна ученику. Учебные блоки можно отдельно перенести через библиотеку. Ответы, вложения, ссылки на звонки, оценки, личные заметки и история оплат остаются в исходном профиле.
+In the student profile, open **Curriculum → Lesson plan**. Only the teacher sees the goals, grammar, vocabulary, skills, materials, expected outcome and homework plan. To transfer topics, choose **Copy curriculum**, a student and a month. Select the lessons, adjust dates, topics and plans, click **Check curriculum** and confirm creation. Copies stay hidden until publication. The monthly goal is copied only if selected and becomes visible to the student immediately. You can transfer learning blocks separately through the library. Answers, attachments, call links, grades, private notes and payment history stay in the original profile.
 
-Чтобы убрать одну встречу, нажмите значок корзины рядом с занятием или **Удалить занятие** в его настройках. Проверьте дату и выберите **В корзину**. Остальные встречи серии сохранятся. Для возврата откройте **Календарь → Корзина**, найдите занятие и нажмите **Восстановить**. Если время занято, сначала освободите его. Связанные слова и вопросы снова появятся вместе с уроком.
+To remove one meeting, click the trash icon next to the lesson or **Delete lesson** in its settings. Check the date and choose **Move to trash**. The other meetings in the series stay in place. To bring it back, open **Calendar → Trash**, find the lesson and click **Restore**. If the time slot is occupied, free it first. Linked words and questions reappear with the lesson.
 
-Учёт оплат включается с настройки тарифа в профиле. Укажите полученную сумму и число оплаченных уроков. Проведённый урок уменьшит баланс на один, отмена вернёт занятие. Уже проведённые до настройки тарифа уроки задним числом не списываются. Корректировка меняет количество занятий. В разделе «Оплаты» видны поступления за месяц по каждой валюте. Банковских операций сервис не выполняет.
+To start tracking payments, set a rate in the profile. Enter the amount received and the number of lessons paid for. Completing a lesson deducts one lesson from the balance. Canceling it returns the credit. Lessons completed before the rate was set incur no retroactive deductions. An adjustment changes the lesson count. **Payments** shows monthly receipts by currency. The service performs no banking transactions.
 
-Чтобы сравнить две работы за месяц, дайте разным заданиям одинаковый навык, например Reading. В профиле откройте «Прогресс». Можно оценить отдельную попытку по шкале от 0 до 100 и отметить тест. Ниже сохраните черновик отчёта, проверьте его и опубликуйте. Ученик найдёт отчёт в «Мой прогресс» и получит уведомление. В разделе «Практика» можно повторять уже пройденные задания.
+To compare two pieces of work in a month, tag different assignments with the same skill, such as Reading. Open **Progress** in the profile. You can grade an individual attempt from 0 to 100 and flag a test. Below, save a report draft, review it and publish it. The student gets a notification and finds the report in **My progress**. Under **Practice**, students can repeat assignments they have already completed.
 
-Это пилотная версия. Для звонков по сети настройте [виртуальный класс и TURN](docs/virtual-class.md). Для работы LMS ключи платных API не требуются.
+This is a pilot release. For calls over a network, configure the [virtual classroom and TURN](docs/virtual-class.md). Running the LMS requires no paid API keys.
 
-### Смена пароля
+### Changing a password
 
-Преподаватель и ученик открывают **Настройки → Сменить пароль**. Для администратора кнопка **Сменить пароль** находится в технической панели. Введите текущий пароль и дважды новый (от 10 до 128 символов). Сеанс в этом браузере сохранится, остальные сеансы аккаунта завершатся. Подключения MCP отзываются отдельно в разделе **Материалы из чата**.
+Teachers and students open **Settings → Change password**. The support administrator uses **Change password** in the support panel. Enter the current password and the new password twice (10 to 128 characters). The session in this browser stays active. All other sessions for the account end. Revoke MCP connections separately under **Materials from chat**.
 
-### Разница во времени
+### Time differences
 
-В кабинете преподавателя метка рядом с именем ученика показывает разницу с вашим часовым поясом. Например, **+2 ч** означает, что при ваших 10:00 у ученика 12:00. В списке учеников и в профиле показана текущая разница, в расписании — разница на момент начала занятия. При смене разницы в течение месяца в плане можно сверить каждую выбранную дату. Для новых дат браузер показывает предварительный расчёт. Для профилей и сохранённых занятий используются правила часовых поясов сервера.
+In the teacher dashboard, the label next to a student's name shows the difference from your time zone. For example, **+2 h** means that when it is 10:00 for you, it is 12:00 for the student. The student list and profile show the current difference. The schedule shows the difference at the start of the lesson. If it changes during the month, check each selected date in the plan. The browser estimates offsets for new dates. Profiles and saved lessons use the server's time zone rules.
 
-### Конструктор и библиотека
+### Builder and library
 
-Скрытое упражнение в опубликованном уроке можно сразу выдать на дом. Нажмите **Дать на дом**, задайте параметры и выберите **Открыть и назначить**. До подтверждения ученик не увидит упражнение.
+You can assign a hidden exercise in a published lesson directly as homework. Click **Assign homework**, set the options and select **Reveal and assign**. The student sees the exercise only after you confirm.
 
-Откройте занятие и нажмите **Добавить блок**. Для текста доступны подзаголовки, список, жирное и курсивное начертание и выделение цветом. Задайте время на блок в минутах. План суммирует время классных заданий, показывает запас или превышение и отдельно считает блоки без оценки.
+Open a lesson and click **Add block**. Text supports subheadings, lists, bold, italics and color highlighting. Set the time for a block in minutes. The plan totals in-class exercise time, shows time remaining or over budget and counts blocks without estimates separately.
 
-- **Несколько ответов** проверяет весь набор выбранных вариантов. **Собрать по порядку** перемешивает введённые части фразы или текста. Стрелками между выбранными частями можно поменять их местами. **Исправить ошибку** принимает любое из указанных преподавателем исправлений.
-- **Таблица** показывает учебный материал. Задайте от 2 до 6 заголовков и до 19 строк. В **Найти соответствия** заполните от 2 до 12 пар. Ученик подбирает значения из перемешанного столбца. Для одиночного выбора есть заготовка **True / False / Not Given**.
-- **Аудирование с вопросами** принимает звук до 10 минут. Браузер подготовит запись, например из WAV или MP3. Задайте от 1 до 8 вопросов и укажите допустимые ответы через `|`. Проверка не учитывает регистр. Для верного результата нужны все пары или все ответы. Упражнения можно выдать на дом и повторять самостоятельно.
-- **Голосовой ответ** позволяет ученику записать до 10 минут на уроке или дома. В **Настройки → Голосовой ответ, мин** преподаватель задаёт от 1 до 10 минут. Аудиофайл для импорта может занимать до 32 МБ. Разрешите браузеру доступ к микрофону либо выберите аудиофайл. Прослушайте запись, перезапишите при необходимости и нажмите **Отправить запись**. До отправки запись остаётся в этой вкладке. Преподаватель может прослушать ответ, оставить комментарий и вернуть задание. Предыдущие записи остаются в истории.
-- В занятии **Копировать** открывает отдельный блок, **Библиотека** позволяет выбрать несколько блоков. Сохраните шаблон урока или упражнение в банк. Откройте **Материалы → Библиотека** для поиска, редактирования и повторного использования. Проверьте текст, ключи и получателя. Вручную уберите личные сведения из формулировок. В новое занятие попадут скрытые блоки без прежних ответов, заметок, записей, дедлайнов и комментариев. Файлы, ссылки и аудирование добавляются отдельно.
+- **Multiple answers** checks the entire set of selected options. **Put in order** shuffles the entered parts of a phrase or text. Use the arrows between selected parts to swap them. **Correct the mistake** accepts any correction specified by the teacher.
+- **Table** displays learning material. Enter 2 to 6 headings and up to 19 rows. In **Match pairs**, enter 2 to 12 pairs. The student matches values from a shuffled column. A **True / False / Not Given** preset is available for single-choice questions.
+- **Listening with questions** accepts up to 10 minutes of audio. The browser prepares the recording from a file such as WAV or MP3. Enter 1 to 8 questions and separate accepted answers with `|`. Grading ignores case. All pairs or all answers must be correct to pass. You can assign these exercises as homework and students can repeat them independently.
+- **Voice answer** lets a student record up to 10 minutes in class or at home. In **Settings → Voice answer, min**, the teacher sets a limit of 1 to 10 minutes. Imported audio files can be up to 32 MB. Allow the browser to use the microphone or select an audio file. Listen, record again if needed and click **Submit recording**. Until submission, the recording stays in this tab. The teacher can listen, leave feedback and return the assignment. Previous recordings remain in the history.
+- In a lesson, **Copy** opens a single block and **Library** lets you select several. Save a lesson template or add an exercise to the bank. Open **Materials → Library** to search, edit and reuse materials. Check the text, answer keys and recipient. Remove personal details from the wording manually. The new lesson receives hidden blocks without previous answers, notes, recordings, due dates or feedback. Add files, links and listening exercises separately.
 
-В форме **Дать на дом → Файлы к заданию** приложите материалы. Ученик может выбрать **Файлы к ответу**, а в свободном ответе сдать только файлы. У голосового ответа ученик отправляет запись. Допустимы PDF, JPEG, PNG и WebP, до пяти файлов общим объёмом до 10 МБ на каждую отправку. Файлы отправляются при назначении или сдаче. В черновике сохраняется только текст. После пересдачи предыдущие файлы видны в истории попыток.
+Attach materials under **Assign homework → Assignment files**. Students can select **Answer files** and can submit files alone for an open answer. For a voice answer, the student submits a recording. Each submission accepts up to five PDF, JPEG, PNG or WebP files totaling up to 10 MB. Files are sent when the teacher assigns the work or the student submits it. The draft saves only text. After resubmission, earlier files remain visible in the attempt history.
 
-На сервере вложения и голосовые ответы хранятся в [закрытом хранилище S3](docs/storage.md). При обновлении старой установки сначала сделайте резервную копию и перенесите файлы по инструкции. В локальной студии используется диск.
+On the server, attachments and voice answers use [private S3 storage](docs/storage.md). When upgrading an older installation, first back up and migrate the files as instructed. The local studio uses disk storage.
 
-### Персональный словарь
+### Personal vocabulary
 
-Ученик открывает **Словарь** в главном меню, преподаватель — в профиле ученика. Во время урока и в домашней работе кнопка **Словарь** открывает окно поверх задания. Слова из этого окна привязаны к уроку. Записи из черновика урока станут видны ученику после публикации.
+Students open **Vocabulary** from the main menu. The teacher opens it from the student profile. During a lesson or homework, the **Vocabulary** button opens a window over the assignment. Words added there are linked to the lesson. Entries from a draft lesson become visible to the student after publication.
 
-Введите английское слово и выберите **Подставить перевод** для пустого поля. **Словарная справка** показывает доступные варианты значений, транскрипцию и примеры. Авторские определения и примеры ученика остаются его работой. Источники и обновление [локального словаря](docs/lexicon.md) описаны отдельно. Кнопка **Искать во внешнем словаре** отправляет в [Free Dictionary API](https://dictionaryapi.dev/) только введённое слово или фразу. Для произношения нажмите на динамик. Понадобятся локальный английский голос и современный браузер с HTTPS или localhost.
+Enter an English word and choose **Fill in translation** for an empty field. **Dictionary reference** shows available meanings, phonetic transcriptions and examples. The student's own definitions and examples remain their work. The sources and update procedure for the [local dictionary](docs/lexicon.md) are documented separately. **Search external dictionary** sends only the entered word or phrase to the [Free Dictionary API](https://dictionaryapi.dev/). Click the speaker to hear the pronunciation. You need a local English voice and a modern browser running on HTTPS or localhost.
 
-1. Добавьте слово или фразу, перевод, допустимые варианты ответа и тему. Для разных значений одного слова можно завести отдельные записи.
-2. Ученик формулирует определение на английском и пишет до 20 связанных примеров. Оба участника могут исправить их. В истории примеров можно сверить новую формулировку с исходной.
-3. Отберите слова по теме, уроку, поиску или пробелам в заполнении. Если английский вариант неизвестен, выберите «Как это сказать?» и напишите фразу по-русски. Преподаватель увидит вопрос в списке учеников и добавит ответ в словарь. Пока ответа нет, вопрос можно забрать.
+1. Add a word or phrase, translation, accepted answers and topic. Different meanings of a word can have separate entries.
+2. The student writes a definition in English and up to 20 related examples. Both participants can edit them. The example history lets you compare the revised wording with the original.
+3. Filter words by topic, lesson, search term or missing fields. If you are unsure of the English equivalent, select **How do I say this?** and enter the phrase in Russian. The teacher sees the question in the student list and adds the answer to the vocabulary. You can withdraw an unanswered question.
 
-**Повторить слова** запускает тренировку по расписанию. Выберите 5, 10 или 20 слов, направление перевода и формат. В смешанной тренировке чередуются ввод и выбор ответа из словаря. Для английских ответов доступны также задания по определению и с пропуском в собственном примере. Можно выбрать один формат или открыть карточки с самооценкой.
+**Review words** starts scheduled practice. Choose 5, 10 or 20 words, a translation direction and a format. Mixed practice alternates typing and selecting an answer from the vocabulary. For English answers, students can also work from a definition or fill a gap in their own example. Choose a single format or open self-assessment flashcards.
 
-Первый ответ определяет дату повтора по часовому поясу ученика. После ошибки, подсказки или выбора варианта слово вернётся завтра. Успешный самостоятельный ввод постепенно увеличивает интервал до 60 дней. Если один перевод подходит двум словам, подходящий синоним принимается, а второе слово возвращается завтра. В итогах отдельно видны выбор, ввод и помощь. Самооценка в статистику ответов не входит. **Свободная тренировка** и **Предпросмотр тренировки** у преподавателя не меняют расписание и статистику.
+The first answer determines the next review date in the student's time zone. After a mistake, hint or multiple-choice selection, the word returns tomorrow. Correct answers typed independently gradually increase the interval to 60 days. If two words share a translation, a valid synonym is accepted and the other word returns tomorrow. Results show selections, typed answers and assistance separately. Answer statistics exclude self-assessments. **Free practice** and the teacher's **Practice preview** leave the schedule and statistics unchanged.
 
-**У меня пять минут** открывает главное незавершённое задание. Если преподаватель его не выделил или ученик уже справился, можно повторить до пяти слов. Когда подходящих новых слов и запланированных повторений нет, открывается свободный режим.
+**I have five minutes** opens the priority unfinished assignment. If the teacher has not selected one or the student has already completed it, the student can review up to five words. If there are no eligible new words or scheduled reviews, free practice opens.
 
-Ученик может убрать свою запись в **Архив слов** и вернуть её с примерами и графиком повторения. Преподаватель может это делать с любой записью ученика. Если преподаватель архивировал запись в скрытом уроке, только он сможет вернуть её из архива, даже после публикации урока. Если за это время добавили такую же пару, обе записи сохранят свою историю.
+Students can move their own entries to the **Vocabulary archive** and restore them with their examples and review schedule. The teacher can do this for any of the student's entries. If the teacher archived an entry in a hidden lesson, only that teacher can restore it, even after publishing the lesson. If the same word and translation were added again in the meantime, both entries keep their histories.
 
-**Составить задания** позволяет преподавателю выбрать до 20 слов и урок. Проверьте вопросы и допустимые ответы, затем подтвердите выдачу домашней работы или создание скрытой разминки. Если примеры совпадают, сервис пробует другие примеры из словаря. Оставшиеся одинаковые вопросы объединяются. Созданные задания независимы от последующих правок словаря.
+**Create assignments** lets the teacher select up to 20 words and a lesson. Review the questions and accepted answers, then confirm the homework assignment or create a hidden warm-up. If examples match, the service tries other examples from the vocabulary. It merges any remaining duplicate questions. Later vocabulary edits leave the generated assignments unchanged.
 
-Другие ученики, технический администратор и клиенты MCP не имеют доступа к самому словарю. При переносе материала в урок действуют права на материалы этого урока.
+Other students, the support administrator and MCP clients have no access to the vocabulary itself. Material transferred to a lesson follows that lesson's material permissions.
 
-### На потом
+### Saved for later
 
-Ученик может сохранить слово или задание кнопкой с закладкой. Маркер рядом с заданием позволяет выбрать первое и последнее слово отрывка и уточнить текст. На странице **Мои работы → На потом** можно открыть исходный материал, предложить обсудить отдельную запись и отозвать доступ. У преподавателя список доступен через **Ученики → профиль → Обсудить**. Личные закладки остаются у ученика. Если исходный материал скрыт, ранее выданный доступ можно отозвать и после обновления страницы.
+Students can bookmark a word or assignment. The highlighter next to an assignment lets them select the first and last words of a passage and refine the text. Under **My work → Saved for later**, they can open the source material, share an individual entry for discussion and revoke access. The teacher opens the list through **Students → Profile → Discuss**. Private bookmarks stay with the student. If the source material is hidden, the student can still revoke previously granted access after refreshing the page.
 
-### Изменения во время занятий
+### Changes during lessons
 
-- При настройке длительности видны запланированные минуты, превышение и число блоков без оценки времени. Домашняя работа в расчёт не входит.
-- Если упражнение уже начато, выберите **Исправить задание** в уроке. Срок и приоритет сохранятся. Ученик получит чистое поле, а прошлые ответы, комментарии и оценки останутся в **Предыдущих версиях**. Править ключи можно только в новой версии. Для адаптивных упражнений доступны пропуск и выбор ответа, задания для закрепления сохраняются.
-- Если задание изменилось во время записи, микрофон остановится. Запись можно скачать из открытой вкладки и затем прикрепить к новому заданию. Перед переходом в другой раздел дождитесь сохранения.
+- When setting the duration, you can see planned minutes, any overrun and the number of blocks without time estimates. The calculation excludes homework.
+- If work on an exercise has already started, choose **Correct assignment** in the lesson. The due date and priority stay in place. The student gets a blank field. Earlier answers, feedback and grades remain under **Previous versions**. Answer keys can be edited only in a new version. Adaptive exercises support gap-fill and choice questions and retain reinforcement tasks.
+- If the assignment changes during recording, the microphone stops. Download the recording from the open tab and attach it to the new assignment. Wait for the save to finish before moving to another section.
 
-- В карточке ученика нажмите на «Остановились на…», «Повторить», «Личные заметки» или «Цель обучения». Сохраните изменения кнопкой или сочетанием Ctrl/⌘ + Enter. Escape отменяет правку. Первые три поля закрыты от ученика. Правки в карточке не меняют историю уроков.
-- Переставлять можно только будущие неопубликованные темы без ответов и домашней работы. При одновременном редактировании расписания в двух вкладках устаревшие изменения отклоняются.
-- Срок домашней работы можно изменить и снять отдельно. Ученик сохраняет введённый текст и историю попыток. Начатое исправление ошибки возвращает задание в черновики до новой отправки.
-- При архивации ученика его сеансы закрываются, а будущие запланированные встречи отменяются. После восстановления профиля их можно назначить заново. История остаётся в карточке ученика.
+- In the student profile, click **Where we left off…**, **Review**, **Private notes** or **Learning goal**. Save with the button or Ctrl/⌘ + Enter. Escape cancels the edit. The first three fields are hidden from the student. Profile edits leave the lesson history intact.
+- Only future unpublished topics without answers or homework can be reordered. When two tabs edit the schedule concurrently, the server rejects stale changes.
+- You can change or remove a homework due date independently. The student keeps the entered text and attempt history. Starting a correction returns the assignment to drafts until the next submission.
+- Archiving a student ends their sessions and cancels future scheduled meetings. After restoring the profile, you can schedule them again. The history stays in the student profile.
 
-## Подготовка с ChatGPT
+## Preparing materials with ChatGPT
 
-Попросите чат подобрать упражнения к уроку и сохранить их в DiLMS. В разделе **Материалы из чата** можно проверить ключи, выбрать задания и одним действием добавить до 30 блоков в урок или выдать домашнюю работу. Преподаватель подтверждает назначение. Администратор может предложить свою подборку. Ответы учеников и личные заметки доступны только с отдельного разрешения преподавателя.
+Ask the chat to choose exercises for a lesson and save them in DiLMS. Under **Materials from chat**, you can check answer keys, select exercises and add up to 30 blocks to a lesson or assign homework in one action. The teacher confirms the assignment. The support administrator can suggest a set of exercises. Access to student answers and private notes requires separate permission from the teacher.
 
-Администратор может [управлять туннелями OpenAI](docs/deployment.md#туннели-openai) в технической панели. Для публичной студии используйте [подключение через OAuth](docs/ai.md#удалённое-подключение). Если ChatGPT не находит параметры сервера, в разделе **Подключить ChatGPT** можно скопировать [настройки и получить Client ID](docs/ai.md#ручная-настройка-oauth). Для локальной студии есть два профиля MCP. Без подключения можно скопировать промпт и [импортировать JSON](docs/ai.md#если-mcp-недоступен) из буфера или файла.
+The support administrator can [manage OpenAI tunnels](docs/deployment.md#openai-tunnels) in the support panel. For a public studio, use an [OAuth connection](docs/ai.md#remote-connection). If ChatGPT cannot discover the server settings, open **Connect ChatGPT** to [copy settings and get a Client ID](docs/ai.md#manual-oauth-setup). The local studio has two MCP profiles. Without a connection, you can copy the prompt and [import JSON](docs/ai.md#when-mcp-is-unavailable) from the clipboard or a file.
 
-## Локальный запуск
+## Running locally
 
-### Три роли в одном браузере
+### Three roles in one browser
 
-Для повседневной разработки подготовлены вымышленные аккаунты, урок в кофейне, домашняя работа и следующее занятие. Понадобятся Python 3.13, uv, Node.js 22 и npm. Из каталога `legacy/` выполните команды ниже.
+For everyday development, the demo includes fictional accounts, a café lesson, homework and a follow-up lesson. You need Python 3.13, uv, Node.js 22 and npm. Run these commands from `legacy/`.
 
 ```sh
 uv sync --locked --python 3.13
@@ -116,21 +116,21 @@ npm --prefix apps/mcp ci --ignore-scripts
 .venv/bin/python infra/dev.py
 ```
 
-| Вкладка | Логин | Что проверить |
+| Tab | Username | What to check |
 |---|---|---|
-| [Преподаватель](http://teacher.localhost:5180/) | `teacher` | Открыть задание, увидеть ввод ученика, проверить домашнюю работу |
-| [Ученик](http://student.localhost:5180/) | `student` | Ввести ответ, сверить результат, сдать работу |
-| [Администратор](http://admin.localhost:5180/) | `admin` | Проверить состояние сервисов и сеансы |
+| [Teacher](http://teacher.localhost:5180/) | `teacher` | Reveal an assignment, watch the student's input and review homework |
+| [Student](http://student.localhost:5180/) | `student` | Enter an answer, check the result and submit the work |
+| [Support administrator](http://admin.localhost:5180/) | `admin` | Check service health and sessions |
 
-Начальный тестовый пароль для всех трёх аккаунтов создаётся на этом компьютере в `.local/playground/password.txt`. При смене пароля меняется только выбранный аккаунт, файл остаётся прежним. Имена хостов разделяют cookie в браузере. Вход обычный, роль определяет аккаунт. В Chromium все три адреса открываются без правок hosts. Серверы слушают только 127.0.0.1 на портах 5180, 8010 и 8011. Прямые ссылки на первый урок появятся в терминале после запуска.
+The initial test password for all three accounts is generated on this computer in `.local/playground/password.txt`. Changing a password affects only the selected account. The file stays unchanged. Separate hostnames isolate browser cookies. Users sign in normally and the account determines the role. Chromium opens all three addresses without changes to the hosts file. The servers listen only on 127.0.0.1 on ports 5180, 8010 and 8011. Direct links to the first lesson appear in the terminal after startup.
 
-Код клиента и сервера обновляется при редактировании. При повторном запуске применяются миграции, существующие уроки и изменения сохраняются. База SQLite, файлы и отдельный ключ остаются в `.local/playground/`, этот каталог исключён из Git. События идут через память одного процесса. Остановка в терминале — Ctrl+C. Для автоматической проверки остановите стенд и запустите `.venv/bin/python infra/test_playground.py`. Тест использует временную копию.
+The client and server reload when you edit the code. Subsequent launches apply migrations and preserve existing lessons and changes. The SQLite database, files and a separate key stay in `.local/playground/`, which Git ignores. Events use the memory of a single process. Press Ctrl+C in the terminal to stop. For an automated check, stop the playground and run `.venv/bin/python infra/test_playground.py`. The test uses a temporary copy.
 
-### Пустая студия с первичной регистрацией
+### Empty studio with initial registration
 
-Понадобятся Python 3.13, uv, Node.js 22 и npm. Для локальной работы в одном процессе используются SQLite и события в памяти. Запускайте команды из каталога `legacy/` в двух терминалах.
+You need Python 3.13, uv, Node.js 22 and npm. Local single-process operation uses SQLite and in-memory events. Start in `legacy/` in two terminals.
 
-**Сервер**
+**Server**
 
 ```sh
 uv sync --locked --python 3.13
@@ -143,7 +143,7 @@ printf 'http://127.0.0.1:5173/#setup/%s\n' "$SETUP_TOKEN"
 uvicorn config.asgi:application --app-dir apps/backend --host 127.0.0.1 --port 8000 --lifespan off
 ```
 
-**Клиент**
+**Client**
 
 ```sh
 cd apps/frontend
@@ -151,35 +151,35 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Откройте ссылку из первого терминала и создайте кабинет преподавателя. После этого входите на [главной странице](http://127.0.0.1:5173). Ссылка настройки перестаёт действовать после создания студии. Чтобы проверить обе роли, откройте приглашение ученика в другом профиле браузера.
+Open the link from the first terminal and create a teacher account. From then on, sign in on the [home page](http://127.0.0.1:5173). The setup link stops working when the studio is created. To test both roles, open the student invitation in a different browser profile.
 
-### Технический администратор
+### Support administrator
 
-Откройте главную страницу в отдельном профиле браузера и выберите **Создать аккаунт администратора → Запросить доступ**. В окружении сервера с тем же `SECRET_KEY` и базой выполните `python apps/backend/manage.py approve_admin КОД` для запроса из своей вкладки. Нажмите **Проверить доступ** и задайте логин и пароль. Зарегистрировать администратора можно до или после преподавателя.
+Open the home page in a separate browser profile and choose **Create administrator account → Request access**. In the server environment with the same `SECRET_KEY` and database, run `python apps/backend/manage.py approve_admin CODE`, replacing CODE with the request number from your tab. Click **Check access** and choose a username and password. The support administrator can register before or after the teacher.
 
-В панели видны состояние БД и Redis, число учеников и занятий, логины, время последнего входа и число сеансов. Можно завершить все сеансы выбранного пользователя. Пока студия не создана, администратор может получить ссылку для первого входа преподавателя. [Настройка на VPS](docs/deployment.md#первый-вход).
+The panel shows database and Redis health, student and lesson counts, usernames, last sign-in times and session counts. You can end all sessions for a selected user. Before the studio is created, the support administrator can get a link for the teacher's first sign-in. See [VPS setup](docs/deployment.md#first-sign-in).
 
-## Устройство
+## Architecture
 
 ```mermaid
 flowchart LR
-    Teacher[Преподаватель] --> Web[nginx + React]
-    Support[Администратор] --> Web
-    Student[Ученик] --> Web
-    Web -->|HTTP и WebSocket| API[Django ASGI]
-    Chat[Чат] -->|HTTPS| Web
+    Teacher[Teacher] --> Web[nginx + React]
+    Support[Support administrator] --> Web
+    Student[Student] --> Web
+    Web -->|HTTP and WebSocket| API[Django ASGI]
+    Chat[Chat] -->|HTTPS| Web
     Web -->|/mcp| MCP[Node.js · MCP SDK]
-    MCP -->|Токен пользователя| API
+    MCP -->|User token| API
     API --> DB[(PostgreSQL)]
     API <--> Events[(Redis)]
-    API --> Media[Закрытые вложения]
+    API --> Media[Private attachments]
 ```
 
-Клиент и сервер собираются отдельно. Django отвечает за права, расписание, уроки и проверку заданий. WebSocket передаёт уведомление об изменении. Клиент перечитывает доступные ему данные по HTTP. Сохранённые ответы остаются в базе при разрыве соединения.
+The client and server build separately. Django handles permissions, scheduling, lessons and assignment review. WebSocket sends a change notification. The client reloads the data it can access over HTTP. Saved answers remain in the database if the connection drops.
 
-## Проверка
+## Verification
 
-В первом терминале с активным окружением и заданным `SECRET_KEY` после остановки Uvicorn выполните команды ниже.
+Stop Uvicorn, then run these commands in the first terminal with the environment active and `SECRET_KEY` set.
 
 ```sh
 ruff check apps/backend
@@ -189,16 +189,16 @@ ruff format --check apps/backend
 npm --prefix apps/mcp test
 ```
 
-GitHub Actions проверяет миграции и тесты с PostgreSQL и Redis. В отдельной временной студии запускаются MCP-клиенты через stdio и HTTP с проверкой OAuth, разрешений и отзыва ключа. Playwright открывает четыре независимых браузерных контекста и проверяет настройку администратора, приглашение преподавателя, отзыв сеансов, изоляцию учеников, синхронизацию, повторное подключение и сдачу домашней работы. Отдельная задача поднимает Docker Compose, проверяет HTTPS, MCP и WebSocket через nginx и восстанавливает тестовую копию базы с текущим и предыдущим вложениями. Выпуск на сервер выполняется отдельно от CI.
+GitHub Actions checks migrations and runs tests with PostgreSQL and Redis. In a separate temporary studio, MCP clients run over stdio and HTTP to check OAuth, permissions and key revocation. Playwright opens four independent browser contexts to verify support administrator setup, teacher invitations, session revocation, student isolation, synchronization, reconnection and homework submission. A separate job starts Docker Compose, checks HTTPS, MCP and WebSocket through nginx and restores a test database backup with current and previous attachments. Server deployment runs separately from CI.
 
-## Документация
+## Documentation
 
-- [Развёртывание, HTTPS и восстановление](docs/deployment.md)
-- [Архитектура и границы сервисов](docs/architecture.md)
-- [Технический проект DiLMS 2.0 · R0](../docs/architecture/overview.md) — целевая архитектура и план перехода, без изменения действующей установки
-- [Реализация DiLMS 2.0 · R1–R11](../README.md) — отдельная установка, автоматические проверки и репетиция переноса
-- [План пилота и критерии приёмки](docs/mvp.md)
-- [Дизайн кабинета и урока](docs/experience.md)
-- [Материалы из чата, MCP и импорт JSON](docs/ai.md)
+- [Deployment, HTTPS and recovery](docs/deployment.md)
+- [Architecture and service boundaries](docs/architecture.md)
+- [DiLMS 2.0 technical design · R0](../docs/architecture/overview.md) — target architecture and transition plan that leave the live installation unchanged
+- [DiLMS 2.0 implementation · R1–R11](../README.md) — separate installation, automated checks and migration rehearsal
+- [Pilot plan and acceptance criteria](docs/mvp.md)
+- [Dashboard and lesson design](docs/experience.md)
+- [Materials from chat, MCP and JSON import](docs/ai.md)
 
-Используйте вымышленные профили в тестах и демонстрациях. Не публикуйте данные учеников, приглашения, материалы занятий, резервные копии или файлы с секретами.
+Use fictional profiles for tests and demos. Never publish student data, invitations, lesson materials, backups or files containing secrets.

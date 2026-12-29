@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Problem, Waiting } from './index';
 
@@ -89,7 +90,7 @@ export function SessionBoundary({
         <dialog
           className="session-check"
           ref={shield}
-          aria-label="Проверка сеанса"
+          aria-label={tr('Проверка сеанса')}
           onCancel={(event) => event.preventDefault()}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
@@ -99,7 +100,7 @@ export function SessionBoundary({
           }}
         >
           <div className="paper stack">
-            <h2 tabIndex={-1}>Проверка сеанса</h2>
+            <h2 tabIndex={-1}>{tr('Проверка сеанса')}</h2>
             {error != null ? <Problem error={error} retry={retry} /> : <Waiting />}
           </div>
         </dialog>

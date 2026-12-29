@@ -30,6 +30,7 @@ it('sends the session CSRF token even with a non-default instance cookie and pre
   expect(request.url).toBe('http://127.0.0.1:5174/api/v2/assignments/4/draft');
   expect(request.credentials).toBe('same-origin');
   expect(request.cache).toBe('no-store');
+  expect(request.headers.get('X-DiLMS-Language')).toBe('ru');
   expect(request.headers.get('X-CSRFToken')).toBe('synthetic-instance-token');
   expect(request.headers.get('Idempotency-Key')).toBe('fixed-test-key');
   expect(result.version).toBe(2);

@@ -177,7 +177,9 @@ export function useRoute() {
       setHash('');
       history.replaceState({ routeIndex: index.current }, '');
     };
-    if (!hash && location.hash) history.replaceState(null, '', location.pathname);
+    // A navigation can finish between the initial render and this subscription.
+    if (normalizeHash(location.hash) !== hash) navigate();
+    else if (!hash && location.hash) history.replaceState(null, '', location.pathname);
     if (position() === undefined)
       history.replaceState({ ...history.state, routeIndex: index.current }, '');
     window.addEventListener('hashchange', navigate);

@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import type { Read } from '../../../shared/api/client';
 import { display } from '../../../shared/lib/answer';
 import { Assets } from '../../../shared/ui/Assets';
@@ -7,13 +8,16 @@ export type Submission = Read<'/api/v2/students/{student_id}/progress/attempts'>
 type Comparison = Read<'/api/v2/students/{student_id}/progress'>['comparisons'][number];
 
 export function outcome(value: boolean | null) {
-  return value === null ? 'ручная проверка' : value ? 'верно' : 'с ошибкой';
+  return value === null ? tr('ручная проверка') : value ? tr('верно') : tr('с ошибкой');
 }
 
 export function ComparisonResult({ pair }: { pair: Comparison }) {
   return (
     <span>
-      Раньше — {outcome(pair.before_correct)}. Позже — {outcome(pair.after_correct)}.
+      {tr('Раньше — ')}
+      {outcome(pair.before_correct)}
+      {tr('. Позже — ')}
+      {outcome(pair.after_correct)}.
     </span>
   );
 }
@@ -21,10 +25,10 @@ export function ComparisonResult({ pair }: { pair: Comparison }) {
 function answerText(item: Attempt | Submission) {
   const { answer, assets } = item;
   const question = 'question' in item ? item.question : item;
-  if (answer.type === 'text' && !answer.value.trim() && assets.length) return 'Ответ во вложениях';
+  if (answer.type === 'text' && !answer.value.trim() && assets.length) return tr('Ответ во вложениях');
   return question || answer.type === 'text' || answer.type === 'voice'
     ? display(answer, question ?? { options: [] })
-    : 'Варианты ответа недоступны.';
+    : tr('Варианты ответа недоступны.');
 }
 
 export function AttemptAnswer({ item }: { item: Attempt | Submission }) {

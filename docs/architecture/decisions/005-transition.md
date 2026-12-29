@@ -1,13 +1,13 @@
-# ADR 005 · Параллельная сборка и перенос с остановкой записи
+# ADR 005 · Parallel development and migration with a write freeze
 
-[Реестр](README.md) · [Миграция](../migration.md)
+[Decision log](README.md) · [Migration](../migration.md)
 
-**Статус.** Свобода менять БД и API согласована. Порядок переноса предложен в R0. Переключение работающей установки требует отдельного решения при выпуске.
+**Status.** The project owner has agreed that the database and API may change. R0 proposes the migration sequence. Switching a live installation requires a separate decision at release time.
 
-**Контекст.** Схема назначений и контракт записи несовместимы с V1. Установка принадлежит одному преподавателю, а сохранность истории и приватных вложений важнее непрерывной записи во время обновления.
+**Context.** The assignment schema and write contract are incompatible with V1. Each installation belongs to one teacher. Preserving history and private attachments takes priority over uninterrupted writes during the upgrade.
 
-**Решение.** Реализовать сценарии V2 в отдельном приложении с собственными БД, ключами, медиа и окружением. Рабочая V1 остаётся единственным источником записей до переноса. Репетируем импорт, закрываем точки записи, делаем согласованную копию и проверяем результат. Переключаем клиент и API одной установки вместе. Сохраняем старое окружение закрытым для записи. После появления новых записей простой возврат старого маршрута недопустим.
+**Decision.** Implement V2 workflows in a separate application with its own database, keys, media and environment. The live V1 installation remains the sole source of writes until migration. Rehearse the import, disable write endpoints, take a consistent snapshot and verify the result. Switch the client and API for one installation together. Keep the old environment read-only. Once V2 accepts new writes, simply restoring the old route is no longer safe.
 
-**Альтернативы.** Совместимые последовательные миграции выгодны при требовании обновления без окна простоя. Двойная запись в две БД с объектным хранилищем потребовала бы разрешения расхождений на каждой команде. Длительное обслуживание двух публичных API удвоило бы число ролевых контрактов.
+**Alternatives.** A sequence of compatible migrations is attractive when upgrades must run without downtime. Dual writes to two databases with object storage would require resolving discrepancies for every command. Maintaining two public APIs for an extended period would double the number of role-specific contracts.
 
-**Цена и пересмотр.** Во время перехода есть две реализации. Каждая новая правка V1 заносится в карту соответствия и регрессионный сценарий V2. Прежде чем продолжить перенос, перепроверяем версию схемы источника. Если измеренное время переноса не помещается в согласованное окно, возвращаемся к плану до остановки рабочей студии.
+**Cost and review.** Two implementations coexist during the transition. Record every new V1 change in the mapping and cover it with a V2 regression test. Recheck the source schema version before proceeding with migration. If the measured migration time exceeds the agreed window, revisit the plan before taking the live studio offline.

@@ -1,144 +1,144 @@
-# Предметная модель DiLMS 2.0
+# DiLMS 2.0 domain model
 
-[Обзор](overview.md) · [Схема данных](database.md) · [Права и состав ответа](authorization.md) · [Реализация модулей](backend.md)
+[Overview](overview.md) · [Data model](database.md) · [Permissions and response fields](authorization.md) · [Module implementation](backend.md)
 
-Проект R0. Преподаватель планирует **встречу** на определённое время, готовит **материал** для одного ученика и выдаёт **назначение** на конкретную редакцию упражнения. Перенос встречи, исправление вопроса и повторная сдача меняют разные объекты. В V1 несколько этих обязанностей совмещает [Block](../../legacy/apps/backend/studio/models.py). При [переносе данных](migration.md) важно сохранить, на какой вопрос и в каком режиме отвечал ученик.
+R0 design. The teacher schedules a **lesson** for a specific time, prepares **material** for one student and creates an **assignment** for a specific exercise revision. Rescheduling a lesson, correcting a question and resubmitting an answer each change a different object. In V1, [Block](../../legacy/apps/backend/studio/models.py) combines several of these responsibilities. [Data migration](migration.md) must preserve which question the student answered and in which mode.
 
-## Границы ответственности
+## Module responsibilities
 
-| Модуль | Что он меняет | Что требует согласования с другими модулями |
+| Module | What it changes | What requires coordination with other modules |
 | --- | --- | --- |
-| `identity` | Владелец студии, технический доступ, профиль, приглашение, привязка аккаунта, частные записи профиля | Архивация отзывает доступ, отменяет будущие встречи и закрывает классы |
-| `planning` | Месячная программа, её пункты, занятость, серии, встречи и история переносов | Назначение темы, публикация с раскрытием блоков, закрытие класса и движения по счёту |
-| `content` | Материал, план и конспект, блоки, их порядок, редакции, шаблоны | Открытие упражнения, замена использованной редакции, связь с медиа |
-| `practice` | Назначение, текущий ввод, сдача, помощь, закрепление, обратная связь и самостоятельная практика | Проверка по зафиксированной редакции, регистрация ошибок и результата разминки |
-| `vocabulary` | Вопросы, значения слов, примеры, интервалы и проверенная подборка | Привязка к встрече и создание обычных упражнений после подтверждения |
-| `progress` | Ошибки, разминки по ним, оценки, отчёты и закладки | Читает результаты и проверяет видимость первоисточника, не меняет сданную работу |
-| `classroom` | Состояние живого класса, доска, чат, места участников звонка | Меняет `epoch` и срок сеанса встречи через публичную операцию `planning` |
-| `billing` | Тариф и журнал движений | Списание связано с конкретным переходом встречи |
-| `notifications` | Персональные уведомления и отметки прочтения | Обновляет доступность события по источнику |
-| `media` | Приватные файлы и целостность содержимого | Владелец редакции, назначения или попытки определяет право получить файл |
-| `integrations` | Черновики предложений, подключения MCP, OAuth и туннели | Применение предложения проходит обычную проверку материала и выдачи |
+| `identity` | Studio owner, support access, profile, invitation, account linking and private profile notes | Archiving a profile revokes access, cancels future lessons and closes classrooms |
+| `planning` | Monthly study plan, plan items, availability, series, lessons and rescheduling history | Assigning a topic, publishing while revealing blocks, closing a classroom and posting account entries |
+| `content` | Material, lesson plan and shared notes, blocks, their order, revisions and templates | Revealing an exercise, replacing a revision already in use and linking media |
+| `practice` | Assignment, current input, submission, assistance, reinforcement, feedback and independent practice | Grading against a fixed revision, recording mistakes and recording the outcome of a warm-up |
+| `vocabulary` | Questions, word meanings, examples, intervals and reviewed selections | Linking to a lesson and creating regular exercises after confirmation |
+| `progress` | Mistakes, warm-ups based on them, grades, reports and bookmarks | Reads results and checks source visibility, leaving submitted work unchanged |
+| `classroom` | Live classroom state, whiteboard, chat and call seats | Changes the lesson’s `epoch` and session expiration through a public `planning` operation |
+| `billing` | Rate and ledger | A charge corresponds to a specific lesson state transition |
+| `notifications` | Personal notifications and read status | Updates event availability based on the source |
+| `media` | Private files and content integrity | The module that owns the revision, assignment or attempt determines who can retrieve a file |
+| `integrations` | Draft proposals, MCP connections, OAuth and tunnels | Applying a proposal requires the usual checks for content and assignment |
 
-Команду, затрагивающую несколько модулей, координирует прикладной сценарий через публичные операции владельцев в одной транзакции. Например, ошибка в назначении откатывает и раскрытие блока. `readmodels` собирает комнату, календарь и сводки из разрешённых данных. Там нет второго источника состояния. Обновлять клиентов можно только [после фиксации](realtime.md).
+An application use case coordinates a command that spans modules by calling the owners’ public operations in one transaction. For example, a failure to create an assignment also rolls back the block’s disclosure. `readmodels` assembles the room, calendar and summaries from authorized data without maintaining a second source of state. Clients can receive updates only [after commit](realtime.md).
 
-## От приглашения до урока
+## From invitation to lesson
 
-1. **Аккаунт.** На установке одна `Studio`, её `owner_id` указывает на преподавателя. `SupportAdmin` отделён от учебных ролей. Преподаватель заводит `Student` до регистрации. Одноразовое приглашение с ограниченным сроком связывает профиль с одним `User`. Перевыпуск отзывает прежнее приглашение. Архивация сохраняет историю, гасит приглашение и сеансы, закрывает класс и отменяет будущие запланированные встречи. Восстановление профиля само не возвращает отменённые встречи или старые сеансы.
-2. **Программа.** Один `StudyPlan` на ученика и месяц хранит цель. Его упорядоченные `PlanItem` ссылаются на материалы того же ученика. Пункт может ждать даты. Каждая `Lesson` получает один `Material`, при необходимости пустой. Несколько встреч одного ученика могут использовать один материал. Расписание и цель не служат разрешением открыть блок.
-3. **Время.** Серию строим в часовом поясе преподавателя, проверяем местное время на переходах часов, сохраняем моменты времени и показываем их в зоне участника. Длительность встречи от 1 до 120 минут. Неотменённые встречи вне корзины не пересекаются у преподавателя, включая встречи разных учеников. Перед записью серии сверяем весь предпросмотр, исключения индивидуальных переносов, версии, зоны и занятость. Конфликт отменяет запись всей серии.
-4. **Перенос и обмен.** Перенос меняет время и оставляет идентификатор встречи, материал и срок ДЗ. Обмен темами меняет материалы местами между двумя будущими `planned` одного ученика. Обе темы ещё не опубликованы, без назначений и ответов, обе встречи без истории класса. Слова и незакрытые вопросы переезжают вслед за темой, старые формы теряют актуальность. Копирование программы создаёт отдельные неопубликованные материалы из проверенных тем и планов для выбранного получателя и дат. Существующую цель месяца не затираем.
-5. **Итог встречи.** Преподаватель задаёт или исправляет статус `planned`, `completed`, `missed` или `cancelled`. Отмена освобождает время и закрывает живой класс. Опубликованный материал остаётся доступным. Корзина исключает конкретную встречу из расписания и доступа, сохраняя статус, материал и историю. При восстановлении снова проверяем профиль и занятость. Для отменённой встречи слот не нужен.
+1. **Account.** An installation has one `Studio` whose `owner_id` points to the teacher. `SupportAdmin` is separate from teaching and learning roles. The teacher creates a `Student` before the student registers. A single-use invitation with an expiration time links the profile to one `User`. Reissuing an invitation revokes the previous one. Archiving preserves history, invalidates the invitation and sessions, closes the classroom and cancels future planned lessons. Restoring the profile does not automatically reinstate cancelled lessons or old sessions.
+2. **Study plan.** One `StudyPlan` per student per month stores the goal. Its ordered `PlanItem` records reference materials for the same student. An item can wait for a date. Each `Lesson` gets one `Material`, which can be empty. Multiple lessons for one student can share material. Neither the schedule nor the goal grants permission to open a block.
+3. **Time.** Build a series in the teacher’s time zone, validate local times across clock changes, store instants and display them in each participant’s time zone. A lesson lasts 1–120 minutes. For a given teacher, lessons that are neither cancelled nor in the trash must never overlap, even for different students. Before saving a series, check the full preview, exceptions for individually rescheduled lessons, versions, time zones and availability. A conflict cancels the entire write.
+4. **Rescheduling and swapping.** Rescheduling changes the time and preserves the lesson ID, material and homework deadline. A topic swap exchanges materials between two future `planned` lessons for the same student. Both topics must be unpublished, with no assignments or answers, and neither lesson may have classroom history. Words and open questions follow the topic, and old forms become stale. Copying a study plan creates separate unpublished materials from reviewed topics and plans for the selected recipient and dates. Preserve any existing monthly goal.
+5. **Lesson outcome.** The teacher sets or corrects the status to `planned`, `completed`, `missed` or `cancelled`. Cancellation frees the time slot and closes the live classroom. Published material remains available. Moving a lesson to the trash removes that lesson from the schedule and blocks access to it while preserving its status, material and history. On restoration, recheck the profile and availability. A cancelled lesson needs no time slot.
 
-### Что следует за временем, а что за темой
+### What follows the time slot and what follows the topic
 
-| Привязка | Последствия |
+| Linked to | Consequences |
 | --- | --- |
-| К конкретной встрече | Доска, чат, звонок, история времени и списания остаются у этой встречи. Ссылка встречи имеет приоритет над ссылкой профиля. У слов и вопросов собственная необязательная связь со встречей, обновляемая при обмене. Корзина скрывает связанные с этой встречей слова и вопросы даже при наличии другой встречи по теме. |
-| К материалу | Публикация, конспект, личная запись, план, блоки и работы общие для всех его встреч. Скрытие темы закрывает доступ через каждую из них. Удаление одной встречи сохраняет доступ через другую подходящую. Удаление последней не уничтожает историю. |
-| К назначению | `lesson_id` хранит происхождение. При выборе ссылки сначала используем эту встречу, если она по-прежнему подходит, иначе первую по `start, id` вне корзины у того же ученика с тем же материалом. Прямая ссылка на удалённую встречу не перенаправляет. |
+| A specific lesson | The whiteboard, chat, call, scheduling history and charges stay with the lesson. The lesson link takes precedence over the profile link. Words and questions have their own optional lesson links, which change on a swap. Moving the lesson to the trash hides its words and questions even when another lesson covers the same topic. |
+| Material | Publication status, shared notes, the private note, plan, blocks and student work are shared across all lessons that use the material. Hiding the topic blocks access through every one of them. Removing one lesson preserves access through another eligible lesson. Removing the last one preserves history. |
+| An assignment | `lesson_id` records the origin. When choosing a link, use the original lesson if still eligible. Otherwise, use the first lesson by `start, id` outside the trash for the same student and material. A direct link to a removed lesson does not redirect. |
 
-## Материал, редакция и выдача
+## Material, revisions and assignments
 
-`Material` хранит тему и общий конспект пары. План занятия, личная запись, «Продолжить» и «Повторить» доступны преподавателю. Правка исторической записи не перезаписывает более свежие итоги в профиле. При автосохранении заметки сверяем прежнее значение конкретного поля. Минуты классных блоков складываются в план времени. Превышение показываем при планировании, таймер работает локально во вкладке преподавателя.
+`Material` stores the topic and the notes shared by the teacher and student. The teacher has access to the lesson plan, private note, “Continue” and “Review” fields. Editing an older record does not overwrite more recent outcomes on the profile. Autosaving a note checks the previous value of that specific field. The sum of classwork block durations in minutes gives the planned time. Show any overrun during planning. The timer runs locally in the teacher’s tab.
 
-`Block` определяет место и видимость. `BlockRevision` фиксирует тип, формулировку, варианты, ключи, подсказку и исходные файлы. Содержимое редакции неизменяемо. Текст, ссылка, таблица, изображение и PDF не требуют ответа. Для упражнений тип задаёт форму ответа и проверку. Выбор сравнивается с допустимым вариантом или множеством, сборка фразы и порядок учитывают повторы и позиции, соответствия и аудирование проверяются по пунктам. Пропуск и исправление ошибки допускают нормализацию пробелов и регистра. Свободный и голосовой ответы требуют решения преподавателя.
+`Block` determines position and visibility. `BlockRevision` fixes the type, prompt, options, answer keys, hint and source files. Revision content is immutable. Text, links, tables, images and PDFs require no answer. For exercises, the type determines the answer format and grading rules. Choice exercises compare the answer with an allowed option or set. Phrase construction and ordering account for repetitions and positions. Matching and listening exercises are graded item by item. Gap-fill and error correction allow whitespace and case normalization. Open-ended and voice answers require the teacher’s judgment.
 
-| Действие | Результат в одной транзакции |
+| Action | Result in one transaction |
 | --- | --- |
-| Подготовить блок | Скрытая разминка хранится без назначения. Правка создаёт новую редакцию. При первом раскрытии упражнения в опубликованном материале, в том числе при публикации с выбранными блоками, создаётся `Assignment` в режиме `classwork`. Повторное открытие того же задания не сбрасывает работу. |
-| Дать скрытое упражнение на дом | В опубликованном материале запланированной или проведённой встречи преподаватель явно подтверждает раскрытие. Сразу создаётся `homework` без промежуточного `classwork`. Выданное ДЗ нельзя скрыть переключателем блока. |
-| Продолжить дома | Для `draft`, `incorrect` или `returned` фиксируем классную работу в истории, в новый домашний черновик переносим подтверждённый ввод. Сохраняем факт полученной помощи. Классные попытки остаются классными. |
-| Начать заново | Создаём пустое `homework` с собственной историей. Для уже сданной, верно выполненной или принятой классной работы это единственный вариант переноса. |
-| Исправить выданное упражнение | Сверяем редакцию, видимость и версию назначения. Прежнее назначение становится историческим. Новая редакция получает новое назначение того же режима с пустым вводом, прежними сроком, приоритетом и применимыми вложениями задания. Заново проверяем закрепление. Попытки, помощь, аудио, оценки, комментарии и частные черновики остаются у исходной версии. |
+| Prepare a block | A hidden warm-up has no assignment. Editing creates a new revision. The first time an exercise is revealed in published material, including when publishing with selected blocks, the system creates an `Assignment` in `classwork` mode. Reopening the same exercise preserves the work. |
+| Assign a hidden exercise as homework | For published material in a planned or completed lesson, the teacher explicitly confirms disclosure. The system creates `homework` directly, without intermediate `classwork`. The block visibility toggle cannot hide assigned homework. |
+| Continue at home | For `draft`, `incorrect` or `returned`, retain classwork in history and copy the confirmed input to a new homework draft. Preserve the fact that the student received help. Classwork attempts remain classwork. |
+| Start over | Create empty `homework` with its own history. This is the only transfer option for classwork already submitted, answered correctly or accepted. |
+| Correct an assigned exercise | Check the revision, visibility and assignment version. Move the previous assignment to history. Create an assignment for the new revision in the same mode, with empty input and the previous deadline, priority and applicable assignment attachments. Revalidate reinforcement. Attempts, assistance, audio, grades, comments and private drafts stay with the original version. |
 
-У блока не более одного текущего назначения. Новое назначение связывает одного ученика, материал, редакцию блока и исходную встречу этого же ученика. При неподтверждённом происхождении импортированной работы сохраняем только достоверные связи. При выдаче на дом можно уточнить навык без изменения навыка классных попыток. Статус сдачи и признак исторической записи независимы. Прошлые ответы неизменяемы. К попыткам действующей редакции можно оставлять комментарии и после смены режима. Для ученика проверяем фактическое раскрытие старой редакции и текущую видимость блока. Запоздалое сохранение не переносится на новое назначение.
+A block has at most one current assignment. A new assignment links a single student, material, a block revision and the originating lesson for that same student. When the origin of imported work is uncertain, preserve only verified links. When assigning homework, the teacher can refine the skill without changing the skill recorded for classwork attempts. Submission status and the historical flag are independent. Previous answers are immutable. Attempts for the current revision can still receive comments after a mode change. For the student, check whether the old revision was actually disclosed and whether the block is currently visible. A late save never carries over to the new assignment.
 
-На материал допускается одно текущее приоритетное ДЗ. Изменение срока или приоритета сверяет предыдущий выбор и сохраняет ввод. «У меня пять минут» ведёт к незавершённому приоритетному заданию, включая открытое закрепление. Если его нет, предлагаем до пяти доступных слов.
+Each material can have at most one current priority homework assignment. Changing the deadline or priority checks the previous selection and preserves input. “I have five minutes” leads to unfinished priority work, including any open reinforcement steps. If there is none, suggest up to five available words.
 
-## Сдача и проверка
+## Submission and review
 
-Состояния ниже относятся к основному ответу текущего `Assignment`. Ромб обозначает выбор результата сервером при каждой сдаче.
+The states below apply to the main answer for the current `Assignment`. The diamond represents the server’s choice of outcome on each submission.
 
 ```mermaid
 stateDiagram-v2
     state result <<choice>>
     [*] --> draft
-    draft --> result : Сдача
-    returned --> result : Повторная сдача
-    incorrect --> result : Повторная сдача
-    incorrect --> draft : Изменён ответ
-    result --> submitted : Нужна ручная проверка
-    result --> correct : Верно
-    result --> incorrect : Ошибка
-    submitted --> accepted : Принять
-    submitted --> returned : Вернуть
-    correct --> accepted : Принять
-    correct --> returned : Вернуть
-    incorrect --> accepted : Принять
-    incorrect --> returned : Вернуть
-    accepted --> returned : Запросить доработку
+    draft --> result : Submit
+    returned --> result : Resubmit
+    incorrect --> result : Resubmit
+    incorrect --> draft : Answer changed
+    result --> submitted : Manual review required
+    result --> correct : Correct
+    result --> incorrect : Incorrect
+    submitted --> accepted : Accept
+    submitted --> returned : Return
+    correct --> accepted : Accept
+    correct --> returned : Return
+    incorrect --> accepted : Accept
+    incorrect --> returned : Return
+    accepted --> returned : Request changes
 ```
 
-- **Черновик.** Только ученик меняет `AnswerDraft` в состояниях `draft`, `incorrect`, `returned`. После возврата статус остаётся `returned` до новой сдачи. Преподаватель видит подтверждённый ввод в классе. Домашний ввод, включая доработку, остаётся личным. Голос и файлы попытки привязываются при отправке.
-- **Попытка.** Клиент дожидается подтверждения текущего сохранения. Сервер сверяет версию назначения, фиксирует ответ из команды сдачи и закрывает черновик. `Attempt` неизменяем и хранит навык на этот момент, время, результат и факт помощи до ответа. Для ручной проверки `correct = null`. Новая сдача добавляет попытку. Повтор той же команды возвращает исходную [квитанцию](api.md).
-- **Обратная связь.** `Feedback` адресован конкретной отправленной попытке. Комментировать можно и более раннюю попытку действующей редакции, включая [классную попытку после выдачи на дом](../../legacy/apps/backend/studio/tests/test_priority.py#L107). Сверяем версию комментария. После исправления вопроса прежняя редакция доступна только для чтения. Решение принять или вернуть относится только к последней основной сдаче при совпадении версии. `WorkGrade` хранит отдельную версию оценки и отметку о тесте. Изменение комментария или балла не переписывает результат автопроверки.
+- **Draft.** Only the student can edit `AnswerDraft` in the `draft`, `incorrect` and `returned` states. After the teacher returns work, the status remains `returned` until resubmission. The teacher sees confirmed classwork input. Homework input, including revisions after a return, stays private. Voice recordings and files attach to the attempt on submission.
+- **Attempt.** The client waits for acknowledgment of the current save. The server checks the assignment version, records the answer from the submission command and closes the draft. An immutable `Attempt` stores the skill at that point, the time, the result and whether the student received help before answering. For manual review, `correct = null`. Each new submission adds an attempt. Retrying the same command returns the original [receipt](api.md).
+- **Feedback.** `Feedback` targets a specific submitted attempt. A teacher can also comment on an earlier attempt for the current revision, including [a classwork attempt after homework was assigned](../../legacy/apps/backend/studio/tests/test_priority.py#L107). Check the comment version. After a question is corrected, the previous revision is read-only. The decision to accept or return work applies only to the latest main submission and requires a matching version. `WorkGrade` stores a separate grade version and a test flag. Changing a comment or score leaves the automatic grading result intact.
 
-### Ошибка, закрепление и следующая встреча
+### Mistakes, reinforcement and the next lesson
 
-Для домашнего пропуска или выбора преподаватель может зафиксировать `Adaptation` с подсказкой, объяснением, двумя или тремя различными примерами и необязательной разминкой. Последующая правка шаблона этот набор не меняет. При продолжении дома `carried_assistance` сохраняет факт помощи в классе. Если продолжили с той же подсказкой без новой адаптации, сохраняется её раскрытие. У новой ветки своя [закрытая подсказка](../../legacy/apps/backend/studio/tests/test_adaptive.py#L163), `hint_released=false`. Признак `assisted` домашней попытки учитывает только уже открытую для этой работы помощь, включая объяснение. Сама по себе история класса новую подсказку не открывает.
+For a gap-fill or choice homework exercise, the teacher can save an `Adaptation` with a hint, an explanation, two or three distinct examples and an optional warm-up. Subsequent template edits leave this set intact. When the student continues at home, `carried_assistance` records whether they received help in class. If they continue with the same hint and no new adaptation, its disclosure state carries over. A new branch has its own [hidden hint](../../legacy/apps/backend/studio/tests/test_adaptive.py#L163), with `hint_released=false`. The homework attempt’s `assisted` flag accounts only for help already revealed for this work, including the explanation. Classwork history alone never reveals the new hint.
 
 ```mermaid
 flowchart TD
-    first["Первый ответ"] -->|Верно| done["Без закрепления"]
-    first -->|Ошибка| hint["Открыть доступную подсказку"]
-    hint --> retry["Повтор основного вопроса"]
-    retry -->|Ошибка| rule["Показать объяснение"]
+    first["First answer"] -->|Correct| done["No reinforcement"]
+    first -->|Incorrect| hint["Reveal the available hint"]
+    hint --> retry["Retry the main question"]
+    retry -->|Incorrect| rule["Show the explanation"]
     rule --> retry
-    retry -->|Верно| step["Открыть один пример"]
-    step --> answer["Ответ на пример"]
-    answer -->|Ошибка| answer
-    answer -->|Верно| next{"Есть ещё пример?"}
-    next -->|Да| step
-    next -->|Нет| finish["Закрепление завершено"]
+    retry -->|Correct| step["Reveal one example"]
+    step --> answer["Answer the example"]
+    answer -->|Incorrect| answer
+    answer -->|Correct| next{"Another example?"}
+    next -->|Yes| step
+    next -->|No| finish["Reinforcement complete"]
 ```
 
-Это одна работа. У основной попытки `step = 0`, у дополнительных шагов номера от 1 до 3, свои черновики, попытки и комментарии. Изменения шагов сверяют версию ветки. Принятие ошибочного ответа преподавателем не считается исправлением. Открытая последовательность сохраняется при возврате основного ответа. Работа завершена, когда верный или принятый основной ответ сочетается с выполнением всех выданных шагов. Возврат изначально верного ответа не запускает ветку задним числом.
+All steps belong to one assignment. The main attempt has `step = 0`. Additional steps are numbered 1 to 3 and have their own drafts, attempts and comments. Changes to steps require a branch version check. The teacher’s acceptance of an incorrect answer does not count as a correction. Returning the main answer preserves the open sequence. The work is complete when the main answer is correct or accepted and the student has completed all assigned steps. Returning an initially correct answer does not start a branch retroactively.
 
-Первый автоматически неверный основной ответ ДЗ создаёт один `Mistake` на назначение. Повторы, закрепление и самостоятельная практика не размножают запись. Устную ошибку преподаватель вносит вручную. Он управляет категорией, исправлением, сроком и статусом. Для более поздней встречи проверяем срок, уже выданные разминки и использованные вопросы. После подтверждения преподавателя `MistakeWarmup` связывает запись с новым скрытым упражнением без личных полей. Правильный ответ в классе без помощи закрывает ошибку, сохраняя исходную запись и историю проверок.
+The first main homework answer automatically graded as incorrect creates one `Mistake` per assignment. Retries, reinforcement and independent practice do not create duplicates. The teacher records spoken mistakes manually and manages the category, correction, due date and status. For a later lesson, check the due date, previously assigned warm-ups and questions already used. Once the teacher confirms, `MistakeWarmup` links the record to a new hidden exercise with no private fields. A correct, unaided answer in class closes the mistake and preserves the original record and review history.
 
-## Словарь и интервальное повторение
+## Vocabulary and spaced repetition
 
-**Вопрос и значение.** Незакрытый `PhraseRequest` можно отозвать. Ответ преподавателя атомарно закрывает вопрос и создаёт `VocabularyEntry` либо использует ту же пару и привязку к встрече без потери примеров и графика. Конфликт перевода или привязки оставляет вопрос открытым. Ручной ввод допускает разные значения одного термина. Совпадение нормализованной пары проверяем среди активных доступных слов, для скрытой встречи только внутри неё. После публикации или восстановления обе независимо созданные записи сохраняются.
+**Question and meaning.** A student can withdraw an open `PhraseRequest`. The teacher’s reply atomically closes the question and creates a `VocabularyEntry` or reuses the same word–translation pair and lesson link, preserving examples and the schedule. A conflicting translation or lesson link leaves the question open. Manual entry allows different meanings for one term. Check for a matching normalized pair among active, accessible words. For a hidden lesson, check only within that lesson. After publication or restoration, retain both independently created entries.
 
-**История.** Для `Example` сохраняем авторство и предыдущие варианты. Изменение нормализованной пары «слово — перевод» начинает новую версию значения с отдельным графиком. Правка примеров и определения оставляет график прежним. Архив убирает слово из тренировки и выдачи, восстановление возвращает прежнюю запись с её историей.
+**History.** Preserve authorship and earlier versions of each `Example`. Changing the normalized word–translation pair starts a new version of the meaning with a separate schedule. Editing examples or the definition keeps the schedule intact. Archiving removes the word from practice and assignment selection. Restoring it brings back the original entry and its history.
 
-**Расписание.** Первый плановый ответ по текущему значению за местную дату ученика фиксирует `ReviewAttempt` и сдвигает `ReviewSchedule` вместе. Повтор не меняет интервал второй раз. Свободная тренировка и предпросмотр преподавателя график не меняют. Смешанный режим выбирает конкретный способ проверки для каждого вопроса.
+**Schedule.** The first scheduled answer for the current meaning on each local date in the student’s time zone records a `ReviewAttempt` and updates `ReviewSchedule` together. A repeat does not change the interval a second time. Free practice and teacher previews leave the schedule unchanged. Mixed mode selects a specific assessment method for each question.
 
-| Результат | Решение |
+| Result | Decision |
 | --- | --- |
-| Самостоятельный ввод по переводу, определению или пропуску | Продвинуть по интервалам 1, 3, 7, 14, 30, 60 дней с ограничением на последней ступени |
-| Узнавание в выборе | Повторить завтра. С нулевой ступени перейти на первую, более высокую сохранить |
-| Ошибка, опечатка или помощь | Начать заново с повтора завтра. Опечатку отметить отдельно |
-| Подходящий ответ из другой доступной записи | Признать альтернативу, оставить ступень, повторить завтра. Исключить из оценки запоминания обоих слов |
-| Самооценка карточкой | Учесть решение для графика, исключить из результатов узнавания и письма |
+| Unaided typed answer based on a translation, definition or gap | Advance through intervals of 1, 3, 7, 14, 30 and 60 days, capped at the last stage |
+| Recognition in a choice exercise | Review tomorrow. Advance from stage zero to stage one and retain any higher stage |
+| Incorrect answer, typo or help | Restart with a review tomorrow. Flag a typo separately |
+| Valid answer from another accessible entry | Accept the alternative, keep the stage and review tomorrow. Exclude the result from retention metrics for both words |
+| Flashcard self-assessment | Apply the decision to the schedule and exclude it from recognition and writing results |
 
-**Из словаря в урок.** Преподаватель выбирает 1–20 разных слов. Сервер строит вопросы из перевода, определения или примеров. Учитывает все подходящие примеры, включая последующие, подбирает разные формулировки и объединяет неизбежные совпадения. На подтверждении заново вычисляет вопросы и допустимые ответы по **всему доступному ученику словарю**, включая невыбранные слова. Изменение результата требует нового просмотра. По совпавшему предпросмотру сохраняет `ExerciseBatch` с материалом и создаёт либо скрытую разминку для запланированной встречи, либо обычное ДЗ в опубликованном материале запланированной или проведённой встречи. Последующие правки слов не меняют упражнения. Повтор подтверждения после обмена темами находит прежний набор и актуальную ссылку без новой выдачи.
+**From vocabulary to a lesson.** The teacher selects 1–20 distinct words. The server builds questions from translations, definitions or examples. It considers all suitable examples, including later ones, chooses distinct prompts and combines unavoidable duplicates. On confirmation, it recomputes questions and accepted answers against the **entire vocabulary available to the student**, including unselected words. Any change to the result requires a fresh preview. If the preview matches, the server saves an `ExerciseBatch` linked to the material and creates either a hidden warm-up for a planned lesson or regular homework in the published material of a planned or completed lesson. Later changes to words leave exercises intact. Retrying confirmation after a topic swap finds the existing batch and current link without assigning the exercises again.
 
-## Остальные жизненные циклы
+## Other lifecycles
 
-| Область | Правило |
+| Area | Rule |
 | --- | --- |
-| Шаблоны и предложения | В `LibraryItem` попадает проверенное учебное содержание с навыком, без ответов ученика, комментариев, личных данных, ссылок и файлов. Копия всегда скрыта. `TeachingDraft` из JSON или MCP ожидает решения преподавателя. Он проверяет получателя, тему, выбранные блоки, режим и срок. Применение один раз создаёт скрытые блоки либо явное ДЗ. Отклонённое предложение не восстанавливается сетевым повтором. |
-| Живой класс | Преподаватель открывает ограниченную по времени сессию опубликованной `planned`-встречи. `epoch` отделяет повторное открытие от прежних команд. Перенос, закрытие, истечение, смена статуса, скрытие, корзина или архив исключают запись со старым допуском. Доска и чат остаются в истории этой встречи. |
-| Самостоятельная практика | До пяти разных завершённых, видимых, автоматически проверяемых упражнений. Повторно проверяем источник при ответе. `IndependentAttempt` хранит результат и помощь без текста ответа. Исходная работа, журнал ошибок и оценки не меняются. |
-| Прогресс | Учебный месяц от начала первого дня до начала следующего месяца по зоне ученика. Встречи и текущие статусы ДЗ относятся к дате встречи, попытки и баллы к дате сдачи. Часы берём по проведённым, посещаемость по проведённым и пропущенным. Общий материал не удваивает ДЗ. Первую основную попытку ищем за всю историю назначения отдельно для класса и дома. Для сравнения нужны две разные работы по одному навыку с первыми попытками в этом месяце. Самостоятельный результат требует автопроверки и отсутствия помощи. |
-| Отчёт и закладки | Публикация `MonthlyReport` копирует проверенный текст из черновика. Новые правки до следующей публикации остаются в черновике. Показатели рядом рассчитываются по текущему доступу. Отзыв убирает снимок и уведомление. `Bookmark` принадлежит аккаунту ученика. Для обсуждения нужно отдельное отзываемое согласие на конкретный источник и получателя. |
-| Тариф и баланс | При настроенном `BillingAccount` переход в `completed` списывает занятие, выход возвращает фактическое списание. Корзина и восстановление проведённой встречи компенсируют только реальное движение по исходному тарифу. Без заднего начисления при настройке счёта. Баланс складывается из неизменяемых `BillingEntry`, включая оплаты и корректировки. Доход считаем по фактическим поступлениям за месяц преподавателя отдельно по валютам. |
-| Уведомления | Напоминания о встречах, назначении, сдаче, доработке, проверке, отчёте и балансе выводятся по актуальному источнику. Прочтение привязано к получателю и событию. Повторный опрос не создаёт дубликаты. |
+| Templates and proposals | `LibraryItem` contains reviewed teaching content and its skill, excluding student answers, comments, personal data, links and files. A copy is always hidden. A `TeachingDraft` from JSON or MCP awaits the teacher’s decision. The teacher checks the recipient, topic, selected blocks, mode and deadline. Applying the proposal creates hidden blocks or explicitly assigned homework exactly once. A network retry cannot revive a rejected proposal. |
+| Live classroom | The teacher opens a time-limited session for a published `planned` lesson. The `epoch` distinguishes a reopened session from earlier commands. Rescheduling, closure, expiration, a status change, hiding, moving to the trash or archiving prevents writes with the old authorization. The whiteboard and chat stay in that lesson’s history. |
+| Independent practice | Select up to five distinct, completed, visible exercises that support automatic grading. Recheck the source when the student answers. `IndependentAttempt` stores the result and assistance without the answer text. The original work, mistake log and grades stay unchanged. |
+| Progress | The study month runs from the start of the first day to the start of the next month in the student’s time zone. Lessons and current homework statuses count toward the lesson date, attempts and scores toward the submission date. Count hours for completed lessons and attendance for completed and missed lessons. Shared material never doubles the homework count. Find the first main attempt across the full assignment history separately for classwork and homework. A comparison requires two different assignments for the same skill with first attempts in that month. An independent result requires automatic grading and no assistance. |
+| Reports and bookmarks | Publishing a `MonthlyReport` copies reviewed text from the draft. Further changes stay in the draft until the next publication. Adjacent metrics reflect current access. Withdrawal removes the snapshot and notification. A `Bookmark` belongs to the student’s account. Discussion requires separate, revocable consent for the specific source and recipient. |
+| Rate and balance | With a configured `BillingAccount`, entering `completed` charges one lesson and leaving it reverses the actual charge. When moving a completed lesson to the trash or restoring it, reverse only the corresponding actual entry at the original rate. Account setup creates no retroactive charges. The balance is the sum of immutable `BillingEntry` records, including payments and adjustments. Calculate income from actual receipts for the month in the teacher’s time zone, separately by currency. |
+| Notifications | Reminders about lessons, assignments, submissions, requested changes, reviews, reports and balances reflect the current source. Read status belongs to the recipient and event. Repeated polling creates no duplicates. |
 
-## На что опираться при приёмке
+## Acceptance checks
 
-Для сквозной проверки с вымышленными профилями проведите две встречи. На первой сохраните классный ответ, продолжите дома с телефона, отправьте неверный ответ, исправьте его и пройдите закрепление. На второй откройте подтверждённую разминку, ответьте без помощи и проверьте историю обеих работ. Затем измените редакцию, повторите старое сохранение и отправку с потерянным подтверждением. В новой работе не должно появиться ни одного старого ответа.
+For an end-to-end check with fictional profiles, run two lessons. In the first, save a classwork answer, continue at home on a phone, submit an incorrect answer, correct it and complete reinforcement. In the second, reveal the confirmed warm-up, answer without help and check the history of both assignments. Then change the revision, replay the old save and retry a submission whose acknowledgment was lost. No old answer should appear in the new work.
 
-Ожидания V1 зафиксированы в проверках [выдачи](../../legacy/apps/backend/studio/tests/test_assignment_flow.py), [редакций](../../legacy/apps/backend/studio/tests/test_versions.py), [корзины](../../legacy/apps/backend/studio/tests/test_lesson_trash.py), [ошибок](../../legacy/apps/backend/studio/tests/test_mistakes.py), [повторения](../../legacy/apps/backend/studio/tests/test_training.py), [подборки слов](../../legacy/apps/backend/studio/tests/test_vocabulary_exercises.py), [прогресса](../../legacy/apps/backend/studio/tests/test_progress.py) и [оплаты](../../legacy/apps/backend/studio/tests/test_billing.py). Их нужно перенести на новые границы объектов и [проверить права](authorization.md).
+V1 expectations are captured in tests for [assigning work](../../legacy/apps/backend/studio/tests/test_assignment_flow.py), [revisions](../../legacy/apps/backend/studio/tests/test_versions.py), [lesson trash](../../legacy/apps/backend/studio/tests/test_lesson_trash.py), [mistakes](../../legacy/apps/backend/studio/tests/test_mistakes.py), [spaced repetition](../../legacy/apps/backend/studio/tests/test_training.py), [vocabulary exercise batches](../../legacy/apps/backend/studio/tests/test_vocabulary_exercises.py), [progress](../../legacy/apps/backend/studio/tests/test_progress.py) and [billing](../../legacy/apps/backend/studio/tests/test_billing.py). Adapt these checks to the new object boundaries and [verify permissions](authorization.md).

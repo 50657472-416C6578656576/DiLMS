@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { RequestError, message } from '../../../shared/api/client';
 
 export interface Snapshot<A> {
@@ -169,7 +170,7 @@ export class Editor<A> {
       !this.base.editable ||
       !equal(this.state.value, this.base.value)
     ) {
-      throw new RequestError(422, 'draft.pending', 'Дождитесь сохранения ответа.');
+      throw new RequestError(422, 'draft.pending', tr('Дождитесь сохранения ответа.'));
     }
     return this.base.version;
   };
@@ -204,7 +205,7 @@ export class Editor<A> {
         return;
       }
       if (!navigator.onLine) {
-        this.update({ phase: 'offline', details: 'Ответ остался в этой вкладке.' });
+        this.update({ phase: 'offline', details: tr('Ответ остался в этой вкладке.') });
         return;
       }
       const kind = changed ? 'draft' : 'attempt';

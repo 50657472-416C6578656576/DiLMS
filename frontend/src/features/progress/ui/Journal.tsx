@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useRef, useState, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api, read, collect, withKey, RequestError } from '../../../shared/api/client';
@@ -27,20 +28,20 @@ function MistakeFields({ item }: { item?: Mistake }) {
       <Note
         rows={2}
         name="correction"
-        label="Исправление"
+        label={tr('Исправление')}
         maxLength={4000}
         placeholder="He goes to school"
         defaultValue={item?.correction}
       />
       <Field
         name="skill"
-        label="Навык"
+        label={tr('Навык')}
         maxLength={120}
         placeholder="Present Simple"
         defaultValue={item?.skill}
       />
       <label>
-        Категория
+        {tr('Категория')}
         <select
           name="category"
           defaultValue={custom ? '' : category}
@@ -51,24 +52,33 @@ function MistakeFields({ item }: { item?: Mistake }) {
               {title}
             </option>
           ))}
-          <option value="">Своя категория</option>
+          <option value="">{tr('Своя категория')}</option>
         </select>
       </label>
       {custom && (
         <Field
           name="customCategory"
-          label="Название категории"
+          label={tr('Название категории')}
           defaultValue={Object.hasOwn(categories, category) ? '' : category}
           maxLength={32}
           required
           pattern=".*\S.*"
         />
       )}
-      <Note name="note" label="Личная заметка" rows={2} maxLength={4000} defaultValue={item?.note} />
-      <Field name="due" label="Когда повторить" type="date" defaultValue={item?.due ?? ''} />
-      <small>Без даты можно повторить на следующем уроке. Дата считается по времени ученика.</small>
+      <Note
+        name="note"
+        label={tr('Личная заметка')}
+        rows={2}
+        maxLength={4000}
+        defaultValue={item?.note}
+      />
+      <Field name="due" label={tr('Когда повторить')} type="date" defaultValue={item?.due ?? ''} />
+      <small>
+        {tr('Без даты можно повторить на следующем уроке. Дата считается по времени ученика.')}
+      </small>
       <label>
-        <input type="checkbox" name="resolved" defaultChecked={item?.resolved} /> Закрепили
+        <input type="checkbox" name="resolved" defaultChecked={item?.resolved} />
+        {tr(' Закрепили')}
       </label>
     </>
   );
@@ -101,13 +111,17 @@ function OralMistake({ id, material }: { id: number; material?: number }) {
           setSaved(false);
         }}
       >
-        Записать устную ошибку
+        {tr('Записать устную ошибку')}
       </button>
-      {saved && <small role="status">Ошибка добавлена в журнал</small>}
+      {saved && <small role="status">{tr('Ошибка добавлена в журнал')}</small>}
       {open && (
-        <Dialog title="Записать устную ошибку" returnFocus={trigger} onClose={() => setOpen(false)}>
+        <Dialog
+          title={tr('Записать устную ошибку')}
+          returnFocus={trigger}
+          onClose={() => setOpen(false)}
+        >
           <Form
-            label="Добавить в журнал"
+            label={tr('Добавить в журнал')}
             run={async (form, key) => {
               await api.POST('/api/v2/mistakes', {
                 headers: withKey(key),
@@ -122,10 +136,10 @@ function OralMistake({ id, material }: { id: number; material?: number }) {
               setSaved(true);
             }}
           >
-            <small>Запись видна только вам.</small>
+            <small>{tr('Запись видна только вам.')}</small>
             <Note
               name="manual_answer"
-              label="Исходный ответ"
+              label={tr('Исходный ответ')}
               data-autofocus
               required
               rows={2}
@@ -164,7 +178,7 @@ function AnswerHistory({ item, assignment_id }: { item: Mistake; assignment_id: 
           work.id === assignment_id &&
           work.lesson_id &&
           !work.retired && (
-            <a href={'#work/' + work.lesson_id + '/' + work.block_id}>К домашней работе</a>
+            <a href={'#work/' + work.lesson_id + '/' + work.block_id}>{tr('К домашней работе')}</a>
           )
         }
       </Remote>
@@ -178,24 +192,30 @@ function AnswerHistory({ item, assignment_id }: { item: Mistake; assignment_id: 
                 <section key={row.id} className="attempt">
                   <small>
                     {row.step
-                      ? 'Закрепление · Шаг ' + row.step
+                      ? tr('Закрепление · Шаг ') + row.step
                       : row.id === item.attempt_id
-                        ? 'Исходная ошибка'
-                        : 'Попытка ' + row.number}{' '}
+                        ? tr('Исходная ошибка')
+                        : tr('Попытка ') + row.number}{' '}
                     · {dateLabel(row.submitted_at, timezone)}
                   </small>
                   {row.question && <p>{row.question.prompt}</p>}
                   <AttemptAnswer item={row} />
                   <small>
-                    {outcome(row.correct)} · {row.assisted ? 'с подсказкой' : 'самостоятельно'}
+                    {outcome(row.correct)} · {row.assisted ? tr('с подсказкой') : tr('самостоятельно')}
                   </small>
                   {row.feedback.map(
-                    (note) => note.body && <p key={note.id}>Комментарий · {note.body}</p>,
+                    (note) =>
+                      note.body && (
+                        <p key={note.id}>
+                          {tr('Комментарий · ')}
+                          {note.body}
+                        </p>
+                      ),
                   )}
                 </section>
               ))
           ) : (
-            <p>Пока нет отправленных ответов.</p>
+            <p>{tr('Пока нет отправленных ответов.')}</p>
           )
         }
       </Remote>
@@ -209,19 +229,20 @@ function RecordHistory({ item }: { item: Mistake }) {
   if (!item.assignment_id && !item.recent_warmups?.length) return null;
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>История ответов</summary>
+      <summary>{tr('История ответов')}</summary>
       {open && (
         <div className="stack">
           {item.assignment_id && <AnswerHistory item={item} assignment_id={item.assignment_id} />}
           {!!item.recent_warmups?.length && (
             <div className="stack">
-              <strong>Последние разминки</strong>
+              <strong>{tr('Последние разминки')}</strong>
               {item.recent_warmups.map((row) => (
                 <a
                   key={row.lesson_id + '/' + row.block_id}
                   href={'#lesson/' + row.lesson_id + '/' + row.block_id}
                 >
-                  Разминка · {dateLabel(row.start, timezone)}
+                  {tr('Разминка · ')}
+                  {dateLabel(row.start, timezone)}
                 </a>
               ))}
             </div>
@@ -252,9 +273,12 @@ function Suggestions({ items, room, actions }: ListProps & { room: Teacher }) {
     <>
       {needsZone && <Remote query={student}>{() => null}</Remote>}
       {pending.length ? (
-        <strong>К повторению · {pending.length}</strong>
+        <strong>
+          {tr('К повторению · ')}
+          {pending.length}
+        </strong>
       ) : (
-        <p>В журнале нет ошибок для повторения.</p>
+        <p>{tr('В журнале нет ошибок для повторения.')}</p>
       )}
       {pending.slice(0, expanded ? undefined : 3).map((item) => (
         <WarmupItem
@@ -263,9 +287,9 @@ function Suggestions({ items, room, actions }: ListProps & { room: Teacher }) {
           item={item}
           unavailable={
             item.due && !day
-              ? 'Нужно уточнить время ученика.'
+              ? tr('Нужно уточнить время ученика.')
               : item.due && day && item.due > day
-                ? 'Срок повторения наступит после урока.'
+                ? tr('Срок повторения наступит после урока.')
                 : ''
           }
         >
@@ -279,7 +303,7 @@ function Suggestions({ items, room, actions }: ListProps & { room: Teacher }) {
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? 'Свернуть список' : 'Ещё ошибок · ' + (pending.length - 3)}
+          {expanded ? tr('Свернуть список') : tr('Ещё ошибок · ') + (pending.length - 3)}
         </button>
       )}
     </>
@@ -297,32 +321,36 @@ function Groups({ items, actions }: ListProps) {
   }
   return (
     <>
-      {!items.length && <p>Здесь появятся ошибки в домашних работах и ваши устные записи.</p>}
+      {!items.length && <p>{tr('Здесь появятся ошибки в домашних работах и ваши устные записи.')}</p>}
       {Array.from(groups, ([key, rows]) => (
         <section className="stack" key={key}>
           <h3>
-            {rows[0]?.skill.trim() || 'Без навыка'} · {rows.length}
+            {rows[0]?.skill.trim() || tr('Без навыка')} · {rows.length}
           </h3>
           {rows.map((item) => (
             <article key={item.id} className="row">
               <div>
                 <small>
                   {categoryName(item.category)} ·{' '}
-                  {item.assignment_id ? 'Домашняя работа' : item.material_id ? 'С урока' : 'Вручную'}
+                  {item.assignment_id
+                    ? tr('Домашняя работа')
+                    : item.material_id
+                      ? tr('С урока')
+                      : tr('Вручную')}
                   {item.created_at && ' · ' + repeatDate(local(item.created_at, timezone).slice(0, 10))}
                 </small>
                 <p className="answer">
                   {item.manual_answer ||
-                    (item.assignment_id ? 'Ответ в истории' : 'Исходный ответ недоступен')}
+                    (item.assignment_id ? tr('Ответ в истории') : tr('Исходный ответ недоступен'))}
                   {item.correction && ' → ' + item.correction}
                 </p>
                 {item.note && <p>{item.note}</p>}
                 <small>
                   {item.resolved
-                    ? '✓ Закрепили'
+                    ? tr('✓ Закрепили')
                     : item.due
-                      ? 'Повторить ' + repeatDate(item.due)
-                      : 'На следующем уроке'}
+                      ? tr('Повторить ') + repeatDate(item.due)
+                      : tr('На следующем уроке')}
                 </small>
                 {actions(item)}
               </div>
@@ -350,7 +378,7 @@ function Records({ items, room }: { items: Mistake[]; room?: Teacher }) {
             setStatus('');
           }}
         >
-          Изменить запись
+          {tr('Изменить запись')}
         </button>
         <RecordHistory item={item} />
       </>
@@ -365,9 +393,9 @@ function Records({ items, room }: { items: Mistake[]; room?: Teacher }) {
         <Groups items={items} actions={actions} />
       )}
       {selected && (
-        <Dialog title="Запись об ошибке" onClose={() => setEditing(undefined)}>
+        <Dialog title={tr('Запись об ошибке')} onClose={() => setEditing(undefined)}>
           <Form
-            label="Сохранить запись"
+            label={tr('Сохранить запись')}
             showOnEdit
             version={selected.version}
             run={async (data) => {
@@ -377,7 +405,9 @@ function Records({ items, room }: { items: Mistake[]; room?: Teacher }) {
               });
               setEditing(undefined);
               setStatus(
-                data.has('resolved') ? 'Запись обновлена. Навык закрепили.' : 'Запись обновлена.',
+                data.has('resolved')
+                  ? tr('Запись обновлена. Навык закрепили.')
+                  : tr('Запись обновлена.'),
               );
             }}
           >
@@ -395,11 +425,11 @@ function MistakeList({ id, room }: { id: number; room?: Teacher }) {
   return (
     <>
       <div className="inline between">
-        {room ? <a href={'#progress/' + id}>Журнал ошибок</a> : <h2>Журнал ошибок</h2>}
+        {room ? <a href={'#progress/' + id}>{tr('Журнал ошибок')}</a> : <h2>{tr('Журнал ошибок')}</h2>}
         <button
           type="button"
           className="quiet"
-          aria-label="Обновить журнал ошибок"
+          aria-label={tr('Обновить журнал ошибок')}
           disabled={query.isFetching}
           onClick={() => void query.refetch()}
         >
@@ -410,7 +440,7 @@ function MistakeList({ id, room }: { id: number; room?: Teacher }) {
         <OralMistake key={id} id={id} {...(room && { material: room.lesson.material_id })} />
       )}
       {room && room.lesson.status !== 'planned' && (
-        <p>Добавить разминку можно в запланированный урок.</p>
+        <p>{tr('Добавить разминку можно в запланированный урок.')}</p>
       )}
       <Remote query={query}>
         {(items) => (
@@ -431,7 +461,7 @@ export function Warmups({ room }: { room: Teacher }) {
   return (
     <section
       className="stack"
-      aria-label="Разминка по ошибкам"
+      aria-label={tr('Разминка по ошибкам')}
       key={[lesson.student_id, lesson.id, lesson.material_id].join('/')}
     >
       <MistakeList id={lesson.student_id} room={room} />

@@ -1,66 +1,66 @@
-# Приёмка DiLMS V2
+# DiLMS V2 acceptance
 
-[Порядок запуска](README.md) · [Критерии R1–R11](docs/architecture/roadmap.md) · [Ограничения перехода](docs/architecture/migration.md)
+[Setup instructions](README.md) · [R1–R11 criteria](docs/architecture/roadmap.md) · [Migration constraints](docs/architecture/migration.md)
 
-Срез от 26 декабря 2026 года. Это результаты на изолированном стенде с вымышленными профилями. Они не разрешают переключение рабочей студии. Таблица показывает, какую часть каждого раздела проверяет код. Совпадение всех пользовательских сценариев с V1 требует отдельной приёмки.
+These results are current as of December 26, 2026. We ran the checks in an isolated environment with fictional profiles. The results do not authorize a live studio cutover. The table shows which parts of each product area the automated checks cover. Verifying that all user workflows match V1 requires a separate acceptance review.
 
-[Дизайн-система](docs/design-system.md) · [Разбор 26 пользовательских сценариев](docs/ux-review.md) · [Сравнение с V1](docs/ux-parity.md)
+[Design system](docs/design-system.md) · [Review of 26 user workflows](docs/ux-review.md) · [Comparison with V1](docs/ux-parity.md)
 
-## Карта проверок
+## Test coverage
 
-| № | Сценарий | Что проверяем |
+| # | Workflow | What we check |
 | --- | --- | --- |
-| 1 | Аккаунты | [Роли, конфликт ролей, приглашение, конкуренция, профиль и отзыв входа](backend/modules/identity/tests/test_access.py). [Поддержка и прямая ссылка](frontend/tests/isolation.spec.ts) проверяются с подменой HTTP в браузере. |
-| 2 | Расписание | [Серии, перенос, смена времени, соревнование за слот, восстановление из корзины](backend/modules/planning/tests/test_calendar.py). |
-| 3 | Программа | [Смена тем, начатая работа и выборочная копия](backend/modules/planning/tests/test_calendar.py), [состав опубликованной комнаты](backend/modules/content/tests/test_builder.py). |
-| 4 | Материалы | [Две вкладки редактора, прежняя редакция, порядок и видимость](backend/modules/content/tests/test_builder.py), [отзыв во время загрузки](backend/modules/media/tests/test_media.py). |
-| 5 | Форматы упражнений | [Выбор, пропуски, пары, повторы слов](backend/modules/practice/tests/test_formats.py), [голос, диапазоны файла и контроль целостности](backend/modules/media/tests/test_media.py). |
-| 6 | Класс | [Epoch, чат, доска, роли и одноразовые билеты](backend/tests/test_classroom.py), [звонок двух участников и третья вкладка](frontend/tests/workshops.spec.ts), [авария Redis](frontend/tests/outage.ts). |
-| 7 | Панель | [Предпросмотр без подключения, два занятия](frontend/tests/studio.spec.ts), [таймер преподавателя](frontend/tests/workshops.spec.ts), [устная ошибка](backend/modules/progress/tests/test_progress.py). |
-| 8 | Домашняя работа | [Два режима выдачи и история](backend/modules/practice/tests/test_answers.py), [конкурирующая сдача](backend/modules/practice/tests/test_concurrency.py), [возврат и повторная сдача с узкого экрана](frontend/tests/studio.spec.ts). |
-| 9 | Закрепление | [Версия ветки, подсказки и повтор](backend/modules/practice/tests/test_answers.py), [история вопросов и ответов каждого шага](backend/modules/practice/tests/test_history.py). |
-| 10 | Словарь | [Примеры, версии значения, неоднозначности и повтор после обмена темами](backend/modules/vocabulary/tests/test_vocabulary.py), [пять слов с телефона](frontend/tests/vocabulary.spec.ts). |
-| 11 | Ошибки | [История после исправления и разминка](backend/modules/practice/tests/test_answers.py), [отложенный повтор устной ошибки](backend/modules/progress/tests/test_progress.py). |
-| 12 | Помощник | [Согласие, подтверждение, OAuth и отзыв](backend/modules/integrations/tests/test_integrations.py), [HTTP-шлюз](mcp/test), [состояние воркера](mcp/test_tunnel_worker.py). |
-| 13 | Прогресс | [Граница месяца, снимок публикации и отзыв](backend/modules/progress/tests/test_progress.py), [чтение отчёта после двух уроков](frontend/tests/studio.spec.ts). |
-| 14 | Библиотека | [Порядок выбранных блоков и очистка копии](backend/modules/content/tests/test_builder.py). |
-| 15 | Оплаты | [Смена статуса, отмена, восстановление, суммы и валюты](backend/tests/test_billing.py), [повторное чтение и видимость уведомлений](backend/tests/test_workflow.py). |
-| 16 | Самостоятельная работа | [Навык, статистика и аудирование](backend/modules/practice/tests/test_independent.py), [потеря подтверждения, повтор без двойного учёта](frontend/tests/training.spec.ts), [источник и согласие на цитату](backend/modules/progress/tests/test_progress.py). |
-| 17 | Синхронизация и эксплуатация | [Проверка двух установок](tools/isolation.py), [закрытая запись и старые запросы](backend/tests/test_operations.py), [перенос](backend/transfer/tests/test_transfer.py), [возврат и восстановление](tools/restore_drill.py). |
+| 1 | Accounts | [Roles, role conflicts, invitations, concurrency, profiles and session revocation](backend/modules/identity/tests/test_access.py). The browser tests for [support access and deep links](frontend/tests/isolation.spec.ts) use mocked HTTP responses. |
+| 2 | Schedule | [Recurring series, rescheduling, time changes, competing requests for the same slot and restoring lessons from the trash](backend/modules/planning/tests/test_calendar.py). |
+| 3 | Study plan | [Topic swaps, work in progress and selective copying](backend/modules/planning/tests/test_calendar.py), [contents of the published classroom](backend/modules/content/tests/test_builder.py). |
+| 4 | Materials | [Two editor tabs, previous revisions, ordering and visibility](backend/modules/content/tests/test_builder.py), [access revocation during upload](backend/modules/media/tests/test_media.py). |
+| 5 | Exercise formats | [Multiple choice, fill-in-the-blank questions, matching and repeated words](backend/modules/practice/tests/test_formats.py), [voice responses, file byte ranges and integrity checks](backend/modules/media/tests/test_media.py). |
+| 6 | Classroom | [Epoch, chat, whiteboard, roles and single-use tickets](backend/tests/test_classroom.py), [a two-person call and a third tab](frontend/tests/workshops.spec.ts), [a Redis outage](frontend/tests/outage.ts). |
+| 7 | Teacher panel | [Preview without connecting and two lessons](frontend/tests/studio.spec.ts), [the teacher’s timer](frontend/tests/workshops.spec.ts), [a speaking error](backend/modules/progress/tests/test_progress.py). |
+| 8 | Homework | [Both ways of assigning homework and assignment history](backend/modules/practice/tests/test_answers.py), [concurrent submissions](backend/modules/practice/tests/test_concurrency.py), [returning work for revision and resubmitting on a narrow screen](frontend/tests/studio.spec.ts). |
+| 9 | Follow-up practice | [Branch version, hints and retries](backend/modules/practice/tests/test_answers.py), [question and answer history for each step](backend/modules/practice/tests/test_history.py). |
+| 10 | Vocabulary | [Examples, versions of a word’s meaning, ambiguities and retries after a topic swap](backend/modules/vocabulary/tests/test_vocabulary.py), [five words on a phone](frontend/tests/vocabulary.spec.ts). |
+| 11 | Mistakes | [History after a correction and warm-up practice](backend/modules/practice/tests/test_answers.py), [deferred review of a speaking error](backend/modules/progress/tests/test_progress.py). |
+| 12 | Assistant | [Consent, confirmation, OAuth and revocation](backend/modules/integrations/tests/test_integrations.py), [the HTTP gateway](mcp/test), [worker status](mcp/test_tunnel_worker.py). |
+| 13 | Progress | [Month boundaries, the published snapshot and withdrawal](backend/modules/progress/tests/test_progress.py), [reading a report after two lessons](frontend/tests/studio.spec.ts). |
+| 14 | Library | [Order of selected blocks and cleanup of copied materials](backend/modules/content/tests/test_builder.py). |
+| 15 | Payments | [Status changes, cancellation, restoration, amounts and currencies](backend/tests/test_billing.py), [repeated reads and notification visibility](backend/tests/test_workflow.py). |
+| 16 | Independent practice | [Skills, statistics and listening exercises](backend/modules/practice/tests/test_independent.py), [lost acknowledgments and retries without double counting](frontend/tests/training.spec.ts), [the source and consent to share an excerpt](backend/modules/progress/tests/test_progress.py). |
+| 17 | Synchronization and operations | [Isolation of two installations](tools/isolation.py), [blocked writes and stale requests](backend/tests/test_operations.py), [migration](backend/transfer/tests/test_transfer.py), [rollback and recovery](tools/restore_drill.py). |
 
-## Время работы
+## Performance
 
-На локальном стенде использовались Python 3.13.7, Django 5.2.20, PostgreSQL 17, Redis 7 и Chromium 146. Учебные данные синтетические. [Профиль HTTP](tools/draft_profile.py) — три отдельных запуска Django Client на каждую версию, 20 прогревов и 200 сохранений в каждой точке. Время сети и отрисовки в таблицу не входит. Показаны диапазоны трёх p95.
+The local test environment used Python 3.13.7, Django 5.2.20, PostgreSQL 17, Redis 7 and Chromium 146 with synthetic learning data. The [HTTP benchmark](tools/draft_profile.py) used three separate Django Client runs per version, with 20 warm-up requests and 200 saves per test case. The table excludes network and rendering time and shows the range of the three p95 measurements.
 
-| Объём урока | Ответ V1 → V2, байт | SQL V1 → V2 | p95 V1, мс | p95 V2, мс |
+| Lesson size | Response size V1 → V2, bytes | SQL queries V1 → V2 | p95 for V1, ms | p95 for V2, ms |
 | --- | --- | --- | --- | --- |
-| 1 блок | 757 → 55 | 13 → 25 | 3,88–5,68 | 8,52–8,93 |
-| 100 блоков, 297 попыток | 101 138 → 57 | 14 → 25 | 18,81–20,81 | 8,38–9,76 |
+| 1 block | 757 → 55 | 13 → 25 | 3.88–5.68 | 8.52–8.93 |
+| 100 blocks, 297 attempts | 101,138 → 57 | 14 → 25 | 18.81–20.81 | 8.38–9.76 |
 
-В V2 ответ о сохранении содержит идентификатор назначения, версию и состояние. [Тест SQL](backend/modules/practice/tests/test_queries.py) проверяет независимость от размера урока. Для маленького урока цена выросла. Следующую оптимизацию стоит начинать с разбора повторных чтений прав, сеанса и блокировок, сохраняя проверку отзыва при записи.
+The V2 save response contains the assignment ID, version and state. The [SQL test](backend/modules/practice/tests/test_queries.py) verifies that the query count is independent of lesson size. Saving a small lesson became more expensive. Start the next optimization pass by examining repeated permission and session reads and lock acquisition. Keep the revocation check at write time.
 
-[Измерение в браузере](frontend/tests/measure.ts) идёт от ввода до появления включающего его текста у преподавателя. Две видимые вкладки, ширина экрана ученика 360 px, эмуляция задержки 40 мс через CDP, 20 прогревочных и 500 учитываемых символов на прогон. Между символами 100 мс, после каждой десятки пауза 1 с. Для объединённых изменений учитывается ожидание до первого отрисованного состояния с нужным префиксом. Таймаут в 5 с попадает в хвост распределения.
+The [browser benchmark](frontend/tests/measure.ts) measures the time from each keystroke until the teacher sees text that includes it. Each run uses two visible tabs, a 360 px student viewport, 40 ms of simulated latency via CDP, 20 warm-up characters and 500 measured characters. Keystrokes are 100 ms apart with a 1 s pause after every ten characters. For batched changes, the measurement includes the wait until the first rendered state with the expected prefix. A 5 s timeout counts toward the tail of the distribution.
 
-| Блоки | p95 по прогонам, мс | Потери |
+| Blocks | p95 by run, ms | Lost changes |
 | --- | --- | --- |
-| 30 | 739, 741, 764 | 0 из 1500 |
-| 100 | 773, 768, 739 | 0 из 1500 |
+| 30 | 739, 741, 764 | 0 of 1,500 |
+| 100 | 773, 768, 739 | 0 of 1,500 |
 
-При нагрузке от десяти дополнительных учеников p95 составил 753, 752 и 753 мс на 30 блоках, 768, 771 и 762 мс на 100 блоках. Все 3000 изменений отобразились. Из 1260 фоновых запросов ни один не завершился ошибкой. Замеры относятся к сборке перед исправлениями ревью.
+With ten additional students generating load, p95 was 753, 752 and 753 ms for 30 blocks and 768, 771 and 762 ms for 100 blocks. All 3,000 changes appeared on screen. All 1,260 background requests succeeded. These measurements apply to the build before the review fixes.
 
-Отдельно проверили потерю одного сигнала и перезапуск Redis. Один раз после восстановления сокетов проверка готовности продолжала показывать отказ. Для неё выделили отдельную очередь. В трёх последовательных прогонах после исправления периодическое чтение с открытым сокетом вернуло пропущенный ответ за 20,0 с. При остановленном Redis преподаватель получил следующую правку за 1,02–1,05 с по HTTP. После запуска брокера оба клиента восстановили соединения за 2,42 с.
+We tested a single lost signal and a Redis restart separately. In one run, the readiness check continued to fail after the sockets reconnected. We gave the check its own queue. In three consecutive runs after the fix, periodic polling with the socket open retrieved the missed answer in 20.0 s. With Redis stopped, the teacher received the next edit over HTTP in 1.02–1.05 s. Both clients reconnected within 2.42 s of the broker restarting.
 
-Воспроизведение дополнительной нагрузки — `V2_BACKGROUND=1 python tools/browser.py --measure`. Десять отдельных сессий учеников запрашивают свои кабинеты раз в 5 с через Playwright APIRequestContext. Этот вариант стенда обходится без Locust.
+To reproduce the additional load, run `V2_BACKGROUND=1 python tools/browser.py --measure`. Ten separate student sessions request their own dashboards every 5 s through Playwright APIRequestContext. This setup runs without Locust.
 
-## Репетиция R11
+## R11 rehearsal
 
-[Сценарий возврата](tools/rollback_v1.py) создаёт локальную дисковую V1. После искусственного сбоя на этапе переноса файлов в V2 целевая база пуста, запрос на запись получает 503. В прежней установке преподаватель изменяет черновик отчёта с проверкой CSRF, ученик продолжает читать опубликованное. Выполняются новый экспорт и импорт со сверкой контрольной суммы.
+The [rollback script](tools/rollback_v1.py) creates a local, disk-backed V1 installation. After an injected failure during file transfer to V2, the target database is empty and a write request returns 503. On the original installation, the teacher edits a report draft with CSRF protection while the student can still read the published version. The script runs a fresh export and import with checksum verification.
 
-На проверочном наборе из 38 исходных таблиц учтены 65 записей, 94 части преобразований, 15 архивных записей, 6 попыток и 2 объекта. Проверены повторное применение, [неизвестные даты и происхождение](backend/transfer/tests/test_transfer.py), права четырёх ролей и чтение файла. После первой новой записи в V2 проверены отказ на повреждённой копии и восстановление в ещё одной БД. Новая запись осталась доступной, прежние сеансы отсутствуют.
+The test dataset covered 38 source tables. Reconciliation accounted for 65 records, 94 transformation parts, 15 archived records, 6 attempts and 2 objects. We verified repeat imports, [unknown dates and provenance](backend/transfer/tests/test_transfer.py), permissions for four roles and file reads. After the first new V2 write, we verified that recovery rejected a corrupted backup and that a restore to another database succeeded. The new record remained accessible and no old sessions survived.
 
-## Перед решением о переключении
+## Before deciding on cutover
 
-- Провести с преподавателем приёмку по всем 17 строкам, включая старые неоднозначные ответы. Для мобильного интерфейса использован Chromium с узким окном. Нужна проверка на целевых телефонах, с устройствами ввода и сетью студии. Прямой WebRTC на тестовом Mac оставался в состоянии ICE checking. С принудительным TURN оба клиента получили аудио и декодировали видео.
-- Проверить закрытый bucket, права, конфигурацию прокси, внешнюю авторизацию и туннель на стенде конкретной установки. Тест S3 подменяет сетевой ответ SDK. Внешняя учётная запись и рабочие секреты не использовались.
-- Репетировать на согласованном снимке целевой студии. Сверить остатки, историю, объекты, старые ссылки и освобождение хранилища. Установить окно и время восстановления по объёму этой студии. Маленький синтетический прогон для такой оценки непригоден.
-- Подтвердить CI, мониторинг, ответственного за возврат и хранение копий. С момента первой новой записи в V2 применять [порядок восстановления V2](README.md#перенос-и-восстановление).
+- Run acceptance checks with the teacher for all 17 rows, including ambiguous legacy answers. We used Chromium with a narrow viewport for mobile checks. Repeat them on the target phones with the studio’s input devices and network. Direct WebRTC on the test Mac stayed in the ICE checking state. With TURN forced, both clients received audio and decoded video.
+- Verify the private bucket, permissions, proxy configuration, external authorization and tunnel in a test environment for the specific installation. The S3 test mocks the SDK’s network response. We used no external account or production secrets.
+- Rehearse on an agreed snapshot of the target studio. Reconcile balances, history, objects and old links, and verify storage reclamation. Set the maintenance window and recovery time based on the volume of data in that studio. The small synthetic run cannot support that estimate.
+- Confirm CI status, monitoring, ownership of rollback and backup retention. From the first new V2 write onward, follow the [V2 recovery procedure](README.md#migration-and-recovery).

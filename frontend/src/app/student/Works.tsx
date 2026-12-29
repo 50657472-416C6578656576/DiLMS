@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { useState } from 'react';
 import { ArrowLeft, BookMarked } from 'lucide-react';
 import { useLessons } from '../../features/planning';
@@ -32,14 +33,14 @@ function List({ id, initial }: { id: number; initial: string }) {
           all: homeOnly ? available.filter((item) => item.mode === 'homework') : available,
         }[filter];
         const tabs = {
-          active: 'В работе · ' + active.length,
-          done: 'Сдано · ' + done.length,
-          all: 'Все',
+          active: tr('В работе · ') + active.length,
+          done: tr('Сдано · ') + done.length,
+          all: tr('Все'),
         };
         return (
           <section className="paper stack">
             <div className="inline between">
-              <div className="segments work-filters" role="group" aria-label="Подборка работ">
+              <div className="segments work-filters" role="group" aria-label={tr('Подборка работ')}>
                 {(Object.keys(tabs) as Filter[]).map((key) => (
                   <button
                     key={key}
@@ -65,7 +66,7 @@ function List({ id, initial }: { id: number; initial: string }) {
                     go(event.target.checked ? 'works/homework' : routes.all);
                   }}
                 />
-                Только домашние задания
+                {tr('Только домашние задания')}
               </label>
             )}
             {rows.length ? (
@@ -81,10 +82,10 @@ function List({ id, initial }: { id: number; initial: string }) {
             ) : (
               <Empty>
                 {filter === 'active'
-                  ? 'Сейчас нет заданий, которые нужно сдать.'
+                  ? tr('Сейчас нет заданий, которые нужно сдать.')
                   : filter === 'done'
-                    ? 'Здесь появятся сданные задания и отзывы преподавателя.'
-                    : 'Новые упражнения появятся после назначения преподавателем.'}
+                    ? tr('Здесь появятся сданные задания и отзывы преподавателя.')
+                    : tr('Новые упражнения появятся после назначения преподавателем.')}
               </Empty>
             )}
           </section>
@@ -103,26 +104,28 @@ export default function Works({
   practice?: boolean;
   initial?: string;
 }) {
-  const unavailable = <Empty>Профиль ученика недоступен.</Empty>;
+  const unavailable = <Empty>{tr('Профиль ученика недоступен.')}</Empty>;
   if (practice)
     return (
       <main className="stack pupil-practice">
         <div className="inline between">
           <a className="pupil-more" href="#works">
-            <ArrowLeft size={17} aria-hidden /> Мои работы
+            <ArrowLeft size={17} aria-hidden />
+            {tr(' Мои работы')}
           </a>
           <a className="button quiet" href="#words">
-            <BookMarked size={17} aria-hidden /> Словарь
+            <BookMarked size={17} aria-hidden />
+            {tr(' Словарь')}
           </a>
         </div>
-        <h1>Самостоятельная практика</h1>
+        <h1>{tr('Самостоятельная практика')}</h1>
         {studentId ? <Independent key={studentId} id={studentId} /> : unavailable}
       </main>
     );
   return (
     <main className="stack">
       <div className="inline between">
-        <h1>Мои работы</h1>
+        <h1>{tr('Мои работы')}</h1>
         <LearningLinks practice />
       </div>
       {studentId ? <List id={studentId} initial={initial} /> : unavailable}

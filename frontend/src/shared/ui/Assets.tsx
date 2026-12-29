@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { Paperclip } from 'lucide-react';
 import type { Read } from '../api/client';
 export function Assets({ items }: { items: Read<'/api/v2/assignments/{assignment_id}'>['assets'] }) {
@@ -22,7 +23,7 @@ export function Assets({ items }: { items: Read<'/api/v2/assignments/{assignment
 export function Attach({ onSelect }: { onSelect?: (files: File[]) => void }) {
   return (
     <label>
-      Вложения
+      {tr('Вложения')}
       <input
         name="attachments"
         type="file"
@@ -30,7 +31,7 @@ export function Attach({ onSelect }: { onSelect?: (files: File[]) => void }) {
         accept="application/pdf,image/jpeg,image/png,image/webp"
         onChange={(event) => onSelect?.(Array.from(event.currentTarget.files ?? []))}
       />
-      <small>До пяти изображений или PDF, всего до 10 МиБ</small>
+      <small>{tr('До пяти изображений или PDF, всего до 10 МиБ')}</small>
     </label>
   );
 }

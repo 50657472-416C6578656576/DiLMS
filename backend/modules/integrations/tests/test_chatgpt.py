@@ -115,6 +115,67 @@ class ChatGPTTests(TestCase):
             self.assertEqual(response.json()["role"], "teacher")
             self.assertEqual(response.json()["permissions"], ["drafts"])
 
+    def test_english_consent_preserves_account_and_reduces_grants(self) -> None:
+        self.owner.username = "преподаватель"
+        self.owner.save(update_fields=["username"])
+        self.client.cookies["dilms_language"] = "en"
+        self.params["scope"] = (
+            "drafts lessons:read answers:read notes:read profile_notes:read offline_access"
+        )
+        page = self.client.get(AUTHORIZE, self.params)
+        self.assertContains(page, '<html lang="en">')
+        self.assertContains(page, "Signed in as <strong>преподаватель</strong> · teacher")
+        self.assertContains(page, self.params["resource"])
+        self.assertContains(page, "Read submitted answers")
+        self.assertContains(page, "Read private lesson notes")
+        self.assertContains(page, "Read private notes in student profiles")
+        self.assertContains(page, "Renew access for 30 days")
+        self.assertContains(page, 'value="drafts">Drafts only')
+        self.assertContains(page, 'value="allow">Allow all listed permissions')
+        self.assertContains(page, 'value="deny">Deny')
+        self.assertIn("frame-ancestors 'none'", page["Content-Security-Policy"])
+        self.assertIn("no-store", page["Cache-Control"])
+        ticket = re.findall('name="ticket" value="([^"]+)"', page.content.decode())[0]
+        self.client.cookies["dilms_language"] = "ru"
+        result = self.client.post(AUTHORIZE, {"ticket": ticket, "decision": "drafts"})
+        self.assertEqual(result.status_code, 302)
+        code = OAuthCode.objects.get()
+        self.assertFalse(code.read_lessons or code.read_answers or code.read_notes)
+        self.assertFalse(code.read_profile_notes or code.offline_access)
+
+    def test_english_admin_consent_allows_only_drafts(self) -> None:
+        admin = User.objects.create_user(username="support")
+        SupportAdmin.objects.create(user=admin)
+        self.client.force_login(admin)
+        self.client.cookies["dilms_language"] = "en"
+        self.params["resource"] = ORIGIN + "/mcp"
+        page = self.client.get(AUTHORIZE, self.params)
+        self.assertContains(page, "technical administrator")
+        self.assertContains(page, "Read and create drafts")
+        self.assertContains(page, 'value="allow">Allow')
+        self.assertNotContains(page, "Read lessons and assignments")
+        self.params["scope"] = "drafts lessons:read"
+        denied = self.client.get(AUTHORIZE, self.params)
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.json(), {"error": "access_denied"})
+
+    def test_consent_errors_follow_the_request_language(self) -> None:
+        self.client.cookies["dilms_language"] = "en"
+        self.document.status = 503
+        failure = self.client.get(AUTHORIZE, self.params)
+        self.assertContains(failure, "Could not verify the ChatGPT settings", status_code=503)
+        self.assertNotContains(failure, ID, status_code=503)
+        self.client.logout()
+        self.client.cookies["dilms_language"] = "en"
+        login = self.client.get(AUTHORIZE, self.params)
+        self.assertContains(login, "Sign in to continue", status_code=401)
+        self.assertContains(login, "Open DiLMS", status_code=401)
+        self.assertNotContains(login, ID, status_code=401)
+        self.client.cookies["dilms_language"] = "unknown"
+        fallback = self.client.get(AUTHORIZE, self.params)
+        self.assertContains(fallback, '<html lang="ru">', status_code=401)
+        self.assertContains(fallback, "Войдите в систему", status_code=401)
+
     def test_discovery_consent_reduces_scopes_and_binds_client_and_resource(self) -> None:
         meta = self.client.get(METADATA).json()
         self.assertIs(meta["authorization_response_iss_parameter_supported"], True)

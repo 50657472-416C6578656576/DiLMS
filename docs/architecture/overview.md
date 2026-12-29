@@ -1,108 +1,108 @@
-# DiLMS 2.0 · технический проект
+# DiLMS 2.0 · Technical design
 
-**R0 · 26 декабря 2026 · проект для обсуждения.** Действующая версия описана в [архитектуре V1](../../legacy/docs/architecture.md). Здесь и далее V1 означает поведение исходников на `62f205d`. Таблицы, контракты и проверки ниже описывают проект на этапе R0. Пути обновлены после переноса V2 в корень репозитория и V1 в `legacy/`. R0 не запускает миграции и не меняет работающие установки.
+**R0 · December 26, 2026 · Draft for discussion.** The [V1 architecture](../../legacy/docs/architecture.md) describes the live version. Throughout this design, V1 refers to the behavior of the source at `62f205d`. The tables, contracts and checks below describe the R0 design. Paths reflect the move of V2 to the repository root and V1 to `legacy/`. R0 runs no migrations and leaves live installations unchanged.
 
-## Что предлагается принять
+## Proposed decisions
 
-Одна установка обслуживает одного преподавателя, десятки учеников и обычно одну активную пару. У каждой установки собственные пользователи, секреты, PostgreSQL, Redis и приватное хранилище. Выпускаем сервер единым приложением на Django и Django Ninja. Разделяем его по учебным задачам и проверяем зависимости в CI. Главные изменения затрагивают три границы.
+One installation serves one teacher, dozens of students and usually one active teacher–student pair. Each installation has its own users, secrets, PostgreSQL, Redis and private storage. We release the server as a single application built with Django and Django Ninja. We organize it by teaching workflow and check dependencies in CI. The main changes affect three boundaries.
 
-1. **Содержание и выполненная работа.** Вопрос имеет неизменяемые редакции. Ученик отвечает на конкретное назначение. При выдаче на дом создаётся отдельная работа, история класса остаётся на месте.
-2. **Команда и чтение.** Один обработчик отвечает за права, порядок блокировок и атомарный результат операции. Интерфейс получает короткое подтверждение записи. Полный состав комнаты выбирает отдельный запрос с учётом роли.
-3. **Старая и новая установки.** Разрешено заново спроектировать БД и HTTP API. Перенос в отдельную целевую БД репетируем на копии, сверяем историю и файлы до переключения. Удаление данных V1 в этот проект не входит.
+1. **Content and completed work.** Questions have immutable revisions. A student answers a specific assignment. Assigning homework creates separate work and keeps the classwork history intact.
+2. **Commands and reads.** One handler owns authorization, lock ordering and the atomic outcome of an operation. The UI receives a short write acknowledgment. A separate query selects the full room state for the caller’s role.
+3. **Old and new installations.** We can redesign the database and HTTP API. We rehearse the migration to a separate target database on a copy and reconcile history and files before cutover. Deleting V1 data is outside the scope of this design.
 
-## Как читать проект
+## How to read this design
 
-| Читатель и вопрос | Где искать решение |
+| Reader and question | Where to find the answer |
 | --- | --- |
-| Преподаватель. Что происходит с начатым заданием, повтором, скрытым уроком | [Предметная модель и состояния](domain-model.md) · [Кто что видит](authorization.md) |
-| Разработчик. Где хранится состояние и как его изменить | [PostgreSQL и ER](database.md) · [Backend и транзакции](backend.md) |
-| Разработчик клиента. Как получить данные, сохранить и восстановить ввод | [API и примеры](api.md) · [React](frontend.md) · [Синхронизация и звонок](realtime.md) |
-| Инженер по качеству. Чем проверяется поведение и производительность | [Стандарты и проверки](engineering.md) · [Этапы и покрытие V1](roadmap.md) |
-| Оператор. Как перейти со старой установки и когда возможен откат | [Перенос и восстановление](migration.md) |
-| Архитектор. Почему выбраны эти границы и какие есть альтернативы | [Решения ADR](decisions/README.md) |
+| Teacher · What happens to work in progress, review exercises and hidden lessons? | [Domain model and states](domain-model.md) · [Who can see what](authorization.md) |
+| Developer · Where does state live and how can I change it? | [PostgreSQL and ER diagrams](database.md) · [Backend and transactions](backend.md) |
+| Client developer · How do I fetch data, save input and recover it? | [API and examples](api.md) · [React](frontend.md) · [Synchronization and calls](realtime.md) |
+| QA engineer · How do we verify behavior and performance? | [Standards and checks](engineering.md) · [Stages and V1 coverage](roadmap.md) |
+| Operator · How do we migrate an old installation and when can we roll back? | [Migration and recovery](migration.md) |
+| Architect · Why choose these boundaries and what alternatives are there? | [Architecture decision records](decisions/README.md) |
 
-Для короткого ревью пройдите один путь. В [предметной модели](domain-model.md) найдите выдачу на дом, в [БД](database.md) — `assignment` и `attempt`, в [API](api.md) — повтор отправки после потери ответа. В [синхронизации](realtime.md) проверьте, что при переподключении учитель видит только сданную работу, а в [переносе](migration.md) — что попытки с урока не превратились в домашние.
+For a quick review, follow one workflow. Find the steps for assigning homework in the [domain model](domain-model.md), `assignment` and `attempt` in the [database](database.md), and a submission retry after a lost response in the [API](api.md). In [synchronization](realtime.md), check that the teacher sees only submitted work after reconnecting. In [migration](migration.md), check that classwork attempts remain classwork.
 
-## C4 · 1. Контекст системы
+## C4 · 1. System context
 
-Стрелка показывает, кто инициирует взаимодействие. Участники занятия работают в браузере. Видеосвязь и подключение чата необязательны. Наличие доступа к обслуживанию сервера технически шире прав аккаунта техадминистратора в DiLMS.
+Each arrow shows who initiates the interaction. Lesson participants work in a browser. Video calls and external chat integration are optional. Server maintenance access confers broader technical capabilities than a DiLMS support administrator account.
 
 ```mermaid
 flowchart TB
-    T["Преподаватель"] -->|"готовит, проводит и проверяет"| S["DiLMS · персональная студия"]
-    P["Ученик"] -->|"выполняет задания, повторяет слова"| S
-    A["Техадминистратор"] -->|"обслуживает аккаунты и подключения"| S
-    O["Оператор установки"] -->|"выпускает, копирует и восстанавливает"| S
-    C["Внешний чат"] -->|"MCP по разрешениям пользователя"| S
-    S -->|"по явной команде, только искомое слово"| D["Внешний словарь"]
-    S -->|"открыть ссылку по кнопке"| V["Внешняя встреча"]
-    S -->|"зашифрованные копии по настройке оператора"| B["Хранилище резервных копий"]
+    T["Teacher"] -->|"prepares and teaches lessons, reviews work"| S["DiLMS · Personal studio"]
+    P["Student"] -->|"completes assignments, reviews vocabulary"| S
+    A["Support administrator"] -->|"maintains accounts and connections"| S
+    O["Installation operator"] -->|"deploys, backs up and restores"| S
+    C["External chat"] -->|"MCP with user permissions"| S
+    S -->|"only the requested word, on explicit request"| D["External dictionary"]
+    S -->|"open link on button click"| V["External meeting"]
+    S -->|"encrypted backups as configured by the operator"| B["Backup storage"]
 ```
 
-Сбой подключения чата, словаря или связи не препятствует работе с доступными материалами и сохранению текстовых ответов. Утрату основного хранилища и восстановление студии рассматриваем [отдельно](migration.md).
+If chat integration, the dictionary or the call fails, participants can still use available materials and save text answers. [Migration and recovery](migration.md) covers loss of primary storage and studio restoration separately.
 
-## C4 · 2. Контейнеры одной установки
+## C4 · 2. Containers in one installation
 
-Контейнер в [модели C4](https://c4model.com/diagrams) — выполняемая часть системы или хранилище. SPA исполняется в браузере, nginx раздаёт её сборку. PostgreSQL хранит подтверждённое состояние. Redis передаёт краткоживущие события, закрытые объекты выдаются через сервер.
+In the [C4 model](https://c4model.com/diagrams), a container is a running part of the system or a data store. The SPA runs in the browser, and nginx serves its build. PostgreSQL stores committed state. Redis carries short-lived events. The server delivers private objects.
 
 ```mermaid
 flowchart TB
-    UI["Браузер · React и TypeScript"] -->|"HTTPS и WSS"| G
-    Chat["Чат"] -->|"MCP · HTTPS"| G
-    subgraph Studio["Периметр установки"]
-        G["nginx · TLS и статика"] -->|"/api/v2 и /ws/v2"| D["Django Ninja и Channels · ASGI"]
+    UI["Browser · React and TypeScript"] -->|"HTTPS and WSS"| G
+    Chat["Chat"] -->|"MCP · HTTPS"| G
+    subgraph Studio["Installation boundary"]
+        G["nginx · TLS and static files"] -->|"/api/v2 and /ws/v2"| D["Django Ninja and Channels · ASGI"]
         G -->|"/mcp"| M["Node.js · MCP SDK"]
-        M -->|"HTTP с токеном ресурса"| D
-        D -->|"SQL-транзакции"| P[("PostgreSQL")]
-        D <-->|"события Channels"| R[("Redis")]
-        D -->|"чтение и запись объектов"| F[("Приватный S3")]
-        Op["Задача резервирования"] -->|"согласованный снимок"| P
-        Op -->|"включая историю"| F
-        W["Опциональный процесс туннелей"] -->|"внутреннее управление"| D
-        W -->|"проксирует MCP"| M
+        M -->|"HTTP with a resource token"| D
+        D -->|"SQL transactions"| P[("PostgreSQL")]
+        D <-->|"Channels events"| R[("Redis")]
+        D -->|"read and write objects"| F[("Private S3")]
+        Op["Backup job"] -->|"consistent snapshot"| P
+        Op -->|"including history"| F
+        W["Optional tunnel process"] -->|"internal management"| D
+        W -->|"proxies MCP"| M
     end
-    UI <-->|"WebRTC · медиа"| Peer["Браузер второго участника"]
-    UI <-->|"при необходимости"| Turn["TURN"]
-    Turn <-->|"ретрансляция"| Peer
+    UI <-->|"WebRTC · Media"| Peer["Other participant’s browser"]
+    UI <-->|"when needed"| Turn["TURN"]
+    Turn <-->|"relay"| Peer
 ```
 
-На входе одной студии один origin. Маршруты OAuth и discovery проходят к серверу авторизации Django. Внутренние управляющие адреса, БД и Redis не публикуются наружу. При внешнем S3 за периметр выходит только серверный клиент хранилища и процесс резервирования. Для туннеля сохраняем привязку разрешений к ресурсу. У MCP нет учётных данных PostgreSQL, Redis и S3. Медиа звонка не проходят через Django.
+Each studio exposes a single origin. OAuth and discovery routes lead to the Django authorization server. Internal management endpoints, the database and Redis stay private. With external S3, only the server-side storage client and the backup process cross the boundary to access storage. Tunnel permissions remain bound to the resource. MCP has no PostgreSQL, Redis or S3 credentials. Call media bypass Django.
 
-## C4 · 3. Компоненты серверного приложения
+## C4 · 3. Server application components
 
-Здесь показан путь вызова. Детали статических зависимостей и точки сборки приведены в [backend](backend.md).
+This diagram shows the call path. The [backend design](backend.md) details static dependencies and composition roots.
 
 ```mermaid
 flowchart TD
-    Web["HTTP · Django Ninja"] -->|"сессия и CSRF"| Auth["identity · действующий субъект"]
-    Mcp["MCP endpoint"] -->|"разрешения токена"| Auth
-    WS["Channels · комната и сигнализация"] -->|"сессия, Origin, участие"| Auth
-    Auth -->|"контекст вызова"| C["Обработчики команд по модулям"]
-    Auth -->|"контекст чтения"| Q["readmodels · ролевые ответы"]
-    C -->|"решение без ввода-вывода"| Rule["Правила предметной области"]
-    C -->|"одна транзакция"| Repo["Адаптеры ORM"]
-    C -->|"до транзакции"| Media["Подготовка вложений"]
-    Q -->|"узкая выборка"| DB[("PostgreSQL")]
+    Web["HTTP · Django Ninja"] -->|"session and CSRF"| Auth["identity · Current actor"]
+    Mcp["MCP endpoint"] -->|"token permissions"| Auth
+    WS["Channels · Room and signaling"] -->|"session, Origin, participation"| Auth
+    Auth -->|"command context"| C["Command handlers by module"]
+    Auth -->|"read context"| Q["readmodels · Role-specific responses"]
+    C -->|"decision without I/O"| Rule["Domain rules"]
+    C -->|"one transaction"| Repo["ORM adapters"]
+    C -->|"before the transaction"| Media["Attachment preparation"]
+    Q -->|"narrow query"| DB[("PostgreSQL")]
     Repo --> DB
     Media --> Files[("S3")]
-    C -->|"после фиксации"| E["Публикация уведомлений"]
-    E -->|"через Redis"| WS
+    C -->|"after commit"| E["Notification publisher"]
+    E -->|"via Redis"| WS
 ```
 
-Авторизация продолжается внутри каждой операции на конкретном ресурсе. Например, `identity` подтверждает личность, `practice` проверяет назначение, а `readmodels` выбирает разрешённые поля. Клиенту MCP доступны только специально зарегистрированные операции. Для произвольной команды из пользовательского чата маршрута нет.
+Authorization continues inside each operation on the specific resource. For example, `identity` authenticates the actor, `practice` checks the assignment and `readmodels` selects permitted fields. The MCP client can use only explicitly registered operations. There is no route for arbitrary commands from a user’s chat.
 
-## Откуда берутся приоритеты
+## How we set priorities
 
-| Наблюдение в V1 | Решение V2 и способ проверить |
+| Observation in V1 | V2 decision and how to verify it |
 | --- | --- |
-| В 58 Python-файлах `studio` вне тестов и миграций аннотации параметров или результата есть у 4 из 402 функций и методов, включая вложенные. Взаимные импорты затрагивают группу из 13 модулей | Строгие типы с первого модуля, автоматические ограничения импортов, включая локальные. [Пример цикла](../../legacy/apps/backend/studio/training.py#L232) |
-| [Диспетчер записи](../../legacy/apps/backend/studio/practice.py#L442) объединяет изменение заметок, выдачу, ответ и обратную связь. [Комната](../../legacy/apps/backend/studio/views.py#L41) собирается в транзакции изменения | Команды с явными результатами. У сохранения черновика нет запроса на всю историю |
-| [Клиент](../../legacy/apps/frontend/src/types.ts#L25) требует поля профиля, которые [сервер](../../legacy/apps/backend/studio/queries.py#L50) передаёт только преподавателю. Адрес звонка попадает в учительский предпросмотр | Отдельные ролевые схемы, тесты отсутствующих полей в сетевом ответе и в истории |
-| [Повтор выдачи словарных упражнений](../../legacy/apps/backend/studio/vocabulary_exercises.py#L73) ищет одну встречу. На фикстуре с двумя встречами получен 500, при обмене темами и удалении исходной встречи — 404 | Результат связываем с материалом. Ссылку на доступную встречу выбираем отдельно. Два регрессионных сценария в R7 |
-| [Обычный файл](../../legacy/apps/backend/studio/practice.py#L188) может загружаться под блокировкой, [голосовой ответ](../../legacy/apps/backend/studio/voice.py#L77) уже готовится до неё | Единый протокол подготовки, проверки сессии, фиксации ссылок и очистки |
+| Across 58 Python files in `studio` excluding tests and migrations, 4 of 402 functions and methods, including nested ones, have parameter or return type annotations. Import cycles involve a group of 13 modules | Enforce strict typing from the first module and automatically restrict imports, including local imports. [Example cycle](../../legacy/apps/backend/studio/training.py#L232) |
+| The [write dispatcher](../../legacy/apps/backend/studio/practice.py#L442) handles note changes, assigning work, answers and feedback. The write transaction assembles the [room](../../legacy/apps/backend/studio/views.py#L41) | Give commands explicit results. Saving a draft never queries the entire history |
+| The [client](../../legacy/apps/frontend/src/types.ts#L25) requires profile fields that the [server](../../legacy/apps/backend/studio/queries.py#L50) sends only to the teacher. The call URL leaks into the teacher’s preview | Use separate role-specific schemas and test for the absence of fields in both network responses and history |
+| [Retrying a vocabulary exercise assignment](../../legacy/apps/backend/studio/vocabulary_exercises.py#L73) looks up a single lesson. A fixture with two lessons produced a 500. Swapping topics and deleting the original lesson produced a 404 | Link the result to the material. Select a link to an accessible lesson separately. Cover both regressions in R7 |
+| A [regular file](../../legacy/apps/backend/studio/practice.py#L188) may upload while a lock is held. A [voice answer](../../legacy/apps/backend/studio/voice.py#L77) is already prepared before locking | Use one protocol for preparation, session checks, committing references and cleanup |
 
-Цифры — локальная разведка исходной версии. В [инженерных критериях](engineering.md) приведены условия замера автосохранения и план повторения на боевом стеке с искусственными данными.
+These figures come from a local investigation of the baseline version. The [engineering criteria](engineering.md) describe the autosave measurement conditions and how to repeat the measurements on the production stack with synthetic data.
 
-## Граница R0
+## R0 scope
 
-Архитектурные решения R0 предлагаются для реализации по [R1–R11](roadmap.md). В R0 можно проверить непротиворечивость контрактов, владение данными, полноту переноса, схемы и сценарии. Реальная задержка, миграция, смена установки, совместимость библиотек и готовность к выпуску подтверждаются отдельно на своих этапах. Новые функции из колонки «Что ещё нужно» [прежнего плана](../../legacy/docs/roadmap.md) автоматически в V2 не включены.
+The R0 architecture decisions are proposals for implementation in [R1–R11](roadmap.md). In R0 we can check contract consistency, data ownership, migration coverage, schemas and workflows. The respective stages will verify actual latency, migration, installation cutover, library compatibility and release readiness. New features from the “What is still needed” column of the [previous roadmap](../../legacy/docs/roadmap.md) do not automatically enter the scope of V2.

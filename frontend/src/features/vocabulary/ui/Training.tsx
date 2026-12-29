@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Lightbulb, Play, RotateCcw } from 'lucide-react';
@@ -16,12 +17,12 @@ import { WordGuide } from './WordGuide';
 import './Training.css';
 
 const modes = {
-  write: 'Вписать ответ',
-  choice: 'Выбрать',
-  cards: 'Карточка',
-  definition: 'По определению',
-  context: 'В контексте',
-  mixed: 'Смешанная тренировка',
+  write: tr('Вписать ответ'),
+  choice: tr('Выбрать'),
+  cards: tr('Карточка'),
+  definition: tr('По определению'),
+  context: tr('В контексте'),
+  mixed: tr('Смешанная тренировка'),
 };
 function modeOf(value: string): Mode {
   return value === 'choice' ||
@@ -42,12 +43,12 @@ type QuickProps = { student_id: number; mascot?: ReactNode };
 export function QuickWords({ student_id, mascot }: QuickProps) {
   return (
     <main className="reading stack">
-      <h1>У меня пять минут</h1>
-      <Dialog title="Тренировка слов" preserve onClose={() => go('words')}>
+      <h1>{tr('У меня пять минут')}</h1>
+      <Dialog title={tr('Тренировка слов')} preserve onClose={() => go('words')}>
         <PracticeWords student_id={student_id} quick mascot={mascot} />
         <div className="quick-exits">
-          <a href="#today">← Сегодня</a>
-          <a href="#words">Перейти в словарь</a>
+          <a href="#today">{tr('← Сегодня')}</a>
+          <a href="#words">{tr('Перейти в словарь')}</a>
         </div>
       </Dialog>
     </main>
@@ -71,7 +72,10 @@ function QuickProgress({
         <div className="inline between">
           <strong>{title}</strong>
           <small>
-            Слов пройдено · {count} из {total}
+            {tr('Слов пройдено · ')}
+            {count}
+            {tr(' из ')}
+            {total}
           </small>
         </div>
         <progress aria-label={title} value={count} max={total} />
@@ -97,12 +101,20 @@ function AnswerDetails({
         <Pronounce term={word.term} />
       </div>
       <p>{word.translation}</p>
-      {!!word.aliases?.length && <small>Другие варианты · {word.aliases.join(', ')}</small>}
+      {!!word.aliases?.length && (
+        <small>
+          {tr('Другие варианты · ')}
+          {word.aliases.join(', ')}
+        </small>
+      )}
       {word.definition && <p lang="en">{word.definition}</p>}
       {examples[0] && <p lang="en">{examples[0]}</p>}
       {examples.length > 1 && (
         <details>
-          <summary>Ещё примеры · {examples.length - 1}</summary>
+          <summary>
+            {tr('Ещё примеры · ')}
+            {examples.length - 1}
+          </summary>
           {examples.slice(1).map((text, i) => (
             <p key={i} lang="en">
               {text}
@@ -130,25 +142,30 @@ function FreeCards({ student_id, mascot }: QuickProps) {
           return (
             <Empty>
               {entries.length
-                ? 'Добавьте перевод в словаре, чтобы начать повторение.'
-                : 'Добавьте слово в словарь, чтобы начать повторение.'}
+                ? tr('Добавьте перевод в словаре, чтобы начать повторение.')
+                : tr('Добавьте слово в словарь, чтобы начать повторение.')}
             </Empty>
           );
         if (!card)
           return (
             <>
-              <QuickProgress title="Итоги" count={items.length} total={items.length} mascot={mascot} />
-              <p role="status">Повторение завершено.</p>
+              <QuickProgress
+                title={tr('Итоги')}
+                count={items.length}
+                total={items.length}
+                mascot={mascot}
+              />
+              <p role="status">{tr('Повторение завершено.')}</p>
               <button type="button" autoFocus onClick={() => setIndex(0)}>
-                Повторить ещё раз
+                {tr('Повторить ещё раз')}
               </button>
             </>
           );
         const key = [card.id, card.version].join('/');
         return (
           <>
-            <QuickProgress title="Карточки" count={index} total={items.length} mascot={mascot} />
-            <small>План на сегодня выполнен. Эти карточки не меняют расписание.</small>
+            <QuickProgress title={tr('Карточки')} count={index} total={items.length} mascot={mascot} />
+            <small>{tr('План на сегодня выполнен. Эти карточки не меняют расписание.')}</small>
             {revealed === key ? (
               <>
                 <AnswerDetails word={card} />
@@ -161,17 +178,17 @@ function FreeCards({ student_id, mascot }: QuickProps) {
                     setRevealed(undefined);
                   }}
                 >
-                  {index + 1 === items.length ? 'Завершить' : 'Дальше'}
+                  {index + 1 === items.length ? tr('Завершить') : tr('Дальше')}
                 </button>
               </>
             ) : (
               <>
                 <div className="quick-prompt" aria-live="polite">
-                  <small>Вспомните перевод на английском</small>
+                  <small>{tr('Вспомните перевод на английском')}</small>
                   <p className="phrase">{card.translation}</p>
                 </div>
                 <button type="button" autoFocus data-autofocus onClick={() => setRevealed(key)}>
-                  Показать ответ
+                  {tr('Показать ответ')}
                 </button>
               </>
             )}
@@ -256,9 +273,20 @@ export function PracticeWords({
         return (
           <>
             <div className="review-counts">
-              <span>Новых · {fresh}</span>
-              <span>К повторению · {queue.length - fresh}</span>
-              {!!later?.length && <span>Позже · {later.length}</span>}
+              <span>
+                {tr('Новых · ')}
+                {fresh}
+              </span>
+              <span>
+                {tr('К повторению · ')}
+                {queue.length - fresh}
+              </span>
+              {!!later?.length && (
+                <span>
+                  {tr('Позже · ')}
+                  {later.length}
+                </span>
+              )}
             </div>
             {queue.length ? (
               <button
@@ -270,21 +298,23 @@ export function PracticeWords({
                   setOpen(true);
                 }}
               >
-                <Play size={16} aria-hidden /> Повторить слова
+                <Play size={16} aria-hidden />
+                {tr(' Повторить слова')}
               </button>
             ) : (
               <small>
-                {filter ? 'В подборке нет слов на сегодня.' : 'Все слова на сегодня повторены.'}
+                {filter ? tr('В подборке нет слов на сегодня.') : tr('Все слова на сегодня повторены.')}
                 {next && (
                   <>
                     {' '}
-                    Следующее повторение — <ReviewDate day={next} />.
+                    {tr('Следующее повторение — ')}
+                    <ReviewDate day={next} />.
                   </>
                 )}
               </small>
             )}
-            <Dialog title="Тренировка слов" preserve open={open} onClose={() => setOpen(false)}>
-              <small>По расписанию. Первый ответ определяет дату следующего повтора.</small>
+            <Dialog title={tr('Тренировка слов')} preserve open={open} onClose={() => setOpen(false)}>
+              <small>{tr('По расписанию. Первый ответ определяет дату следующего повтора.')}</small>
               {practice(dictionary ?? items)}
             </Dialog>
           </>
@@ -305,7 +335,7 @@ export function FreePractice({
 }) {
   const [open, setOpen] = useState(false);
   const [deck, setDeck] = useState<Set<number>>();
-  const label = teacher ? 'Предпросмотр тренировки' : 'Свободная тренировка';
+  const label = teacher ? tr('Предпросмотр тренировки') : tr('Свободная тренировка');
   const available = selection.filter((item) => item.translation.trim());
   // Keep the selected IDs on close, but always render the latest allowed entries.
   const cards = items
@@ -331,12 +361,14 @@ export function FreePractice({
         {label}
       </button>
       {available.length < selection.length && (
-        <small>В тренировку попадут только слова с переводом.</small>
+        <small>{tr('В тренировку попадут только слова с переводом.')}</small>
       )}
       {deck && (
         <Dialog title={label} preserve open={open} onClose={() => setOpen(false)}>
           <small>
-            {teacher ? 'Результаты ученика останутся без изменений.' : 'Ответы не изменят расписание.'}
+            {teacher
+              ? tr('Результаты ученика останутся без изменений.')
+              : tr('Ответы не изменят расписание.')}
           </small>
           <ReviewRound key={[...deck].join(',')} items={cards} pool={items} free />
           <button
@@ -347,7 +379,7 @@ export function FreePractice({
               setDeck(undefined);
             }}
           >
-            Завершить тренировку
+            {tr('Завершить тренировку')}
           </button>
         </Dialog>
       )}
@@ -362,23 +394,42 @@ function Summary({ results }: { results: Map<string, Score> }) {
     <div className="review-counts">
       {count('cards') < results.size && (
         <>
-          <span>Верно без подсказки · {count('right')}</span>
-          <span>С подсказкой · {count('helped')}</span>
-          <span>Нужно повторить · {count('wrong')}</span>
-          {!!count('alternative') && <span>Другой верный вариант · {count('alternative')}</span>}
+          <span>
+            {tr('Верно без подсказки · ')}
+            {count('right')}
+          </span>
+          <span>
+            {tr('С подсказкой · ')}
+            {count('helped')}
+          </span>
+          <span>
+            {tr('Нужно повторить · ')}
+            {count('wrong')}
+          </span>
+          {!!count('alternative') && (
+            <span>
+              {tr('Другой верный вариант · ')}
+              {count('alternative')}
+            </span>
+          )}
         </>
       )}
-      {!!count('cards') && <span>Карточек с самооценкой · {count('cards')}</span>}
+      {!!count('cards') && (
+        <span>
+          {tr('Карточек с самооценкой · ')}
+          {count('cards')}
+        </span>
+      )}
     </div>
   );
 }
 
 function instruction(mode: Attempt['mode'], en: boolean) {
-  if (mode === 'definition') return 'Какое слово описано?';
-  if (mode === 'context') return 'Вставьте слово или фразу';
-  const language = en ? 'английском' : 'русском';
-  if (mode === 'choice') return 'Выберите ответ на ' + language;
-  return (mode === 'cards' ? 'Вспомните' : 'Напишите') + ' перевод на ' + language;
+  if (mode === 'definition') return tr('Какое слово описано?');
+  if (mode === 'context') return tr('Вставьте слово или фразу');
+  const language = en ? tr('английском') : tr('русском');
+  if (mode === 'choice') return tr('Выберите ответ на ') + language;
+  return (mode === 'cards' ? tr('Вспомните') : tr('Напишите')) + tr(' перевод на ') + language;
 }
 
 function hintFor(answer: string) {
@@ -433,12 +484,12 @@ function ReviewNotes({
           (item) =>
             item.id === entry && item.version === version && !item.archived && item.translation.trim(),
         );
-        if (!word) return <small>Слово изменилось или больше недоступно.</small>;
+        if (!word) return <small>{tr('Слово изменилось или больше недоступно.')}</small>;
         return (
           <div className="quick-feedback" data-correct={correct}>
             {children}
             <button className="link" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-              {open ? 'Свернуть разбор' : 'Разобрать слово'}
+              {open ? tr('Свернуть разбор') : tr('Разобрать слово')}
             </button>
             {open && <AnswerDetails word={word} example={example} />}
           </div>
@@ -466,7 +517,7 @@ function Reinforcement({
         return (
           <>
             {items.length < versions.size && (
-              <p role="status">Изменённые и недоступные слова пропущены.</p>
+              <p role="status">{tr('Изменённые и недоступные слова пропущены.')}</p>
             )}
             {!!items.length && (
               <ReviewRound items={items} pool={entries} free quickStudent={student_id} mascot={mascot} />
@@ -528,9 +579,9 @@ function ReviewRound({
   if (pending && !retained)
     return (
       <>
-        <p role="status">Слово изменилось или больше недоступно.</p>
+        <p role="status">{tr('Слово изменилось или больше недоступно.')}</p>
         <button type="button" onClick={() => setPending(undefined)}>
-          Продолжить
+          {tr('Продолжить')}
         </button>
       </>
     );
@@ -544,7 +595,7 @@ function ReviewRound({
       <>
         <Reinforcement student_id={quickStudent} mascot={mascot} versions={repeats} />
         <button type="button" className="link" onClick={() => setRepeating(false)}>
-          К итогам тренировки
+          {tr('К итогам тренировки')}
         </button>
       </>
     );
@@ -555,7 +606,7 @@ function ReviewRound({
       <>
         {quickStudent && (
           <QuickProgress
-            title={free ? 'Закрепление' : 'Итоги'}
+            title={free ? tr('Закрепление') : tr('Итоги')}
             count={done.size}
             total={done.size}
             mascot={mascot}
@@ -563,10 +614,13 @@ function ReviewRound({
         )}
         {result}
         {free || quickStudent ? (
-          <p role="status">Повторение завершено. Слов пройдено · {done.size}.</p>
+          <p role="status">
+            {tr('Повторение завершено. Слов пройдено · ')}
+            {done.size}.
+          </p>
         ) : (
           <Empty>
-            {filtered ? 'В подборке нет слов на сегодня.' : 'Все слова на сегодня повторены.'}
+            {filtered ? tr('В подборке нет слов на сегодня.') : tr('Все слова на сегодня повторены.')}
           </Empty>
         )}
         {!!done.size && <Summary results={done} />}
@@ -574,12 +628,14 @@ function ReviewRound({
           <>
             <small>
               {free
-                ? 'Расписание осталось прежним.'
-                : 'Первые ответы сохранены. Закрепление не меняет расписание.'}
+                ? tr('Расписание осталось прежним.')
+                : tr('Первые ответы сохранены. Закрепление не меняет расписание.')}
             </small>
             {!!repeats.size && (
               <button type="button" autoFocus onClick={() => setRepeating(true)}>
-                <RotateCcw size={16} aria-hidden /> Закрепить слова · {repeats.size}
+                <RotateCcw size={16} aria-hidden />
+                {tr(' Закрепить слова · ')}
+                {repeats.size}
               </button>
             )}
             {restart && (
@@ -589,7 +645,7 @@ function ReviewRound({
                 autoFocus={!repeats.size}
                 onClick={restart}
               >
-                Новая тренировка
+                {tr('Новая тренировка')}
               </button>
             )}
           </>
@@ -629,27 +685,30 @@ function ReviewRound({
     <section className={'word-review stack' + (quickStudent ? ' quick-review' : '')}>
       {quickStudent ? (
         <QuickProgress
-          title={repeat ? 'Закрепление' : 'По расписанию'}
+          title={repeat ? tr('Закрепление') : tr('По расписанию')}
           count={done.size}
           total={Math.min(quickLimit, total)}
           mascot={mascot}
         />
       ) : (
         <small>
-          Слов пройдено · {done.size} из {total}
+          {tr('Слов пройдено · ')}
+          {done.size}
+          {tr(' из ')}
+          {total}
         </small>
       )}
       {result}
       {repeat ? (
-        <small>Напишите ещё раз без подсказки. Этот круг не меняет расписание.</small>
+        <small>{tr('Напишите ещё раз без подсказки. Этот круг не меняет расписание.')}</small>
       ) : (
         <details className="review-settings">
           <summary>
-            {modes[format]} · {en ? 'Английский' : 'Русский'}
+            {modes[format]} · {en ? tr('Английский') : tr('Русский')}
           </summary>
           <div className="review-options">
             <label>
-              Режим
+              {tr('Режим')}
               <select
                 disabled={!!pending}
                 value={format}
@@ -667,7 +726,7 @@ function ReviewRound({
             </label>
             {format !== 'context' && format !== 'definition' && (
               <label>
-                Язык ответа
+                {tr('Язык ответа')}
                 <select
                   disabled={!!pending}
                   value={direction}
@@ -676,8 +735,8 @@ function ReviewRound({
                     setRevealed(undefined);
                   }}
                 >
-                  <option value="en">Английский</option>
-                  <option value="ru">Русский</option>
+                  <option value="en">{tr('Английский')}</option>
+                  <option value="ru">{tr('Русский')}</option>
                 </select>
               </label>
             )}
@@ -689,18 +748,18 @@ function ReviewRound({
         <>
           <p>
             {!clue
-              ? 'Для этого слова нет подходящей подсказки.'
-              : 'Для выбора нужны разные варианты ответа.'}
+              ? tr('Для этого слова нет подходящей подсказки.')
+              : tr('Для выбора нужны разные варианты ответа.')}
           </p>
           <button type="button" className="quiet" onClick={() => setFormat('write')}>
-            Вписать ответ
+            {tr('Вписать ответ')}
           </button>
         </>
       ) : (
         <Form
           key={formKey}
           onEdit={() => setSkipped(undefined)}
-          label="Проверить"
+          label={tr('Проверить')}
           disabled={mode === 'cards' && !shown}
           actions={
             quickStudent &&
@@ -712,7 +771,7 @@ function ReviewRound({
                 // Allow the empty answer both on this submit and on a lost-response retry.
                 onClick={() => flushSync(() => setSkipped(formKey))}
               >
-                Не знаю
+                {tr('Не знаю')}
               </button>
             )
           }
@@ -766,14 +825,14 @@ function ReviewRound({
             }
             if (quickStudent && feedback.correct) window.dispatchEvent(new Event('answer-correct'));
             const verdict = feedback.alternative
-              ? 'Верный вариант'
+              ? tr('Верный вариант')
               : feedback.correct
                 ? helped
-                  ? 'Верно с подсказкой'
-                  : 'Верно'
+                  ? tr('Верно с подсказкой')
+                  : tr('Верно')
                 : 'typo' in feedback && feedback.typo
-                  ? 'Похоже на опечатку'
-                  : 'Нужно повторить';
+                  ? tr('Похоже на опечатку')
+                  : tr('Нужно повторить');
             const status = (
               <div role="status">
                 <p>
@@ -783,10 +842,16 @@ function ReviewRound({
                   !feedback.correct &&
                   answer &&
                   mode !== 'choice' &&
-                  mode !== 'cards' && <small>Ваш ответ · {answer}</small>}
+                  mode !== 'cards' && (
+                    <small>
+                      {tr('Ваш ответ · ')}
+                      {answer}
+                    </small>
+                  )}
                 {'due_on' in feedback && typeof feedback.due_on === 'string' && (
                   <small>
-                    Следующее повторение — <ReviewDate day={feedback.due_on} />
+                    {tr('Следующее повторение — ')}
+                    <ReviewDate day={feedback.due_on} />
                   </small>
                 )}
               </div>
@@ -841,7 +906,7 @@ function ReviewRound({
           ) : mode === 'cards' ? (
             shown && (
               <label>
-                Самооценка
+                {tr('Самооценка')}
                 <select
                   name="answer"
                   required
@@ -850,19 +915,19 @@ function ReviewRound({
                   autoFocus={!!quickStudent}
                 >
                   <option disabled value="">
-                    Выберите ответ
+                    {tr('Выберите ответ')}
                   </option>
-                  <option value="yes">Помню</option>
-                  <option value="no">Ещё раз</option>
+                  <option value="yes">{tr('Помню')}</option>
+                  <option value="no">{tr('Ещё раз')}</option>
                 </select>
               </label>
             )
           ) : (
             <Field
               name="answer"
-              label={quickStudent ? '' : 'Ваш ответ'}
-              aria-label="Ваш ответ"
-              placeholder={quickStudent ? 'Ваш ответ' : undefined}
+              label={quickStudent ? '' : tr('Ваш ответ')}
+              aria-label={tr('Ваш ответ')}
+              placeholder={quickStudent ? tr('Ваш ответ') : undefined}
               readOnly={!!pending}
               required={!skip}
               maxLength={500}
@@ -898,7 +963,8 @@ function ReviewRound({
                         ?.focus();
                     }}
                   >
-                    <Lightbulb size={16} aria-hidden /> Подсказка
+                    <Lightbulb size={16} aria-hidden />
+                    {tr(' Подсказка')}
                   </button>
                 )}
                 <button
@@ -907,16 +973,16 @@ function ReviewRound({
                   autoFocus={!!quickStudent && mode === 'cards'}
                   onClick={() => help(true)}
                 >
-                  Показать ответ
+                  {tr('Показать ответ')}
                 </button>
                 {quickStudent && format === 'write' && choices.length > 1 && (
                   <button
                     type="button"
-                    aria-label="Выбрать из вариантов"
+                    aria-label={tr('Выбрать из вариантов')}
                     className="link"
                     onClick={() => setFormat('choice')}
                   >
-                    Варианты
+                    {tr('Варианты')}
                   </button>
                 )}
               </div>

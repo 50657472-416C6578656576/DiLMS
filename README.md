@@ -1,34 +1,46 @@
-# DiLMS V2
+# DiLMS · A personal studio for English tutors
 
-Основное приложение для одного преподавателя и его учеников. На каждую студию нужны собственные БД, доступ к приватному хранилищу и секреты. [Предыдущая версия V1](legacy/README.md) находится в `legacy/`. Её команды выполняйте из этого каталога. Две версии не должны одновременно принимать изменения одной студии.
+[![DiLMS V2 checks](https://github.com/50657472-416C6578656576/DiLMS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/50657472-416C6578656576/DiLMS/actions/workflows/ci.yml)
 
-[Проект R0](docs/architecture/overview.md) · [Что проверено](acceptance.md) · [OpenAPI](contracts/openapi.json) · [Проверки CI](.github/workflows/ci.yml)
+DiLMS is a self-hosted learning management system for one teacher and their students. Plan a month of lessons, meet in a live classroom, assign homework, and turn mistakes and vocabulary into practice for the next lesson.
 
-[Переход с V1 на VPS](deploy/README.md) описывает отдельный проект Compose, репетицию, смену порта привязки и резервное копирование.
+[Run locally](#run-locally) · [Connect ChatGPT](docs/chatgpt.md) · [Architecture](docs/architecture/overview.md) · [OpenAPI](contracts/openapi.json) · [Acceptance checks](acceptance.md) · [Deploy on a VPS](deploy/README.md)
 
-## Путь запроса
+![Teacher dashboard with the next lesson, today's schedule and the review queue, using sample data](docs/images/teacher-workspace.png)
+
+**English and Russian.** Select **English** on the sign-in page, in **Settings**, or on the administrator’s **Overview**. To switch back, choose Russian in the same place. The studio remembers your choice in a first-party cookie for one year. Switching reloads the current page. Save or discard pending edits first. The default is Russian. The interface language is independent of lesson content, vocabulary practice direction and time zone.
+
+| Workspace | What you can do |
+| --- | --- |
+| Teacher | Plan lessons, publish materials, teach over video and a shared board, review answers and track payments. |
+| Student | Join a lesson, submit text, files or a recording, review vocabulary and see feedback and progress. |
+| Support administrator | Check service health, manage sessions and set up integrations without access to student work. |
+
+V2 runs from the repository root. Each studio needs its own database, private storage access and secrets. Run [V1](legacy/README.md) commands from `legacy/`. Only one version may accept writes for a studio at a time. The [VPS migration guide](deploy/README.md) covers a separate Compose project, a rehearsal, port binding and backups.
+
+## Request flow
 
 ```mermaid
 flowchart TD
-    UI["React + TypeScript"] -->|HTTP /api/v2| N["Django Ninja · схемы и сессия"]
-    N --> A["Права и сценарий модуля"]
-    A -->|транзакция| DB[(PostgreSQL)]
-    A -->|медиа по правам| S[(Закрытое хранилище)]
-    A -->|после commit| R[(Redis)]
-    R --> W["Channels · повторная проверка доступа"]
-    W -->|сигнал об изменении| UI
-    UI -->|аудио и видео| RTC["WebRTC · при необходимости TURN"]
-    MCP["MCP · отдельный процесс"] -->|ограниченный грант| N
+    UI["React + TypeScript"] -->|HTTP /api/v2| N["Django Ninja · schemas and session"]
+    N --> A["Authorization and module use case"]
+    A -->|transaction| DB[(PostgreSQL)]
+    A -->|authorized media| S[(Private storage)]
+    A -->|after commit| R[(Redis)]
+    R --> W["Channels · recheck access"]
+    W -->|change signal| UI
+    UI -->|audio and video| RTC["WebRTC · TURN when needed"]
+    MCP["MCP · separate process"] -->|scoped grant| N
 ```
 
-- [Сервер](backend/modules) разбит по предметным областям. HTTP-обработчики принимают схемы, определяют участника по сессии и вызывают сценарий. У модулей есть `public.py` для взаимодействия с соседями. Некоторые пока экспортируют модели ORM. Состав выдаваемых ученику данных всегда определяет сервер.
-- [Совместные операции](backend/workflows) связывают, например, перенос занятия, ограничения начатой работы и состояние оплаты. [Общие механизмы](backend/shared) отвечают за типы, конфликты, повторные команды и доставку событий.
-- [Клиент](frontend/src) получает типы из OpenAPI. Изменяемые данные разделены по сеансу и роли. После сигнала или обрыва клиент заново запрашивает доступное состояние. Для звонков выделен отдельный канал сигнализации.
-- [Импорт](backend/transfer) и [восстановление](backend/recovery) запускаются отдельно. Доступ из рабочих обработчиков к этим пакетам проверяет import-linter.
+- The [server](backend/modules) is organized by domain. HTTP handlers accept validated schemas, identify the actor from the session and invoke a use case. Modules interact through `public.py`. Some still export ORM models. The server decides what a student may receive.
+- [Workflows](backend/workflows) coordinate rules across domains, such as rescheduling a lesson when work has started or a payment has been recorded. [Shared code](backend/shared) handles types, conflicts, retries and event delivery.
+- The [client](frontend/src) uses generated OpenAPI types and isolates mutable data by session and role. After a change signal or disconnect it fetches the latest authorized state. Calls have a separate signaling channel.
+- [Import](backend/transfer) and [recovery](backend/recovery) run separately. Import Linter guards the boundary between these packages and production request handlers.
 
-## Локальный запуск
+## Run locally
 
-Нужны Python 3.13, uv и Node 22.12+ либо 24. Первую пустую студию можно запустить из корня репозитория следующими командами.
+Install Python 3.13, uv and Node.js 22.12+ or 24. To start an empty studio, run the following from the repository root.
 
 ```sh
 uv sync --locked --python 3.13
@@ -43,55 +55,53 @@ python manage.py migrate --noinput
 python -m uvicorn config.asgi:application --host 127.0.0.1 --port 8011 --lifespan off --no-access-log
 ```
 
-Во втором терминале из корня репозитория запустить `npm --prefix frontend run dev`. Открыть [клиент](http://localhost:5174). Ввести значение `V2_SETUP_TOKEN` при создании преподавателя. Для локальной работы его можно заранее скопировать из первого терминала. При перезапуске использовать прежний `V2_SECRET_KEY`, иначе потребуется новый вход. Удалить код первичной настройки после создания студии. Подтверждение заявки техподдержки выполняет оператор через `python manage.py approve_support КОД`.
+In a second terminal at the repository root, run `npm --prefix frontend run dev`. Open the [web app](http://localhost:5174). Use the value of `V2_SETUP_TOKEN` from the first terminal when creating the teacher account. Keep the same `V2_SECRET_KEY` across restarts to preserve sign-ins. Remove the setup token after creating the studio. The operator approves support requests with `python manage.py approve_support CODE` in the backend directory.
 
-Без внешних служб для разработки используются SQLite и локальные файлы под `.runtime/<V2_INSTANCE>`, события доступны в одном процессе. Конкурентные операции проверять на PostgreSQL. Каталог `.runtime` не включается в Git. Разделять секреты и хранилища нужно и при одинаковом коде установок.
+Without external services, development uses SQLite and local files under `.runtime/<V2_INSTANCE>`, with single-process events. Use PostgreSQL to test concurrency. Git ignores `.runtime`. Keep secrets and storage separate even when installations run the same code.
 
-### Сравнение с локальной демостудией V1
+### Compare with an existing V1 demo
 
-Если уже настроена демостудия V1 в `legacy/.local/playground`, после установки зависимостей V2 из корня репозитория запустите `.venv/bin/python tools/playground.py`. Порты 5174 и 8021 должны быть свободны. Скрипт слушает только локальный интерфейс. V1 может продолжать работать на 5180.
+If you already have the V1 demo in `legacy/.local/playground`, install the V2 dependencies and run `.venv/bin/python tools/playground.py` from the repository root. Ports 5174 and 8021 must be free. The script listens on loopback only. V1 can keep running on 5180.
 
-При первом запуске скрипт проверяет маркер демостудии, снимает копию SQLite с учётом WAL, переносит данные и файлы штатным импортом и сверяет результат. На время копирования не меняйте вложения. Логины и пароли демоаккаунтов сохраняются. Время последнего входа отсчитывается заново в V2. Старые сеансы и подключения не переносятся. Скрипт запускает веб-интерфейс и API без внешнего MCP-шлюза и службы туннелей. Панель показывает, что туннели не настроены. Последующие запуски используют отдельную БД и ключ из `.runtime/playground` без повторного импорта. Обмен изменениями между двумя демостудиями отсутствует. Для переноса рабочей студии используйте процедуру ниже.
+On its first run the script checks the demo marker, makes a WAL-aware SQLite snapshot, imports the database and files through the standard importer, and verifies the result. Leave attachments unchanged while copying. Demo usernames and passwords carry over. V2 starts tracking last sign-in from scratch. Existing sessions and connections do not migrate. The playground starts the UI and API without an external MCP gateway or tunnel service. The dashboard shows tunnels as unconfigured. Later runs use the separate database and key under `.runtime/playground` without reimporting. Changes do not sync between the demos. Follow [migration and recovery](#migration-and-recovery) for live data.
 
-Откройте [техническую панель](http://admin.localhost:5174/), [кабинет преподавателя](http://teacher.localhost:5174/) или [кабинет ученика](http://student.localhost:5174/). Роль определяется учётной записью. Отдельные имена хостов позволяют войти одновременно под разными пользователями.
+Open the [administrator dashboard](http://admin.localhost:5174/), [teacher workspace](http://teacher.localhost:5174/) or [student workspace](http://student.localhost:5174/). Your account determines your role. Separate hostnames let you sign in as different users at the same time.
 
-У преподавателя в «Сегодня» собраны ближайшее занятие, расписание и четыре первых ответа из общей очереди. В «Проверке» можно выбрать ученика и посмотреть его работы. В очередь попадают сданные домашние задания и ответы с ошибкой. Черновики ученика туда не попадают. Ссылки на «План на месяц» и «Новое занятие» из карточки сохраняют ученика и месяц. На телефоне конструктор, таймер и личные заметки открываются кнопкой «Инструменты» в уроке.
+- **Teacher.** Today shows the next lesson, the schedule and the first four submissions in the review queue. In Review, select a student to inspect their work. Submitted homework and incorrect responses enter the queue. Student drafts stay private. The Monthly plan and New lesson links on a student card retain the student and month. On a phone, open Tools inside a lesson for the builder, timer and private notes.
+- **Student.** My work groups active assignments, submissions, all exercises and independent practice. “I have five minutes” opens the main active assignment or vocabulary review. A link such as `#work/<lesson>/<block>` opens one homework assignment. Jump to the lesson or return to the previous set. Report notifications open the published month. Saved contains bookmarks.
+- **Administrator.** Overview shows studio health, tunnels and accounts. Counts include unarchived students who have yet to register and exclude lessons in the trash. Last sign-in uses the device time zone. Ending sessions signs the selected user out in every browser. Revoke MCP access separately in My connections. Materials from chat remain drafts until a teacher assigns them.
 
-У ученика «Мои работы» разделены на активные, сданные, все упражнения и самостоятельную практику. «У меня пять минут» ведёт к главному активному заданию или повторению слов. Ссылка вида `#work/<урок>/<блок>` открывает одну домашнюю работу. Из неё можно перейти в урок или вернуться к выбранной подборке. Уведомления об отчёте ведут к опубликованному месяцу. Раздел «На потом» открывает закладки.
+## Connect ChatGPT
 
-На вкладке «Обзор» администратор видит состояние студии, туннели и учётные записи. Сводка учитывает учеников вне архива, включая ещё не зарегистрированных, и занятия вне корзины. Время последнего входа показано в часовом поясе устройства. Завершение сеансов затрагивает все браузеры выбранной учётной записи. Доступ MCP отзывается отдельно на странице собственных подключений. Материалы из чата остаются черновиками до выдачи преподавателем.
+Follow the [teacher and administrator guide](docs/chatgpt.md). In Connections, copy the instructions for your chat, choose an available shared tunnel, add a personal one or connect over HTTPS. The DiLMS account holder grants access. Check the role and permissions with `get_workspace`.
 
-## Подключить ChatGPT
+The [local demo](http://teacher.localhost:5174/#connections) shows workspace and tunnel setup without asking for a key. A live connection requires V2 with HTTPS and OAuth. Teachers can complete setup without a DiLMS support administrator.
 
-[Инструкция для преподавателя и администратора](docs/chatgpt.md). В разделе «Подключения» можно скопировать инструкцию для своего чата, выбрать доступный общий туннель, добавить личный или подключиться по HTTPS. Согласие на доступ выдаёт владелец аккаунта DiLMS. Проверьте роль и разрешения вызовом `get_workspace`.
+## Installation settings
 
-В [локальной демостудии](http://teacher.localhost:5174/#connections) мастер показывает пример настройки рабочего пространства и туннеля без ввода ключа. Для реального подключения нужна рабочая V2 с HTTPS и OAuth. Преподаватель может пройти настройку без технического администратора DiLMS.
+Prefix each variable below with `V2_`. V2 ignores V1 environment variables. Set `V2_ENV=production` explicitly for production.
 
-## Настройки установки
-
-Все переменные ниже имеют префикс `V2_`. Значения из окружения V1 не подхватываются. Рабочий режим включается явно через `V2_ENV=production`.
-
-| Параметры после префикса | Назначение |
+| Variables without the prefix | Purpose |
 | --- | --- |
-| `INSTANCE`, `SECRET_KEY`, `HOSTS`, `ORIGINS` | Уникальное короткое имя, случайный постоянный секрет от 48 символов, допустимые хосты и полные HTTPS origins через запятую. Установки разделены по origin. |
-| `HSTS_SECONDS` | В рабочем режиме по умолчанию 300 секунд для этого хоста. До увеличения срока проверить HTTPS и продление сертификата. Если заголовок полностью задаёт прокси, указать 0. |
-| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Отдельная PostgreSQL. Рабочей роли не нужны права создавать соседние базы. |
-| `REDIS_URL` | Закрытый Redis для Channels. У каждой установки собственный префикс групп. При отказе событий сохраняется HTTP. |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | HTTPS, закрытый bucket с запрещённым публичным доступом. Операции только внутри своего `v2/<INSTANCE>/`. Выдача через сервер. Периодически запускать `manage.py clean_staged_assets` для непривязанных объектов старше суток. |
-| `TURN_URLS`, `TURN_SECRET`, `RTC_RELAY_ONLY` | Список адресов TURN через запятую, общий секрет с сервером выдачи краткоживущих учётных данных. Значение `1` требует медиа через TURN. Тестовый relay с разрешённым loopback нельзя использовать для рабочей установки. |
-| `VOCABULARY_PATH` | Путь к локальной базе подсказок словаря. |
-| `MCP_ORIGIN`, `MCP_BACKEND`, `MCP_CLIENT_ID`, `MCP_REDIRECT_URIS` | Для подключений нужны согласованные публичный адрес, внутреннее подключение шлюза к приложению, клиент и точные адреса возврата. Шлюз запускается через `npm --prefix mcp start`. |
-| `MCP_INTERNAL_TOKEN`, `TUNNEL_ENCRYPTION_KEY`, `TUNNEL_RESOURCE_ORIGIN` | Только для туннелей. Отдельный внутренний секрет, ключ Fernet и базовый адрес ресурса. [Воркер](mcp/tunnel_worker.py) требует закрытой сети с `backend:8011`, хоста `localhost` в разрешённых и установленного `/usr/local/bin/tunnel-client`. |
+| `INSTANCE`, `SECRET_KEY`, `HOSTS`, `ORIGINS` | Unique short identifier, persistent random secret of at least 48 characters, allowed hosts and comma-separated full HTTPS origins. Each installation has its own origin. |
+| `HSTS_SECONDS` | Defaults to 300 seconds for this host in production. Check HTTPS and certificate renewal before raising the value. Set to 0 if the proxy manages the header. |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Dedicated PostgreSQL database. The production role needs no permission to create other databases. |
+| `REDIS_URL` | Private Redis for Channels. Each installation uses its own group prefix. HTTP remains available during an event service outage. |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Use HTTPS and a private bucket with public access blocked. Restrict operations to the installation’s `v2/<INSTANCE>/` prefix. Serve files through the backend. Run `manage.py clean_staged_assets` periodically to remove unlinked objects older than a day. |
+| `TURN_URLS`, `TURN_SECRET`, `RTC_RELAY_ONLY` | Comma-separated TURN URLs and a shared secret for issuing short-lived credentials. Set the relay flag to `1` to require TURN for media. Never use a test relay with loopback enabled in production. |
+| `VOCABULARY_PATH` | Path to the local vocabulary suggestion database. |
+| `MCP_ORIGIN`, `MCP_BACKEND`, `MCP_CLIENT_ID`, `MCP_REDIRECT_URIS` | Keep the public origin, internal gateway-to-app address, client and exact redirect URIs consistent. Start the gateway with `npm --prefix mcp start`. |
+| `MCP_INTERNAL_TOKEN`, `TUNNEL_ENCRYPTION_KEY`, `TUNNEL_RESOURCE_ORIGIN` | For tunnels only. Use a distinct internal secret, a Fernet key and the resource origin. The [worker](mcp/tunnel_worker.py) needs a private network with `backend:8011`, an allowed `localhost` host and `/usr/local/bin/tunnel-client` installed. |
 
-Для рабочей установки собрать `npm --prefix frontend run build`. Прокси отдаёт `frontend/dist`, направляет `/api/`, `/oauth/`, `/.well-known/` и `/ws/v2/` с Upgrade в ASGI, при включённом MCP — `/mcp` в шлюз. Закрыть извне `/internal/`, ограничить частоту входов, размер загрузок и время запросов. Прокси должен перезаписывать `X-Forwarded-Proto`. Исключить из логов URL с параметрами, тела, заголовки авторизации, содержимое WS и ключи. Для нового клиента проверять актуальность HTML при каждом открытии. Старые запросы `/api/` получают 410.
+For production, run `npm --prefix frontend run build`. Serve `frontend/dist` from the proxy. Forward `/api/`, `/oauth/`, `/.well-known/` and `/ws/v2/` to ASGI, including WebSocket upgrades. When MCP is enabled, route `/mcp` to the gateway. Block external access to `/internal/`. Limit sign-in rates, upload sizes and request times. Overwrite `X-Forwarded-Proto` at the proxy. Omit query strings, bodies, authorization headers, WebSocket payloads and keys from logs. Revalidate HTML on every visit to pick up client releases. Legacy API requests return 410.
 
-`GET /api/v2/health` различает `ok`, `degraded` при отказе событий и 503 при недоступности БД или обслуживании. Для диагностики есть `X-Request-ID` и `V2_REQUEST_METRICS=1` с именем операции, статусом, длительностью и размером. Проверку приватности S3, состояние резервной копии и доставку медиапотоков нужно контролировать отдельно.
+`GET /api/v2/health` reports `ok`, `degraded` on event delivery failure, or HTTP 503 during maintenance or a database outage. Use `X-Request-ID` and `V2_REQUEST_METRICS=1` for operation names, statuses, durations and sizes. Monitor S3 privacy, backup health and media delivery separately.
 
-Для проверки настроек выполнить `python manage.py check --deploy` из каталога сервера. По умолчанию остаются предупреждения `security.W005` и `security.W021`. HSTS ограничен хостом студии, распространение на поддомены и предварительное включение в браузерах требуют отдельного решения владельца домена.
+Run `python manage.py check --deploy` from the backend directory. By default, Django reports `security.W005` and `security.W021`. HSTS covers the studio host. The domain owner decides separately whether to include subdomains and enable browser preloading.
 
-## Проверки
+## Checks
 
-Для полной проверки нужны отдельные локальные PostgreSQL с правом создавать тестовые базы и Redis. В тестовой оболочке задать `V2_ENV=test` и параметры обеих служб из таблицы. Использовать только вымышленные профили. [CI](.github/workflows/ci.yml) содержит все команды форматирования, типизации и проверки генерации.
+For the full suite, use isolated PostgreSQL with permission to create test databases and a separate Redis instance. Set `V2_ENV=test` and configure both services as described above. Use fictional profiles only. See [CI](.github/workflows/ci.yml) for formatting, type checks and generated file verification.
 
 ```sh
 source .venv/bin/activate
@@ -108,12 +118,12 @@ python tools/browser.py --outage-redis "$(command -v redis-server)"
 python tools/browser.py --measure
 ```
 
-Для изменения контракта выполнить `(cd backend && python manage.py export_contract)`, затем `npm --prefix frontend run generate`. Проверить обе разницы. Измерение с `V2_MEASURE_SMOKE=1` служит проверкой самого стенда. Для сопоставления V1 и V2 запускать `python tools/draft_profile.py v1 --postgres --warmup 20 --count 200` и ту же команду с `v2`. Инструменты создают одноразовые базы с уникальными именами и удаляют их после работы.
+After changing the contract, run `(cd backend && python manage.py export_contract)`, then `npm --prefix frontend run generate`. Review both diffs. `V2_MEASURE_SMOKE=1` checks the measurement harness itself. Compare versions with `python tools/draft_profile.py v1 --postgres --warmup 20 --count 200` and the same command with `v2`. These tools create uniquely named temporary databases and remove them when finished.
 
-## Перенос и восстановление
+## Migration and recovery
 
-1. Сначала пройти [контрольный список R11](docs/architecture/migration.md) и репетицию на копии. Зафиксировать версию кода, окно, допустимое время восстановления, ответственных и правила хранения. Выгрузка и резервная копия содержат персональные данные и хеши паролей. Использовать каталог с доступом только оператора на зашифрованном носителе. Хранить контрольную сумму отдельно от копии.
-2. Перед финальным снимком прекратить запись в V1, включая фоновые процессы, и закрыть внешнее подключение к V2. На согласованной **копии** V1 выполнить `python tools/export_v1.py --sqlite SNAPSHOT --media-root FILES --output NEW_DIR`. SQLite должна быть закрыта, изменения из WAL включены в снимок. Для PostgreSQL заменить `--sqlite SNAPSHOT` на `--postgres-service READ_ONLY_COPY` из локального конфигурационного файла. Нужна выгрузка всех объектов с исходными ключами. Сохранить выданный `manifest_sha256`.
-3. Подготовить пустую БД V2, применить миграции и выделить пустой префикс файлов. Включить `V2_MAINTENANCE=1` во всех процессах. Из `backend` выполнить `python manage.py import_v1 NEW_DIR --manifest-sha256 HASH` и `python manage.py verify_v1 NEW_DIR --manifest-sha256 HASH` с абсолютным путём. Сверить отчёт, файлы и закрытые поля до появления новых изменений. Повтор того же снимка сверяет результат. Если после жёсткого прерывания остались объекты, пересоздать изолированную цель с чистым префиксом.
-4. До разрешения записи в V2 при любой ошибке вернуть трафик на сохранённую V1. После успешной сверки оператор принимает решение о переключении. Сменить маршрутизацию, перезапустить V2 без режима обслуживания и проверить вход заново. Приглашения и внешние подключения выпустить заново. V1 сохранить закрытой.
-5. После первой новой записи в V2 простой возврат старой БД потеряет изменения. Остановить трафик, дождаться завершения запросов, остановить воркеры и включить `V2_MAINTENANCE=1`. Из `backend` выполнить `python manage.py studio_copy backup NEW_DIR`, сохранить выданный хеш. Для восстановления взять тот же выпуск, совместимую PostgreSQL, пустые мигрированную БД и хранилище. Выполнить `python manage.py studio_copy restore NEW_DIR --manifest-sha256 HASH`. Проверить данные после переноса, вход, роли, файлы, отсутствие старых сессий и повторно авторизовать подключения. Команда не заменяет регулярные резервные копии PostgreSQL и хранилища.
+1. Complete the [R11 checklist](docs/architecture/migration.md) and rehearse on a copy. Record the revision, maintenance window, recovery time objective, owners and retention rules. Exports and backups contain personal information and password hashes. Use an operator-only directory on encrypted storage. Keep the checksum separately.
+2. Before the final snapshot, stop all V1 writers including background processes. Block external V2 access. On a consistent **copy** of V1, run `python tools/export_v1.py --sqlite SNAPSHOT --media-root FILES --output NEW_DIR`. Close SQLite and include WAL changes in the snapshot. For PostgreSQL replace `--sqlite SNAPSHOT` with `--postgres-service READ_ONLY_COPY` from the local service file. Export all objects under their original keys. Save the returned `manifest_sha256`.
+3. Prepare an empty V2 database, apply migrations and allocate an empty object prefix. Set `V2_MAINTENANCE=1` in every process. From `backend`, run `python manage.py import_v1 NEW_DIR --manifest-sha256 HASH` and `python manage.py verify_v1 NEW_DIR --manifest-sha256 HASH` with an absolute path. Check reports, files and restricted fields before allowing writes. Repeating the same snapshot verifies the result. If objects remain after a forced interruption, recreate the isolated target with a clean prefix.
+4. Before V2 writes are allowed, route traffic back to the preserved V1 on any failure. The operator decides whether to switch after successful verification. Change routing, restart V2 without maintenance mode and verify sign-in. Reissue invitations and reconnect external integrations. Keep V1 closed.
+5. After the first V2 write, reverting to the old database would lose changes. Stop traffic, drain requests, stop workers and enable `V2_MAINTENANCE=1`. From `backend`, run `python manage.py studio_copy backup NEW_DIR` and save the returned hash. Restore with the same release, a compatible PostgreSQL version, an empty migrated database and empty storage. Run `python manage.py studio_copy restore NEW_DIR --manifest-sha256 HASH`. Check the data, sign-in, roles, files and absence of old sessions. Reauthorize connections. Schedule regular PostgreSQL and storage backups separately.

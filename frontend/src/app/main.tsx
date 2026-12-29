@@ -1,9 +1,10 @@
+import { language, tr } from '../shared/i18n';
 import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useHealth } from './health';
 import { Account } from '../shared/api/queries';
-import { ConfirmDialog } from '../shared/ui/Dialog';
+import { ConfirmDialog, focusDialogTrigger } from '../shared/ui/Dialog';
 import { ToastRegion } from '../shared/ui/toast';
 import { SessionBoundary } from '../shared/ui/SessionBoundary';
 import { Waiting, Problem } from '../shared/ui';
@@ -47,8 +48,8 @@ class Boundary extends Component<{ children: ReactNode }, { error: boolean }> {
   render() {
     return this.state.error ? (
       <main>
-        <h1>Не удалось открыть страницу</h1>
-        <button onClick={() => location.reload()}>Обновить</button>
+        <h1>{tr('Не удалось открыть страницу')}</h1>
+        <button onClick={() => location.reload()}>{tr('Обновить')}</button>
       </main>
     ) : (
       this.props.children
@@ -116,7 +117,7 @@ function App() {
     if (section === 'student' && !teacher)
       return (
         <main>
-          <p role="alert">Карточка недоступна для вашей роли.</p>
+          <p role="alert">{tr('Карточка недоступна для вашей роли.')}</p>
         </main>
       );
     if (section === 'calendar')
@@ -162,10 +163,10 @@ function App() {
         (health.isError || health.data.status !== 'ok') && (
           <div role="status" className="notice">
             {health.isError
-              ? 'Не удалось проверить состояние студии.'
+              ? tr('Не удалось проверить состояние студии.')
               : health.data.status === 'degraded'
-                ? 'Обновления могут приходить с задержкой.'
-                : 'Студия временно недоступна.'}
+                ? tr('Обновления могут приходить с задержкой.')
+                : tr('Студия временно недоступна.')}
           </div>
         )}
       {!state ? (
@@ -179,14 +180,19 @@ function App() {
           error={error}
           retry={() => void verify(true)}
         >
-          <div className={user && !support ? 'studio-shell' : undefined}>
+          <div
+            className={user && !support ? 'studio-shell' : undefined}
+            onClickCapture={focusDialogTrigger}
+          >
             {user ? (
               <Account.Provider value={{ user, generation: state.generation }}>
                 <Studio.Provider value={state.session}>
                   <ToastRegion />
                   {leave && (
                     <ConfirmDialog
-                      message="Покинуть урок? Активный звонок завершится. Несохранённые изменения будут потеряны."
+                      message={tr(
+                        'Покинуть урок? Активный звонок завершится. Несохранённые изменения будут потеряны.',
+                      )}
                       {...leave}
                     />
                   )}
@@ -228,6 +234,8 @@ function App() {
     </>
   );
 }
+document.documentElement.lang = language;
+document.title = 'DiLMS · ' + tr('Студия');
 const root = document.getElementById('root');
 const client = new QueryClient({
   defaultOptions: {

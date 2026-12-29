@@ -1,80 +1,80 @@
-# Сервер DiLMS 2.0
+# DiLMS 2.0 backend
 
-[Обзор](overview.md) · [Модули и правила](domain-model.md) · [Хранение](database.md) · [Приёмка](engineering.md)
+[Overview](overview.md) · [Modules and rules](domain-model.md) · [Storage](database.md) · [Acceptance criteria](engineering.md)
 
-## Как найти место для изменения
+## Where to make a change
 
-В R1 создаём отдельный проект `backend` на Python 3.13, Django 5.2, Django Ninja и Channels. Одна установка выпускает один серверный артефакт с одним набором миграций PostgreSQL. У сложного модуля структура ниже. Если модулю достаточно схемы, обработчика и запроса, пустые каталоги не создаём.
+In R1 we create a separate `backend` project using Python 3.13, Django 5.2, Django Ninja and Channels. Each installation ships one server artifact with one set of PostgreSQL migrations. The structure below is for a complex module. If a module needs only a schema, a handler and a query, skip the empty directories.
 
 ```text
 backend/
-  config/                         настройки, URL, ASGI, сборка зависимостей
+  config/                         settings, URLs, ASGI, dependency wiring
   modules/
     practice/
-      public.py                   разрешённые вызовы и типы для соседей
-      apps.py, models.py          регистрация Django и таблиц этого модуля
+      public.py                   calls and types available to other modules
+      apps.py, models.py          Django registration and this module’s tables
       migrations/
-      api/                        маршруты, Pydantic, преобразование ошибок
+      api/                        routes, Pydantic, error mapping
       application/
-        save_draft.py             одна команда и один обработчик
+        save_draft.py             one command and one handler
         submit_attempt.py
         assign_homework.py
-        ports.py                  интерфейсы, нужные конкретным сценариям
+        ports.py                  interfaces required by specific use cases
       domain/
-        assignment.py             допустимые переходы работы
-        grading.py                оценка по снимку вопроса
+        assignment.py             allowed transitions for student work
+        grading.py                grading against a question snapshot
         errors.py
-      infrastructure/             ORM, выборки и реализации портов
+      infrastructure/             ORM, queries and port implementations
       tests/
-  workflows/                      операции нескольких владельцев
-  readmodels/                     сборка проекций нескольких модулей
-  shared/                         Actor, часы, транзакции, публикация событий
+  workflows/                      operations spanning multiple owners
+  readmodels/                     projections assembled across modules
+  shared/                         Actor, clock, transactions, event publishing
 ```
 
-Список владельцев таблиц фиксирует [словарь БД](database.md). Пример выбора границы — изменение алгоритма проверки `gap` затрагивает сравнение ответов и его тесты. Перестройка вкладки преподавателя меняет проекцию и схему ответа, не затрагивая выставление оценки. Решение о повторной отправке после обрыва принадлежит прикладному обработчику и общей транзакционной инфраструктуре.
+The [database dictionary](database.md) lists table owners. For example, changing the `gap` grading algorithm affects answer comparison and its tests. Redesigning the teacher tab changes the projection and response schema without affecting grading. The application handler and shared transaction infrastructure decide how to handle resubmission after a disconnect.
 
-## Направление зависимостей
+## Dependency direction
 
-Здесь совмещены два приёма. [Прикладной слой у Персиваля и Грегори](https://www.cosmicpython.com/book/chapter_04_service_layer.html) отвечает за последовательность шагов. [Порты и адаптеры у Кокберна](https://alistair.cockburn.us/hexagonal-architecture) позволяют проверить её без HTTP и хранилища. Например, тест команды сдачи подставляет часы и проверку доступа. Для простой выборки не вводим отдельный интерфейс на каждую таблицу.
+This design combines two approaches. The [application layer described by Percival and Gregory](https://www.cosmicpython.com/book/chapter_04_service_layer.html) controls the sequence of steps. [Cockburn’s ports and adapters](https://alistair.cockburn.us/hexagonal-architecture) let us test that sequence without HTTP or storage. For example, a submission command test supplies a clock and an access check. Simple queries do not need a separate interface for each table.
 
-На схеме стрелка означает разрешённый импорт. Пунктир показывает сборку конкретных реализаций. События исполнения могут проходить в обратном направлении через интерфейс.
+An arrow in the diagram indicates a permitted import. Dotted lines show where concrete implementations are wired in. At runtime, events can travel in the opposite direction through an interface.
 
 ```mermaid
 flowchart TD
-    Root["config · сборка"] -.-> Api["API · HTTP, WS, MCP"]
+    Root["config · Dependency wiring"] -.-> Api["API · HTTP, WS, MCP"]
     Root -.-> Impl["infrastructure · ORM, Redis, S3"]
-    Api --> Flow["workflows · межмодульные команды"]
-    Api --> Read["readmodels · ролевое чтение"]
-    Api --> App["application · сценарии модуля"]
-    Read --> Public["Публичные интерфейсы модулей"]
+    Api --> Flow["workflows · Cross-module commands"]
+    Api --> Read["readmodels · Role-specific reads"]
+    Api --> App["application · Module use cases"]
+    Read --> Public["Public module interfaces"]
     Flow --> Public
     Public --> App
-    App --> Domain["domain · значения и правила"]
+    App --> Domain["domain · Values and rules"]
     App --> Port["application.ports · Protocol"]
     Impl --> Port
     Impl --> Domain
-    Impl --> Model["models · хранение"]
+    Impl --> Model["models · Storage"]
 ```
 
-- Домен зависит от стандартной библиотеки и собственных типов. В нём нет `HttpRequest`, Django, Pydantic, обращения к часам ОС, загрузки отношений или публикации событий. Для проверки даты и интервалов передаём момент времени и зону явно. Чистым правилам достаточно функций. Объект защищает допустимые переходы собственного состояния.
-- HTTP преобразует разрешённый вход в команду. `Actor` формируется из сессии или разрешения MCP, пользовательские `role` и `expected_role` сами прав не выдают. Вход MCP имеет собственный перечень операций. У него отсутствует обработчик применения подборки.
-- В `public.py` экспортируем именованные команды, результаты и операции чтения. Нельзя экспортировать `QuerySet`, ленивую модель или приватный метод. ORM обращается к своим таблицам и объявленным FK. Связи с моделями соседей в Django задаются строковыми ссылками. Массовое чтение предоставляют методы вида `list_visible_attempts(assignment_ids, actor)`. Прямые произвольные записи в таблицы соседа запрещены.
-- Общие сценарии живут в `workflows`, например `CompleteLesson`, `ApplyTeachingDraft` и `PublishVocabularyBatch`. Импортировать `workflows` и `readmodels` могут только транспортные пакеты `modules/<имя>/api` и точка сборки `config`. Импорт из `modules/practice/api` в `workflows` допустим, из `modules/practice/application` — ошибка CI. Координаторы используют только `public.py` и не зависят от транспорта, в том числе через реэкспорт. Для отдельной операции API может вызвать свой прикладной слой. Переиспользуемое сравнение ответов принадлежит `practice`, словарь поставляет разрешённый снимок через свой интерфейс. Не добавляем в `shared` правила нормализации, роли конкретной комнаты или универсальный репозиторий.
-- `config` вручную связывает адаптеры с потребителями через конструкторы. Объекты с состоянием запроса живут один вызов. Для простых проекций достаточно типизированной функции и ORM-запроса внутри инфраструктуры модуля.
+- The domain depends on the standard library and its own types. It has no `HttpRequest`, Django, Pydantic, OS clock access, relationship loading or event publishing. Pass the instant and time zone explicitly when checking dates and intervals. Functions are enough for pure rules. An object enforces the allowed transitions of its own state.
+- HTTP converts permitted input into a command. The session or MCP grant determines the `Actor`. User-supplied `role` and `expected_role` values convey no privileges on their own. The MCP entry point has its own list of operations and no handler for applying an exercise set.
+- Export named commands, results and read operations from `public.py`. Never export a `QuerySet`, a lazy model or a private method. The ORM accesses the module’s own tables and declared foreign keys. Use string references for Django relationships to models in other modules. Methods such as `list_visible_attempts(assignment_ids, actor)` provide bulk reads. Arbitrary direct writes to another module’s tables are forbidden.
+- Shared use cases live in `workflows`. Examples include `CompleteLesson`, `ApplyTeachingDraft` and `PublishVocabularyBatch`. Only the transport packages `modules/<name>/api` and the composition root `config` may import `workflows` and `readmodels`. Importing `workflows` from `modules/practice/api` is allowed. Importing it from `modules/practice/application` fails CI. Coordinators use only `public.py` and have no dependency on transport, even through re-exports. For a single operation, an API may call its own application layer. Reusable answer comparison belongs to `practice`. The vocabulary module supplies an authorized snapshot through its interface. Keep normalization rules, room-specific roles and generic repositories out of `shared`.
+- `config` wires adapters to consumers manually through constructors. Objects that hold request state live for one call. Simple projections need only a typed function and an ORM query inside the module’s infrastructure.
 
-### Как исчезнут циклы V1
+### Removing V1 import cycles
 
-| Сегодня | Где находится решение в V2 |
+| Current cycle | V2 responsibility |
 | --- | --- |
-| [practice](../../legacy/apps/backend/studio/practice.py#L12) ↔ [adaptive](../../legacy/apps/backend/studio/adaptive.py#L25) | Проверка вопроса и снимка переиспользуется ниже обоих сценариев, основная и адаптивная попытки имеют отдельные переходы |
-| [vocabulary](../../legacy/apps/backend/studio/vocabulary.py#L25) ↔ [training](../../legacy/apps/backend/studio/training.py#L232) | Отбор доступных слов у адаптера, расписание и сопоставление у чистых правил. Роль и дату передаёт сценарий |
-| [queries](../../legacy/apps/backend/studio/queries.py#L9) ↔ [versions](../../legacy/apps/backend/studio/versions.py#L28) | Одна проекция разрешённой попытки для текущей и прошлой редакций. История не импортирует сборщик комнаты |
-| [notices](../../legacy/apps/backend/studio/notices.py#L83) ↔ [dashboard](../../legacy/apps/backend/studio/queries.py#L259) | Вычисление уведомлений принимает минимальные разрешённые факты. Отметка чтения не вызывает сборку всей главной |
-| [schedule](../../legacy/apps/backend/studio/schedule.py#L327) ↔ [program](../../legacy/apps/backend/studio/program.py#L16) | Расчёт свободных слотов внутри planning, копирование программы координирует выбор дат и создание материалов |
+| [practice](../../legacy/apps/backend/studio/practice.py#L12) ↔ [adaptive](../../legacy/apps/backend/studio/adaptive.py#L25) | Both workflows reuse question and snapshot checks in a lower layer. Main and adaptive attempts have separate transitions |
+| [vocabulary](../../legacy/apps/backend/studio/vocabulary.py#L25) ↔ [training](../../legacy/apps/backend/studio/training.py#L232) | The adapter selects accessible words. Pure rules handle scheduling and matching. The use case supplies the role and date |
+| [queries](../../legacy/apps/backend/studio/queries.py#L9) ↔ [versions](../../legacy/apps/backend/studio/versions.py#L28) | One projection of an authorized attempt serves current and past revisions. History never imports the room builder |
+| [notices](../../legacy/apps/backend/studio/notices.py#L83) ↔ [dashboard](../../legacy/apps/backend/studio/queries.py#L259) | Notification logic takes the minimum permitted facts. Marking a notification as read skips rebuilding the entire dashboard |
+| [schedule](../../legacy/apps/backend/studio/schedule.py#L327) ↔ [program](../../legacy/apps/backend/studio/program.py#L16) | Planning calculates free slots internally. Copying a study plan coordinates date selection and material creation |
 
-## Пример типизированного среза
+## A typed example
 
-Ниже набросок сигнатур для проектирования, не поставляемая реализация. `SubmittedAnswer` — уже проверенный вариант ответа. `Submission` — разрешённая квитанция, без ORM-ссылок. На границе ввода невозможно случайно поменять местами ID встречи и назначения без ошибки статической проверки.
+The following signatures are a design sketch. They do not ship as an implementation. `SubmittedAnswer` is an already validated answer variant. `Submission` is a receipt containing only permitted data and no ORM references. At the input boundary, swapping a lesson ID and an assignment ID by accident triggers a static type error.
 
 ```python
 from __future__ import annotations
@@ -99,42 +99,42 @@ class SubmitAttemptHandler(Protocol):
     def execute(self, actor: Actor, command: SubmitAttempt) -> Submission: ...
 ```
 
-Сборка выбирает обработчик по маршруту и типу команды. В `order` проверяем, что каждое вхождение использовано ровно один раз, затем сравниваем последовательность отображаемых значений. [Перестановка одинаковых частей](../../legacy/apps/backend/studio/tests/test_formats.py#L79) не портит ответ. Для `multi` проверяется точное множество, для `open` и `voice` оценка ожидает преподавателя. Функции без изменяемого состояния подходят для нормализации и вычисления расписания. Скрытый ключ передаётся только внутри домена проверки.
+The composition root selects a handler by route and command type. For `order`, check that each occurrence appears exactly once, then compare the sequence of displayed values. [Swapping identical parts](../../legacy/apps/backend/studio/tests/test_formats.py#L79) keeps the answer valid. For `multi`, check for an exact set match. For `open` and `voice`, grading waits for the teacher. Stateless functions work well for normalization and schedule calculation. The hidden answer key stays within the grading domain.
 
-## Одна команда, одна транзакция
+## One command, one transaction
 
-Владельцем внешнего `transaction.atomic()` является обработчик сценария либо координатор `workflows`. Внутренние операции получают тот же контекст и не подтверждают изменения самостоятельно. Выход из блока фиксирует изменения. Ошибку целостности разбираем после выхода из соответствующего блока, распознаём только известные ограничения. Неизвестная ошибка попадает в обезличенную диагностику и даёт 500.
+The use case handler or the `workflows` coordinator owns the outer `transaction.atomic()`. Internal operations receive the same context and never commit changes independently. Successful exit from the block commits changes. Handle an integrity error after leaving the relevant block and recognize only known constraints. An unknown error goes into sanitized diagnostics and returns a 500.
 
-| Операция | Что сериализуется | Что обязано завершиться вместе |
+| Operation | What to serialize | What must complete together |
 | --- | --- | --- |
-| `SaveDraft` | Ученик, текущая доступная встреча, материал, блок, назначение и нужный шаг | Черновик, переход статуса, версия и квитанция. Без построения `Room` |
-| `SubmitAttempt` | Те же строки и состояние ветки. Подготовка файлов до захвата | Неизменяемая попытка, привязки файлов, погашение ввода, версия, подсказка/закрепление, запись ошибки и квитанция |
-| `AssignHomework`, `ReviseExercise` | Контекст, блок и текущие назначения, включая прежний приоритет | Закрытие предшественника, новая работа, история и перенос разрешённых признаков. Старая попытка не перепривязывается |
-| `PublishVocabularyBatch` | Студия, ученик, встреча, материал и участвующие записи в согласованном порядке | Пересчёт по полному видимому пулу под защитой от его изменения, редакции, назначения, пакет, квитанция |
-| `CompleteLesson`, корзина, восстановление | Студия, ученик, затронутые встречи, счёт | Новая версия встречи, запись истории, закрытие класса при необходимости, максимум одна обусловленная проводка за переход |
-| Архив ученика | Студия, ученик и его встречи, зависимые объекты | Прекращение доступа, аннулирование приглашений и сессий, отмена будущих встреч, закрытие класса |
-| Подтверждение предложения из чата | Права преподавателя, целевая встреча и материал, авторизованный черновик | Проверка выбора и версии, создание блоков и назначений, отметка применения |
+| `SaveDraft` | Student, currently accessible lesson, material, block, assignment and required step | Draft, status transition, version and receipt. Skip building `Room` |
+| `SubmitAttempt` | The same rows and branch state. Prepare files before locking | Immutable attempt, file links, consumption of the draft input, version, hint or reinforcement, mistake record and receipt |
+| `AssignHomework`, `ReviseExercise` | Context, block and current assignments, including the previous priority | Close the predecessor, create new work, record history and carry over permitted flags. The old attempt keeps its links |
+| `PublishVocabularyBatch` | Studio, student, lesson, material and participating records in the agreed order | Recompute against the entire visible pool while protecting it from changes, then save revisions, assignments, batch and receipt |
+| `CompleteLesson`, move to trash, restore | Studio, student, affected lessons, account | New lesson version, history entry, classroom closure if required and at most one applicable ledger entry per transition |
+| Archive a student | Studio, student and their lessons, dependent objects | Terminate access, revoke invitations and sessions, cancel future lessons and close the classroom |
+| Confirm a proposal from chat | Teacher permissions, target lesson and material, authorized draft | Validate selection and version, create blocks and assignments and mark the proposal as applied |
 
-**Порядок блокировок.** Внутри общего порядка пропускаем ненужные строки. Для операций профиля сначала берём требуемые строки учётных записей в порядке ID. Затем `Studio → Student → Lesson → Material → Block → Assignment`, далее зависимые строки в фиксированном для операции порядке. Несколько строк одного типа берём по возрастанию PK, в том числе при обмене. Если операция затрагивает учётную запись и учебные строки, нельзя захватывать её последней. Отдельная запись ответа не блокирует студию целиком. Изменения видимости слов, обмены и публикации, влияющие на подборку, обязаны разделять блокировку соответствующего ученика. Поддерживаем этот протокол и у фоновых операций.
+**Lock order.** Skip unneeded rows within the global order. For profile operations, lock the required account rows first, in ID order. Then follow `Studio → Student → Lesson → Material → Block → Assignment`, followed by dependent rows in a fixed order for the operation. Lock multiple rows of one type in ascending primary key order, including during swaps. An operation involving an account and teaching records must never lock the account last. Writing a single answer does not lock the entire studio. Word visibility changes, swaps and publication operations affecting an exercise set must share the lock on the relevant student. Background operations follow the same protocol.
 
-До начала записи можно найти кандидаты для блокировки. После ожидания перечитываем связи, статус и полномочия, для класса также `epoch`. Если состав изменился, откатываемся и повторно собираем набор либо возвращаем 409. Нельзя добирать ранее пропущенную блокировку в обратном порядке. В Django явно выбираем захватываемые строки через [select_for_update](https://docs.djangoproject.com/en/5.2/ref/models/querysets/#select-for-update), чтобы `select_related` не расширял блокировку незаметно. Уникальность, согласованность владельца и отсутствие пересечения времени дополнительно защищены в [БД](database.md).
+We can identify candidate rows to lock before starting the write. After waiting, reread relationships, status and permissions, plus `epoch` for the classroom. If the set has changed, roll back and rebuild it or return 409. Never acquire a previously skipped lock in reverse order. In Django, explicitly select the rows to lock with [select_for_update](https://docs.djangoproject.com/en/5.2/ref/models/querysets/#select-for-update) so that `select_related` cannot silently expand the lock scope. The [database](database.md) also enforces uniqueness, consistent ownership and non-overlapping time slots.
 
-### Два одновременных повтора
+### Two concurrent retries
 
-1. Сверяем типы, действующего субъекта и право на ресурс. При необходимости подготавливаем внешние объекты. Вычисляем стабильный отпечаток нормализованной команды по её версии схемы. Сохраняем порядок там, где он важен. Учитываем тип ответа, цель, версию, параметры подтверждения, имена, порядок и контрольные суммы файлов. Сырой запрос, рукописный ответ и секреты в квитанцию не попадают.
-2. Начинаем транзакцию, сериализуем нужные строки, проверяем доступ после ожидания. Ищем `CommandReceipt` по `(actor_id,operation,key)`. Для принятой команды вернём допустимый результат без повторного запуска правил, даже если исходная версия устарела. Изменённый отпечаток означает 409. Повтор не открывает скрытую историю. Для пакета слов отдельно определяем доступную встречу по [правилу API](api.md).
-3. Если квитанции нет, проверяем актуальную версию и состояние, вычисляем решение и сохраняем связанные строки и квитанцию. Когда дочерней строке нужен FK на квитанцию, резервируем запись в этой же транзакции до вставки потомков и заполняем результат перед фиксацией. Открытая незавершённая квитанция не видна снаружи.
-4. При гонке на уникальном ключе двух разных целей проигравший откатывает **всю** запись, после чего читает зафиксированную квитанцию в новой транзакции, заново проверяет права и отпечаток. Если конфликт относился к другому ограничению, успешный повтор не имитируем.
-5. Через [on_commit](https://docs.djangoproject.com/en/5.2/topics/db/transactions/#performing-actions-after-commit) планируем уведомление только после новой видимой записи. Ошибка доставки не меняет результат. При повторе и откате побочных эффектов нет. Для общей темы уведомляем каждую затронутую активную комнату этого ученика. Для частного ввода ДЗ без перехода статуса событие не нужно.
+1. Check types, the current actor and resource permissions. Prepare external objects if needed. Compute a stable fingerprint of the normalized command according to its schema version. Preserve order where it matters. Include the answer type, target, version, confirmation parameters, file names, file order and checksums. Keep the raw request, the answer as entered and secrets out of the receipt.
+2. Start a transaction, serialize access to the required rows and check permissions after waiting. Look up `CommandReceipt` by `(actor_id,operation,key)`. For an accepted command, return the permitted result without rerunning the rules, even if the original version is stale. A changed fingerprint means 409. A retry never reveals hidden history. For a vocabulary batch, determine the accessible lesson separately using the [API rule](api.md).
+3. If there is no receipt, check the current version and state, compute the decision and save the related rows and receipt. When a child row needs a foreign key to the receipt, reserve the receipt row in the same transaction before inserting children and fill in the result before commit. An unfinished receipt stays invisible outside the transaction.
+4. If two different targets race on a unique key, the losing transaction rolls back the **entire** write. It then reads the committed receipt in a new transaction and checks permissions and the fingerprint again. A conflict on a different constraint must never appear to be a successful retry.
+5. Use [on_commit](https://docs.djangoproject.com/en/5.2/topics/db/transactions/#performing-actions-after-commit) to schedule a notification only after a new visible write. Delivery failure leaves the result intact. Retries and rollbacks produce no side effects. For a shared topic, notify every affected active room for this student. Private homework input without a status transition needs no event.
 
-## Медиа, чтение и внешние вызовы
+## Media, reads and external calls
 
-**Медиа.** Предварительная проверка прав, ограничений размера и содержимого предшествует загрузке по новому непрозрачному ключу. Далее в короткой транзакции сверяем текущую сессию, назначение, версию, лимит для новой записи и наличие повтора. Сохраняем `stored_object` и связи `asset`. При неясном результате commit сначала перечитываем ссылки. Сборщик удаляет только подтверждённые непривязанные объекты после периода, превышающего предельное время операции, с повторной проверкой всех живых и исторических ссылок. При недоступной БД очистка откладывается. У прежней и новой редакций могут быть разные разрешения на один объект. При скачивании проверяем владельца конкретной связи до и после медленного чтения. [Разбор V1](../../legacy/docs/storage.md).
+**Media.** Check permissions, size limits and content before uploading under a new opaque key. Then use a short transaction to verify the current session, assignment, version, limit for a new write and whether this is a retry. Save `stored_object` and the `asset` links. If the commit outcome is unclear, reread the links first. The collector deletes only confirmed unlinked objects after a grace period longer than the maximum operation duration, rechecking all live and historical references. Defer cleanup when the database is unavailable. Old and new revisions may grant different access to the same object. On download, check ownership of the specific link both before and after a slow read. See the [V1 storage analysis](../../legacy/docs/storage.md).
 
-**Чтение.** Внутри GET сервер сначала отбирает доступные сущности и нужные поля, загружает зависимости пачками, затем формирует DTO роли. Для многозапросной проекции используем согласованный снимок PostgreSQL либо контроль версий и повтор при изменении прав или состава. Ленивых SQL-запросов в сериализаторе нет. Нельзя строить ученическое состояние вычитанием полей из уже сериализованного преподавательского. Отдельно проверяем историю и подчинённые ресурсы.
+**Reads.** In a GET request the server first selects accessible entities and required fields, loads dependencies in batches and then builds the role-specific DTO. For projections involving multiple queries, use a consistent PostgreSQL snapshot or check versions and retry when permissions or the set of records change. The serializer issues no lazy SQL queries. Never construct student state by removing fields from an already serialized teacher response. Check history and subordinate resources separately.
 
-**Асинхронность.** HTTP с транзакцией остаётся синхронным. ASGI обслуживает долгоживущие соединения. Потребитель Channels вызывает законченную синхронную операцию БД через `database_sync_to_async`, получает обычные значения, затем продолжает работу с сетью. Синхронный S3-клиент не блокирует цикл событий. Для внешнего словаря изолируем исходящий запрос с таймаутом и явным согласием. Время внешних вызовов измеряем отдельно. [Ограничения Django 5.2](https://docs.djangoproject.com/en/5.2/topics/async/).
+**Asynchronous processing.** HTTP operations with transactions remain synchronous. ASGI handles long-lived connections. A Channels consumer invokes a complete synchronous database operation via `database_sync_to_async`, receives plain values and then resumes network processing. Keep the synchronous S3 client off the event loop. Isolate outbound dictionary requests, set a timeout and require explicit consent. Measure external call duration separately. See [Django 5.2 limitations](https://docs.djangoproject.com/en/5.2/topics/async/).
 
-## Что проверить на первом сквозном изменении
+## What to verify on the first end-to-end change
 
-Маршрут преобразует валидированный ввод в одну типизированную команду. Её проверяют отдельно на неверной роли, конфликте и повторе. Интеграционный тест на PostgreSQL останавливает две конкурентные команды перед захватом блокировки и сверяет итог. Инъекция ошибки между попыткой и записью журнала должна откатить все строки. Закрытое поле отсутствует в DTO, JSON, событии и логе. Опыты с реальными соединениями и S3 выполняются на одноразовых установках. [Полная матрица](engineering.md).
+The route converts validated input into a single typed command. Test that command in isolation for an incorrect role, a conflict and a retry. A PostgreSQL integration test pauses two concurrent commands just before lock acquisition and checks the outcome. Injecting a failure between creating an attempt and logging the mistake must roll back every row. A restricted field must be absent from the DTO, JSON, event and log. Run experiments with real connections and S3 on disposable installations. See the [full matrix](engineering.md).

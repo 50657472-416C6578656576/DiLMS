@@ -14,6 +14,8 @@ html:has(.studio-dialog[open]) {
   background: var(--paper);
   box-shadow: 0 16px 70px #112c2640;
   overscroll-behavior: contain;
+  /* Allow for the sticky heading above and the full height of a textarea below its caret. */
+  scroll-padding-block: 5rem;
   margin: auto;
 }
 .studio-dialog::backdrop {
@@ -68,7 +70,6 @@ html:has(.studio-dialog[open]) {
 }
 .studio-dialog :focus-visible {
   outline-color: var(--focus);
-  scroll-margin-block: 5rem 1rem;
 }
 .confirm-message {
   white-space: pre-line;

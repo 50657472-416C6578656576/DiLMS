@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useState } from 'react';
 import { KeyRound } from 'lucide-react';
 import { go } from '../../../shared/lib/navigation';
@@ -29,24 +30,24 @@ export function ChangePassword({
         type="button"
         className="quiet change-password"
         aria-haspopup="dialog"
-        aria-label="Сменить пароль"
-        title="Сменить пароль"
+        aria-label={tr('Сменить пароль')}
+        title={tr('Сменить пароль')}
         onClick={() => setOpen(true)}
       >
         <KeyRound size={18} />
-        <span>Сменить пароль</span>
+        <span>{tr('Сменить пароль')}</span>
       </button>
       {open && (
-        <Dialog title="Сменить пароль" onClose={close}>
+        <Dialog title={tr('Сменить пароль')} onClose={close}>
           <Form
-            label="Сохранить пароль"
+            label={tr('Сохранить пароль')}
             refresh={false}
             success={false}
             reset
             run={async (form) => {
               const next = value(form, 'new_password');
               if (value(form, 'confirm_password') !== next)
-                throw new RequestError(422, 'password.mismatch', 'Пароли не совпадают.', 0, [
+                throw new RequestError(422, 'password.mismatch', tr('Пароли не совпадают.'), 0, [
                   'confirm_password',
                 ]);
               try {
@@ -61,7 +62,7 @@ export function ChangePassword({
                 throw error;
               }
               close();
-              toast('Пароль изменён. Остальные сеансы завершены.');
+              toast(tr('Пароль изменён. Остальные сеансы завершены.'));
               void passwordChanged();
             }}
           >
@@ -69,15 +70,18 @@ export function ChangePassword({
               <input type="hidden" name="username" value={user.username} autoComplete="username" />
             )}
             <p>
-              Вы останетесь в аккаунте <strong>{user.username || user.name}</strong> в этом браузере. На
-              других устройствах и в других браузерах нужно будет войти заново.
+              {tr('Вы останетесь в аккаунте ')}
+              <strong>{user.username || user.name}</strong>
+              {tr(
+                ' в этом браузере. На других устройствах и в других браузерах нужно будет войти заново.',
+              )}
             </p>
-            <Password name="current_password" label="Текущий пароль" login />
+            <Password name="current_password" label={tr('Текущий пароль')} login />
             <div className="profile-field">
-              <Password name="new_password" label="Новый пароль" login={false} />
-              <small>От 8 символов. Избегайте простых паролей и сочетаний из одних цифр.</small>
+              <Password name="new_password" label={tr('Новый пароль')} login={false} />
+              <small>{tr('От 8 символов. Избегайте простых паролей и сочетаний из одних цифр.')}</small>
             </div>
-            <Password name="confirm_password" label="Повторите новый пароль" login={false} />
+            <Password name="confirm_password" label={tr('Повторите новый пароль')} login={false} />
           </Form>
         </Dialog>
       )}

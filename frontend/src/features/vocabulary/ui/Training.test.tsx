@@ -659,6 +659,7 @@ it('shows the source and all matching examples without looking up terms in the b
   expect(card.getByRole('button', { name: 'Озвучить «rain»' })).toBeTruthy();
   expect(card.queryByRole('button', { name: /Изменить слово|В архив/ })).toBeNull();
   expect(card.getByText('Ещё примеры · 1').closest('details')?.open).toBe(false);
+  expect(card.getByText('Ещё примеры · 1').closest('[lang]')?.getAttribute('lang')).toBe('ru');
   const search = screen.getByRole('searchbox', { name: 'Поиск по словарю' });
   for (const text of ['rainfall', 'water from', 'ALL    NIGHT']) {
     fireEvent.change(search, { target: { value: text } });

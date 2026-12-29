@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { useEffect } from 'react';
 import {
   BookMarked,
@@ -52,28 +53,28 @@ export function Header({ section }: { section: string }) {
         ? 'students'
         : activeSection(section);
   const entries = [
-    { to: 'today', label: 'Сегодня', Icon: House },
-    ...(teacher ? [{ to: 'students', label: 'Ученики', Icon: UsersRound }] : []),
-    { to: 'calendar', label: teacher ? 'Календарь' : 'Уроки', Icon: CalendarDays },
-    { to: 'works', label: teacher ? 'Проверка' : 'Мои работы', Icon: NotebookPen },
+    { to: 'today', label: tr('Сегодня'), Icon: House },
+    ...(teacher ? [{ to: 'students', label: tr('Ученики'), Icon: UsersRound }] : []),
+    { to: 'calendar', label: teacher ? tr('Календарь') : tr('Уроки'), Icon: CalendarDays },
+    { to: 'works', label: teacher ? tr('Проверка') : tr('Мои работы'), Icon: NotebookPen },
     teacher
-      ? { to: 'drafts', label: 'Материалы', Icon: Files }
-      : { to: 'words', label: 'Словарь', Icon: BookMarked },
-    ...(!teacher ? [{ to: 'progress', label: 'Прогресс', Icon: ChartNoAxesCombined }] : []),
+      ? { to: 'drafts', label: tr('Материалы'), Icon: Files }
+      : { to: 'words', label: tr('Словарь'), Icon: BookMarked },
+    ...(!teacher ? [{ to: 'progress', label: tr('Прогресс'), Icon: ChartNoAxesCombined }] : []),
   ];
   const title =
     entries.find((x) => x.to === current)?.label ??
     (
       {
-        settings: 'Настройки',
-        inbox: 'Уведомления',
-        billing: 'Оплата',
-        words: 'Словарь',
-        progress: 'Прогресс',
-        connections: 'ChatGPT и MCP',
+        settings: tr('Настройки'),
+        inbox: tr('Уведомления'),
+        billing: tr('Оплата'),
+        words: tr('Словарь'),
+        progress: tr('Прогресс'),
+        connections: tr('ChatGPT и MCP'),
       } as Record<string, string>
     )[section] ??
-    'Студия';
+    tr('Студия');
   useEffect(() => {
     const original = document.title;
     document.title = title + ' · ' + name;
@@ -91,7 +92,7 @@ export function Header({ section }: { section: string }) {
         </a>
         <nav
           className="studio-nav"
-          aria-label="Основное меню"
+          aria-label={tr('Основное меню')}
           data-today={current === 'today' || undefined}
         >
           {entries.map(({ to, label, Icon }) => (
@@ -119,12 +120,12 @@ export function Header({ section }: { section: string }) {
             <a
               className="studio-chatgpt"
               href="#connections"
-              aria-label="ChatGPT и MCP"
+              aria-label={tr('ChatGPT и MCP')}
               aria-current={section === 'connections' ? 'page' : undefined}
             >
               <Plug size={18} />
               <b>
-                ChatGPT<span> и MCP</span>
+                ChatGPT<span>{tr(' и MCP')}</span>
               </b>
             </a>
           )}
@@ -135,16 +136,16 @@ export function Header({ section }: { section: string }) {
               href={messenger}
               target="_blank"
               rel="noopener noreferrer"
-              title="Написать преподавателю"
-              aria-label="Написать преподавателю"
+              title={tr('Написать преподавателю')}
+              aria-label={tr('Написать преподавателю')}
             >
               <MessageCircleMore size={19} />
             </a>
           )}
           <a
             href="#settings"
-            title="Настройки"
-            aria-label="Настройки"
+            title={tr('Настройки')}
+            aria-label={tr('Настройки')}
             aria-current={section === 'settings' ? 'page' : undefined}
           >
             <span>{user.name}</span>

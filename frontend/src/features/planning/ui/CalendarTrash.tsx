@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { Trash2 } from 'lucide-react';
 import { api, collect, read, withKey } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
@@ -8,7 +9,7 @@ import type { Lesson, People, TeacherLesson } from '../api';
 export type LoadArchived = (signal: AbortSignal) => Promise<People>;
 
 function when(lesson: Lesson, zone: string) {
-  return new Intl.DateTimeFormat('ru-RU', {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: zone,
     year: 'numeric',
     month: 'long',
@@ -31,19 +32,20 @@ export function MoveToTrash({
   onDeleted?: () => void;
   studentName?: string | undefined;
 }) {
-  const title = lesson.title.trim() || 'Без темы';
+  const title = lesson.title.trim() || tr('Без темы');
   const zone = useAccount().timezone;
   return (
     <Form
-      label={compact ? <Trash2 size={16} aria-label={'В корзину · ' + title} /> : 'В корзину'}
+      label={compact ? <Trash2 size={16} aria-label={tr('В корзину · ') + title} /> : tr('В корзину')}
       version={lesson.version}
       confirm={[
-        'Переместить занятие «' + title + '» в корзину?',
+        tr('Переместить занятие «') + title + tr('» в корзину?'),
         [studentName, when(lesson, zone), statusName(lesson.status)].filter(Boolean).join(' · '),
-        'Из расписания исчезнет только эта встреча. Её можно будет восстановить из корзины.',
-        lesson.published && 'Ученик больше не увидит занятие в календаре.',
-        lesson.status === 'completed' && 'Если занятие было списано, оно вернётся на баланс ученика.',
-        dirty && 'Несохранённые изменения встречи будут потеряны.',
+        tr('Из расписания исчезнет только эта встреча. Её можно будет восстановить из корзины.'),
+        lesson.published && tr('Ученик больше не увидит занятие в календаре.'),
+        lesson.status === 'completed' &&
+          tr('Если занятие было списано, оно вернётся на баланс ученика.'),
+        dirty && tr('Несохранённые изменения встречи будут потеряны.'),
       ]
         .filter(Boolean)
         .join('\n')}
@@ -53,7 +55,7 @@ export function MoveToTrash({
           params: { path: { lesson_id: lesson.id }, query: { expected_version: lesson.version } },
         });
         onDeleted?.();
-        toast('Занятие перемещено в корзину');
+        toast(tr('Занятие перемещено в корзину'));
       }}
     />
   );
@@ -70,22 +72,23 @@ function TrashRow({
   active: string | undefined;
   archived: string | undefined;
 }) {
-  const title = item.title.trim() || 'Без темы';
+  const title = item.title.trim() || tr('Без темы');
   const date = when(item, zone);
   const visibility =
     'published' in item && item.published
-      ? 'Ученик снова увидит урок.'
-      : 'Урок останется скрытым от ученика.';
+      ? tr('Ученик снова увидит урок.')
+      : tr('Урок останется скрытым от ученика.');
   return (
     <div className="row">
       <div>
         <h3>{title}</h3>
         <small>
-          {archived ?? active ?? 'Ученик недоступен'} · {date} · {statusName(item.status)}
+          {archived ?? active ?? tr('Ученик недоступен')} · {date} · {statusName(item.status)}
         </small>
         {archived ? (
           <small>
-            Сначала <a href={'#student/' + item.student_id}>восстановите профиль ученика</a>.
+            {tr('Сначала ')}
+            <a href={'#student/' + item.student_id}>{tr('восстановите профиль ученика')}</a>.
           </small>
         ) : (
           active && <small>{visibility}</small>
@@ -94,15 +97,15 @@ function TrashRow({
       {active && !archived && 'published' in item && (
         <Form
           secondary
-          label="Восстановить"
+          label={tr('Восстановить')}
           version={item.version}
           confirm={[
-            'Восстановить занятие «' + title + '»?',
+            tr('Восстановить занятие «{0}»?', title),
             active + ' · ' + date,
-            'Занятие вернётся в календарь со статусом «' + statusName(item.status) + '».',
+            tr('Занятие вернётся в календарь со статусом «{0}».', statusName(item.status)),
             visibility,
             item.status === 'completed' &&
-              'Если при удалении занятие вернулось на баланс ученика, оно снова спишется.',
+              tr('Если при удалении занятие вернулось на баланс ученика, оно снова спишется.'),
           ]
             .filter(Boolean)
             .join('\n')}
@@ -112,7 +115,7 @@ function TrashRow({
               headers: withKey(key),
               body: { expected_version: item.version },
             });
-            toast('Занятие восстановлено');
+            toast(tr('Занятие восстановлено'));
           }}
         />
       )}
@@ -140,7 +143,7 @@ export function Trash({
   return (
     <Remote query={query}>
       {(items) => {
-        if (!items.length) return <Empty>Корзина пуста</Empty>;
+        if (!items.length) return <Empty>{tr('Корзина пуста')}</Empty>;
         const rows = (archived: People) => {
           const oldNames = new Map(archived.map(({ id, name }) => [id, name]));
           return items.map((item) => (

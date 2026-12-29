@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import {
   useEffect,
   useLayoutEffect,
@@ -11,8 +12,8 @@ import { CircleAlert, LoaderCircle, LockKeyhole } from 'lucide-react';
 import { RequestError, message } from '../api/client';
 import { ConfirmDialog } from './Dialog';
 import { useWarnOnLeave } from '../lib/navigation';
-import { fieldName, ru } from './text';
-export { fieldName, kindName, statusName, ru } from './text';
+import { fieldName, uiText } from './text';
+export { fieldName, kindName, statusName, uiText } from './text';
 
 export const value = (form: FormData, key: string) => String(form.get(key) ?? '');
 export const number = (form: FormData, key: string) => Number(form.get(key));
@@ -64,7 +65,8 @@ export function Zone({ zone }: { zone?: string }) {
 export function Waiting() {
   return (
     <p role="status" className="inline">
-      <LoaderCircle className="spinner" size={18} /> Загружаем…
+      <LoaderCircle className="spinner" size={18} />
+      {tr(' Загружаем…')}
     </p>
   );
 }
@@ -80,7 +82,7 @@ export function Problem({ error, retry }: { error: unknown; retry?: () => void }
       </span>
       {retry && (
         <button className="quiet" type="button" onClick={retry}>
-          {ru.actions.retry}
+          {uiText.actions.retry}
         </button>
       )}
     </div>
@@ -108,7 +110,8 @@ export function Private({ children }: { children: ReactNode }) {
   return (
     <section className="paper private stack">
       <div className="eyebrow">
-        <LockKeyhole size={15} /> Только мне
+        <LockKeyhole size={15} />
+        {tr(' Только мне')}
       </div>
       {children}
     </section>
@@ -143,12 +146,12 @@ interface FormProps {
 }
 export function Form({
   run,
-  label = ru.actions.save,
+  label = uiText.actions.save,
   children,
   confirm,
   secondary,
   showOnEdit = false,
-  success = ru.actions.saved,
+  success = uiText.actions.saved,
   disabled,
   replayAfterRefresh,
   previewError,
@@ -294,11 +297,11 @@ export function Form({
           {children}
           {stale && (
             <div role="alert" className="conflict stack">
-              <strong>Данные изменились</strong>
+              <strong>{tr('Данные изменились')}</strong>
               {compare}
               <div className="inline">
                 <button type="button" className="quiet" onClick={clear}>
-                  Загрузить с сервера
+                  {tr('Загрузить с сервера')}
                 </button>
                 {compare && !disabled && (
                   <button
@@ -311,7 +314,7 @@ export function Form({
                       redraw((v) => v + 1);
                     }}
                   >
-                    Оставить мой вариант
+                    {tr('Оставить мой вариант')}
                   </button>
                 )}
               </div>
@@ -319,27 +322,27 @@ export function Form({
           )}
           {invalidPreview && <p role="alert">{invalidPreview}</p>}
           {replaying && (
-            <p>Повтор отправит тот же запрос. Уже выполненная операция не продублируется.</p>
+            <p>{tr('Повтор отправит тот же запрос. Уже выполненная операция не продублируется.')}</p>
           )}
           {error != null && <Problem error={error} />}
           <div className="inline" hidden={showOnEdit && !dirty && !done}>
             <button
               hidden={showOnEdit && !dirty}
-              data-save={showOnEdit || label === ru.actions.save || undefined}
+              data-save={showOnEdit || label === uiText.actions.save || undefined}
               type="submit"
               className={secondary ? 'quiet' : ''}
               disabled={disabled || stale || !!invalidPreview || !!retryAt}
             >
               {busy
-                ? ru.actions.saving
+                ? uiText.actions.saving
                 : retryAt
-                  ? 'Подождите…'
+                  ? tr('Подождите…')
                   : snapshot.current
-                    ? 'Повторить отправку'
+                    ? tr('Повторить отправку')
                     : label}
             </button>
             {actions}
-            {done && !busy && !stale && success && (children || success !== ru.actions.saved) && (
+            {done && !busy && !stale && success && (children || success !== uiText.actions.saved) && (
               <small role="status">{success}</small>
             )}
           </div>

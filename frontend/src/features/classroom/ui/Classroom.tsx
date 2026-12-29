@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessagesSquare, Pencil, Presentation, Type } from 'lucide-react';
@@ -22,7 +23,7 @@ function position(event: PointerEvent<SVGSVGElement>): Point {
   ];
 }
 const inks = { ink: '#18312c', green: '#1a694a', red: '#b33224', blue: '#2852ab' };
-const colors = { ink: 'Чернила', green: 'Зелёный', blue: 'Синий', red: 'Красный' };
+const colors = { ink: tr('Чернила'), green: tr('Зелёный'), blue: tr('Синий'), red: tr('Красный') };
 
 const Mark = memo(function Mark({ mark }: { mark: Pick<Board['changes'][number], 'kind' | 'payload'> }) {
   const { color, at, text, points } = mark.payload;
@@ -175,7 +176,7 @@ function Canvas({
     submit('stroke', { color: line.color, points: sample(line.points) });
   }
   return (
-    <section className="stack lesson-board" aria-label="Доска занятия">
+    <section className="stack lesson-board" aria-label={tr('Доска занятия')}>
       {open && (
         <>
           <div className="inline board-toolbar">
@@ -188,7 +189,7 @@ function Canvas({
                 onClick={() => setWriting(false)}
               >
                 <Pencil size={17} aria-hidden />
-                Карандаш
+                {tr('Карандаш')}
               </button>
               <button
                 type="button"
@@ -201,10 +202,10 @@ function Canvas({
                 }}
               >
                 <Type size={17} aria-hidden />
-                Текст
+                {tr('Текст')}
               </button>
             </div>
-            <div className="inline board-colors" role="group" aria-label="Цвет">
+            <div className="inline board-colors" role="group" aria-label={tr('Цвет')}>
               {(Object.keys(colors) as (keyof typeof colors)[]).map((key) => (
                 <button
                   key={key}
@@ -226,7 +227,7 @@ function Canvas({
                 disabled={!target || blocked}
                 onClick={() => submit('undo', { target })}
               >
-                Отменить моё действие
+                {tr('Отменить моё действие')}
               </button>
               {expected_role === 'teacher' && (
                 <button
@@ -236,14 +237,14 @@ function Canvas({
                   disabled={blocked || !data.changes.length}
                   onClick={() => setConfirm(data.revision)}
                 >
-                  Очистить доску
+                  {tr('Очистить доску')}
                 </button>
               )}
             </div>
           </div>
           {confirm === data.revision && !blocked && (
             <ConfirmDialog
-              message="Очистить доску для обоих участников? Отменить очистку нельзя."
+              message={tr('Очистить доску для обоих участников? Отменить очистку нельзя.')}
               cancel={() => setConfirm(undefined)}
               accept={() => {
                 setConfirm(undefined);
@@ -259,12 +260,12 @@ function Canvas({
             }}
           >
             <label>
-              Текст для вставки касанием
+              {tr('Текст для вставки касанием')}
               <input
                 ref={input}
                 name="board-text"
                 value={text}
-                placeholder="Слово или фраза"
+                placeholder={tr('Слово или фраза')}
                 readOnly={busy}
                 aria-invalid={invalid}
                 onChange={(event) => {
@@ -275,36 +276,38 @@ function Canvas({
               />
             </label>
             <button type="submit" disabled={!canAdd}>
-              Добавить текст
+              {tr('Добавить текст')}
             </button>
           </form>
           {needsPlace && (
             <div className="inline">
-              <small>Доска обновилась. Выберите место для надписи заново.</small>
+              <small>{tr('Доска обновилась. Выберите место для надписи заново.')}</small>
               <button type="button" className="quiet" onClick={() => setNeedsPlace(false)}>
-                Выбрать верхний левый угол
+                {tr('Выбрать верхний левый угол')}
               </button>
             </div>
           )}
           {invalid && (
-            <small role="alert">Введите до 80 символов без угловых скобок и служебных знаков.</small>
+            <small role="alert">
+              {tr('Введите до 80 символов без угловых скобок и служебных знаков.')}
+            </small>
           )}
           <div className="inline between">
             <small hidden={needsPlace}>
               {writing
                 ? text.trim()
-                  ? 'Коснитесь доски для вставки или нажмите «Добавить текст».'
-                  : 'Выберите место на доске и введите текст.'
-                : 'Рисуйте пальцем, мышью или пером.'}
+                  ? tr('Коснитесь доски для вставки или нажмите «Добавить текст».')
+                  : tr('Выберите место на доске и введите текст.')
+                : tr('Рисуйте пальцем, мышью или пером.')}
             </small>
             <small role="status">
               {error != null
-                ? 'Изменения не подтверждены'
+                ? tr('Изменения не подтверждены')
                 : busy
-                  ? 'Сохраняем…'
+                  ? tr('Сохраняем…')
                   : text
-                    ? 'Надпись ещё не добавлена'
-                    : 'Сохранено'}
+                    ? tr('Надпись ещё не добавлена')
+                    : tr('Сохранено')}
             </small>
           </div>
         </>
@@ -321,12 +324,12 @@ function Canvas({
               setError(undefined);
             }}
           >
-            {retryable ? 'Не повторять' : 'Понятно'}
+            {retryable ? tr('Не повторять') : tr('Понятно')}
           </button>
         </div>
       )}
       <svg
-        aria-label="Общая доска"
+        aria-label={tr('Общая доска')}
         role="img"
         className="canvas"
         data-tool={!canDraw ? 'view' : writing ? 'text' : 'pen'}
@@ -432,14 +435,14 @@ export function Classroom({ room, connected, chatRevision = 0 }: Props & { chatR
   const [visitedBoard, setVisitedBoard] = useState(false);
   const [seen, setSeen] = useState(chatRevision);
   useEffect(() => {
-    if (panel === 'Чат' || !classroom.open) setSeen(chatRevision);
+    if (panel === 'chat' || !classroom.open) setSeen(chatRevision);
   }, [chatRevision, panel, classroom.open]);
   if (!lesson.published || (!showTools && !canOpen)) return null;
   return (
-    <section className="paper stack classroom" key={session} aria-label="Виртуальный класс">
+    <section className="paper stack classroom" key={session} aria-label={tr('Виртуальный класс')}>
       <div className="inline class-tools">
         <span className={'badge' + (classroom.open ? '' : ' closed')}>
-          {classroom.open ? 'Класс открыт' : 'Класс закрыт'}
+          {classroom.open ? tr('Класс открыт') : tr('Класс закрыт')}
         </span>
         {canOpen && (
           <Form
@@ -447,11 +450,12 @@ export function Classroom({ room, connected, chatRevision = 0 }: Props & { chatR
             version={commandScope}
             {...(classroom.open
               ? {
-                  confirm:
+                  confirm: tr(
                     'Закрыть виртуальный класс? Звонок прервётся. Доска и чат останутся в истории.',
+                  ),
                 }
               : {})}
-            label={classroom.open ? 'Закрыть класс' : 'Открыть класс'}
+            label={classroom.open ? tr('Закрыть класс') : tr('Открыть класс')}
             run={(_, key) =>
               api.POST('/api/v2/lessons/{lesson_id}/classroom', {
                 params: { path: { lesson_id: lesson.id } },
@@ -466,30 +470,35 @@ export function Classroom({ room, connected, chatRevision = 0 }: Props & { chatR
           />
         )}
         {showTools &&
-          ['Чат', 'Доска'].map((name) => (
+          (
+            [
+              ['chat', tr('Чат')],
+              ['board', tr('Доска')],
+            ] as const
+          ).map(([name, label]) => (
             <button
               className="quiet"
               key={name}
               onClick={() => {
-                if (name === 'Чат') setVisitedChat(true);
+                if (name === 'chat') setVisitedChat(true);
                 else setVisitedBoard(true);
                 setPanel(panel === name ? '' : name);
               }}
-              aria-label={name}
+              aria-label={label}
               aria-expanded={panel === name}
             >
-              {name === 'Чат' ? (
+              {name === 'chat' ? (
                 <MessagesSquare size={18} aria-hidden />
               ) : (
                 <Presentation size={18} aria-hidden />
               )}
-              {name}
-              {name === 'Чат' && panel !== 'Чат' && chatRevision !== seen && classroom.open && (
+              {label}
+              {name === 'chat' && panel !== 'chat' && chatRevision !== seen && classroom.open && (
                 <span
                   className="dot"
                   role="img"
-                  aria-label="В чате есть изменения"
-                  title="В чате есть изменения"
+                  aria-label={tr('В чате есть изменения')}
+                  title={tr('В чате есть изменения')}
                 />
               )}
             </button>
@@ -499,15 +508,15 @@ export function Classroom({ room, connected, chatRevision = 0 }: Props & { chatR
         <>
           <small>
             {classroom.relay
-              ? 'Связь через сервер студии.'
-              : 'При прямой связи собеседнику может быть виден ваш IP-адрес.'}{' '}
-            Без записи.
+              ? tr('Связь через сервер студии.')
+              : tr('При прямой связи собеседнику может быть виден ваш IP-адрес.')}{' '}
+            {tr('Без записи.')}
             {classroom.until && (
               <>
                 {' '}
-                Автоматическое закрытие в{' '}
+                {tr('Автоматическое закрытие в')}{' '}
                 <time dateTime={classroom.until}>
-                  {new Date(classroom.until).toLocaleTimeString('ru-RU', {
+                  {new Date(classroom.until).toLocaleTimeString(locale, {
                     timeZone: timezone,
                     hour: '2-digit',
                     minute: '2-digit',
@@ -521,22 +530,23 @@ export function Classroom({ room, connected, chatRevision = 0 }: Props & { chatR
         </>
       ) : (
         <>
-          {history && <small>История класса доступна только для чтения.</small>}
+          {history && <small>{tr('История класса доступна только для чтения.')}</small>}
           {canOpen && (
             <small>
-              Откройте класс для звонка, чата и общей доски. Камера и микрофон включаются отдельно при
-              входе в звонок.
+              {tr(
+                'Откройте класс для звонка, чата и общей доски. Камера и микрофон включаются отдельно при входе в звонок.',
+              )}
             </small>
           )}
         </>
       )}
       {showTools && visitedChat && (
-        <div hidden={panel !== 'Чат'}>
-          <ChatPanel room={room} connected={connected} visible={panel === 'Чат'} />
+        <div hidden={panel !== 'chat'}>
+          <ChatPanel room={room} connected={connected} visible={panel === 'chat'} />
         </div>
       )}
       {showTools && visitedBoard && (
-        <div hidden={panel !== 'Доска'}>
+        <div hidden={panel !== 'board'}>
           <BoardPanel room={room} connected={connected} />
         </div>
       )}

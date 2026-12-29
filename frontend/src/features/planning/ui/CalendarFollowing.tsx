@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
 import { api, collect, read, RequestError, withKey, type Body } from '../../../shared/api/client';
@@ -21,17 +22,18 @@ function shiftedDates(items: TeacherLesson[], anchor: TeacherLesson, zone: strin
   const duration = number(form, 'duration');
   return items.map((lesson): Slot => {
     if (lesson.status !== 'planned') return { lesson, skip: statusName(lesson.status) ?? lesson.status };
-    if (lesson.individual_time) return { lesson, skip: 'Индивидуальное время' };
+    if (lesson.individual_time) return { lesson, skip: tr('Индивидуальное время') };
     // Shift calendar days in the studio's zone, even across a clock change.
     const original = local(lesson.start, zone);
     const next = Temporal.PlainDate.from(original)
       .add({ days })
       .toPlainDateTime(target.toPlainTime())
       .toString({ smallestUnit: 'minute' });
-    if (next === original && duration === lesson.duration) return { lesson, skip: 'Время совпадает' };
+    if (next === original && duration === lesson.duration)
+      return { lesson, skip: tr('Время совпадает') };
     const start = asZoned(next, zone);
     if (Date.parse(start) <= Date.now())
-      throw new RequestError(422, 'calendar.past', 'Выберите время в будущем.');
+      throw new RequestError(422, 'calendar.past', tr('Выберите время в будущем.'));
     return { lesson, move: { lesson_id: lesson.id, expected_version: lesson.version, start, duration } };
   });
 }
@@ -54,7 +56,7 @@ function FollowingForm({
     heading.current?.focus();
   }, [preview]);
   const dates = preview?.flatMap((slot) => ('move' in slot ? [slot.move] : []));
-  const format = new Intl.DateTimeFormat('ru-RU', {
+  const format = new Intl.DateTimeFormat(locale, {
     timeZone: zone,
     weekday: 'short',
     day: 'numeric',
@@ -67,7 +69,7 @@ function FollowingForm({
   return (
     <div data-dirty={!!preview || undefined}>
       <Form
-        label={preview ? 'Подтвердить перенос' : 'Проверить даты'}
+        label={preview ? tr('Подтвердить перенос') : tr('Проверить даты')}
         refresh={!!preview}
         disabled={dates?.length === 0}
         success={false}
@@ -88,30 +90,37 @@ function FollowingForm({
             },
           });
           onMoved();
-          toast('Расписание серии обновлено · перенесено занятий ' + dates.length);
+          toast(tr('Расписание серии обновлено · перенесено занятий ') + dates.length);
         }}
       >
         <p>
-          «{anchor.title.trim() || 'Без темы'}» · {stamp(anchor.start)}.{' '}
+          {tr('«{0}»', anchor.title.trim() || tr('Без темы'))} · {stamp(anchor.start)}.{' '}
           {anchor.individual_time &&
-            'Эта встреча останется на месте. Её дата нужна для расчёта сдвига. '}
-          Сдвинем даты на одно и то же число дней до конца серии. Время и длительность станут общими.
+            tr('Эта встреча останется на месте. Её дата нужна для расчёта сдвига. ')}
+          {tr(
+            'Сдвинем даты на одно и то же число дней до конца серии. Время и длительность станут общими.',
+          )}
         </p>
         <small>
-          Часовой пояс · {zone}. Индивидуальные переносы и занятия с другим статусом останутся без
-          изменений.
+          {tr('Часовой пояс · ')}
+          {zone}
+          {tr('. Индивидуальные переносы и занятия с другим статусом останутся без изменений.')}
         </small>
         <Field
           name="start"
           type="datetime-local"
-          label={anchor.individual_time ? 'Дата для расчёта сдвига и общее время' : 'Новые дата и время'}
+          label={
+            anchor.individual_time
+              ? tr('Дата для расчёта сдвига и общее время')
+              : tr('Новые дата и время')
+          }
           required
           min={today(zone) + 'T00:00'}
           defaultValue={local(anchor.start, zone)}
         />
         <Field
           name="duration"
-          label="Длительность серии, мин"
+          label={tr('Длительность серии, мин')}
           type="number"
           min={1}
           max={120}
@@ -121,27 +130,36 @@ function FollowingForm({
         {preview && dates && (
           <>
             <h3 ref={heading} tabIndex={-1}>
-              К переносу · {dates.length}. Без изменений · {preview.length - dates.length}
+              {tr('К переносу · ')}
+              {dates.length}
+              {tr('. Без изменений · ')}
+              {preview.length - dates.length}
             </h3>
             {dates.length ? (
-              <small>Проверим, свободно ли время, при подтверждении.</small>
+              <small>{tr('Проверим, свободно ли время, при подтверждении.')}</small>
             ) : (
-              <p role="status">Нет изменений. Выберите другую дату, время или длительность.</p>
+              <p role="status">{tr('Нет изменений. Выберите другую дату, время или длительность.')}</p>
             )}
-            <ol className="following-preview" tabIndex={0} aria-label="Даты занятий">
+            <ol className="following-preview" tabIndex={0} aria-label={tr('Даты занятий')}>
               {preview.map((slot) => (
                 <li className="series-date" key={slot.lesson.id}>
-                  <div>{slot.lesson.title.trim() || 'Без темы'}</div>
+                  <div>{slot.lesson.title.trim() || tr('Без темы')}</div>
                   <small>
-                    {'move' in slot && 'Было · '}
-                    {stamp(slot.lesson.start)} · {slot.lesson.duration} мин
+                    {'move' in slot && tr('Было · ')}
+                    {stamp(slot.lesson.start)} · {slot.lesson.duration}
+                    {tr(' мин')}
                   </small>
                   <div>
                     {'skip' in slot ? (
-                      <small>Без изменений · {slot.skip}</small>
+                      <small>
+                        {tr('Без изменений · ')}
+                        {slot.skip}
+                      </small>
                     ) : (
                       <strong>
-                        Стало · {stamp(slot.move.start)} · {slot.move.duration} мин
+                        {tr('Стало · ')}
+                        {stamp(slot.move.start)} · {slot.move.duration}
+                        {tr(' мин')}
                       </strong>
                     )}
                   </div>
@@ -192,7 +210,9 @@ function FollowingLessons({
           items.some((item) => item.series_version !== anchor.series_version)
         ) {
           return (
-            <p role="alert">Расписание изменилось. Обновите календарь и выберите занятие ещё раз.</p>
+            <p role="alert">
+              {tr('Расписание изменилось. Обновите календарь и выберите занятие ещё раз.')}
+            </p>
           );
         }
         return (
@@ -244,15 +264,19 @@ export function MoveFollowing({
         aria-haspopup="dialog"
         onClick={() => setAnchor({ ...lesson, series_id, series_version })}
       >
-        {lesson.individual_time ? 'Перенести следующие занятия' : 'Перенести это и следующие занятия'}
+        {lesson.individual_time
+          ? tr('Перенести следующие занятия')
+          : tr('Перенести это и следующие занятия')}
       </button>
       {lesson.individual_time && (
-        <small>У этой встречи индивидуальное время. При переносе серии она останется на месте.</small>
+        <small>
+          {tr('У этой встречи индивидуальное время. При переносе серии она останется на месте.')}
+        </small>
       )}
       {anchor && (
         <Dialog
           title={
-            (anchor.individual_time ? 'Следующие занятия' : 'Это и следующие занятия') +
+            (anchor.individual_time ? tr('Следующие занятия') : tr('Это и следующие занятия')) +
             (studentName ? ' · ' + studentName : '')
           }
           onClose={() => setAnchor(undefined)}
@@ -260,7 +284,7 @@ export function MoveFollowing({
           {series_version === anchor.series_version && lesson.version === anchor.version ? (
             <FollowingLessons anchor={anchor} zone={zone} onMoved={onMoved} />
           ) : (
-            <p role="alert">Расписание изменилось. Выберите занятие ещё раз.</p>
+            <p role="alert">{tr('Расписание изменилось. Выберите занятие ещё раз.')}</p>
           )}
         </Dialog>
       )}

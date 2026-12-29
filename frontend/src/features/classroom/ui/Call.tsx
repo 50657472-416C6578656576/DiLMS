@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -58,7 +59,7 @@ function CallVideo({
       {blocked && (
         <button type="button" className="quiet" onClick={() => void play()}>
           <Volume2 size={18} aria-hidden />
-          Начать воспроизведение
+          {tr('Начать воспроизведение')}
         </button>
       )}
     </div>
@@ -88,12 +89,12 @@ export function Call({ room }: { room: Live }) {
     setPending(undefined);
     setDevices((prev) => ({ ...prev, screen: false }));
     setPeerMedia(undefined);
-    setStatus(message ? '' : 'Звонок завершён');
+    setStatus(message ? '' : tr('Звонок завершён'));
     setError(message);
   }, []);
   useEffect(() => {
     const hide = () => leave();
-    const offline = () => leave('Нет связи с интернетом. Проверьте сеть и подключитесь снова.');
+    const offline = () => leave(tr('Нет связи с интернетом. Проверьте сеть и подключитесь снова.'));
     window.addEventListener('pagehide', hide);
     window.addEventListener('offline', offline);
     return () => {
@@ -119,7 +120,7 @@ export function Call({ room }: { room: Live }) {
     if (!local.current || !other.current || session.current) return;
     setDevices(selected);
     setError('');
-    setStatus('Подключаемся…');
+    setStatus(tr('Подключаемся…'));
     setPhase('joining');
     let acquired = false;
     const call = new VideoCall(
@@ -136,7 +137,8 @@ export function Call({ room }: { room: Live }) {
         setPhase('active');
       },
       () => {
-        if (session.current === call) leave('Связь прервалась. Проверьте сеть и подключитесь снова.');
+        if (session.current === call)
+          leave(tr('Связь прервалась. Проверьте сеть и подключитесь снова.'));
       },
       (state) => {
         if (session.current === call) setPeerMedia(state);
@@ -151,8 +153,8 @@ export function Call({ room }: { room: Live }) {
         cause instanceof RequestError
           ? cause.message
           : acquired
-            ? 'Не удалось подключиться. Проверьте сеть и повторите вход.'
-            : 'Проверьте разрешения браузера или войдите без камеры и микрофона.',
+            ? tr('Не удалось подключиться. Проверьте сеть и повторите вход.')
+            : tr('Проверьте разрешения браузера или войдите без камеры и микрофона.'),
       );
     }
   };
@@ -170,9 +172,9 @@ export function Call({ room }: { room: Live }) {
         setError(
           kind === 'screen'
             ? on
-              ? 'Показ не начат. Выберите окно или вкладку и разрешите показ.'
-              : 'Показ завершён. Проверьте, включена ли камера.'
-            : 'Устройство недоступно. Проверьте подключение и разрешения браузера.',
+              ? tr('Показ не начат. Выберите окно или вкладку и разрешите показ.')
+              : tr('Показ завершён. Проверьте, включена ли камера.')
+            : tr('Устройство недоступно. Проверьте подключение и разрешения браузера.'),
         );
     } finally {
       if (on && session.current === call) setPending(undefined);
@@ -184,13 +186,13 @@ export function Call({ room }: { room: Live }) {
   const hasDevices = devices.mic || devices.camera;
   const canShare = typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   return (
-    <section className="stack call" aria-label="Звонок">
+    <section className="stack call" aria-label={tr('Звонок')}>
       <div hidden={phase !== 'active'} className="videos">
         <CallVideo
           player={other}
           label={
-            (room.role === 'teacher' ? 'Ученик' : 'Преподаватель') +
-            (peerMedia && !peerMedia.camera && !peerMedia.screen ? ' · Камера выключена' : '')
+            (room.role === 'teacher' ? tr('Ученик') : tr('Преподаватель')) +
+            (peerMedia && !peerMedia.camera && !peerMedia.screen ? tr(' · Камера выключена') : '')
           }
         />
         <CallVideo
@@ -198,7 +200,9 @@ export function Call({ room }: { room: Live }) {
           local
           camera={devices.camera}
           hidden={!devices.camera && !devices.screen}
-          label={devices.screen ? 'Ваш экран' : devices.camera ? 'Вы' : 'Ваша камера выключена'}
+          label={
+            devices.screen ? tr('Ваш экран') : devices.camera ? tr('Вы') : tr('Ваша камера выключена')
+          }
         />
       </div>
       <div className="inline">
@@ -211,7 +215,7 @@ export function Call({ room }: { room: Live }) {
             onChange={(event) => void toggle('mic', event.target.checked)}
           />
           <MicIcon size={18} aria-hidden />
-          Микрофон
+          {tr('Микрофон')}
         </label>
         <label>
           <input
@@ -221,7 +225,7 @@ export function Call({ room }: { room: Live }) {
             onChange={(event) => void toggle('camera', event.target.checked)}
           />
           <CameraIcon size={18} aria-hidden />
-          Камера
+          {tr('Камера')}
         </label>
         {phase !== 'idle' ? (
           <>
@@ -232,41 +236,45 @@ export function Call({ room }: { room: Live }) {
                 onClick={() => void toggle('screen', !devices.screen)}
               >
                 <MonitorUp size={18} aria-hidden />
-                {devices.screen ? 'Остановить показ' : 'Показать экран'}
+                {devices.screen ? tr('Остановить показ') : tr('Показать экран')}
               </button>
             )}
             <button className="leave-call" onClick={() => leave()}>
               <PhoneOff size={18} aria-hidden />
-              Завершить звонок
+              {tr('Завершить звонок')}
             </button>
           </>
         ) : (
           <>
             <button onClick={() => void join(devices)}>
               <Phone size={18} aria-hidden />
-              {error ? 'Переподключиться' : 'Войти в звонок'}
+              {error ? tr('Переподключиться') : tr('Войти в звонок')}
             </button>
             {hasDevices && (
               <button
                 className="quiet"
                 onClick={() => void join({ mic: false, camera: false, screen: false })}
               >
-                Войти без камеры и микрофона
+                {tr('Войти без камеры и микрофона')}
               </button>
             )}
           </>
         )}
         <small role="status">
-          {pending || (phase === 'joining' && hasDevices) ? 'Ожидаем доступа к устройствам…' : status}
+          {pending || (phase === 'joining' && hasDevices)
+            ? tr('Ожидаем доступа к устройствам…')
+            : status}
         </small>
       </div>
       {phase === 'active' &&
         quick &&
         createPortal(
-          <div className="call-quick" role="group" aria-label="Управление звонком">
+          <div className="call-quick" role="group" aria-label={tr('Управление звонком')}>
             <button
               type="button"
-              aria-label={devices.mic ? 'Выключить микрофон в звонке' : 'Включить микрофон в звонке'}
+              aria-label={
+                devices.mic ? tr('Выключить микрофон в звонке') : tr('Включить микрофон в звонке')
+              }
               disabled={waiting && !devices.mic}
               onClick={() => void toggle('mic', !devices.mic)}
             >
@@ -275,26 +283,26 @@ export function Call({ room }: { room: Live }) {
             <button
               type="button"
               className="quiet"
-              aria-label="К звонку"
+              aria-label={tr('К звонку')}
               onClick={() => {
                 mic.current?.focus({ preventScroll: true });
                 mic.current?.scrollIntoView({ block: 'center' });
               }}
             >
               <Phone size={17} aria-hidden />
-              <span>К звонку</span>
+              <span>{tr('К звонку')}</span>
             </button>
           </div>,
           portal,
         )}
-      {phase === 'idle' && <small>При входе включатся только отмеченные устройства.</small>}
+      {phase === 'idle' && <small>{tr('При входе включатся только отмеченные устройства.')}</small>}
       {phase === 'active' && (
         <small>
           {devices.screen
-            ? 'Показываем экран без звука. После показа вернём прежние настройки камеры.'
+            ? tr('Показываем экран без звука. После показа вернём прежние настройки камеры.')
             : canShare
-              ? 'Для показа выберите окно без личных данных. Звук вкладки не передаётся.'
-              : 'Этот браузер не поддерживает показ экрана.'}
+              ? tr('Для показа выберите окно без личных данных. Звук вкладки не передаётся.')
+              : tr('Этот браузер не поддерживает показ экрана.')}
         </small>
       )}
       {error && (

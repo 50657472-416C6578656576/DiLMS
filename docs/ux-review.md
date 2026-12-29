@@ -1,40 +1,40 @@
-# Разбор пользовательских сценариев DiLMS V2
+# DiLMS V2 user workflow review
 
-[Повторная проверка 28 сценариев](section-parity.md) · [Дизайн-система](design-system.md) · [Карта приёмки](../acceptance.md) · [Сравнение с V1](ux-parity.md)
+[Follow-up review of 28 workflows](section-parity.md) · [Design system](design-system.md) · [Acceptance coverage](../acceptance.md) · [Comparison with V1](ux-parity.md)
 
-Каждый путь разбирал отдельный рецензент. В таблице собраны выводы после сверки с реализацией и решения по ним. Ревью кода и интерфейса дополнили компонентными проверками, сценариями в Chromium и просмотром экранов на вымышленных профилях. Это инженерная проверка, исследования с реальными учениками и преподавателями не проводились.
+A separate reviewer examined each workflow. The table summarizes the findings we checked against the implementation and the decisions we made. We supplemented code and interface reviews with component tests, Chromium scenarios and screen inspections using fictional profiles. This was an engineering review. We conducted no user research with actual students or teachers.
 
-| Путь | Что мешало или чего не хватало | Решение |
+| Workflow | Problem or missing behavior | Resolution |
 | --- | --- | --- |
-| 01. Вход и настройка | После ошибки приходилось искать поле. Этапы настройки и приглашения путались. | Разделили подсказки, добавили показ пароля и возврат фокуса. На широком экране вернули иллюстрацию. |
-| 02. День преподавателя | Из ближайшего урока было трудно перейти к ученику. После уроков оставалась лишняя прокрутка. | Имя ведёт в профиль. Когда занятий больше нет, на телефоне выше поднимается проверка работ. |
-| 03. День ученика | Срочное задание терялось среди ссылок. | Сначала урок и домашняя работа со сроком, затем дополнительные занятия. Быстрый старт ведёт к главному заданию или повторению слов. |
-| 04. Ученики и приглашения | Повторный выпуск мог незаметно отменить первый код. | Уточнили статус доступа и срок кода. Перед заменой предупреждаем о последствиях. |
-| 05. Расписание | Было трудно оценить даты серии и понять, что изменит перенос. | Уточнили начало и дни повторения, показали контекст переноса и исключения. |
-| 06. План месяца | Переход между месяцами и различия программы и серии были неочевидны. | Добавили общий выбор месяца и пояснения к планированию. |
-| 07. Конструктор | Правильный вариант легко потерять при удалении соседнего. Видимость правок неочевидна. | Разместили выбор рядом с вариантом, сохранили соответствие при удалении, уточнили статус публикации. |
-| 08. Библиотека | Трудно найти материал и оценить, можно ли взять его в урок. | Поиск учитывает название, тег, папку и уровень. Видно число блоков, пустой материал добавить нельзя. |
-| 09. Преподаватель в классе | При длинном уроке терялось место, переключение доски сбрасывало текст. | Добавили переход по номерам и выделение текущего блока. Черновик чата живёт в пределах занятия. |
-| 10. Ученик в классе | Повторный переход к блоку мог не сработать. | Восстановили прокрутку и фокус при переходе, добавили управление с клавиатуры. |
-| 11. Связь | Выбор микрофона мог расходиться с состоянием устройства при долгом запросе разрешения. | Учитываем последнее действие, даём повторно запросить устройства, учитываем поддержку показа экрана. |
-| 12. Выдача работы | Замена главного задания была плохо заметна. | Уточнили срок и предупреждение о текущем главном задании. |
-| 13. Ответ ученика | Повторный выбор файлов заменял вложения, комментарий терялся в истории. | Разрешили добавлять и убирать файлы по одному. Показали ограничения, состояние голоса и свежий отзыв рядом с ответом. |
-| 14. Проверка | Решение было далеко от начала формы, возврат сбрасывал страницу. | Подняли выбор решения и сохранили страницу очереди при возврате к тому же фильтру. |
-| 15. Словарь | Подсказка могла относиться к предыдущему слову. | Явная подстановка перевода, сброс устаревшей подсказки и согласия на внешний запрос при смене слова. |
-| 16. Тренировка | Результат попытки смешивался с историей. | Разделили результат и историю, вернули фокус при повторе. |
-| 17. Отчёт преподавателя | Можно было попытаться опубликовать старый сохранённый текст после редактирования. | Публикация доступна для сохранённой актуальной версии. Пояснили, что увидит ученик. |
-| 18. Оплата | При корректировке было трудно проверить знак и итог. | Показали расчёт с тарифом, скидкой и будущим балансом. Нулевую корректировку исключили. |
-| 19. Уведомления | Непрочитанные сообщения устаревали, переход мог потерять месяц. | Обновляем счётчики, отмечаем прочтение при открытии и сохраняем период перехода. |
-| 20. Техническая панель | Открытый доступ можно было принять за активный сеанс. | Разделили состояния, уточнили фильтры, область обновления и время проверки. |
-| 21. Профиль | Смена пароля могла прервать редактирование профиля. | Отделили безопасность и поддержку от профиля. При несохранённых изменениях объясняем следующий шаг. Выход доступен в настройках. |
-| 22. Подключение чата | Путь к настройкам был плохо заметен. | Добавили явный переход к ChatGPT и MCP из материалов преподавателя. |
-| 23. Черновики из чата | Частичную выдачу можно было принять за выдачу всего набора. | Подняли предложения над библиотекой. В подтверждении указали выбранное количество, срок и видимость. |
-| 24. Сохранённое | Длинный источник ограничивал выбор фразы. | Разрешили выбрать фрагмент по всему тексту с лимитом в 500 символов на фразу. Уточнили доступность и видимость. |
-| 25. Уроки ученика | План заслонял занятия дня. | Сначала показываем уроки. Возврат сохраняет выбранную дату. |
-| 26. Прогресс ученика | Комментарий преподавателя терялся в цифрах. | Подняли опубликованный отчёт над статистикой и разделили самостоятельные ответы и попытки с помощью. |
+| 01. Sign-in and setup | Users had to find the affected field after an error. It was easy to confuse setup and invitation steps. | We separated the instructions, added a password visibility toggle and restored focus after errors. We brought back the illustration on wide screens. |
+| 02. Teacher’s day | It was hard to reach the student’s profile from the next lesson. Teachers had to scroll unnecessarily after the last lesson. | The name links to the profile. Once there are no more lessons for the day, the review queue moves up on phones. |
+| 03. Student’s day | Urgent assignments got lost among the links. | The lesson and homework with a due date come first, followed by extra practice. Quick start opens the main assignment or vocabulary review. |
+| 04. Students and invitations | Reissuing an invitation could silently invalidate the first code. | We clarified access status and code expiry. A warning explains the consequences before replacement. |
+| 05. Schedule | It was hard to check the dates in a series and understand what rescheduling would change. | We clarified the start date and recurrence days and showed which lessons would move and which were exceptions. |
+| 06. Monthly plan | The controls for changing months and the distinction between a study plan and a series were unclear. | We added a shared month picker and planning guidance. |
+| 07. Builder | Deleting a neighboring option could lose the correct answer. It was unclear who could see edits. | We placed the selector next to each option, preserved the correct selection on deletion and clarified publication status. |
+| 08. Library | It was hard to find materials and tell whether they could be used in a lesson. | Search covers title, tag, folder and level. The block count is visible and users cannot add empty materials. |
+| 09. Teacher in the classroom | Teachers lost their place in long lessons. Switching to or from the whiteboard cleared the text. | We added navigation by block number and highlighted the current block. The chat draft persists within the lesson. |
+| 10. Student in the classroom | Navigating to the same block again could fail. | We restored scrolling and focus on navigation and added keyboard controls. |
+| 11. Call controls | The selected microphone setting could fall out of sync with the device during a long permission request. | We honor the latest action, let users request device access again and check for screen-sharing support. |
+| 12. Assigning work | It was easy to miss that the main assignment would change. | We clarified the due date and the warning about the current main assignment. |
+| 13. Student answer | Selecting more files replaced existing attachments. Feedback was buried in the history. | Students can add and remove files individually. Limits, voice response status and the latest feedback appear next to the answer. |
+| 14. Review | The decision control was far down the form. Returning to the queue reset the page. | We moved the decision control up and preserved the queue page when returning to the same filter. |
+| 15. Vocabulary | A suggestion could refer to the previous word. | Users explicitly apply the suggested translation. Changing the word clears stale suggestions and consent to an external lookup. |
+| 16. Practice | The result of the current attempt was mixed in with its history. | We separated the result from the history and restored focus on retry. |
+| 17. Teacher’s report | After editing, teachers could try to publish an older saved version. | Publication is available only when the current version has been saved. We explained what the student will see. |
+| 18. Payments | It was hard to check the sign of an adjustment and the resulting balance. | The calculation shows the rate, discount and projected balance. Zero adjustments are blocked. |
+| 19. Notifications | Unread notifications became stale and navigation could lose the selected month. | We refresh counters, mark notifications as read when opened and preserve the period when following a link. |
+| 20. Admin dashboard | Enabled access could be mistaken for an active session. | We separated the states and clarified the filters, the scope of each refresh and the time of the check. |
+| 21. Profile | Changing the password could interrupt profile editing. | We separated security and support from the profile. When changes are unsaved, we explain the next step. Users can sign out from Settings. |
+| 22. Connecting ChatGPT | The path to settings was hard to find. | We added a direct link to ChatGPT and MCP from Teaching materials. |
+| 23. Drafts from chat | Assigning part of a set could look like assigning the entire set. | We moved suggestions above the library. The confirmation shows the selected count, due date and visibility. |
+| 24. Saved | A long source text limited which phrases users could select. | Users can select an excerpt anywhere in the text, up to 500 characters per phrase. We clarified availability and visibility. |
+| 25. Student lessons | The plan obscured the day’s lessons. | Lessons appear first. Returning to the list preserves the selected date. |
+| 26. Student progress | Statistics overshadowed the teacher’s feedback. | We moved the published report above the statistics and separated unaided answers from attempts made with help. |
 
-## Что оставили за рамками
+## Items outside the initial review
 
-Переход из закладки к оригиналу реализован в последующей [сверке с V1](ux-parity.md). Добавление из общей библиотеки оставили в контексте выбранного урока, чтобы материал попадал к нужному ученику. После проверки работы сохранили явный выбор следующей работы. В следующем проходе преподаватель получил сравнение отчёта с опубликованной версией. Подключение ассистента, настройка туннелей и ручной импорт теперь входят в проверку разделов.
+The subsequent [comparison with V1](ux-parity.md) added navigation from a bookmark to its source. We kept the action for adding shared library materials within the selected lesson so the materials reach the intended student. After reviewing an assignment, the teacher still explicitly selects the next one. A later pass added a comparison between the teacher’s report draft and the published version. The section checks now cover connecting the assistant, configuring tunnels and importing materials manually.
 
-Браузерные проверки используют в том числе подмену HTTP и тестовые медиапотоки. Реальные камеры, микрофоны и устройства с сенсорным экраном требуют дополнительной проверки.
+Some browser tests use mocked HTTP responses and synthetic media streams. Real cameras, microphones and touchscreen devices require additional checks.

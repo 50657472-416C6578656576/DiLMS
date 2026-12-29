@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useState, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChartNoAxesColumn, Check, Lightbulb, X } from 'lucide-react';
@@ -7,9 +8,9 @@ import { Dialog } from '../../../shared/ui/Dialog';
 import type { Entry } from './Words';
 
 const outcomes = {
-  correct: { label: 'Самостоятельно', Icon: Check },
-  assisted: { label: 'С подсказкой', Icon: Lightbulb },
-  wrong: { label: 'Ошибка', Icon: X },
+  correct: { label: tr('Самостоятельно'), Icon: Check },
+  assisted: { label: tr('С подсказкой'), Icon: Lightbulb },
+  wrong: { label: tr('Ошибка'), Icon: X },
 };
 
 export function needsPractice(entry: Entry) {
@@ -18,7 +19,7 @@ export function needsPractice(entry: Entry) {
 }
 
 // A due date is already a calendar day in the pupil's timezone.
-const date = new Intl.DateTimeFormat('ru-RU', {
+const date = new Intl.DateTimeFormat(locale, {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
@@ -33,7 +34,7 @@ function Score({ title, passed, total }: { title: string; passed: number; total:
     <div>
       <strong>{total ? Math.round((100 * passed) / total) + '%' : '—'}</strong>
       <span>{title}</span>
-      <small>{total ? passed + ' из ' + total : 'Пока нет попыток'}</small>
+      <small>{total ? passed + tr(' из ') + total : tr('Пока нет попыток')}</small>
     </div>
   );
 }
@@ -69,25 +70,35 @@ function Report({ items }: { items: Entry[] }) {
   return (
     <>
       <p>
-        Учитываются первые ответы по расписанию для слов из текущей подборки. Самооценка, свободная
-        тренировка, закрепление и другие верные варианты ответа не влияют на проценты.
+        {tr(
+          'Учитываются первые ответы по расписанию для слов из текущей подборки. Самооценка, свободная тренировка, закрепление и другие верные варианты ответа не влияют на проценты.',
+        )}
       </p>
       <div className="word-scores">
-        <Score title="Верный выбор" passed={sum('recognized')} total={sum('choices')} />
-        <Score title="Верный ввод" passed={sum('produced')} total={sum('written')} />
+        <Score title={tr('Верный выбор')} passed={sum('recognized')} total={sum('choices')} />
+        <Score title={tr('Верный ввод')} passed={sum('produced')} total={sum('written')} />
       </div>
       {!rows.length ? (
         <p>
-          Здесь появятся результаты после первого упражнения по расписанию с выбором или вводом ответа.
+          {tr(
+            'Здесь появятся результаты после первого упражнения по расписанию с выбором или вводом ответа.',
+          )}
         </p>
       ) : (
         <>
-          <p>Проценты показывают верные ответы без помощи. С подсказкой · {sum('assisted')}</p>
+          <p>
+            {tr('Проценты показывают верные ответы без помощи. С подсказкой · ')}
+            {sum('assisted')}
+          </p>
           <div>
-            <h3>По словам · {rows.length}</h3>
+            <h3>
+              {tr('По словам · ')}
+              {rows.length}
+            </h3>
             <small>
-              Сначала слова с ошибкой или подсказкой в последней попытке ({weak}). До пяти последних
-              попыток, свежая справа.
+              {tr('Сначала слова с ошибкой или подсказкой в последней попытке (')}
+              {weak}
+              {tr('). До пяти последних попыток, свежая справа.')}
             </small>
           </div>
           <ul className="word-history">
@@ -102,9 +113,10 @@ function Report({ items }: { items: Entry[] }) {
                       {last && outcomes[last].label}
                       {stat.due_on && (
                         <>
-                          {last && ' · '}Повтор{' '}
+                          {last && ' · '}
+                          {tr('Повтор')}{' '}
                           {today ? (
-                            <time dateTime={stat.due_on}>сегодня</time>
+                            <time dateTime={stat.due_on}>{tr('сегодня')}</time>
                           ) : (
                             <ReviewDate day={stat.due_on} />
                           )}
@@ -134,10 +146,11 @@ export function Progress({ items }: { items: Entry[] }) {
   return (
     <>
       <button type="button" className="quiet" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <ChartNoAxesColumn size={17} aria-hidden /> Статистика
+        <ChartNoAxesColumn size={17} aria-hidden />
+        {tr(' Статистика')}
       </button>
       {open && (
-        <Dialog title="Статистика слов" onClose={() => setOpen(false)}>
+        <Dialog title={tr('Статистика слов')} onClose={() => setOpen(false)}>
           <Report items={items} />
         </Dialog>
       )}

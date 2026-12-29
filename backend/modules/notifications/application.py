@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Subquery
 from django.utils.timezone import now as current_time
 from shared.errors import require
+from shared.language import Language, translate
 from shared.types import Actor
 
 from modules.billing.public import low_balances
@@ -43,8 +44,9 @@ def task_reminder(due: date | None, day: date, reinforcing: bool) -> tuple[str, 
 
 
 class Inbox:
-    def __init__(self, actor: Actor) -> None:
+    def __init__(self, actor: Actor, lang: Language) -> None:
         self.actor = actor
+        self.lang = lang
         self.events: list[Event] = []
         self.read = {
             bytes(d).hex()
@@ -56,7 +58,8 @@ class Inbox:
         kind: str,
         source: int,
         version: int | str,
-        title: str,
+        label: str,
+        detail: str | int,
         lesson: int | None = None,
         *,
         block_id: int | None = None,
@@ -72,7 +75,7 @@ class Inbox:
             Event(
                 key=key,
                 kind=kind,
-                title=title,
+                title=f"{translate(label, self.lang)} · {detail}",
                 lesson_id=lesson,
                 read=key in self.read,
                 block_id=block_id,
@@ -96,7 +99,8 @@ class Inbox:
                 "soon" if imminent else "upcoming",
                 lesson.pk,
                 lesson.version,
-                ("Пора на занятие · " if imminent else "Скоро занятие · ") + lesson.material.title,
+                "Пора на занятие" if imminent else "Скоро занятие",
+                lesson.material.title,
                 lesson.pk,
                 student=lesson.student,
                 starts_at=lesson.start,
@@ -146,7 +150,8 @@ class Inbox:
                         "submitted",
                         work.pk,
                         work.event_id or 0,
-                        "Сдано задание · " + work.material.title,
+                        "Сдано задание",
+                        work.material.title,
                         work.room_id,
                         block_id=work.block_id,
                         student=work.student,
@@ -162,7 +167,8 @@ class Inbox:
                     work.status,
                     work.pk,
                     version,
-                    title + " · " + work.material.title,
+                    title,
+                    work.material.title,
                     work.room_id,
                     block_id=work.block_id,
                 )
@@ -173,7 +179,8 @@ class Inbox:
                     kind,
                     work.pk,
                     version,
-                    title + " · " + work.material.title,
+                    title,
+                    work.material.title,
                     work.room_id,
                     due=work.due,
                     block_id=work.block_id,
@@ -183,7 +190,8 @@ class Inbox:
                     "comment",
                     work.comment_id,
                     work.comment_version,
-                    "Комментарий преподавателя · " + work.material.title,
+                    "Комментарий преподавателя",
+                    work.material.title,
                     work.room_id,
                     block_id=work.block_id,
                 )
@@ -199,9 +207,7 @@ class Inbox:
             )
             for sid, balance, version in balances:
                 if sid in students:
-                    self.add(
-                        "balance", sid, version, f"Осталось занятий · {balance}", student=students[sid]
-                    )
+                    self.add("balance", sid, version, "Осталось занятий", balance, student=students[sid])
         else:
             if actor.student_id is None:
                 return
@@ -214,17 +220,19 @@ class Inbox:
             ).only("pk", "month", "published_at")
             for report in reports:
                 if report.published_at:
+                    month = report.month.strftime("%Y-%m")
                     self.add(
                         "report",
                         report.pk,
                         int(report.published_at.timestamp() * 1_000_000),
-                        f"Опубликован отчёт · {report.month:%Y-%m}",
-                        report_month=report.month.strftime("%Y-%m"),
+                        "Опубликован отчёт",
+                        month,
+                        report_month=month,
                     )
 
 
-def inbox(actor: Actor) -> list[Event]:
-    box = Inbox(actor)
+def inbox(actor: Actor, lang: Language = "ru") -> list[Event]:
+    box = Inbox(actor, lang)
     box.schedule()
     box.homework()
     box.personal()

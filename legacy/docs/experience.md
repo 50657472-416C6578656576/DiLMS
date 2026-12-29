@@ -1,54 +1,54 @@
-# Интерфейс занятия
+# Lesson interface
 
-> Дизайн-концепция и сценарии для следующих итераций. Реализованные экраны находятся в [клиенте](../apps/frontend/src).
+> This design concept describes workflows for upcoming iterations. See the [frontend](../apps/frontend/src) for the screens already implemented.
 
-Предлагаю оформить сервис как личную рабочую тетрадь. В центре — фраза, с которой сейчас работают. Вокруг неё ровно столько управления, сколько нужно в текущей роли. У преподавателя основное устройство — ноутбук, у ученика проверяем одинаково внимательно ноутбук и телефон.
+The proposed design treats the service as a personal workbook. The phrase under discussion takes center stage. The controls around it reflect what the current role needs at that point. The teacher's primary device is a laptop. For students, give equal attention to testing on laptops and phones.
 
-## Как попадаем на урок
+## Getting to a lesson
 
-**Преподаватель.** На главной сначала ближайшая встреча, имя, время и кнопка «Открыть урок». Ниже — расписание на сегодня и работы, которые ждут проверки. Если уроков сегодня нет, первой показываем работу к проверке либо ближайшую дату. В навигации достаточно «Сегодня», «Ученики», «Календарь» и «Проверка».
+**Teacher.** The home page starts with the next meeting, the student's name, the time and an “Open lesson” button. Today's schedule and work awaiting review appear below. If there are no lessons today, show work awaiting review or the next meeting date first. The navigation needs just four items — “Today”, “Students”, “Calendar” and “Review”.
 
-**Карточка ученика.** Наверху две короткие строки — «Остановились на…» и «Повторить…». Рядом один пример из прошлой работы с пометкой о подсказке. Ниже список тем месяца с датами, видимостью и состоянием. Перенос времени и смена темы — разные действия. Личные записи собраны отдельно.
+**Student profile.** Two short lines at the top read “Where we left off…” and “Review…”. Alongside them, show one example from previous work with an indication of whether the student used a hint. Below, list the month's topics with dates, visibility and status. Rescheduling and changing the topic are separate actions. Keep private notes in their own section.
 
-**Ученик.** Главный экран отвечает на два вопроса — когда следующий урок и что сейчас сделать. Показываем локальную дату, время, кнопку подключения и ближайшую домашку со сроком и последним сохранённым ответом. Следующие разделы — «Уроки» и «Мои работы».
+**Student.** The home page answers two questions — when is the next lesson and what should I do now? Show the local date and time, a button to join and the next homework assignment with its due date and last saved answer. The next sections are “Lessons” and “My work”.
 
-**Связь с преподавателем.** В разделе «Настройки» → «Моя студия» преподаватель может указать HTTPS-ссылку на мессенджер. У вошедших учеников рядом с профилем появится иконка сообщения. По нажатию чат откроется в новой вкладке. Чтобы убрать иконку, очистите поле и сохраните настройки.
+**Contacting the teacher.** Under “Settings” → “My studio”, the teacher can enter an HTTPS link to a messaging app. Signed-in students then see a message icon next to their profile. Selecting it opens the chat in a new tab. To remove the icon, clear the field and save the settings.
 
-## Как устроен класс
+## Classroom layout
 
-| Область | Преподаватель | Ученик |
+| Area | Teacher | Student |
 | --- | --- | --- |
-| Шапка | Ученик, название, локальное время, статус соединения, «Открыть класс», «Внешний звонок», предпросмотр | Тема, своё время, статус соединения и выбор звонка |
-| Содержание | Порядок блоков и видимость. Кнопка «Открыть ученику» | Только открытые блоки, текущий отмечен. Можно вернуться к предыдущему |
-| Рабочая область | Видит выбор и ввод ученика, может дать подсказку или домашку | Отвечает, видит статус сохранения и предупреждение «Преподаватель видит ваш ввод» во время урока |
-| Боковая панель | Отдельная область с замком, ключом, личной заметкой и следующей разминкой | Область отсутствует. Задание занимает доступную ширину |
-| После занятия | Записать, где остановились, выбрать, что повторить, подтвердить домашку | Общий конспект, упражнения, дедлайн и переход к работе |
+| Header | Student, title, local time, connection status, “Open classroom”, “External call” and preview | Topic, time in the student's time zone, connection status and call options |
+| Contents | Block order and visibility. A “Show to student” button | Only visible blocks, with the current one highlighted. The student can return to a previous block |
+| Workspace | Sees what the student selects and types, can offer a hint or assign homework | Enters an answer, sees the save status and a “Your teacher can see what you type” notice during the lesson |
+| Side panel | Separate area with a lock icon, answer key, private note and next warm-up | No side panel. The assignment uses the available width |
+| After the lesson | Record where the lesson ended, choose what to review and confirm the homework | Shared lesson notes, exercises, due date and a link to the assignment |
 
-Если в уроке два блока или больше, над ними закрепляется строка с номерами. Нажмите номер или выберите задание по началу текста в меню «Блоки». С клавиатуры выберите номер стрелками и нажмите Enter. У преподавателя скрытые блоки отмечены пунктиром. Ученик видит только открытые блоки, поэтому номера на двух экранах могут отличаться.
+When a lesson contains two or more blocks, a row of numbers stays pinned above them. Select a number or use the opening words of an exercise to find it in the “Blocks” menu. With a keyboard, use the arrow keys to select a number and press Enter. Teachers see a dashed outline around hidden blocks. Students see only the blocks the teacher has revealed, so the numbers on the two screens may differ.
 
-На широком экране отдаём заданию примерно две трети рабочей области. Сохраняем видимыми переход к звонку и состояние связи. Внешняя встреча открывается в новой вкладке. Для показа экрана есть чистая страница урока без заметок. Откройте «Доска» или «Чат» в панели [виртуального класса](virtual-class.md). Переход между ними не прерывает звонок.
+On wide screens, allocate about two thirds of the workspace to the assignment. Keep the call control and connection status visible. An external meeting opens in a new tab. For screen sharing, provide a clean lesson page without notes. Open “Whiteboard” or “Chat” in the [virtual classroom](virtual-class.md) panel. Switching between them keeps the call active.
 
-На телефоне — одна колонка, крупная английская фраза, варианты касанием, основное действие рядом с ответом. Альтернатива перетаскиванию — кнопки «Выше» и «Ниже». Личная панель преподавателя открывается отдельно и закрывается при переходе в предпросмотр. Клавиатура не должна перекрывать поле или сохранение.
+On phones, use a single column, a large English phrase, tappable options and a primary action next to the answer. Provide “Move up” and “Move down” buttons as an alternative to dragging. The teacher's private panel opens separately and closes on entering preview mode. The keyboard must leave the input field and save control visible.
 
-## Один вопрос в четырёх состояниях
+## Four states of one question
 
-1. **На уроке.** На экране *The app doesn’t ___ after the update.* Ученик выбирает *opens*. Преподаватель видит текущий выбор. Пока ученик не нажал «Проверить», это черновик, не ошибка в статистике.
-2. **После проверки.** Первая попытка сохранена. «Вспомни, какое слово уже показывает третье лицо». Ученик может изменить ответ. Преподавателю видно, что помощь была до повторной попытки.
-3. **Дома.** «Дать на дом» предлагает продолжить с сохранённого места или начать заново. По умолчанию продолжаем. Видно, что перенесётся, и когда сдавать. После отправки преподаватель может вернуть только свободный ответ, оставив проверенные пункты закрытыми.
-4. **На следующем занятии.** «В разминку» сохраняет исходный пример в личную очередь преподавателя. Новый вопрос без вариантов — «Как сказать коллеге, что страница не загружается?». Самостоятельный ответ сравниваем с первой попыткой.
+1. **During the lesson.** The screen shows *The app doesn’t ___ after the update.* The student selects *opens*. The teacher sees the current selection. Until the student selects “Check”, the answer remains a draft and does not count as a mistake in the statistics.
+2. **After checking.** The system has saved the first attempt. “Remember which word already marks the third person.” The student can change the answer. The teacher can see that the student received help before trying again.
+3. **At home.** “Assign homework” offers a choice between continuing from the saved position and starting over. Continuing is the default. The interface shows what will carry over and when the work is due. After submission, the teacher can return just the open answer and leave the checked items closed.
+4. **In the next lesson.** “Add to warm-up” saves the original example in the teacher's private queue. The new question has no answer options — “How would you tell a colleague that the page won't load?” Compare the independent answer with the first attempt.
 
-## Визуальный язык
+## Visual design
 
-| Элемент | Направление |
+| Element | Design direction |
 | --- | --- |
-| Фон и текст | Тёплая бумага `#F6F6F0`, белый лист, тёмные чернила `#18312C`. Тонкие разделители и минимум теней |
-| Действия | Хвойный `#175B49` для основного действия, мята `#E0F2E9` для текущего выбора. Состояние также передают подпись и значок |
-| Приватная область | Бумажно-жёлтая `#FFF2CA`, замок и подпись «Только мне». Подсказка ученику оформлена отдельно |
-| Типографика | Системный гротеск с кириллицей. Интерфейс 14–16 px, учебный текст 18–22 px, ключевая фраза до 32 px. Длинные материалы выравниваем влево |
-| Движение | Короткое появление подсказки, без автоматического перелистывания. Учитываем настройку уменьшенного движения |
+| Background and text | Warm paper `#F6F6F0`, a white page and dark ink `#18312C`. Thin dividers and minimal shadows |
+| Actions | Pine green `#175B49` for the primary action, mint `#E0F2E9` for the current selection. A label and icon also convey the state |
+| Private area | Pale yellow paper `#FFF2CA`, a lock icon and an “Only me” label. Hints for the student have a distinct appearance |
+| Typography | System sans-serif with Cyrillic support. Use 14–16 px for the UI, 18–22 px for learning materials and up to 32 px for the key phrase. Left-align long passages |
+| Motion | Hints appear with a short transition. Keep page changes manual and respect the reduced motion preference |
 
-**Панда — небольшая пасхалка.** У преподавателя она в очках и с книгой, у ученика с бамбуком, у администратора в гарнитуре. На компьютере панда выглядывает из правого нижнего угла. На телефоне у неё своё место в нижнем меню или в шапке технической панели. Нажмите на панду, и она помашет лапой.
+**The panda is a small Easter egg.** The teacher's panda wears glasses and carries a book. The student's panda holds bamboo, and the support administrator's panda wears a headset. On desktop, the panda peeks out from the bottom right corner. On a phone, it has a dedicated spot in the bottom menu or in the support panel header. Tap the panda to make it wave.
 
-Когда автопроверка принимает новый ответ, панда на секунду радуется у обоих участников занятия. При ошибке или просмотре истории она остаётся на месте. Если в системе включено уменьшение движения, панда просто улыбается. Преподаватель может отключить её для всей студии в настройках.
+When automatic grading accepts a new answer, the panda celebrates for a second on both participants' screens. It stays still when the answer is incorrect or someone is viewing the history. If the system has reduced motion enabled, the panda simply smiles. The teacher can disable it for the entire studio in settings.
 
-Для старта предлагается русский интерфейс с английскими заданиями. Строки с первого дня вынесены в каталог переводов, цвета — в переменные темы. Перед пилотом проверяем управление с клавиатуры, различимость фокуса, масштаб 200%, ширину 360 px, длинную тему и окно рядом с видеозвонком. Полный английский интерфейс и тёмную тему выпускаем по результатам пилота.
+The initial proposal uses a Russian interface with English exercises. From day one, keep strings in a translation catalog and colors in theme variables. Before the pilot, test keyboard navigation, focus visibility, 200% zoom, a width of 360 px, a long topic title and a window alongside a video call. Use the pilot results to decide when to release the full English interface and dark theme.

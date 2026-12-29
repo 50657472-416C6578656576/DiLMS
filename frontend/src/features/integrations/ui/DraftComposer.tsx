@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useRef, useState, type Ref } from 'react';
 import { ClipboardPaste, Copy, FileUp } from 'lucide-react';
 import { api, read, RequestError, withKey } from '../../../shared/api/client';
@@ -7,18 +8,15 @@ import { imported } from '../model/import';
 import { CopyValue } from './CopyValue';
 
 const maxBytes = 256 * 1024;
-const tooLarge = 'Размер пакета превышает 256 КБ. Разделите его на несколько частей.';
+const tooLarge = tr('Размер пакета превышает 256 КБ. Разделите его на несколько частей.');
 
 function promptFor(topic: string, level: string, count: number) {
-  return `Подготовь материалы по английскому языку для уровня ${level}. Тема — ${JSON.stringify(topic.trim())}.
-Количество блоков — ${count}. Используй вымышленные ситуации без персональных данных, ссылок, разметки и угловых скобок.
-Верни только JSON без Markdown и пояснений. Формат пакета — {"title":"Короткое название","blocks":[...]}.
-Подставь свои примеры в подходящие форматы блоков.
-{"kind":"text","prompt":"Remember to use the present simple for habits."}
-{"kind":"gap","prompt":"She ___ tea every morning. (drink)","accepted":["drinks"]}
-{"kind":"choice","prompt":"Choose the past form of go.","choices":["goes","went","going"],"accepted":["went"]}
-{"kind":"open","prompt":"Describe your morning routine."}
-У gap ровно один пропуск ___ и список верных ответов accepted. У choice от 2 до 20 разных вариантов и ровно один правильный ответ из них в accepted. Можно добавить поле hint с короткой подсказкой на русском без ответа. Не добавляй других полей.`;
+  return tr(
+    'Подготовь материалы по английскому языку для уровня {0}. Тема — {1}.\nКоличество блоков — {2}. Используй вымышленные ситуации без персональных данных, ссылок, разметки и угловых скобок.\nВерни только JSON без Markdown и пояснений. Формат пакета — {"title":"Короткое название","blocks":[...]}.\nПодставь свои примеры в подходящие форматы блоков.\n{"kind":"text","prompt":"Remember to use the present simple for habits."}\n{"kind":"gap","prompt":"She ___ tea every morning. (drink)","accepted":["drinks"]}\n{"kind":"choice","prompt":"Choose the past form of go.","choices":["goes","went","going"],"accepted":["went"]}\n{"kind":"open","prompt":"Describe your morning routine."}\nУ gap ровно один пропуск ___ и список верных ответов accepted. У choice от 2 до 20 разных вариантов и ровно один правильный ответ из них в accepted. Можно добавить поле hint с короткой подсказкой на русском без ответа. Не добавляй других полей.',
+    level,
+    JSON.stringify(topic.trim()),
+    count,
+  );
 }
 
 function parseDraft(text: string, topic: string) {
@@ -31,7 +29,7 @@ function parseDraft(text: string, topic: string) {
     throw new RequestError(
       422,
       'draft.json',
-      'Проверьте кавычки и запятые в JSON. Уберите пояснения и разметку Markdown.',
+      tr('Проверьте кавычки и запятые в JSON. Уберите пояснения и разметку Markdown.'),
     );
   }
   if (
@@ -45,16 +43,21 @@ function parseDraft(text: string, topic: string) {
         ? first.prompt
         : '';
     input = {
-      title: topic.trim() || Array.from(prompt.trim()).slice(0, 100).join('') || 'Подборка упражнений',
+      title:
+        topic.trim() || Array.from(prompt.trim()).slice(0, 100).join('') || tr('Подборка упражнений'),
       blocks,
     };
   }
   // Apply the same allowlist to packages, arrays and single blocks.
   const result = imported(JSON.stringify(input));
   if (!result.blocks.length || result.blocks.length > 30)
-    throw new RequestError(422, 'draft.blocks', 'В подборке должно быть от 1 до 30 блоков.');
+    throw new RequestError(422, 'draft.blocks', tr('В подборке должно быть от 1 до 30 блоков.'));
   if (!result.title.trim() || Array.from(result.title).length > 240)
-    throw new RequestError(422, 'draft.title', 'Укажите в title название длиной от 1 до 240 символов.');
+    throw new RequestError(
+      422,
+      'draft.title',
+      tr('Укажите в title название длиной от 1 до 240 символов.'),
+    );
   return result;
 }
 
@@ -65,18 +68,18 @@ function Prompt({ topic, onTopic }: { topic: string; onTopic: (text: string) => 
   const prompt = topic.trim() && valid ? promptFor(topic, level, Number(count)) : '';
   return (
     <div className="stack">
-      <p>Укажите тему без имён и личных данных. Скопируйте запрос в свой чат.</p>
+      <p>{tr('Укажите тему без имён и личных данных. Скопируйте запрос в свой чат.')}</p>
       <Field
         name="topic"
-        label="Тема подборки"
+        label={tr('Тема подборки')}
         maxLength={240}
-        placeholder="Например, заказ в кафе"
+        placeholder={tr('Например, заказ в кафе')}
         value={topic}
         onChange={(event) => onTopic(event.target.value)}
       />
       <div className="draft-options">
         <label>
-          Уровень английского
+          {tr('Уровень английского')}
           <select value={level} onChange={(event) => setLevel(event.target.value)}>
             {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((item) => (
               <option key={item}>{item}</option>
@@ -85,7 +88,7 @@ function Prompt({ topic, onTopic }: { topic: string; onTopic: (text: string) => 
         </label>
         <Field
           name="count"
-          label="Количество блоков"
+          label={tr('Количество блоков')}
           type="number"
           min={1}
           max={30}
@@ -95,15 +98,20 @@ function Prompt({ topic, onTopic }: { topic: string; onTopic: (text: string) => 
       </div>
       {!valid && (
         <p className="problem" role="alert">
-          Укажите целое число от 1 до 30.
+          {tr('Укажите целое число от 1 до 30.')}
         </p>
       )}
       {prompt ? (
-        <CopyValue key={prompt} text={prompt} label="Скопировать запрос" preview="Текст запроса" />
+        <CopyValue
+          key={prompt}
+          text={prompt}
+          label={tr('Скопировать запрос')}
+          preview={tr('Текст запроса')}
+        />
       ) : (
         <button type="button" className="quiet" disabled>
           <Copy size={16} />
-          Скопировать запрос
+          {tr('Скопировать запрос')}
         </button>
       )}
     </div>
@@ -135,15 +143,15 @@ export function DraftComposer({
     try {
       if (file && file.size > maxBytes) return setSourceError(tooLarge);
       const text = file ? await file.text() : await navigator.clipboard.readText();
-      if (!text.trim()) return setSourceError(file ? 'Файл пуст.' : 'Буфер обмена пуст.');
+      if (!text.trim()) return setSourceError(file ? tr('Файл пуст.') : tr('Буфер обмена пуст.'));
       if (new TextEncoder().encode(text).length > maxBytes) return setSourceError(tooLarge);
       setRaw(text);
       if (text !== raw) setSourceRevision((revision) => revision + 1);
     } catch {
       setSourceError(
         file
-          ? 'Не удалось прочитать файл. Выберите JSON в кодировке UTF-8.'
-          : 'Нет доступа к буферу обмена. Вставьте JSON вручную в поле.',
+          ? tr('Не удалось прочитать файл. Выберите JSON в кодировке UTF-8.')
+          : tr('Нет доступа к буферу обмена. Вставьте JSON вручную в поле.'),
       );
     } finally {
       setReading(false);
@@ -153,14 +161,14 @@ export function DraftComposer({
   const prompt = <Prompt topic={topic} onTopic={setTopic} />;
   const form = (
     <Form
-      label="Добавить черновик"
+      label={tr('Добавить черновик')}
       disabled={reading || !raw.trim() || !!sourceError}
       track={false}
       commandScope={lessonId + '/' + sourceRevision + '/' + topic.trim()}
       success={
         support
-          ? 'Черновик передан преподавателю.'
-          : 'Черновик добавлен в список. Ученик его пока не видит.'
+          ? tr('Черновик передан преподавателю.')
+          : tr('Черновик добавлен в список. Ученик его пока не видит.')
       }
       run={async (data, key) => {
         const body = { ...parseDraft(value(data, 'draft'), topic), lesson_id: lessonId ?? null };
@@ -178,13 +186,15 @@ export function DraftComposer({
     >
       <p>
         {support
-          ? 'Черновик попадёт в очередь преподавателя. Только он может выдать задания ученику.'
-          : 'Подойдёт пакет с title и blocks, массив или одно упражнение. Ученик не увидит черновик.'}
+          ? tr('Черновик попадёт в очередь преподавателя. Только он может выдать задания ученику.')
+          : tr(
+              'Подойдёт пакет с title и blocks, массив или одно упражнение. Ученик не увидит черновик.',
+            )}
       </p>
       <div className="inline draft-sources">
         <button className="link" type="button" disabled={reading} onClick={() => void load()}>
           <ClipboardPaste size={17} />
-          Вставить из буфера
+          {tr('Вставить из буфера')}
         </button>
         <button
           className="link"
@@ -193,14 +203,14 @@ export function DraftComposer({
           onClick={() => fileInput.current?.click()}
         >
           <FileUp size={17} />
-          Загрузить файл
+          {tr('Загрузить файл')}
         </button>
         <input
           hidden
           ref={fileInput}
           type="file"
           accept=".json,application/json"
-          aria-label="Файл JSON"
+          aria-label={tr('Файл JSON')}
           onChange={(event) => {
             event.stopPropagation();
             const file = event.target.files?.[0];
@@ -211,8 +221,8 @@ export function DraftComposer({
       </div>
       <Note
         name="draft"
-        label="Предложение в формате JSON"
-        placeholder='{"title":"Вопрос","blocks":[{"kind":"open","prompt":"How was your day?"}]}'
+        label={tr('Предложение в формате JSON')}
+        placeholder={tr('{"title":"Вопрос","blocks":[{"kind":"open","prompt":"How was your day?"}]}')}
         value={raw}
         onChange={(event) => {
           setRaw(event.target.value);
@@ -223,8 +233,8 @@ export function DraftComposer({
         required
         disabled={reading}
       />
-      <small>До 30 блоков, не больше 256 КБ. Без имён и личных данных.</small>
-      {reading && <p role="status">Читаем JSON…</p>}
+      <small>{tr('До 30 блоков, не больше 256 КБ. Без имён и личных данных.')}</small>
+      {reading && <p role="status">{tr('Читаем JSON…')}</p>}
       {sourceError && (
         <p className="problem" role="alert">
           {sourceError}
@@ -235,10 +245,10 @@ export function DraftComposer({
   if (lessonId || importRef)
     return (
       <details ref={importRef}>
-        <summary>Импортировать из чата</summary>
+        <summary>{tr('Импортировать из чата')}</summary>
         <div className="stack">
           <details className="draft-prompt">
-            <summary>Подготовьте запрос</summary>
+            <summary>{tr('Подготовьте запрос')}</summary>
             {prompt}
           </details>
           {form}
@@ -248,13 +258,13 @@ export function DraftComposer({
   return (
     <div className="columns draft-composer">
       <section className="paper stack draft-prompt">
-        <div className="eyebrow">01 · По желанию</div>
-        <h2>Подготовьте запрос</h2>
+        <div className="eyebrow">{tr('01 · По желанию')}</div>
+        <h2>{tr('Подготовьте запрос')}</h2>
         {prompt}
       </section>
       <section className="paper stack">
-        <div className="eyebrow">02 · Импорт JSON</div>
-        <h2>Импортировать из чата</h2>
+        <div className="eyebrow">{tr('02 · Импорт JSON')}</div>
+        <h2>{tr('Импортировать из чата')}</h2>
         {form}
       </section>
     </div>

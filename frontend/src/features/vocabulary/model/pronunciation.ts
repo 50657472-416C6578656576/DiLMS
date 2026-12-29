@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { claimDevice } from '../../../shared/lib/device';
 let stopActive: (() => void) | undefined;
 
@@ -5,7 +6,7 @@ export function stopPronunciation() {
   stopActive?.();
 }
 
-const unavailable = 'Не удалось озвучить. Проверьте, установлен ли английский голос на устройстве.';
+const unavailable = tr('Не удалось озвучить. Проверьте, установлен ли английский голос на устройстве.');
 
 export function speakEnglish(text: string, onDone: (message: string) => void) {
   stopPronunciation();
@@ -67,7 +68,9 @@ export function speakEnglish(text: string, onDone: (message: string) => void) {
       synth = window.speechSynthesis;
       if (!synth || typeof SpeechSynthesisUtterance !== 'function')
         return done(
-          'Озвучка недоступна в этом браузере. Попробуйте открыть студию по HTTPS в современном браузере.',
+          tr(
+            'Озвучка недоступна в этом браузере. Попробуйте открыть студию по HTTPS в современном браузере.',
+          ),
         );
       window.addEventListener('pagehide', stop, { signal });
       document.addEventListener(
@@ -91,7 +94,7 @@ export function speakEnglish(text: string, onDone: (message: string) => void) {
       play();
       if (!stopped && !utterance) synth.addEventListener?.('voiceschanged', play, { signal });
     } catch {
-      done('Озвучка недоступна. Завершите звонок, запись или прослушивание в других окнах студии.');
+      done(tr('Озвучка недоступна. Завершите звонок, запись или прослушивание в других окнах студии.'));
     }
   }
   void start();

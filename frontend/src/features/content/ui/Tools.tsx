@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -28,16 +29,20 @@ export function Publish({ room }: { room: Teacher }) {
   ]);
   return (
     <Form
-      label={lesson.published ? 'Снять с публикации' : 'Опубликовать'}
+      label={lesson.published ? tr('Снять с публикации') : tr('Опубликовать')}
       version={version}
       commandScope={version}
       secondary={lesson.published}
       confirm={
         lesson.published
-          ? 'Снять тему с публикации? Ученик перестанет видеть в календаре все занятия с этой темой. Материалы, конспект и задания станут недоступны. Все открытые классы этих занятий закроются.'
-          : 'Опубликовать тему? Ученик увидит в календаре все занятия с этой темой. Будет открыто блоков · ' +
+          ? tr(
+              'Снять тему с публикации? Ученик перестанет видеть в календаре все занятия с этой темой. Материалы, конспект и задания станут недоступны. Все открытые классы этих занятий закроются.',
+            )
+          : tr(
+              'Опубликовать тему? Ученик увидит в календаре все занятия с этой темой. Будет открыто блоков · ',
+            ) +
             visible.length +
-            (room.summary ? '. Ученик увидит сохранённый общий конспект.' : '.')
+            (room.summary ? tr('. Ученик увидит сохранённый общий конспект.') : '.')
       }
       run={(_, key) =>
         api.POST('/api/v2/materials/{material_id}/publications', {
@@ -51,7 +56,7 @@ export function Publish({ room }: { room: Teacher }) {
         })
       }
     >
-      {!lesson.published && <small>Черновик · материалы скрыты от ученика</small>}
+      {!lesson.published && <small>{tr('Черновик · материалы скрыты от ученика')}</small>}
     </Form>
   );
 }
@@ -62,7 +67,7 @@ function Summary({ room }: { room: Teacher }) {
   const version = JSON.stringify([lesson.material_id, room.summary]);
   return (
     <Form
-      label="Сохранить конспект"
+      label={tr('Сохранить конспект')}
       showOnEdit
       secondary
       version={version}
@@ -72,9 +77,14 @@ function Summary({ room }: { room: Teacher }) {
       compare={
         <>
           {swapped && (
-            <p>Тема встречи изменилась. Скопируйте свой текст перед загрузкой нового конспекта.</p>
+            <p>
+              {tr('Тема встречи изменилась. Скопируйте свой текст перед загрузкой нового конспекта.')}
+            </p>
           )}
-          <p className="phrase">В уроке · {room.summary || 'Пусто'}</p>
+          <p className="phrase">
+            {tr('В уроке · ')}
+            {room.summary || tr('Пусто')}
+          </p>
         </>
       }
       run={(form) =>
@@ -144,13 +154,24 @@ function LessonNote({
       editor={editor}
       compare={
         <>
-          <p className="phrase">В уроке · {server.value || 'Пусто'}</p>
-          {server.profile !== null && <p className="phrase">В карточке · {server.profile || 'Пусто'}</p>}
+          <p className="phrase">
+            {tr('В уроке · ')}
+            {server.value || tr('Пусто')}
+          </p>
+          {server.profile !== null && (
+            <p className="phrase">
+              {tr('В карточке · ')}
+              {server.profile || tr('Пусто')}
+            </p>
+          )}
         </>
       }
     >
       {server.profile !== null && server.profile !== server.value && (
-        <small className="phrase">В карточке · {server.profile || 'Пусто'}</small>
+        <small className="phrase">
+          {tr('В карточке · ')}
+          {server.profile || tr('Пусто')}
+        </small>
       )}
     </AutoNote>
   );
@@ -163,22 +184,26 @@ function PlanButton({ room, open }: { room: Teacher; open: () => void }) {
   return (
     <>
       <button className="link" aria-haspopup="dialog" type="button" onClick={open}>
-        План урока · {planned} из {room.lesson.duration} мин
+        {tr('План урока · ')}
+        {planned}
+        {tr(' из ')}
+        {room.lesson.duration}
+        {tr(' мин')}
       </button>
       {!!room.blocks.length && (
         <div className="lesson-plan-time" data-over={remaining < 0 || undefined}>
           <progress
-            aria-label="Запланированное время"
+            aria-label={tr('Запланированное время')}
             value={Math.min(planned, room.lesson.duration)}
             max={room.lesson.duration}
           />
           <small>
             {remaining < 0
-              ? 'Превышение на ' + -remaining + ' мин'
+              ? tr('Превышение на ') + -remaining + tr(' мин')
               : remaining > 0
-                ? 'В запасе ' + remaining + ' мин'
-                : 'Ровно по плану'}
-            {unknown > 0 && ' · без оценки ' + unknown}
+                ? tr('В запасе ') + remaining + tr(' мин')
+                : tr('Ровно по плану')}
+            {unknown > 0 && tr(' · без оценки ') + unknown}
           </small>
         </div>
       )}
@@ -200,13 +225,14 @@ function MaterialTool({ room, library = false }: { room: Teacher; library?: bool
     <>
       {changed && (
         <div role="alert" className="conflict stack">
-          <strong>Тема занятия изменилась</strong>
+          <strong>{tr('Тема занятия изменилась')}</strong>
           <p>
-            Остался черновик для «{shown.lesson.title || 'Без темы'}». Скопируйте нужный текст перед
-            переходом к новой теме.
+            {tr('Остался черновик для «')}
+            {shown.lesson.title || tr('Без темы')}
+            {tr('». Скопируйте нужный текст перед переходом к новой теме.')}
           </p>
           <button type="button" className="quiet" onClick={() => setShown(room)}>
-            Удалить черновик и открыть новую тему
+            {tr('Удалить черновик и открыть новую тему')}
           </button>
         </div>
       )}
@@ -228,12 +254,13 @@ function ToolGroups({ room }: { room: Teacher }) {
       <LessonTimer key={lesson.id} teacher={teacher.id} lesson={lesson.id} minutes={lesson.duration} />
       <section className="paper lesson-materials">
         <h3 className="eyebrow">
-          <BookOpen size={16} aria-hidden /> Материалы урока
+          <BookOpen size={16} aria-hidden />
+          {tr(' Материалы урока')}
         </h3>
         <PlanButton room={room} open={() => setPlan(true)} />
         {plan && createPortal(<PlanDialog room={room} close={() => setPlan(false)} />, portal)}
         <details open={!room.blocks.length}>
-          <summary>Добавить блок</summary>
+          <summary>{tr('Добавить блок')}</summary>
           <MaterialTool room={room} />
         </details>
         <button
@@ -243,11 +270,12 @@ function ToolGroups({ room }: { room: Teacher }) {
           aria-expanded={!!show}
           onClick={() => setShow(!show)}
         >
-          <LibraryBig size={17} aria-hidden /> Библиотека
+          <LibraryBig size={17} aria-hidden />
+          {tr(' Библиотека')}
         </button>
         {show !== undefined &&
           createPortal(
-            <Dialog title="Библиотека" wide preserve open={show} onClose={() => setShow(false)}>
+            <Dialog title={tr('Библиотека')} wide preserve open={show} onClose={() => setShow(false)}>
               <MaterialTool room={room} library />
             </Dialog>,
             portal,
@@ -256,7 +284,7 @@ function ToolGroups({ room }: { room: Teacher }) {
       <section className="paper stack">
         <div className="eyebrow">
           <Eye size={16} aria-hidden />
-          {lesson.published ? 'Видно ученику' : 'Ученику после публикации'}
+          {lesson.published ? tr('Видно ученику') : tr('Ученику после публикации')}
         </div>
         <Summary room={room} />
       </section>
@@ -312,7 +340,8 @@ export function Tools({ room }: { room: Teacher }) {
         aria-controls={id}
         onClick={() => dialog.current?.showModal()}
       >
-        <SlidersHorizontal size={18} aria-hidden /> Инструменты
+        <SlidersHorizontal size={18} aria-hidden />
+        {tr(' Инструменты')}
       </button>
       <dialog
         ref={dialog}
@@ -325,23 +354,23 @@ export function Tools({ room }: { room: Teacher }) {
         }}
       >
         <header className="inline between">
-          <h2 id={id + '-title'}>Инструменты</h2>
+          <h2 id={id + '-title'}>{tr('Инструменты')}</h2>
           <button
             type="button"
             className="quiet"
-            aria-label="Закрыть инструменты"
+            aria-label={tr('Закрыть инструменты')}
             onClick={() => dialog.current?.close()}
           >
             <X size={20} aria-hidden />
           </button>
         </header>
-        <nav className="inline between" aria-label="Записи урока">
+        <nav className="inline between" aria-label={tr('Записи урока')}>
           <button
             type="button"
             className="link"
             onClick={() => host.querySelector<HTMLTextAreaElement>('textarea[name="summary"]')?.focus()}
           >
-            К конспекту
+            {tr('К конспекту')}
           </button>
           <button
             type="button"
@@ -350,11 +379,11 @@ export function Tools({ room }: { room: Teacher }) {
               host.querySelector<HTMLTextAreaElement>('textarea[name="private_note"]')?.focus()
             }
           >
-            К личным заметкам
+            {tr('К личным заметкам')}
           </button>
         </nav>
       </dialog>
-      <aside className="lesson-tools-sidebar" aria-label="Инструменты" ref={sidebar} />
+      <aside className="lesson-tools-sidebar" aria-label={tr('Инструменты')} ref={sidebar} />
       {createPortal(
         <ToolGroups key={room.lesson.id + '/' + room.lesson.student_id} room={room} />,
         host,

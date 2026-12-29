@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, ExternalLink } from 'lucide-react';
@@ -77,14 +78,14 @@ function NoticeRow({
   const href = target(item, user);
   const [failed, setFailed] = useState(false);
   const balance = user.role === 'teacher' && item.kind === 'balance';
-  const title = balance ? 'Пора пополнить баланс' : item.title;
+  const title = balance ? tr('Пора пополнить баланс') : item.title;
   const detail = [
     user.role === 'teacher' && item.student_name,
     balance && item.title,
     item.starts_at && dateLabel(item.starts_at, user.timezone),
     item.due &&
-      (user.role === 'teacher' ? 'Срок сдачи · ' : 'Сдать до ') +
-        new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
+      (user.role === 'teacher' ? tr('Срок сдачи · ') : tr('Сдать до ')) +
+        new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
           new Date(item.due),
         ),
   ]
@@ -108,10 +109,10 @@ function NoticeRow({
           href={href}
           target={inRoom ? '_blank' : undefined}
           rel={inRoom ? 'noopener noreferrer' : undefined}
-          title={inRoom ? 'Открыть в новой вкладке' : undefined}
+          title={inRoom ? tr('Открыть в новой вкладке') : undefined}
           onClick={() => {
             close?.();
-            void mark([item]).catch(() => toast('Не удалось отметить уведомление прочитанным.'));
+            void mark([item]).catch(() => toast(tr('Не удалось отметить уведомление прочитанным.')));
           }}
         >
           {text}
@@ -124,20 +125,20 @@ function NoticeRow({
         <button
           type="button"
           className="quiet notice-read"
-          title="Отметить прочитанным"
-          aria-label={['Отметить прочитанным', title, detail].filter(Boolean).join(' · ')}
+          title={tr('Отметить прочитанным')}
+          aria-label={[tr('Отметить прочитанным'), title, detail].filter(Boolean).join(' · ')}
           disabled={!!pending}
           onClick={readOne}
         >
           <Check size={18} aria-hidden />
-          {!close && 'Прочитано'}
+          {!close && tr('Прочитано')}
         </button>
       )}
       {!item.read && failed && (
         <div className="problem" role="alert">
-          Не удалось отметить прочитанным.
+          {tr('Не удалось отметить прочитанным.')}
           <button type="button" className="link" disabled={!!pending} onClick={readOne}>
-            Повторить
+            {tr('Повторить')}
           </button>
         </div>
       )}
@@ -159,11 +160,14 @@ export function NoticeList({ close, inRoom }: Options) {
     <Remote query={query}>
       {(items) => {
         const unread = items.filter((item) => !item.read);
-        if (!items.length) return <Empty>Пока нет уведомлений</Empty>;
+        if (!items.length) return <Empty>{tr('Пока нет уведомлений')}</Empty>;
         return (
           <>
             <div className="inline between notice-actions">
-              <small role="status">Непрочитанные · {unread.length}</small>
+              <small role="status">
+                {tr('Непрочитанные · ')}
+                {unread.length}
+              </small>
               {!!unread.length && (
                 <button
                   className="link"
@@ -173,13 +177,13 @@ export function NoticeList({ close, inRoom }: Options) {
                     void receipts.mark(unread, true).catch(() => setFailed(true));
                   }}
                 >
-                  {receipts.pending === 'all' ? 'Отмечаем…' : 'Прочитать все'}
+                  {receipts.pending === 'all' ? tr('Отмечаем…') : tr('Прочитать все')}
                 </button>
               )}
             </div>
             {failed && !!unread.length && (
               <p className="problem" role="alert">
-                Не удалось отметить все уведомления. Проверьте список и повторите.
+                {tr('Не удалось отметить все уведомления. Проверьте список и повторите.')}
               </p>
             )}
             <div className="notice-items">
@@ -202,7 +206,7 @@ export function NoticeList({ close, inRoom }: Options) {
 export function Inbox() {
   return (
     <main className="stack">
-      <h1>Уведомления</h1>
+      <h1>{tr('Уведомления')}</h1>
       <section className="paper">
         <NoticeList />
       </section>
@@ -217,8 +221,11 @@ export function Summary() {
       {(data) => (
         <section className="paper stack">
           <div className="inline between">
-            <h2>Уведомления · {data.unread}</h2>
-            <a href="#inbox">Все уведомления →</a>
+            <h2>
+              {tr('Уведомления · ')}
+              {data.unread}
+            </h2>
+            <a href="#inbox">{tr('Все уведомления →')}</a>
           </div>
           {data.notifications
             .filter((item) => !item.read)

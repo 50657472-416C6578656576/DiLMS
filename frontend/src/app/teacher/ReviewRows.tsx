@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { ChevronRight } from 'lucide-react';
 import { useAccount } from '../../shared/api/queries';
 import { today } from '../../shared/lib/time';
@@ -20,24 +21,24 @@ function WorkRow({ item, showMode }: { item: ReviewItem; showMode: boolean }) {
         {item.student_name}
         {item.lesson_title && ' · ' + item.lesson_title}
         {showMode && ' · ' + statusName(mode)}
-        {item.priority && ' · Главное'}
+        {item.priority && tr(' · Главное')}
         {item.skill && ' · ' + item.skill}
-        {item.assisted && ' · С помощью'}
-        {reinforcing && ' · Закрепление'}
-        {item.warmup && ' · В разминке'}
+        {item.assisted && tr(' · С помощью')}
+        {reinforcing && tr(' · Закрепление')}
+        {item.warmup && tr(' · В разминке')}
       </small>
-      <strong>{item.prompt || 'Без названия'}</strong>
+      <strong>{item.prompt || tr('Без названия')}</strong>
       <small className="desk-detail">
         <span className="desk-status" data-status={item.status}>
-          {item.status === 'incorrect' ? 'Есть ошибка' : statusName(item.status)}
+          {item.status === 'incorrect' ? tr('Есть ошибка') : statusName(item.status)}
         </span>
         {item.due && (
           <span className="desk-status" data-status={late ? 'incorrect' : undefined}>
             {late
-              ? 'Просрочено · ' + shortDate(item.due, current)
+              ? tr('Просрочено · ') + shortDate(item.due, current)
               : item.due === current
-                ? 'Срок сегодня'
-                : 'До ' + shortDate(item.due, current)}
+                ? tr('Срок сегодня')
+                : tr('До ') + shortDate(item.due, current)}
           </span>
         )}
       </small>
@@ -65,6 +66,6 @@ export function ReviewRows({
   return items.length ? (
     items.map((item) => <WorkRow item={item} showMode={showMode} key={item.id} />)
   ) : (
-    <Empty>{empty ?? 'Всё проверено. Здесь появятся новые ответы учеников.'}</Empty>
+    <Empty>{empty ?? tr('Всё проверено. Здесь появятся новые ответы учеников.')}</Empty>
   );
 }

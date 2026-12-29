@@ -1,12 +1,13 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { MonitorSmartphone, UsersRound } from 'lucide-react';
 import { api, collectPage, message, read, RequestError, type Read } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
-import { Problem, Remote, ru } from '../../../shared/ui';
+import { Problem, Remote, uiText } from '../../../shared/ui';
 import { Dialog } from '../../../shared/ui/Dialog';
 
 type AccountRow = Read<'/api/v2/admin/accounts'>['items'][number];
-const loginTime = new Intl.DateTimeFormat('ru-RU', {
+const loginTime = new Intl.DateTimeFormat(locale, {
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
@@ -47,12 +48,17 @@ function Revoke({
       await api.POST('/api/v2/admin/accounts/{account_id}/revocations', {
         params: { path: { account_id: row.id } },
       });
-      done({ message: 'Все сеансы пользователя «' + row.username + '» завершены.', failed: false });
+      done({
+        message: tr('Все сеансы пользователя «') + row.username + tr('» завершены.'),
+        failed: false,
+      });
     } catch (reason) {
       const uncertain = !(reason instanceof RequestError) || reason.uncertain;
       done({
         message: uncertain
-          ? 'Сервер не подтвердил завершение сеансов. Проверьте обновлённый список перед повторной попыткой.'
+          ? tr(
+              'Сервер не подтвердил завершение сеансов. Проверьте обновлённый список перед повторной попыткой.',
+            )
           : message(reason),
         failed: true,
         ...(uncertain && { retryId: row.id }),
@@ -60,10 +66,13 @@ function Revoke({
     }
   }
   return (
-    <Dialog title={'Завершить все сеансы «' + row.username + '»?'} busy={pending} onClose={cancel}>
+    <Dialog title={tr('Завершить все сеансы «{0}»?', row.username)} busy={pending} onClose={cancel}>
       <p id="revoke-warning">
-        Открытых сеансов — {row.session_count}. Пользователю придётся снова войти на всех устройствах.
-        Несохранённые изменения могут пропасть.
+        {tr('Открытых сеансов — ')}
+        {row.session_count}
+        {tr(
+          '. Пользователю придётся снова войти на всех устройствах. Несохранённые изменения могут пропасть.',
+        )}
       </p>
       <div className="inline confirm-actions">
         <button
@@ -73,7 +82,7 @@ function Revoke({
           disabled={pending}
           onClick={cancel}
         >
-          Отмена
+          {tr('Отмена')}
         </button>
         <button
           className="revoke-confirm"
@@ -81,7 +90,7 @@ function Revoke({
           disabled={pending || checking}
           onClick={revoke}
         >
-          {pending ? 'Завершаем…' : checking ? 'Проверяем сеансы…' : 'Завершить все сеансы'}
+          {pending ? tr('Завершаем…') : checking ? tr('Проверяем сеансы…') : tr('Завершить все сеансы')}
         </button>
       </div>
     </Dialog>
@@ -101,7 +110,7 @@ function AccountLine({
 }) {
   const role =
     row.role === 'teacher' || row.role === 'support' || row.role === 'student'
-      ? ru.roles[row.role]
+      ? uiText.roles[row.role]
       : null;
   const active = role !== null && row.active;
   return (
@@ -112,36 +121,36 @@ function AccountLine({
         </span>
         <div>
           <strong>{row.username}</strong>
-          {current && <small className="account-self">Вы</small>}
+          {current && <small className="account-self">{tr('Вы')}</small>}
           <small>
             {role ? role + ' · ' : ''}ID {row.id}
           </small>
         </div>
       </div>
       <span className="admin-indicator" data-state={active ? 'ok' : 'off'}>
-        {active ? 'Доступ открыт' : 'Доступ закрыт'}
+        {active ? tr('Доступ открыт') : tr('Доступ закрыт')}
       </span>
       <div className="account-date">
-        <span>Последний вход</span>
+        <span>{tr('Последний вход')}</span>
         {row.last_login ? (
           <time dateTime={row.last_login}>{loginTime.format(new Date(row.last_login))}</time>
         ) : (
-          'Вход не зафиксирован'
+          tr('Вход не зафиксирован')
         )}
       </div>
       <div className={row.session_count ? 'account-count has-sessions' : 'account-count'}>
         <MonitorSmartphone size={17} aria-hidden="true" />
-        <span>Сеансы</span> {row.session_count}
+        <span>{tr('Сеансы')}</span> {row.session_count}
       </div>
       {!current && row.session_count > 0 && (
         <button
           id={revokeActionId(row.id)}
           className="quiet"
           disabled={checking}
-          aria-label={'Завершить сеансы пользователя ' + row.username}
+          aria-label={tr('Завершить сеансы пользователя ') + row.username}
           onClick={onRevoke}
         >
-          Завершить сеансы
+          {tr('Завершить сеансы')}
         </button>
       )}
     </li>
@@ -168,9 +177,12 @@ export function Accounts({ query }: { query: ReturnType<typeof useAccounts> }) {
       <div className="inline between">
         <h2 className="inline" id="accounts-title">
           <UsersRound size={22} />
-          Учётные записи
+          {tr('Учётные записи')}
         </h2>
-        <small>Местное время · {loginTime.resolvedOptions().timeZone}</small>
+        <small>
+          {tr('Местное время · ')}
+          {loginTime.resolvedOptions().timeZone}
+        </small>
       </div>
       {result && !denied && (
         <p
@@ -180,7 +192,7 @@ export function Accounts({ query }: { query: ReturnType<typeof useAccounts> }) {
           className={result.failed ? 'problem' : 'admin-feedback'}
         >
           {query.isError && !result.failed
-            ? 'Завершение сеансов подтверждено. Не удалось обновить список.'
+            ? tr('Завершение сеансов подтверждено. Не удалось обновить список.')
             : result.message}
           {retry && (
             <button
@@ -189,7 +201,7 @@ export function Accounts({ query }: { query: ReturnType<typeof useAccounts> }) {
               disabled={query.isFetching}
               onClick={() => document.getElementById(revokeActionId(retry.id))?.focus()}
             >
-              К записи «{retry.username}»
+              {tr('К записи «{0}»', retry.username)}
             </button>
           )}
         </p>
@@ -207,7 +219,7 @@ export function Accounts({ query }: { query: ReturnType<typeof useAccounts> }) {
                     checked={sessionsOnly}
                     onChange={(event) => setSessionsOnly(event.target.checked)}
                   />
-                  Только с сеансами
+                  {tr('Только с сеансами')}
                 </label>
               )}
               <AccountList
@@ -257,21 +269,21 @@ function AccountList({
     if (target && !selected) {
       setTarget(undefined);
       setResult({
-        message: 'Список сеансов изменился. Проверьте учётную запись перед завершением сеансов.',
+        message: tr('Список сеансов изменился. Проверьте учётную запись перед завершением сеансов.'),
         failed: true,
       });
     }
   }, [selected, target]);
-  if (!items.length) return <p>Здесь появятся учётные записи после регистрации.</p>;
+  if (!items.length) return <p>{tr('Здесь появятся учётные записи после регистрации.')}</p>;
   const visible = sessionsOnly ? items.filter((row) => row.session_count > 0) : items;
-  if (!visible.length) return <p role="status">Открытых сеансов нет.</p>;
+  if (!visible.length) return <p role="status">{tr('Открытых сеансов нет.')}</p>;
   return (
     <>
       <div className="account-grid account-columns" aria-hidden="true">
-        <span>Логин и роль</span>
-        <span>Статус</span>
-        <span>Последний вход</span>
-        <span>Сеансы</span>
+        <span>{tr('Логин и роль')}</span>
+        <span>{tr('Статус')}</span>
+        <span>{tr('Последний вход')}</span>
+        <span>{tr('Сеансы')}</span>
       </div>
       <ul>
         {visible.map((row) => (

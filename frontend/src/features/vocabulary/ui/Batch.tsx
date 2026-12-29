@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api, read, withKey, RequestError, type Body, type Read } from '../../../shared/api/client';
 import { useAccount, useRefresh } from '../../../shared/api/queries';
@@ -20,9 +21,11 @@ type Props = {
   room: Extract<Live, { role: 'teacher' }> | undefined;
 };
 const hints = {
-  translation: 'Нужен заполненный перевод без пропусков.',
-  definition: 'В определении не должно быть самого слова или его вариантов.',
-  context: 'Слово должно встречаться в примере ровно один раз. Здесь показан первый подходящий пример.',
+  translation: tr('Нужен заполненный перевод без пропусков.'),
+  definition: tr('В определении не должно быть самого слова или его вариантов.'),
+  context: tr(
+    'Слово должно встречаться в примере ровно один раз. Здесь показан первый подходящий пример.',
+  ),
 };
 
 export function Batch({ items, student_id, room }: Props) {
@@ -37,10 +40,10 @@ export function Batch({ items, student_id, room }: Props) {
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        Составить задания
+        {tr('Составить задания')}
       </button>
       {open && (
-        <Dialog title="Упражнения из слов" onClose={() => setOpen(false)}>
+        <Dialog title={tr('Упражнения из слов')} onClose={() => setOpen(false)}>
           <Remote query={lessons}>
             {(rows) => (
               <Composer
@@ -104,13 +107,13 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
       item.version === chosen.version &&
       item.material_id === chosen.material_id,
   );
-  const date = new Intl.DateTimeFormat('ru-RU', {
+  const date = new Intl.DateTimeFormat(locale, {
     timeZone: timezone,
     dateStyle: 'medium',
     timeStyle: 'short',
   });
   const lessonLabel = (item: Lesson) =>
-    date.format(new Date(item.start)) + ' · ' + (item.title || 'Без темы');
+    date.format(new Date(item.start)) + ' · ' + (item.title || tr('Без темы'));
   const published = new Set(lessons.filter((item) => item.published).map((item) => item.id));
   const options = items.flatMap((word) => {
     if (
@@ -136,27 +139,30 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
       preview.student_id !== student_id);
   const content = result ? (
     <div role="status" className="stack">
-      <strong>Добавлено упражнений · {result.created}</strong>
+      <strong>
+        {tr('Добавлено упражнений · ')}
+        {result.created}
+      </strong>
       {result.lesson_id && (
         <>
           <p>
             {target === 'homework'
-              ? 'Ученик увидит задания в уроке и в разделе «Мои работы».'
-              : 'Разминка пока скрыта от ученика. Откройте блоки в уроке, когда будете готовы.'}
+              ? tr('Ученик увидит задания в уроке и в разделе «Мои работы».')
+              : tr('Разминка пока скрыта от ученика. Откройте блоки в уроке, когда будете готовы.')}
           </p>
-          <a href={'#lesson/' + result.lesson_id}>К уроку</a>
+          <a href={'#lesson/' + result.lesson_id}>{tr('К уроку')}</a>
         </>
       )}
     </div>
   ) : preview ? (
     <Form
       track={false}
-      label="Подтвердить выдачу"
+      label={tr('Подтвердить выдачу')}
       replayAfterRefresh
-      previewError={stale && 'Проверьте урок и слова заново.'}
+      previewError={stale && tr('Проверьте урок и слова заново.')}
       actions={
         <button type="button" className="quiet" onClick={() => setPreview(undefined)}>
-          Изменить выбор
+          {tr('Изменить выбор')}
         </button>
       }
       run={async (_, key) => {
@@ -174,7 +180,7 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
             throw new RequestError(
               409,
               error.code,
-              'Предпросмотр обновлён. Проверьте вопросы и ответы ещё раз.',
+              tr('Предпросмотр обновлён. Проверьте вопросы и ответы ещё раз.'),
             );
           }
           throw error;
@@ -182,22 +188,24 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
       }}
     >
       <strong>
-        {preview.target === 'homework' ? 'На дом' : 'В разминку'} · {lesson && lessonLabel(lesson)}
+        {preview.target === 'homework' ? tr('На дом') : tr('В разминку')} ·{' '}
+        {lesson && lessonLabel(lesson)}
       </strong>
-      {stale && <small role="alert">Урок или слова изменились.</small>}
+      {stale && <small role="alert">{tr('Урок или слова изменились.')}</small>}
       <p>
         {preview.target === 'homework'
-          ? 'После подтверждения ученик увидит задания в уроке и в разделе «Мои работы».'
-          : 'Разминка останется скрытой, пока вы не откроете блоки в уроке.'}
+          ? tr('После подтверждения ученик увидит задания в уроке и в разделе «Мои работы».')
+          : tr('Разминка останется скрытой, пока вы не откроете блоки в уроке.')}
         {preview.due && (
           <>
             {' '}
-            Сдать до <ReviewDate day={preview.due} />.
+            {tr('Сдать до ')}
+            <ReviewDate day={preview.due} />.
           </>
         )}
       </p>
       {preview.confirmed.length < preview.words.length && (
-        <small>Одинаковые вопросы объединены. Подойдёт любой из указанных ответов.</small>
+        <small>{tr('Одинаковые вопросы объединены. Подойдёт любой из указанных ответов.')}</small>
       )}
       <ol className="stack">
         {preview.confirmed.map(({ prompt, accepted }) => (
@@ -205,21 +213,23 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
             {prompt}
             <br />
             <small>
-              Ответ · <span lang="en">{accepted.join(' / ')}</span>
+              {tr('Ответ · ')}
+              <span lang="en">{accepted.join(' / ')}</span>
             </small>
           </li>
         ))}
       </ol>
       <small>
-        Каждый вопрос станет отдельным упражнением с автопроверкой. Правки словаря не изменят выданные
-        задания.
+        {tr(
+          'Каждый вопрос станет отдельным упражнением с автопроверкой. Правки словаря не изменят выданные задания.',
+        )}
       </small>
     </Form>
   ) : (
     <Form
       track={false}
       key="selection"
-      label="Предпросмотр упражнений"
+      label={tr('Предпросмотр упражнений')}
       disabled={!lesson || !picked.length || changed}
       commandScope={JSON.stringify(selected)}
       refresh={false}
@@ -244,7 +254,7 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
             throw new RequestError(
               409,
               'vocabulary.context',
-              'Урок изменился. Заново выберите занятие.',
+              tr('Урок изменился. Заново выберите занятие.'),
             );
           const body: Body<'/api/v2/vocabulary/exercise-previews'> = {
             lesson_id: lesson.id,
@@ -271,7 +281,7 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
       }}
     >
       <label>
-        Куда добавить
+        {tr('Куда добавить')}
         <select
           value={target}
           onChange={(event) => {
@@ -281,12 +291,12 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
               setChosen(undefined);
           }}
         >
-          <option value="warmup">В разминку</option>
-          <option value="homework">На дом</option>
+          <option value="warmup">{tr('В разминку')}</option>
+          <option value="homework">{tr('На дом')}</option>
         </select>
       </label>
       <label>
-        Урок
+        {tr('Урок')}
         <select
           value={lesson?.id ?? ''}
           required
@@ -294,7 +304,7 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
             setChosen(eligible.find((item) => item.id === Number(event.target.value)))
           }
         >
-          <option value="">Выберите урок</option>
+          <option value="">{tr('Выберите урок')}</option>
           {eligible.map((item) => (
             <option key={item.id} value={item.id}>
               {lessonLabel(item)}
@@ -303,25 +313,27 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
         </select>
       </label>
       {chosen && !lesson && !!eligible.length && (
-        <small role="alert">Урок изменился. Заново выберите занятие.</small>
+        <small role="alert">{tr('Урок изменился. Заново выберите занятие.')}</small>
       )}
       {!eligible.length && (
         <small>
-          {target === 'homework' ? 'Сначала опубликуйте урок ученика.' : 'Сначала запланируйте занятие.'}
+          {target === 'homework'
+            ? tr('Сначала опубликуйте урок ученика.')
+            : tr('Сначала запланируйте занятие.')}
         </small>
       )}
       {target === 'homework' && (
         <Field
           name="due"
-          label="Срок (необязательно)"
-          aria-label="Срок"
+          label={tr('Срок (необязательно)')}
+          aria-label={tr('Срок')}
           type="date"
           value={due}
           onChange={(event) => setDue(event.target.value)}
         />
       )}
       <label>
-        По чему вспомнить
+        {tr('По чему вспомнить')}
         <select
           value={source}
           onChange={(event) => {
@@ -330,45 +342,54 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
             setSelected([]);
           }}
         >
-          <option value="translation">Перевод</option>
-          <option value="definition">Определение</option>
-          <option value="context">Пример с пропуском</option>
+          <option value="translation">{tr('Перевод')}</option>
+          <option value="definition">{tr('Определение')}</option>
+          <option value="context">{tr('Пример с пропуском')}</option>
         </select>
       </label>
-      <small>Доступные ученику слова из текущей подборки. {hints[source]}</small>
-      <small role="status">Выбрано слов · {picked.length} из 20</small>
+      <small>
+        {tr('Доступные ученику слова из текущей подборки. ')}
+        {hints[source]}
+      </small>
+      <small role="status">
+        {tr('Выбрано слов · ')}
+        {picked.length}
+        {tr(' из 20')}
+      </small>
       {!!options.length && (
         <div className="inline">
           <button type="button" className="link" onClick={() => pickFirst(options)}>
-            {options.length > 20 ? 'Первые 20' : 'Выбрать все'}
+            {options.length > 20 ? tr('Первые 20') : tr('Выбрать все')}
           </button>
           {!!weak.length && (
             <button type="button" className="link" onClick={() => pickFirst(weak)}>
-              С ошибкой или подсказкой
+              {tr('С ошибкой или подсказкой')}
             </button>
           )}
           {!!selected.length && (
             <button type="button" className="link" onClick={() => setSelected([])}>
-              Снять выбор
+              {tr('Снять выбор')}
             </button>
           )}
         </div>
       )}
       {!options.length && (
-        <small>Подходящих слов нет. Выберите другую подсказку или измените фильтры словаря.</small>
+        <small>
+          {tr('Подходящих слов нет. Выберите другую подсказку или измените фильтры словаря.')}
+        </small>
       )}
       {changed && (
         <div role="alert">
-          Некоторые слова изменились или стали недоступны. Выберите их заново.
+          {tr('Некоторые слова изменились или стали недоступны. Выберите их заново.')}
           <button type="button" className="link" onClick={() => setSelected(picked)}>
-            Убрать изменившиеся слова
+            {tr('Убрать изменившиеся слова')}
           </button>
         </div>
       )}
       {!!options.length && (
         <div
           role="group"
-          aria-label="Доступные слова"
+          aria-label={tr('Доступные слова')}
           style={{ maxHeight: '40dvh', overflowY: 'auto', padding: 'var(--space-2)' }}
         >
           {options.map(({ word, clue }) => (
@@ -399,7 +420,9 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
     <div
       ref={stage}
       role="group"
-      aria-label={result ? 'Результат выдачи' : preview ? 'Предпросмотр упражнений' : 'Выбор слов'}
+      aria-label={
+        result ? tr('Результат выдачи') : preview ? tr('Предпросмотр упражнений') : tr('Выбор слов')
+      }
       tabIndex={-1}
       data-dirty={dirty || undefined}
     >

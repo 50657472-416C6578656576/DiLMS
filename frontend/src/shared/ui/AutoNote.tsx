@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import {
   useEffect,
   useEffectEvent,
@@ -9,7 +10,7 @@ import {
 } from 'react';
 import { message } from '../api/client';
 import { useWarnOnLeave } from '../lib/navigation';
-import { fieldName, ru } from './text';
+import { fieldName, uiText } from './text';
 
 type Snapshot = { value: string; version: number | null; target?: number };
 type Editor<T extends Snapshot> = {
@@ -74,7 +75,7 @@ export function useAutoNote<T extends Snapshot>(
     setState((prev) => {
       if (same(prev.server, source)) return prev;
       if (prev.pending && prev.base.target !== source.target)
-        return { ...prev, pending: false, error: 'Сохранение не подтверждено.', server: source };
+        return { ...prev, pending: false, error: tr('Сохранение не подтверждено.'), server: source };
       if (prev.server.target === source.target && (prev.server.version ?? -1) > (source.version ?? -1))
         return prev;
       return changed(prev) ? { ...prev, server: source } : clean(source);
@@ -94,7 +95,7 @@ export function useAutoNote<T extends Snapshot>(
         ...prev,
         pending: false,
         saved: saved.value === text,
-        error: saved.value === text ? null : 'Сервер подтвердил другой текст. Сравните варианты.',
+        error: saved.value === text ? null : tr('Сервер подтвердил другой текст. Сравните варианты.'),
         base: saved,
         server: same(prev.server, base) ? saved : prev.server,
       }));
@@ -166,7 +167,13 @@ export function AutoNote({
         <label htmlFor={id}>{label}</label>
         {!showError && (
           <small id={id + '-status'} role="status" hidden={!dirty && !saved}>
-            {pending ? ru.editor.saving : dirty ? ru.editor.dirty : saved ? ru.editor.clean : ''}
+            {pending
+              ? uiText.editor.saving
+              : dirty
+                ? uiText.editor.dirty
+                : saved
+                  ? uiText.editor.clean
+                  : ''}
           </small>
         )}
       </div>
@@ -189,25 +196,26 @@ export function AutoNote({
         <div id={id + '-status'} role="alert" className="conflict stack">
           <strong>
             {replaced
-              ? 'Тема встречи изменилась. Скопируйте свой текст перед загрузкой новой заметки.'
+              ? tr('Тема встречи изменилась. Скопируйте свой текст перед загрузкой новой заметки.')
               : conflict
-                ? 'Данные изменились'
+                ? tr('Данные изменились')
                 : error}
           </strong>
           {compare ?? (
             <p className="phrase">
-              {conflict ? 'На сервере' : 'Последнее подтверждение'} · {server.value || 'Пусто'}
+              {conflict ? tr('На сервере') : tr('Последнее подтверждение')} ·{' '}
+              {server.value || tr('Пусто')}
             </p>
           )}
           <div className="inline">
             {conflict && (
               <button type="button" className="quiet" onClick={editor.reload}>
-                Загрузить с сервера
+                {tr('Загрузить с сервера')}
               </button>
             )}
             {!replaced && (
               <button type="button" className="quiet" onClick={editor.retry}>
-                {conflict ? 'Оставить мой вариант' : 'Повторить отправку'}
+                {conflict ? tr('Оставить мой вариант') : tr('Повторить отправку')}
               </button>
             )}
           </div>

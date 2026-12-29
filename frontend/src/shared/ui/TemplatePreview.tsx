@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { TemplateBlock } from '../api/library';
 import { kindName } from './text';
 
@@ -12,7 +13,7 @@ export function TemplatePreview({ block }: { block: TemplateBlock }) {
     <div className="stack">
       <small>
         {kindName(block.kind)}
-        {block.minutes > 0 && ' · ' + block.minutes + ' мин'}
+        {block.minutes > 0 && ' · ' + block.minutes + tr(' мин')}
         {block.skill && ' · ' + block.skill}
       </small>
       <p className="answer">{block.prompt}</p>
@@ -23,8 +24,18 @@ export function TemplatePreview({ block }: { block: TemplateBlock }) {
           ))}
         </ol>
       )}
-      {!!keys.length && <small>Ключ · {keys.join(' · ')}</small>}
-      {block.hint && <small>Подсказка · {block.hint}</small>}
+      {!!keys.length && (
+        <small>
+          {tr('Ключ · ')}
+          {keys.join(' · ')}
+        </small>
+      )}
+      {block.hint && (
+        <small>
+          {tr('Подсказка · ')}
+          {block.hint}
+        </small>
+      )}
     </div>
   );
 }

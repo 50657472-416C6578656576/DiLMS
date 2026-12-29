@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { claimDevice } from '../../../shared/lib/device';
 
@@ -52,8 +53,8 @@ export function usePreview(file: File | undefined, setError: (message: string) =
       if (controller.signal.aborted) return;
       setError(
         unlock
-          ? 'Не удалось воспроизвести запись. Попробуйте ещё раз или скачайте черновик.'
-          : 'Для приватности записи завершите звонок или освободите устройства в другой вкладке.',
+          ? tr('Не удалось воспроизвести запись. Попробуйте ещё раз или скачайте черновик.')
+          : tr('Для приватности записи завершите звонок или освободите устройства в другой вкладке.'),
       );
       controller.abort();
     }

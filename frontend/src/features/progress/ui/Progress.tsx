@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useRef } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { api, read, RequestError } from '../../../shared/api/client';
@@ -60,35 +61,39 @@ export function Progress({
     pupil ? 30_000 : undefined,
     allowed,
   );
-  if (!allowed) return <p>Прогресс недоступен.</p>;
+  if (!allowed) return <p>{tr('Прогресс недоступен.')}</p>;
   return (
     <div className="stack pupil-progress">
       <div className="inline between pupil-progress-bar">
         {pupil ? (
           <a className="inline" href="#works">
-            <ArrowLeft size={17} aria-hidden /> Мои работы
+            <ArrowLeft size={17} aria-hidden />
+            {tr(' Мои работы')}
           </a>
         ) : (
           <div className="inline">
             <button type="button" className="link" onClick={() => editor.current?.focus()}>
-              К отчёту
+              {tr('К отчёту')}
             </button>
             <button type="button" className="link" onClick={() => journal.current?.focus()}>
-              К журналу
+              {tr('К журналу')}
             </button>
           </div>
         )}
-        <small>Время ученика · {timezone.split('/').at(-1)?.replaceAll('_', ' ')}</small>
+        <small>
+          {tr('Время ученика · ')}
+          {timezone.split('/').at(-1)?.replaceAll('_', ' ')}
+        </small>
         <MonthPicker month={month} route={(period) => 'progress/' + student_id + '/' + period} />
       </div>
       {pupil && (
-        <section className="paper stack" aria-label="Отчёт за месяц">
+        <section className="paper stack" aria-label={tr('Отчёт за месяц')}>
           <div className="inline between">
-            <h2>Отчёт за месяц</h2>
+            <h2>{tr('Отчёт за месяц')}</h2>
             <button
               type="button"
               className="quiet"
-              aria-label="Обновить отчёт и итоги месяца"
+              aria-label={tr('Обновить отчёт и итоги месяца')}
               disabled={report.isFetching || progress.isFetching}
               onClick={() => {
                 void report.refetch();
@@ -104,7 +109,7 @@ export function Progress({
               report.isError ? null : 'missing' in result ||
                 !result.published ||
                 result.month !== month ? (
-                <p>Отчёт пока не опубликован.</p>
+                <p>{tr('Отчёт пока не опубликован.')}</p>
               ) : (
                 <PublishedReport text={result.text} />
               )
@@ -127,9 +132,9 @@ export function Progress({
         <Bookmarks student_id={student_id} />
       ) : (
         <div className="columns">
-          <section className="paper stack" aria-label="Отчёт за месяц">
+          <section className="paper stack" aria-label={tr('Отчёт за месяц')}>
             <h2 ref={editor} tabIndex={-1}>
-              Отчёт за месяц
+              {tr('Отчёт за месяц')}
             </h2>
             <Remote query={report}>
               {(result) => (

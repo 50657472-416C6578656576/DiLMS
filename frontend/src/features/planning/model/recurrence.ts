@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { Temporal } from '@js-temporal/polyfill';
 import { asZoned } from '../../../shared/lib/time';
 import { RequestError } from '../../../shared/api/client';
@@ -9,7 +10,7 @@ export function localDates(start: string, weekdays: number[], count: number) {
     count > 52 ||
     !weekdays.some((day) => Number.isInteger(day) && day >= 1 && day <= 7)
   )
-    throw new RequestError(422, 'calendar.days', 'Выберите дни недели и число занятий от 2 до 52.');
+    throw new RequestError(422, 'calendar.days', tr('Выберите дни недели и число занятий от 2 до 52.'));
   const base = Temporal.PlainDateTime.from(start);
   const dates: Temporal.PlainDateTime[] = [];
   for (let offset = 0; dates.length < count; offset++) {

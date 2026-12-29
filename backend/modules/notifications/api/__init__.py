@@ -7,6 +7,7 @@ from ninja import Router, Schema
 from pydantic import Field
 from shared.contracts import COMMAND
 from shared.errors import require
+from shared.language import language
 from shared.pagination import page
 from shared.receipts import execute, request_key
 from shared.schemas import Input
@@ -86,7 +87,7 @@ def home(request: HttpRequest) -> Home:
     if actor.role == "student" and meetings:
         first = rows[0]
         call = first.call_url or first.student.call_url or None
-    notices = inbox(actor)
+    notices = inbox(actor, language(request))
     return Home(
         lessons=meetings,
         next_call_url=call,
@@ -99,7 +100,9 @@ def home(request: HttpRequest) -> Home:
 @router.get("/notifications", response=NoticePage)
 def notifications(request: HttpRequest, limit: int = 25, cursor: str | None = None) -> NoticePage:
     actor = actor_for(request)
-    rows, next_cursor = page(inbox(actor), scope=f"notices:{actor.user_id}", limit=limit, cursor=cursor)
+    rows, next_cursor = page(
+        inbox(actor, language(request)), scope=f"notices:{actor.user_id}", limit=limit, cursor=cursor
+    )
     return NoticePage(items=[NoticeView.model_validate(n) for n in rows], next_cursor=next_cursor)
 
 

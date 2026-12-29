@@ -1,3 +1,5 @@
+import { Language } from '../../shared/ui/Language';
+import { locale, tr } from '../../shared/i18n';
 import {
   ArrowLeft,
   CalendarDays,
@@ -46,42 +48,46 @@ function Metric({
 function Summary({ health, accounts }: { health: Health; accounts: Counts }) {
   const checks = health.isError ? undefined : health.data;
   const totals = accounts.isError ? undefined : accounts.data;
-  const unknown = health.isPending ? 'Проверка…' : 'Нет данных';
+  const unknown = health.isPending ? tr('Проверка…') : tr('Нет данных');
   const unavailable = accounts.isPending ? '…' : '—';
   const events = totals?.events_backend;
   return (
     <>
-      <dl className="admin-metrics" aria-label="Состояние студии">
+      <dl className="admin-metrics" aria-label={tr('Состояние студии')}>
         <Metric
           Icon={Database}
-          label="База данных"
+          label={tr('База данных')}
           online={checks?.database}
-          value={!checks ? unknown : checks.database ? 'Подключена' : 'Нет связи'}
+          value={!checks ? unknown : checks.database ? tr('Подключена') : tr('Нет связи')}
         />
         <Metric
           Icon={Radio}
-          label={events === 'redis' ? 'Обновления · Redis' : 'Обновления'}
+          label={events === 'redis' ? tr('Обновления · Redis') : tr('Обновления')}
           online={checks?.events}
           value={
             !checks
               ? unknown
               : !checks.events
-                ? 'Нет связи'
+                ? tr('Нет связи')
                 : events === 'memory'
-                  ? 'Локально'
-                  : 'На связи'
+                  ? tr('Локально')
+                  : tr('На связи')
           }
         />
-        <Metric Icon={GraduationCap} label="Ученики" value={totals?.student_count ?? unavailable} />
-        <Metric Icon={CalendarDays} label="Занятия" value={totals?.lesson_count ?? unavailable} />
+        <Metric
+          Icon={GraduationCap}
+          label={tr('Ученики')}
+          value={totals?.student_count ?? unavailable}
+        />
+        <Metric Icon={CalendarDays} label={tr('Занятия')} value={totals?.lesson_count ?? unavailable} />
       </dl>
       {(health.isError || (checks && checks.status !== 'ok')) && (
         <p className="problem" role="alert">
           {health.isError
-            ? 'Не удалось проверить состояние студии. Обновите сводку.'
+            ? tr('Не удалось проверить состояние студии. Обновите сводку.')
             : checks?.status === 'unavailable'
-              ? 'Студия временно недоступна.'
-              : 'Обновления могут приходить с задержкой.'}
+              ? tr('Студия временно недоступна.')
+              : tr('Обновления могут приходить с задержкой.')}
         </p>
       )}
     </>
@@ -99,11 +105,13 @@ function Overview({ session, health }: { session: Session; health: Health }) {
         <div>
           <div className="inline admin-byline">
             <ShieldCheck size={16} />
-            Администратор · {user.name}
+            {tr('Администратор · ')}
+            {user.name}
           </div>
-          <h1>Техническая панель</h1>
+          <h1>{tr('Техническая панель')}</h1>
         </div>
         <div className="inline admin-actions">
+          <Language />
           <button
             className="quiet"
             disabled={updating}
@@ -114,25 +122,26 @@ function Overview({ session, health }: { session: Session; health: Health }) {
             }}
           >
             <RefreshCw className={updating ? 'spinner' : ''} size={16} />
-            Обновить всё
+            {tr('Обновить всё')}
           </button>
         </div>
       </div>
       <Summary health={health} accounts={accounts} />
       {health.dataUpdatedAt > 0 && (
         <small className="last-check">
-          {health.isError ? 'Последняя успешная проверка' : 'Проверка служб'} ·{' '}
+          {health.isError ? tr('Последняя успешная проверка') : tr('Проверка служб')} ·{' '}
           <time dateTime={new Date(health.dataUpdatedAt).toISOString()}>
-            {new Date(health.dataUpdatedAt).toLocaleTimeString('ru-RU')}
+            {new Date(health.dataUpdatedAt).toLocaleTimeString(locale)}
           </time>
         </small>
       )}
       {session.setup_required && (
         <section className="paper stack">
-          <h2>Приглашение преподавателю</h2>
+          <h2>{tr('Приглашение преподавателю')}</h2>
           <p>
-            Передайте преподавателю адрес студии и отдельно одноразовый код. На одном устройстве откройте
-            студию в другом профиле браузера и выберите «Создать студию».
+            {tr(
+              'Передайте преподавателю адрес студии и отдельно одноразовый код. На одном устройстве откройте студию в другом профиле браузера и выберите «Создать студию».',
+            )}
           </p>
           <Invite />
         </section>
@@ -157,9 +166,10 @@ export default function Panel({
   return (
     <main className="stack">
       <a className="inline" href="#today">
-        <ArrowLeft size={17} />К технической панели
+        <ArrowLeft size={17} />
+        {tr('К технической панели')}
       </a>
-      <h1>Материалы из чата</h1>
+      <h1>{tr('Материалы из чата')}</h1>
       <Drafts draftId={draftId} />
     </main>
   );

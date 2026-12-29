@@ -1,4 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { tr } from '../i18n';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { X } from 'lucide-react';
 import './dialog.css';
 
@@ -13,6 +22,13 @@ type Props = {
   returnFocus?: RefObject<HTMLElement | null>;
   variant?: 'dialog' | 'drawer' | 'sheet';
 };
+
+// WebKit doesn't focus clicked buttons. Establish the return target before showModal().
+export function focusDialogTrigger({ target }: MouseEvent) {
+  if (!(target instanceof Element)) return;
+  const trigger = target.closest<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+  if (trigger && trigger !== document.activeElement) trigger.focus({ preventScroll: true });
+}
 
 // The browser's top layer handles focus containment and nesting, including over lesson tools.
 export function Dialog({
@@ -80,7 +96,7 @@ export function Dialog({
             <button
               type="button"
               className="quiet dialog-close"
-              aria-label="Закрыть"
+              aria-label={tr('Закрыть')}
               disabled={busy}
               onClick={requestClose}
             >
@@ -91,11 +107,11 @@ export function Dialog({
         </div>
       </dialog>
       {discard && open && (
-        <Dialog title="Закрыть без сохранения?" onClose={() => setDiscard(false)}>
-          <p>Изменения в этом окне будут потеряны.</p>
+        <Dialog title={tr('Закрыть без сохранения?')} onClose={() => setDiscard(false)}>
+          <p>{tr('Изменения в этом окне будут потеряны.')}</p>
           <div className="inline">
             <button type="button" data-autofocus onClick={() => setDiscard(false)}>
-              Продолжить редактирование
+              {tr('Продолжить редактирование')}
             </button>
             <button
               type="button"
@@ -105,7 +121,7 @@ export function Dialog({
                 onClose();
               }}
             >
-              Закрыть без сохранения
+              {tr('Закрыть без сохранения')}
             </button>
           </div>
         </Dialog>
@@ -124,14 +140,14 @@ export function ConfirmDialog({
   accept: () => void;
 }) {
   return (
-    <Dialog title="Подтвердите действие" onClose={cancel}>
+    <Dialog title={tr('Подтвердите действие')} onClose={cancel}>
       <p className="confirm-message">{message}</p>
       <div className="inline confirm-actions">
         <button type="button" className="quiet" data-autofocus onClick={cancel}>
-          Отмена
+          {tr('Отмена')}
         </button>
         <button type="button" onClick={accept}>
-          Подтвердить
+          {tr('Подтвердить')}
         </button>
       </div>
     </Dialog>

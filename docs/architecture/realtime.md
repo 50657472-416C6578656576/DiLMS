@@ -1,125 +1,125 @@
-# Синхронизация урока и звонок
+# Lesson synchronization and calls
 
-[Обзор R0](overview.md) · [Клиент](frontend.md) · [HTTP API](api.md) · [Права доступа](authorization.md)
+[R0 overview](overview.md) · [Client](frontend.md) · [HTTP API](api.md) · [Access control](authorization.md)
 
-В DiLMS 2.0 подтверждённое состояние хранит PostgreSQL. Урок, ответы, доска и чат читаются и меняются по HTTP. Уведомление комнаты просит перечитать доступное состояние. Для переговоров WebRTC у пары есть второй, двусторонний канал. Ни сохранение ответа, ни его автопроверка не требуют открытого видеокласса.
+PostgreSQL stores the confirmed state in DiLMS 2.0. Clients read and update lessons, answers, the whiteboard and chat over HTTP. A room notification tells the client to fetch the state it can currently access. The teacher and student use a second, bidirectional channel for WebRTC negotiation. Saving and automatically checking answers both work without an open video classroom.
 
-## От ввода до экрана преподавателя
+## From student input to the teacher’s screen
 
 ```mermaid
 sequenceDiagram
-    participant P as Ученик
+    participant P as Student
     participant H as Django Ninja
     participant D as PostgreSQL
-    participant W as Channels и Redis
-    participant T as Преподаватель
-    T->>W: Подписка на комнату
-    W-->>T: ready после проверки прав и подписки
-    T->>H: GET комнаты
-    H-->>T: Представление преподавателя
-    P->>H: PUT draft, версия 6, ключ A
-    H->>D: Проверка доступа и версии, запись черновика и квитанции
-    D-->>H: COMMIT, версия 7
-    par Подтверждение записи
-        H-->>P: Версия 7 и статус
-    and Уведомление после фиксации
-        H->>W: Изменились комнаты материала
+    participant W as Channels and Redis
+    participant T as Teacher
+    T->>W: Subscribe to the room
+    W-->>T: ready after access checks and subscription
+    T->>H: GET room
+    H-->>T: Teacher view
+    P->>H: PUT draft, version 6, key A
+    H->>D: Check access and version, save draft and receipt
+    D-->>H: COMMIT, version 7
+    par Write acknowledgment
+        H-->>P: Version 7 and status
+    and Notification after commit
+        H->>W: Rooms sharing the material have changed
         W-->>T: changed
-        T->>H: GET комнаты с текущими правами
-        H-->>T: Классный ответ версии 7 или новее
+        T->>H: GET room with current permissions
+        H-->>T: Classwork answer at version 7 or later
     end
 ```
 
-Это путь `classwork`. Для `homework` преподаватель при любом повторном чтении видит только доступные отправленные попытки, даже после возврата на доработку. Текст нового домашнего черновика и файлы, выбранные на телефоне, ему не выдаются. Доступность старой работы проверяется отдельно. Поля конкретных представлений определяет [матрица прав](authorization.md).
+This is the `classwork` flow. For `homework`, every subsequent read by the teacher returns only accessible submitted attempts, even after the teacher returns the work for revision. The teacher never receives the new homework draft text or files selected on the student’s phone. Check access to earlier work separately. The [access matrix](authorization.md) defines the fields in each view.
 
-## Машина состояний редактора
+## Editor state machine
 
-Ключ очереди — текущий пользователь и `assignment_id`. В ней одна выполняемая запись, даже если то же назначение видно в двух компонентах страницы. Вкладки независимы. У назначения есть серверная `version`. У дополнительного шага в той же очереди запоминаем `step` и отдельную `adaptation.version`. Сохранение и сдача через `/assignments/{id}/steps/{step}/…` передают именно её в `expected_version`, по квитанции меняем подтверждённую версию ветки. У комнаты общей версии нет. `epoch` класса, курсор чата и ревизия доски от версии ответа не зависят.
+The queue is keyed by the current user and `assignment_id`. Only one write can be in flight per queue, even when two components on the page display the same assignment. Tabs work independently. Each assignment has a server-side `version`. For an additional step, the same queue tracks `step` and a separate `adaptation.version`. Saves and submissions through `/assignments/{id}/steps/{step}/…` send that version as `expected_version`. Use the receipt to advance the confirmed branch version. The room has no overall version. The classroom `epoch`, chat cursor and whiteboard revision are independent of the answer version.
 
-| Состояние | Действие и переход |
+| State | Action and transition |
 | --- | --- |
-| Сохранено | Редактор знает подтверждённое значение и версию. Ввод сразу обновляет локальный текст. Выбор варианта запускает запись сразу, текст — после 300 мс тишины, максимум через 650 мс с начала серии. Составной ввод с клавиатуры заканчиваем до отправки |
-| Есть изменения | При потере фокуса, уходе вкладки в фон и перед сдачей начинаем `flush` без ожидания таймера. На время отсутствия сети показываем «Нет связи» и оставляем последнее значение в памяти |
-| Сохраняем | Замораживаем цель, `expected_version`, типизированный `answer` и новый UUID для `Idempotency-Key`. Вызываем `PUT /assignments/{id}/draft`. Следующие символы меняют только локальный ввод. По квитанции продвигаем подтверждённую базу, отправляем остаток с новой версией и новым ключом. «Сохранено» показываем, когда очередь пуста и видимый ввод подтверждён |
-| Отправляем | «Проверить» и «Сдать» ждут, пока `flush` завершит все записи. Фиксируем отправляемое значение и выбранные файлы. `POST /assignments/{id}/attempts` передаёт этот ответ, текущую `expected_version` и отдельный UUID. Второе нажатие присоединяется к той же операции |
-| Результат неизвестен | Тайм-аут, обрыв, непрочитанный ответ или 5xx могли произойти после фиксации. Сохраняем точный снимок и ключ. Проверяем доступ, перечитываем назначение и разрешаем повтор той же команды. Новую команду поверх неподтверждённой не запускаем |
-| Конфликт | При `409 assignment.version_conflict` перечитываем назначение. Показываем локальный и серверный варианты. «Загрузить с сервера» отбрасывает локальное изменение. «Сохранить мой вариант» доступно только для того же редактируемого назначения и создаёт новую команду от показанной версии |
+| Saved | The editor knows the confirmed value and version. Typing updates the local text immediately. Selecting an option triggers an immediate write. Save text after 300 ms of inactivity or at most 650 ms after the first keystroke in a burst. Wait for keyboard composition to finish before sending |
+| Unsaved changes | Start `flush` immediately on blur, when the tab goes into the background and before submission. While offline, show “Offline” and keep the latest value in memory |
+| Saving | Freeze the target, `expected_version`, typed `answer` and a new UUID for `Idempotency-Key`. Call `PUT /assignments/{id}/draft`. Subsequent keystrokes update only local input. On receipt, advance the confirmed baseline and send any remaining edits with the new version and a new key. Show “Saved” when the queue is empty and the visible input is confirmed |
+| Submitting | “Check” and “Submit” wait for `flush` to finish all writes. Capture the value to submit and the selected files. `POST /assignments/{id}/attempts` sends this answer, the current `expected_version` and a separate UUID. A second click joins the same operation |
+| Outcome unknown | A timeout, disconnect, unread response or 5xx error may have occurred after commit. Keep the exact snapshot and key. Check access, fetch the assignment again and allow the same command to be retried. Wait for confirmation before starting a new command |
+| Conflict | On `409 assignment.version_conflict`, fetch the assignment again. Show the local and server versions. “Load from server” discards the local change. “Keep my version” is available only if the same assignment is still editable. It creates a new command based on the displayed version |
 
-После восстановления сети дожидаемся исхода незавершённого запроса или его тайм-аута. Текстовый черновик повторяем автоматически с ограниченной задержкой между попытками. Для сдачи с неясным исходом показываем «Проверяем отправку» и кнопку повтора после сверки. Ошибка `409 command.key_reused` означает другое содержимое под тем же ключом. Автоповтор прекращаем, запрашиваем актуальные данные и показываем ошибку. При `422` даём исправить поле. При `429` и `503` соблюдаем `Retry-After` и ограничиваем число повторов. Коды доступа разбираем до конфликтов.
+When connectivity returns, wait for the pending request to finish or time out. Retry text drafts automatically with a bounded delay between attempts. For a submission with an unknown outcome, show “Checking submission” and offer a retry button after reconciliation. The error `409 command.key_reused` means the same key was used with different content. Stop automatic retries, request fresh data and show the error. On `422`, let the user correct the field. On `429` and `503`, honor `Retry-After` and limit the number of retries. Handle access errors before conflicts.
 
-### Потеря подтверждения и конкуренция вкладок
+### Lost acknowledgments and concurrent tabs
 
-Рассмотрим отдельную домашнюю работу с неверным ответом. На телефоне после сохранения черновика с ключом A версия 7. Буквы A и B обозначают разные UUID.
+Consider a separate homework assignment with an incorrect answer. The phone has version 7 after saving the draft with key A. The letters A and B represent different UUIDs.
 
-1. Телефон отправляет попытку с ключом B на версии 7. Сервер записывает попытку, версию 8 и `CommandReceipt` одной транзакцией. Сеть обрывается до ответа. Ученик успевает набрать исправление.
-2. При восстановлении `GET /assignments/{id}` возвращает самому ученику `attempts[].receipt`. Совпадение с B подтверждает сдачу, даже если уже появилась новая версия. Удаляем из формы только отправленный набор файлов. Если единственным изменением была наша попытка, версия стала 8 и сервер разрешает исправление, новый ввод сохраняем черновиком от версии 8. Дополнительное изменение в другой вкладке требует сверки. При закрытом задании второй сдачи нет.
-3. Если квитанции в чтении не оказалось, исход всё ещё неизвестен. Повторяем B с исходными целью, версией 7, ответом и теми же вложениями. Сервер после проверки текущего доступа ищет квитанцию по автору, операции и ключу, сверяет содержимое **до** проверки ожидаемой версии. При совпадении возвращает прежний результат. Две одновременные отправки с B дают одну попытку. Для потерянного PUT работает тот же порядок с ключом A. Совпадение текста само по себе не подтверждает сдачу.
-4. Если ноутбук независимо успел записать другую версию 8, а B не был выполнен, повтор B завершается конфликтом. Не меняем автоматически `expected_version`. Если учитель выдал задание на дом или исправил формулировку, старый ID остаётся историческим. Останавливаем его очередь и предлагаем сохранить доступный локальный текст отдельно. Новое назначение загружаем независимо.
+1. The phone submits an attempt with key B against version 7. The server records the attempt, version 8 and a `CommandReceipt` in one transaction. The connection drops before the response arrives. The student types a correction in the meantime.
+2. On recovery, `GET /assignments/{id}` returns `attempts[].receipt` to the student who submitted the answer. A match with B confirms the submission even if a newer version already exists. Remove only the submitted set of files from the form. If our attempt was the only change, the version advanced to 8 and the server allows corrections, save the new input as a draft based on version 8. An additional change in another tab requires reconciliation. A closed assignment cannot be submitted again.
+3. If the read returns no matching receipt, the outcome is still unknown. Retry B with the original target, version 7, answer and the same attachments. After checking current access, the server looks up the receipt by actor, operation and key and compares its contents **before** checking the expected version. On a match, it returns the previous result. Two simultaneous submissions with B produce one attempt. A lost PUT follows the same sequence with key A. Matching text alone cannot confirm submission.
+4. If the laptop independently wrote a different version 8 and B never ran, retrying B results in a conflict. Never change `expected_version` automatically. If the teacher assigned the work as homework or corrected the prompt, the old ID remains in history. Stop its queue and offer to save any available local text separately. Load the new assignment independently.
 
-При навигации с неподтверждёнными изменениями предупреждаем о потере, включая возврат по истории. Сохранение при скрытии вкладки выполняется по возможности. Телефон может выгрузить страницу без события закрытия. После перезапуска восстанавливаем подтверждённые сервером черновик и историю, без автоматического создания новой попытки. В браузере не ведём постоянный журнал ответов, файлов или ключей отправки.
+When navigating away with unconfirmed changes, warn the user about potential data loss, including when navigating back through browser history. Saving when the tab becomes hidden is a best-effort operation. A phone may unload the page without firing a close event. On restart, restore the server-confirmed draft and history without automatically creating an attempt. The browser keeps no persistent log of answers, files or submission keys.
 
-## Уведомления комнаты
+## Room notifications
 
-**Соединение** `/ws/v2/rooms/{lesson_id}` использует WSS, разрешённый Origin и действующую сессию Django. До подписки сервер проверяет доступ как для `GET /lessons/{id}/room`. Преподаватель может готовить неопубликованный урок. Ученику нужны своя активная карточка и доступная встреча с опубликованным материалом. Чужой ученик, технический администратор и MCP не подключаются. Предпросмотр работает отдельным HTTP-чтением.
+**The connection** at `/ws/v2/rooms/{lesson_id}` requires WSS, an allowed Origin and a valid Django session. Before subscribing, the server checks access as it would for `GET /lessons/{id}/room`. The teacher can prepare an unpublished lesson. Students need their own active profile and access to a lesson with published material. Other students, support administrators and MCP clients cannot connect. The preview uses a separate HTTP read.
 
-Сервер подписывает соединение на внутренние группы встречи и аккаунта и повторно проверяет доступ перед отправкой. В сторону браузера разрешены ровно четыре сообщения. Прикладных сообщений от клиента нет, попытка записи закрывает соединение с кодом `4400`.
+The server subscribes the connection to internal groups for the lesson and the account and rechecks access before sending. Exactly four messages may be sent to the browser. The client sends no application messages. Attempting to write closes the connection with code `4400`.
 
-| JSON | Действие получателя |
+| JSON | Recipient action |
 | --- | --- |
-| `{"type":"ready"}` | Выполнить начальное чтение после подписки или сверить данные после повторного подключения |
-| `{"type":"changed"}` | Перечитать комнату. Сравнить статусы назначений и обновить зависимые списки при необходимости |
-| `{"type":"board"}` | Получить изменения доски от её последней подтверждённой ревизии |
-| `{"type":"chat"}` | Дочитать изменения чата, включая удаления более старых сообщений |
+| `{"type":"ready"}` | Perform the initial read after subscribing or reconcile data after reconnecting |
+| `{"type":"changed"}` | Fetch the room again. Compare assignment statuses and refresh dependent lists as needed |
+| `{"type":"board"}` | Fetch whiteboard changes since its last confirmed revision |
+| `{"type":"chat"}` | Fetch outstanding chat changes, including deletions of older messages |
 
-Публикуем через `transaction.on_commit` с ограничением времени. Откат и повтор по квитанции не порождают событий. Для общего изменения материала или назначения учитываем все связанные встречи до и после изменения. Доска и чат относятся только к конкретной встрече. Сохранение частного домашнего ввода без смены статуса не порождает события. Для видимого обоим перехода статуса отправляем `changed`. Сохранение личной заметки не рассылаем ученику. В уведомлениях нет идентификаторов блоков, текста, ключей, оценок, имён или ссылок. Событие отзыва используется только внутри Channels.
+Publish through `transaction.on_commit` with a timeout. Rollbacks and retries resolved from a receipt generate no events. For a shared change to material or an assignment, include all lessons linked before and after the change. Whiteboard and chat events belong to a single lesson. Saving private homework input without a status change generates no event. Send `changed` for a status transition visible to both participants. Saving a private note sends no notification to the student. Notifications contain no block IDs, text, keys, grades, names or links. The revocation event is internal to Channels.
 
-### Сверка и отзыв
+### Reconciliation and revocation
 
-- **Первые 100 мс.** Если `ready` ещё нет, начинаем резервный GET. При запоздалом `ready` сверяемся ещё раз, чтобы закрыть промежуток между чтением и подпиской. Пока идёт GET, новые сигналы выставляют один флаг повторного чтения. Даже при непрерывном вводе даём завершиться текущему чтению.
-- **Порядок.** Перед локальной записью помечаем уже начатые чтения устаревшими. Поздний результат другого маршрута, режима или поколения сессии отбрасываем. После записи выполняем отложенную сверку. Для одного ID версия ответа не откатывается. Исчезновение задания из свежего разрешённого состава комнаты важнее старого кеша. При конфликте чтения с незавершённой командой сначала разрешаем исход команды, не затирая локальный ввод.
-- **Потеря Redis или сокета.** Сохранённый ответ остаётся подтверждённым. Пока вкладка видима и сеть доступна, без WS опрашиваем HTTP раз в 2 с, с WS сверяемся раз в 20 с. Это покрывает потерю, дублирование и перестановку сигналов. Сверяем также открытые чат и доску. Подключаемся повторно с увеличением паузы от 1 до 30 с и случайным разбросом. По `online` и возврату из фона сразу проверяем сессию и данные.
-- **Отзыв.** После выхода, смены пароля, архивации ученика, скрытия материала или удаления встречи сервер уведомляет затронутые соединения и повторно проверяет текущую сессию и права перед доставкой и периодически в простое. Потеря доступа закрывает подписку с `4403`. Отказ до принятия WS может выглядеть для браузера как сетевой сбой. При повторном подключении сначала проверяем `/me` и доступ к комнате по HTTP.
-- **Результат проверки.** При подозрении на смену аккаунта приостанавливаем отправки и закрываем приватное представление до сверки. `401` завершает локальную сессию. При `403` или `404` чтения убираем недоступный ресурс, связанные данные, редакторы, временные файлы и подписки. При запрете только операции перечитываем разрешённое представление. Возврат прав требует свежего GET. Сеть без доступа к серверу не позволяет мгновенно отозвать уже показанные данные.
+- **First 100 ms.** If `ready` has not arrived by then, start a fallback GET. When a late `ready` arrives, reconcile again to close the gap between the read and subscription. While a GET is in flight, additional signals set a single flag to request another read. Let the current read finish even during continuous input.
+- **Ordering.** Before a local write, mark reads already in flight as stale. Discard late results from a different route, mode or session generation. Run deferred reconciliation after the write. Never roll back the answer version for a given ID. If an assignment disappears from the latest authorized room response, that takes precedence over an older cache entry. If a read conflicts with a pending command, resolve the command’s outcome first while preserving local input.
+- **Redis or socket failure.** A saved answer remains confirmed. While the tab is visible and the network is available, poll over HTTP every 2 seconds without a WebSocket and reconcile every 20 seconds with a WebSocket. This handles lost, duplicated and out-of-order signals. Reconcile open chat and whiteboard views as well. Reconnect with increasing delays from 1 to 30 seconds and random jitter. Check the session and data immediately on `online` and when the tab returns to the foreground.
+- **Revocation.** After sign-out, a password change, student archival, hiding material or deleting a lesson, the server notifies affected connections and rechecks the current session and permissions before delivery and periodically while idle. Loss of access closes the subscription with `4403`. A rejection before the WebSocket handshake completes may look like a network failure to the browser. When reconnecting, first check `/me` and room access over HTTP.
+- **Check results.** If an account change is suspected, pause submissions and close the private view until reconciliation. A `401` ends the local session. On a `403` or `404` during a read, remove the inaccessible resource, related data, editors, temporary files and subscriptions. If only the operation is forbidden, fetch the authorized view again. Restored access requires a fresh GET. When the server is unreachable, it cannot instantly revoke data already displayed.
 
-## Класс одной встречи
+## Classroom for a single lesson
 
-Пути HTTP для класса и звонка заданы относительно `/api/v2/lessons/{id}`. При доступе к классу поле `classroom` содержит `open, epoch, until, relay`. В предпросмотре оно отсутствует. Участники могут читать подтверждённые чат и доску и после закрытия, пока доступны та же опубликованная встреча вне корзины и активный профиль.
+Classroom and call HTTP paths are relative to `/api/v2/lessons/{id}`. For users with classroom access, the `classroom` field contains `open, epoch, until, relay`. The preview omits this field. After the classroom closes, participants can still read confirmed chat and whiteboard data while the same published lesson remains accessible outside the trash and the profile stays active.
 
-Преподаватель открывает или закрывает класс через `POST /classroom` с `open, epoch, expected_version` встречи и заголовком `Idempotency-Key`. Для открытия нужны статус `planned`, опубликованный материал и активный ученик. Срок — до 135 минут. Смена сеанса меняет `epoch`. Перенос, смена статуса, скрытие, архивирование и удаление прекращают сеанс. Даже без фонового задания сервер проверяет срок при каждой записи. Завершение звонка отдельным участником не закрывает класс. Закрытие класса не проводит урок и не списывает оплату.
+The teacher opens or closes the classroom via `POST /classroom` with the lesson’s `open, epoch, expected_version` and the `Idempotency-Key` header. Opening it requires `planned` status, published material and an active student. A session lasts up to 135 minutes. A new session changes `epoch`. Rescheduling, a status change, hiding material, archiving a profile or deleting a lesson ends the session. The server checks expiration on every write, even without a background job. One participant leaving the call keeps the classroom open. Closing the classroom neither marks the lesson as completed nor charges for it.
 
-Команды чата и доски требуют `epoch`, `expected_role` и UUID в `Idempotency-Key`. Под блокировкой сервер повторно проверяет сессию, пару и состояние встречи. Старый сеанс или смена роли не дают применить отложенную команду. При конфликте клиент перечитывает состояние и запрашивает новое решение пользователя. Повтор подтверждённой команды не добавляет действие в журнал.
+Chat and whiteboard commands require `epoch`, `expected_role` and a UUID in `Idempotency-Key`. Under lock, the server rechecks the session, the teacher–student pair and the lesson state. An old session or a role change prevents a delayed command from taking effect. On conflict, the client fetches the state again and asks the user to decide again. Retrying a confirmed command adds no action to the log.
 
-| Ресурс | Чтение и восстановление | Запись |
+| Resource | Reading and recovery | Writing |
 | --- | --- | --- |
-| Чат | `GET /chat` возвращает последние сообщения, `cursor` и `more`. `?before={id}` листает историю без изменения курсора. `?after={revision}` возвращает изменения в порядке ревизий до исчерпания `more`. Сливаем по ID с предпочтением большей ревизии | `POST /chat` с `text` до 2000 символов обычного текста. `POST /chat/{message_id}/delete` разрешён автору и преподавателю. Удаление повышает ревизию и оставляет `text=null`. Повтор и поздняя страница истории не возвращают удалённый текст |
-| Доска | `GET /board?after={revision}` возвращает `revision, generation, reset, changes`. Ревизия — ID последнего действия этой доски, поколение — ID последней очистки, исходно оба равны 0. При `reset` заменяем полотно снимком, иначе применяем изменения по порядку | `POST /board/actions` с `after, generation, kind, payload` в дополнение к общим полям. `stroke` отправляем по завершении штриха, `text` — после ввода. `undo` адресует последнее видимое своё действие. `clear` доступен преподавателю после подтверждения актуальной ревизии |
+| Chat | `GET /chat` returns the latest messages, `cursor` and `more`. Page through history with `?before={id}` without changing the cursor. Use `?after={revision}` to fetch changes in revision order until `more` is false. Merge by ID, keeping the higher revision | `POST /chat` accepts up to 2000 plain-text characters in `text`. The author and teacher may call `POST /chat/{message_id}/delete`. Deletion advances the revision and leaves `text=null`. Neither a retry nor a late history page can restore deleted text |
+| Whiteboard | `GET /board?after={revision}` returns `revision, generation, reset, changes`. The revision is the ID of the last action on this whiteboard. The generation is the ID of the last clear action. Both start at 0. On `reset`, replace the canvas with the snapshot. Otherwise, apply changes in order | `POST /board/actions` takes `after, generation, kind, payload` in addition to the common fields. Send `stroke` when the stroke ends and `text` when input is complete. `undo` targets the caller’s latest visible action. The teacher can use `clear` after confirming the current revision |
 
-Курсор первой страницы чата фиксируем до выборки сообщений. Курсор порции изменений продвигаем только через обработанные ревизии. Для доски ограничиваем выборку действий и отмен одной верхней границей. Два новых штриха одного поколения от одной базы допустимы. Запоздалый штрих после очистки и повторная отмена другой отметки по старому экрану отклоняются. Если серверу неизвестен курсор, начинаем с полного чтения.
+Capture the cursor for the first chat page before querying messages. Advance the cursor for a batch of changes only through processed revisions. For the whiteboard, use the same upper bound when fetching actions and undo operations. Two new strokes in the same generation can share a base revision. Reject a late stroke after a clear and a repeated undo that would remove a different mark based on a stale view. If the server does not recognize the cursor, start with a full read.
 
-## Сигнализация WebRTC
+## WebRTC signaling
 
-1. Только по действию пользователя браузер запрашивает устройства или входит без них. Между вкладками одного источника и профиля берём исключительный Web Lock для звонка, записи или прослушивания личного черновика. Без него соответствующие действия недоступны. Урок и внешняя HTTPS-ссылка продолжают работать.
-2. Защищённый CSRF запрос `POST /calls/join` с `epoch` выдаёт `ticket` и `config` с краткоживущими настройками ICE. Это временный билет без `Idempotency-Key`. Повторный вход заменяет неиспользованный билет. Для занятого места той же роли возвращается `409`. На пару есть два места, по одному для каждой роли.
-3. Браузер открывает `/ws/v2/calls/{lesson_id}` с проверкой Origin и сессии. Первым кадром передаёт только поле `ticket`. Билет действителен 45 с, привязан к пользователю, сессии, роли, встрече и `epoch`. В БД хранятся хеши билета и идентификатора сессии. Погашение под блокировкой одноразовое. Билет не попадает в URL, кеш или журнал.
+1. Only a user action can prompt the browser to request device access or join without devices. Acquire an exclusive Web Lock across tabs sharing the same origin and browser profile for calls, recording or playing a private draft. Without the lock, the corresponding actions are unavailable. The lesson and the external HTTPS link remain usable.
+2. A CSRF-protected `POST /calls/join` request with `epoch` returns a `ticket` and `config` with short-lived ICE settings. The temporary ticket requires no `Idempotency-Key`. Rejoining replaces an unused ticket. If the seat for the same role is occupied, the server returns `409`. Each pair has two seats, one per role.
+3. The browser opens `/ws/v2/calls/{lesson_id}` with Origin and session checks. The first frame contains only the `ticket` field. The ticket is valid for 45 seconds and bound to the user, session, role, lesson and `epoch`. The database stores hashes of the ticket and session ID. Redeem the ticket once under lock. Keep it out of URLs, caches and logs.
 
-| Сообщение | Направление и проверка |
+| Message | Direction and validation |
 | --- | --- |
-| `ready`, `peer` | Сервер подтверждает вход и сообщает временный идентификатор второго места в поле `peer` либо `null` при уходе. Смена собеседника закрывает прежний `RTCPeerConnection` и очищает очередь ICE |
-| `offer`, `answer` | Преподаватель создаёт одно предложение, ученик отвечает. Поля `peer, sdp`. Сервер проверяет роль, действующие места отправителя и адресата перед пересылкой. На приёме `peer` обозначает отправителя |
-| `ice`, `media` | Обе стороны передают `peer` и кандидата `candidate` либо флаги `mic, camera, screen, sound`. Кандидаты до установки удалённого описания ждут в очереди только своего соединения. Запоздалые сигналы старого места отбрасываем |
-| `ping`, `pong` | Сервер каждые 8 с проверяет сессию, доступ, `epoch` и место, клиент отвечает. Нет билета или ответа к следующей проверке — закрытие `4408`. Срок аренды места 26 с. Старый обработчик отключения может удалить только своё место и канал |
+| `ready`, `peer` | The server confirms entry and sends the other seat’s temporary ID in `peer`, or `null` when the peer leaves. A peer change closes the previous `RTCPeerConnection` and clears the ICE queue |
+| `offer`, `answer` | The teacher creates one offer and the student answers. Both messages use `peer, sdp`. Before forwarding, the server checks the role and verifies that the sender and recipient both hold active seats. On receipt, `peer` identifies the sender |
+| `ice`, `media` | Both participants send `peer` and either an ICE candidate in `candidate` or the flags `mic, camera, screen, sound`. Until the remote description is set, candidates wait in a queue specific to their connection. Discard delayed signals from a previous seat |
+| `ping`, `pong` | Every 8 seconds the server checks the session, access, `epoch` and seat, and the client replies. If the ticket or a reply is missing by the next check, close with `4408`. The seat lease lasts 26 seconds. A stale disconnect handler can remove only its own seat and channel |
 
-Принимаем только JSON заданной формы до 32 КиБ, не более 96 кадров за 10 с на соединение. Нарушение формата даёт `4400`, превышение частоты — `4429`, потеря доступа — `4403`. При отзыве, обрыве сигнализации или отсутствии признаков связи 20 с штатный клиент закрывает соединение, останавливает все дорожки и освобождает устройства. Для возврата нужно повторно войти. Показ экрана запускается заново вручную, после остановки возвращается прежнее состояние камеры.
+Accept only JSON of the specified shape, up to 32 KiB and at most 96 frames per 10 seconds per connection. Close with `4400` for a format violation, `4429` for exceeding the rate limit and `4403` for loss of access. On revocation, signaling failure or 20 seconds without a sign of connectivity, the standard client closes the connection, stops all tracks and releases the devices. The user must rejoin to return. Screen sharing must be restarted manually. Stopping it restores the prior camera state.
 
-Через Django проходят только сигналы. Аудио, видео, SDP и ICE не записываются в журнал или БД. При обязательном TURN отказ ретранслятора не разрешает прямую передачу. У уже соединённых модифицированных клиентов WebRTC нет гарантии принудительной остановки медиапотока сервером. Ограничения и проверка устройств описаны в [руководстве виртуального класса](../../legacy/docs/virtual-class.md).
+Only signaling passes through Django. Keep audio, video, SDP and ICE out of logs and the database. If TURN is mandatory, a relay failure must never allow direct transmission. Once modified WebRTC clients have connected, the server cannot guarantee that it can forcibly stop their media stream. The [virtual classroom guide](../../legacy/docs/virtual-class.md) describes limitations and device checks.
 
-## Как проверить проект при реализации
+## How to verify the implementation
 
-**Цель для класса — p95 от ввода до отображения у преподавателя меньше 1 с при исправной сети.** В двух видимых контекстах Playwright на одном хосте отмечаем время ввода и появления соответствующего изменения на отрисованном экране по общим часам теста. Используем синтетический текст с нарастающим префиксом. Если несколько изменений объединены, каждому присваиваем время первого показанного снимка, который его включает. Потери и тайм-ауты учитываем как нарушения, отдельно измеряем восстановление после разрыва. Условия и повторяемость задаёт [инженерный план](engineering.md). На установке измеряем задержки записи, уведомления и перечитывания, число конфликтов, обрывов и переходов на опрос. Тексты, файлы и содержимое кадров в метрики не включаем.
+**The classroom target is p95 latency below 1 second from student input to display on the teacher’s screen under healthy network conditions.** Use two visible Playwright contexts on one host. Use a shared test clock to record when input occurs and when the corresponding change appears on the rendered screen. Type synthetic text with a progressively longer prefix. If several changes are coalesced, assign each change the time of the first displayed snapshot that includes it. Count losses and timeouts as violations and measure recovery after disconnection separately. The [engineering plan](engineering.md) specifies test conditions and repeatability. On a deployed installation, measure write, notification and reread latency and count conflicts, disconnects and switches to polling. Exclude text, files and frame contents from metrics.
 
-| Основание в V1 | Что повторить на V2 с новыми адресами и схемами |
+| V1 reference | What to repeat in V2 with the new URLs and schemas |
 | --- | --- |
-| [События](../../legacy/apps/backend/studio/tests/test_events.py), [цикл урока](../../legacy/apps/backend/studio/tests/test_cycle.py) | Два разрешённых клиента, посторонний ученик, техадминистратор, чужой Origin, истечение сессии. Добавить потерю Redis до уведомления, повтор событий и отзыв в простое |
-| [Версии](../../legacy/apps/backend/studio/tests/test_versions.py), [голосовые ответы](../../legacy/apps/backend/studio/tests/test_voice.py), [поля карточки](../../legacy/apps/backend/studio/tests/test_student_fields.py) | Одновременный ввод, смена задания и прав во время загрузки. Ученик сохраняет локальное исправление, преподаватель не получает домашний черновик |
-| [Класс](../../legacy/apps/backend/studio/tests/test_class_access.py), [чат](../../legacy/apps/backend/studio/tests/test_chat.py), [доска](../../legacy/apps/backend/studio/tests/test_board.py), [звонок](../../legacy/apps/backend/studio/tests/test_calls.py) | Проверить старый сеанс, позднюю очистку и отмену, удаление за пределами страницы, смену роли, второе место, просроченный билет, старые ICE и отключение после повторного входа |
-| [Браузерный цикл](../../legacy/infra/browser_cycle.py) | Сохранение после обрыва и перезагрузки, потеря ответа после фиксации с файлами и ввод до получения квитанции в `check_toolkit`, повторный вход и остановка устройств в `check_virtual_class`. Отдельно воспроизвести на телефоне смену сети и выгрузку вкладки |
+| [Events](../../legacy/apps/backend/studio/tests/test_events.py), [lesson cycle](../../legacy/apps/backend/studio/tests/test_cycle.py) | Test two authorized clients, an unrelated student, a support administrator, a disallowed Origin and session expiration. Add a Redis failure before notification, duplicate events and revocation while idle |
+| [Versions](../../legacy/apps/backend/studio/tests/test_versions.py), [voice answers](../../legacy/apps/backend/studio/tests/test_voice.py), [profile fields](../../legacy/apps/backend/studio/tests/test_student_fields.py) | Test concurrent input and changes to the assignment and permissions during upload. The student keeps the local correction and the teacher receives no homework draft |
+| [Classroom](../../legacy/apps/backend/studio/tests/test_class_access.py), [chat](../../legacy/apps/backend/studio/tests/test_chat.py), [whiteboard](../../legacy/apps/backend/studio/tests/test_board.py), [call](../../legacy/apps/backend/studio/tests/test_calls.py) | Check a stale session, delayed clear and undo operations, deletion outside the current page, a role change, a second seat, an expired ticket, stale ICE candidates and a disconnect after rejoining |
+| [Browser cycle](../../legacy/infra/browser_cycle.py) | In `check_toolkit`, test saving after a disconnect and reload, a lost response after a commit with files and typing before the receipt arrives. In `check_virtual_class`, test rejoining and stopping devices. Separately reproduce a network change and a tab unload on a phone |

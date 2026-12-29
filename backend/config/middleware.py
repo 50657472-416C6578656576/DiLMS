@@ -35,14 +35,14 @@ class PrivateResponse:
 
     def dispatch(self, request: HttpRequest) -> HttpResponseBase:
         if settings.MAINTENANCE and request.path_info != "/api/v2/health":
-            return Problem(503, "maintenance", "Студия временно закрыта").response()
+            return Problem(503, "maintenance", "Студия временно закрыта").response(request)
         if request.path_info.startswith("/api/") and not request.path_info.startswith("/api/v2/"):
             return Problem(
                 410, "upgrade_required", "Обновите страницу для работы в новой версии"
-            ).response()
+            ).response(request)
         return self.get_response(request)
 
 
 def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponseForbidden:
-    body = Problem(403, "csrf_failed", "Сессия устарела. Обновите страницу.").response()
+    body = Problem(403, "csrf_failed", "Сессия устарела. Обновите страницу.").response(request)
     return HttpResponseForbidden(body.content, content_type="application/json")

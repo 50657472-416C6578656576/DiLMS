@@ -326,9 +326,6 @@
 .studio-shell .segments {
   gap: 0.3rem;
 }
-.studio-shell .segments button {
-  min-height: 42px;
-}
 .studio-shell .block:focus {
   outline: 3px solid #679684;
   outline-offset: 3px;
@@ -576,9 +573,6 @@
   }
   .studio-shell .paper .empty {
     font-size: 0.9rem;
-  }
-  .studio-shell :is(input, textarea, select) {
-    font-size: 1rem;
   }
 }
 @media (max-width: 560px) {

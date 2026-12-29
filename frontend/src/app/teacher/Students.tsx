@@ -1,3 +1,4 @@
+import { locale, tr } from '../../shared/i18n';
 import { useState, type ReactNode } from 'react';
 import { Students as Directory, StudentPage as Card, listStudents } from '../../features/identity';
 import { CopyProgram, PlanningActions, useLessons } from '../../features/planning';
@@ -27,7 +28,14 @@ export function Students() {
       difference={(studentZone) => timeDifference(new Date(now).toISOString(), studentZone, zone)}
       scheduleNotice={
         <Remote query={lessons}>
-          {() => (next.size ? <small>Ближайшие занятия · {zone}</small> : null)}
+          {() =>
+            next.size ? (
+              <small>
+                {tr('Ближайшие занятия · ')}
+                {zone}
+              </small>
+            ) : null
+          }
         </Remote>
       }
     />
@@ -47,16 +55,18 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
   const [count, setCount] = useState(4);
   const monthLabel =
     month &&
-    new Date(month + '-01T00:00:00Z').toLocaleDateString('ru-RU', {
+    new Date(month + '-01T00:00:00Z').toLocaleDateString(locale, {
       month: 'long',
       year: 'numeric',
       timeZone: 'UTC',
     });
   return (
-    <section className="paper stack" aria-label="Занятия ученика">
+    <section className="paper stack" aria-label={tr('Занятия ученика')}>
       <div className="inline between">
-        <h2>{all ? 'Все занятия' : month ? 'Занятия · ' + monthLabel : 'Ближайшие занятия'}</h2>
-        {month && <a href={'#student/' + id}>Ближайшие занятия</a>}
+        <h2>
+          {all ? tr('Все занятия') : month ? tr('Занятия · ') + monthLabel : tr('Ближайшие занятия')}
+        </h2>
+        {month && <a href={'#student/' + id}>{tr('Ближайшие занятия')}</a>}
         <button
           className="link"
           onClick={() => {
@@ -64,7 +74,7 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
             setCount(4);
           }}
         >
-          {all ? (month ? 'За выбранный месяц' : 'Только ближайшие') : 'Все занятия'}
+          {all ? (month ? tr('За выбранный месяц') : tr('Только ближайшие')) : tr('Все занятия')}
         </button>
       </div>
       <Remote query={lessons}>
@@ -80,27 +90,28 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
               />
               {shown.length > count && (
                 <button className="quiet" onClick={() => setCount(count + 10)}>
-                  Показать ещё
+                  {tr('Показать ещё')}
                 </button>
               )}
             </>
           ) : (
             <Empty>
               {all
-                ? 'Пока нет занятий.'
+                ? tr('Пока нет занятий.')
                 : month
-                  ? 'Месяц пока свободен.'
-                  : 'Запланированных занятий пока нет.'}{' '}
-              Запланируйте один урок или сразу несколько.
+                  ? tr('Месяц пока свободен.')
+                  : tr('Запланированных занятий пока нет.')}{' '}
+              {tr('Запланируйте один урок или сразу несколько.')}
             </Empty>
           );
         }}
       </Remote>
       <div className="inline between">
-        <a href={'#works/' + id + '/homework'}>Домашние работы</a>
+        <a href={'#works/' + id + '/homework'}>{tr('Домашние работы')}</a>
         {availableData(lessons) && (
           <small>
-            Проведено уроков · {lessons.data?.filter((item) => item.status === 'completed').length}
+            {tr('Проведено уроков · ')}
+            {lessons.data?.filter((item) => item.status === 'completed').length}
           </small>
         )}
       </div>

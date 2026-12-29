@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { ArrowRight, Bookmark, ChevronRight, GraduationCap, LockKeyhole, Star } from 'lucide-react';
 import { assignment, currentStep, display, type Assignment } from '../../features/practice';
 import { api, read } from '../../shared/api/client';
@@ -12,11 +13,13 @@ export function LearningLinks({ practice = false }: { practice?: boolean }) {
     <div className="inline pupil-links">
       {practice && (
         <a className="button quiet" href="#practice">
-          <GraduationCap size={18} /> Практика
+          <GraduationCap size={18} />
+          {tr(' Практика')}
         </a>
       )}
       <a className="button quiet" href="#bookmarks">
-        <Bookmark size={17} /> На потом
+        <Bookmark size={17} />
+        {tr(' На потом')}
       </a>
     </div>
   );
@@ -41,7 +44,8 @@ function WordShortcut({ id }: { id: number }) {
       {(available) =>
         available && (
           <a className="pupil-shortcut" href="#quick">
-            У меня пять минут · повторить слова <ArrowRight size={16} />
+            {tr('У меня пять минут · повторить слова ')}
+            <ArrowRight size={16} />
           </a>
         )
       }
@@ -53,7 +57,8 @@ export function ShortSession({ id, active }: { id: number; active: Assignment[] 
   const first = active[0];
   return first?.priority ? (
     <a className="pupil-shortcut" href={workLink(first)}>
-      У меня пять минут · главное задание <ArrowRight size={16} />
+      {tr('У меня пять минут · главное задание ')}
+      <ArrowRight size={16} />
     </a>
   ) : (
     <WordShortcut id={id} />
@@ -68,7 +73,7 @@ function WorkRow({ item, lesson, day }: { item: Assignment; lesson: string; day:
   const feedback = item.attempts[0]?.feedback
     .filter((entry) => entry.body.trim())
     .sort((a, b) => b.id - a.id)[0];
-  const context = [item.mode === 'classwork' && 'На уроке', lesson, item.skill]
+  const context = [item.mode === 'classwork' && tr('На уроке'), lesson, item.skill]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -78,26 +83,35 @@ function WorkRow({ item, lesson, day }: { item: Assignment; lesson: string; day:
           <small className="pupil-context">
             {item.priority && (
               <b>
-                <Star size={14} /> Главное
+                <Star size={14} />
+                {tr(' Главное')}
               </b>
             )}
             {context}
           </small>
         )}
         <strong className="pupil-clamp">{question.prompt}</strong>
-        {feedback && <small className="pupil-clamp">Отзыв преподавателя · {feedback.body}</small>}
+        {feedback && (
+          <small className="pupil-clamp">
+            {tr('Отзыв преподавателя · ')}
+            {feedback.body}
+          </small>
+        )}
         {saved && (
           <small className="pupil-draft">
-            <LockKeyhole size={14} aria-label="Личный черновик" />
-            <span className="pupil-clamp">Сохранено · {display(question.draft, question)}</span>
+            <LockKeyhole size={14} aria-label={tr('Личный черновик')} />
+            <span className="pupil-clamp">
+              {tr('Сохранено · ')}
+              {display(question.draft, question)}
+            </span>
           </small>
         )}
         <div className="inline pupil-meta">
           <small className="pupil-status" data-status={step ? 'practice' : item.status}>
             {step
-              ? 'Закрепление · шаг ' + step.step
+              ? tr('Закрепление · шаг ') + step.step
               : item.status === 'draft'
-                ? 'В работе'
+                ? tr('В работе')
                 : statusName(item.status)}
           </small>
           {item.due && (
@@ -105,7 +119,7 @@ function WorkRow({ item, lesson, day }: { item: Assignment; lesson: string; day:
               {deadline(item.due, day, active)}
             </time>
           )}
-          {saved && <b>Продолжить</b>}
+          {saved && <b>{tr('Продолжить')}</b>}
         </div>
       </div>
       <ChevronRight size={17} />

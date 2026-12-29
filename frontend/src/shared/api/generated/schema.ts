@@ -5207,7 +5207,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -5322,19 +5322,19 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
             cookie?: never;
         };
-        /** @description Вложите до пяти файлов attachments или отправьте JSON без файлов. */
+        /** @description Include up to five files in `attachments` or send JSON without files. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Homework"];
                 "multipart/form-data": {
                     attachments?: string[];
-                    /** @description Сериализованный JSON по схеме Homework. */
+                    /** @description A JSON string that conforms to the Homework schema. */
                     payload: string;
                 } & unknown;
             };
@@ -5428,7 +5428,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -5436,7 +5436,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Для голосового ответа обязателен multipart с одним WAV в audio. Для обычной домашней работы допустимо до пяти файлов attachments. */
+        /** @description Voice answers require multipart/form-data with one WAV file in `audio`. For other homework answers, include up to five files in `attachments`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SubmitAnswer"];
@@ -5444,7 +5444,7 @@ export interface operations {
                     attachments?: string[];
                     /** Format: binary */
                     audio?: string;
-                    /** @description Сериализованный JSON по схеме SubmitAnswer. */
+                    /** @description A JSON string that conforms to the SubmitAnswer schema. */
                     payload: string;
                 } & (unknown | unknown);
             };
@@ -5465,7 +5465,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -5494,7 +5494,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -5548,7 +5548,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -5578,7 +5578,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -5608,7 +5608,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -5737,7 +5737,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -5745,7 +5745,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description При замене аудио передайте WAV в audio, для замены файла используйте attachments. */
+        /** @description To replace audio, upload a WAV file in `audio`. To replace a file, use `attachments`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RevisionIn"];
@@ -5754,7 +5754,7 @@ export interface operations {
                     attachments?: string;
                     /** Format: binary */
                     audio?: string;
-                    /** @description Сериализованный JSON по схеме RevisionIn. */
+                    /** @description A JSON string that conforms to the RevisionIn schema. */
                     payload: string;
                 } & (unknown | unknown);
             };
@@ -5775,7 +5775,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -5966,7 +5966,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -6037,7 +6037,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -6115,7 +6115,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -6190,7 +6190,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -6241,7 +6241,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -6270,7 +6270,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -6322,7 +6322,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -6466,7 +6466,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -6546,7 +6546,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -6575,7 +6575,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -6605,7 +6605,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -6729,7 +6729,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -6804,7 +6804,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -6854,7 +6854,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -6955,7 +6955,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -6963,7 +6963,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Для аудирования загрузите WAV в audio, для файла используйте attachments. */
+        /** @description For a listening exercise, upload a WAV file in `audio`. For a file block, use `attachments`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NewBlock"];
@@ -6972,7 +6972,7 @@ export interface operations {
                     attachments?: string;
                     /** Format: binary */
                     audio?: string;
-                    /** @description Сериализованный JSON по схеме NewBlock. */
+                    /** @description A JSON string that conforms to the NewBlock schema. */
                     payload: string;
                 } & (unknown | unknown);
             };
@@ -7019,7 +7019,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -7138,7 +7138,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -7191,7 +7191,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -7243,7 +7243,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -7270,7 +7270,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -7297,7 +7297,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -7348,7 +7348,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -7399,7 +7399,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -7607,7 +7607,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -7682,7 +7682,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -7764,7 +7764,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -8095,7 +8095,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -8179,7 +8179,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path: {
@@ -8252,7 +8252,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -8378,7 +8378,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;
@@ -8429,7 +8429,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Для повтора той же команды с тем же содержимым передайте прежний UUID. */
+                /** @description Reuse the same UUID when retrying the same command with the same payload. */
                 "Idempotency-Key": string;
             };
             path?: never;

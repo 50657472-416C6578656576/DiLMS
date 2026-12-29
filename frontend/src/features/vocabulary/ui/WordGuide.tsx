@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Info, Plus } from 'lucide-react';
@@ -52,8 +53,8 @@ function Guide({ term, onTranslation }: Props) {
     } catch (error) {
       setExternalError(
         error instanceof RequestError && error.status === 429
-          ? 'Слишком много запросов. Повторите через минуту.'
-          : 'Внешний словарь временно недоступен. Попробуйте позже.',
+          ? tr('Слишком много запросов. Повторите через минуту.')
+          : tr('Внешний словарь временно недоступен. Попробуйте позже.'),
       );
     } finally {
       setBusy(false);
@@ -68,7 +69,8 @@ function Guide({ term, onTranslation }: Props) {
             translation && (
               <div className="voc-suggestion" key={i}>
                 <span>
-                  Перевод из словаря · <b>{translation}</b>
+                  {tr('Перевод из словаря · ')}
+                  <b>{translation}</b>
                 </span>
                 {translation.length <= 500 && (
                   <button
@@ -77,7 +79,7 @@ function Guide({ term, onTranslation }: Props) {
                     onClick={() => setWarning(onTranslation(translation))}
                   >
                     <Plus size={16} aria-hidden />
-                    Подставить перевод
+                    {tr('Подставить перевод')}
                   </button>
                 )}
               </div>
@@ -92,11 +94,11 @@ function Guide({ term, onTranslation }: Props) {
           onClick={() => setOpen(!open)}
         >
           <ChevronDown size={16} aria-hidden />
-          Словарная справка
+          {tr('Словарная справка')}
         </button>
         {(editing || open) && result?.some((entry) => entry.source.includes('WikDict')) && (
-          <GuideInfo label="Источник переводов и лицензия">
-            Сверьте значение с контекстом. FreeDict и{' '}
+          <GuideInfo label={tr('Источник переводов и лицензия')}>
+            {tr('Сверьте значение с контекстом. FreeDict и')}{' '}
             <a href="https://www.wikdict.com/page/download" target="_blank" rel="noreferrer">
               WikDict
             </a>{' '}
@@ -113,16 +115,16 @@ function Guide({ term, onTranslation }: Props) {
       </div>
       {(open || ready) &&
         (result === undefined ? (
-          <small role="status">Ищем в словаре…</small>
+          <small role="status">{tr('Ищем в словаре…')}</small>
         ) : result === null ? (
           <div className="voc-suggestion" role="status">
-            Локальные подсказки временно недоступны.
+            {tr('Локальные подсказки временно недоступны.')}
             <button type="button" className="link" onClick={() => void local.refetch()}>
-              Повторить поиск
+              {tr('Повторить поиск')}
             </button>
           </div>
         ) : !result.length ? (
-          <small role="status">В локальном словаре нет подсказок.</small>
+          <small role="status">{tr('В локальном словаре нет подсказок.')}</small>
         ) : (
           open && result.map((entry, i) => <Meaning key={i} entry={entry} />)
         ))}
@@ -136,21 +138,21 @@ function Guide({ term, onTranslation }: Props) {
               {extra.length ? (
                 extra.map((entry, i) => <Meaning key={i} entry={entry} />)
               ) : (
-                <small role="status">Во внешнем словаре ничего не найдено.</small>
+                <small role="status">{tr('Во внешнем словаре ничего не найдено.')}</small>
               )}
             </>
           ) : (
             <>
               <div className="voc-guide-action">
                 <button type="button" className="link" disabled={busy} onClick={searchExternal}>
-                  {busy ? 'Ищем во внешнем словаре…' : 'Искать во внешнем словаре'}
+                  {busy ? tr('Ищем во внешнем словаре…') : tr('Искать во внешнем словаре')}
                 </button>
-                <GuideInfo label="Что передаётся во внешний словарь">
-                  При поиске{' '}
+                <GuideInfo label={tr('Что передаётся во внешний словарь')}>
+                  {tr('При поиске')}{' '}
                   <a href="https://dictionaryapi.dev/" target="_blank" rel="noreferrer">
                     dictionaryapi.dev
                   </a>{' '}
-                  получит только слово или фразу «{term}».
+                  {tr('получит только слово или фразу «{0}».', term)}
                 </GuideInfo>
               </div>
               {externalError && <small role="status">{externalError}</small>}
@@ -210,22 +212,26 @@ function Meaning({ entry }: { entry: Suggestion }) {
       {definition && <p lang="en">{definition}</p>}
       {example && (
         <p className="voc-model">
-          Пример для сравнения · <span lang="en">{example}</span>
+          {tr('Пример для сравнения · ')}
+          <span lang="en">{example}</span>
         </p>
       )}
       {!!collocations?.length && (
         <p>
-          Сочетания · <span lang="en">{collocations.join(' · ')}</span>
+          {tr('Сочетания · ')}
+          <span lang="en">{collocations.join(' · ')}</span>
         </p>
       )}
       {!!synonyms?.length && (
         <p>
-          Синонимы · <span lang="en">{synonyms.join(', ')}</span>
+          {tr('Синонимы · ')}
+          <span lang="en">{synonyms.join(', ')}</span>
         </p>
       )}
       {!!antonyms?.length && (
         <p>
-          Антонимы · <span lang="en">{antonyms.join(', ')}</span>
+          {tr('Антонимы · ')}
+          <span lang="en">{antonyms.join(', ')}</span>
         </p>
       )}
       {source && !source.includes('WikDict') && source !== 'Free Dictionary API' && (

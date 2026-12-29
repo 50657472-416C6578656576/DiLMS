@@ -1,13 +1,13 @@
-# ADR 003 · Неизменяемый вопрос и персональное назначение
+# ADR 003 · Immutable questions and individual assignments
 
-[Реестр](README.md) · [Предметная модель](../domain-model.md) · [PostgreSQL](../database.md)
+[Decision log](README.md) · [Domain model](../domain-model.md) · [PostgreSQL](../database.md)
 
-**Статус.** Предложено в R0.
+**Status.** Proposed in R0.
 
-**Контекст.** В V1 Block совмещает формулировку, ключ, состояние предъявления, условия ДЗ и текущий ответ. Смена формулировки и переход на дом требуют специальных полей и ручной реконструкции истории.
+**Context.** In V1, Block combines the prompt, answer key, visibility, homework conditions and current answer. Changing the prompt or moving work from class to homework requires special fields and manual reconstruction of the history.
 
-**Решение.** Один Material принадлежит одному ученику, его можно использовать на нескольких встречах этого ученика. Библиотека отделена от выданного содержания. У Block есть неизменяемые BlockRevision. Новое назначение Assignment ссылается на точную редакцию, ученика и исходную встречу. У импортированной работы происхождение может быть неизвестно. Переход на дом закрывает классное назначение, продолжение копирует разрешённый ввод. Новая попытка никогда не перепривязывает старую. Исправление выдаёт другую редакцию с новым ID назначения. AnswerDraft и Attempt хранят разные состояния доступа.
+**Decision.** Each Material belongs to one student and can be used in several lessons with that student. Keep the library separate from assigned content. A Block has immutable BlockRevision records. A new Assignment references the exact revision, the student and the original lesson. The origin of imported work may be unknown. Moving work to homework closes the classwork assignment. Continuing the work copies the permitted input. A new attempt never changes the links of an earlier one. A correction assigns a different revision under a new assignment ID. AnswerDraft and Attempt store states with different access rules.
 
-**Альтернативы.** Ограничение «один материал на одну встречу» ломает [прежнюю историю при удалении](../../../legacy/apps/backend/studio/tests/test_lesson_trash.py#L241). Шаблон с общим меняемым ключом менял бы проверку прошлых работ. Отдельную сущность WorkItem сверх персонального Assignment оставляем до появления групповой выдачи.
+**Alternatives.** Restricting each material to one lesson breaks [the existing behavior for retaining history after deletion](../../../legacy/apps/backend/studio/tests/test_lesson_trash.py#L241). A template with a shared mutable answer key would change how past work is graded. Defer adding a WorkItem entity alongside the individual Assignment until we support group assignments.
 
-**Цена и пересмотр.** Появятся дополнительные связи и перенос старой истории. Критерий — можно независимо ответить, к какому вопросу относилась попытка, кому она принадлежит, где была выполнена и видна ли сегодня. При появлении групп вынести общие условия в отдельную выдачу, сохраняя персональные ID попыток.
+**Cost and review.** This adds relationships and requires migrating historical records. We must be able to answer four questions independently. Which question did the attempt address? Who owns it? Where did the student complete it? Is it visible today? When groups become available, move common terms into a separate group assignment while retaining individual attempt IDs.

@@ -1,3 +1,5 @@
+import { dateOnly } from '../../../shared/lib/time';
+import { tr } from '../../../shared/i18n';
 import { useState } from 'react';
 import { type Read } from '../../../shared/api/client';
 import { Field, kindName, value } from '../../../shared/ui';
@@ -9,12 +11,12 @@ export function confirmDraft(data: FormData, destination: string, total: number)
   const due = value(data, 'due');
   const action =
     data.get('mode') === 'homework'
-      ? 'Выдать на дом? Ученик сразу увидит задания. ' +
-        (due ? 'Срок — ' + due.split('-').reverse().join('.') + '.' : 'Без срока.')
-      : 'Добавить скрытые блоки? Ученик их пока не увидит.';
+      ? tr('Выдать на дом? Ученик сразу увидит задания. ') +
+        (due ? tr('Срок — ') + dateOnly(due) + '.' : tr('Без срока.'))
+      : tr('Добавить скрытые блоки? Ученик их пока не увидит.');
   const remainder =
-    count < total ? ' Остальные блоки не добавятся. Предложение исчезнет из очереди.' : '';
-  return action + '\n' + destination + '. Выбрано ' + count + ' из ' + total + '.' + remainder;
+    count < total ? tr(' Остальные блоки не добавятся. Предложение исчезнет из очереди.') : '';
+  return action + '\n' + destination + tr('. Выбрано ') + count + tr(' из ') + total + '.' + remainder;
 }
 
 export function DraftSelection({
@@ -32,33 +34,33 @@ export function DraftSelection({
   const count = eligible.filter((index) => selected.includes(index)).length;
   const all = !!count && count === eligible.length;
   const issue = !published
-    ? 'Чтобы выдать задания на дом, сначала опубликуйте урок.'
+    ? tr('Чтобы выдать задания на дом, сначала опубликуйте урок.')
     : !eligible.length
-      ? 'Текст можно добавить только в урок. Выберите скрытые блоки.'
+      ? tr('Текст можно добавить только в урок. Выберите скрытые блоки.')
       : '';
   return (
     <>
       {editable && (
         <label>
-          Назначение
+          {tr('Назначение')}
           <select
             name="mode"
             value={homework ? 'homework' : 'lesson'}
             ref={(select) => select?.setCustomValidity(homework ? issue : '')}
             onChange={(event) => setHomework(event.target.value === 'homework')}
           >
-            <option value="lesson">Скрытые блоки урока</option>
-            <option value="homework">Выдать на дом</option>
+            <option value="lesson">{tr('Скрытые блоки урока')}</option>
+            <option value="homework">{tr('Выдать на дом')}</option>
           </select>
         </label>
       )}
       {editable && homework && (
         <>
           <p className={issue ? 'problem' : 'hint'} role="status">
-            {issue || 'Ученик увидит задания сразу после подтверждения.'}
+            {issue || tr('Ученик увидит задания сразу после подтверждения.')}
           </p>
           <Field
-            label="Срок домашней работы"
+            label={tr('Срок домашней работы')}
             name="due"
             type="date"
             value={due}
@@ -69,8 +71,8 @@ export function DraftSelection({
       <fieldset className="stack draft-blocks">
         <legend>
           {editable
-            ? `Выберите задания · ${count} из ${item.blocks.length}`
-            : `Блоков · ${item.blocks.length}`}
+            ? tr('Выберите задания · {0} из {1}', count, item.blocks.length)
+            : tr('Блоков · {0}', item.blocks.length)}
         </legend>
         {editable && item.blocks.length > 1 && (
           <label>
@@ -80,7 +82,7 @@ export function DraftSelection({
               disabled={!eligible.length}
               onChange={(event) => setSelected(event.target.checked ? eligible : [])}
             />
-            {all ? 'Снять выбор' : 'Выбрать всё'}
+            {all ? tr('Снять выбор') : tr('Выбрать всё')}
           </label>
         )}
         {item.blocks.map((block, i) => {
@@ -109,7 +111,7 @@ export function DraftSelection({
                   />
                   <span>
                     {title}
-                    {!allowed && ' · Только для урока'}
+                    {!allowed && tr(' · Только для урока')}
                     <span className="draft-question">{block.prompt}</span>
                   </span>
                 </label>
@@ -126,8 +128,18 @@ export function DraftSelection({
                   ))}
                 </ul>
               ) : null}
-              {block.accepted?.length ? <p>Ключ · {block.accepted.join(' · ')}</p> : null}
-              {block.hint && <p>Подсказка · {block.hint}</p>}
+              {block.accepted?.length ? (
+                <p>
+                  {tr('Ключ · ')}
+                  {block.accepted.join(' · ')}
+                </p>
+              ) : null}
+              {block.hint && (
+                <p>
+                  {tr('Подсказка · ')}
+                  {block.hint}
+                </p>
+              )}
             </div>
           );
         })}

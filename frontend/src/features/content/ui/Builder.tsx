@@ -1,14 +1,15 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useState } from 'react';
 import { ArrowUp, ArrowDown } from 'lucide-react';
 import { api, withKey, multipart, RequestError } from '../../../shared/api/client';
 import { toVoice } from '../../../shared/lib/wave';
-import { Field, Note, Form, value, number, files, ru, kindName } from '../../../shared/ui';
+import { Field, Note, Form, value, number, files, uiText, kindName } from '../../../shared/ui';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { TableEditor } from './ContentTable';
 import { ChoiceOptions, splitLines } from './ChoiceOptions';
 import { identify, context, type Teacher, type Block } from '../api';
 
-const types = Object.keys(ru.kinds);
+const types = Object.keys(uiText.kinds);
 function isKind(kind: string): kind is Block['kind'] {
   return types.includes(kind);
 }
@@ -29,7 +30,7 @@ function ordered(data: FormData, parts: string[]) {
     ids.length !== parts.length ||
     ids.some((id) => !Number.isInteger(id) || id < 1 || id > parts.length)
   )
-    invalid('key', `Укажите каждый номер от 1 до ${parts.length} ровно один раз.`);
+    invalid('key', tr('Укажите каждый номер от 1 до {0} ровно один раз.', parts.length));
   if (key) return ids;
   const solution = ids.map((id) => id - 1);
   // Form reuses this FormData on a network retry. Keep the permutation with the request.
@@ -62,12 +63,12 @@ function answers(data: FormData, kind: Block['kind']) {
   if (kind === 'choice' || kind === 'multi') key = data.getAll('key').map(Number);
   if (kind === 'match') {
     if (base.length < 2 || base.length > 50 || base.length !== right.length)
-      invalid('right', 'Введите от 2 до 50 пар. В обеих колонках должно быть поровну строк.');
+      invalid('right', tr('Введите от 2 до 50 пар. В обеих колонках должно быть поровну строк.'));
     key = ordered(data, right).map((id) => id + base.length);
   }
   if (kind === 'order') {
     if (base.length > 100 || new Set(base).size < 2)
-      invalid('options', 'Введите от 2 до 100 частей. Хотя бы две должны различаться.');
+      invalid('options', tr('Введите от 2 до 100 частей. Хотя бы две должны различаться.'));
     key = ordered(data, base);
   }
   if (
@@ -82,7 +83,9 @@ function answers(data: FormData, kind: Block['kind']) {
   )
     invalid(
       'key',
-      'Для каждого вопроса укажите ответ на отдельной строке. Проверьте варианты по обе стороны знака |.',
+      tr(
+        'Для каждого вопроса укажите ответ на отдельной строке. Проверьте варианты по обе стороны знака |.',
+      ),
     );
   return {
     options: [
@@ -104,7 +107,7 @@ async function listeningFile(data: FormData, file: File) {
     if (/\.wav$/i.test(file.name) || /audio\/(x-)?wav/.test(file.type)) return file;
     invalid(
       'attachments',
-      'Этот браузер не может преобразовать запись. Выберите WAV PCM16, моно, 16 кГц.',
+      tr('Этот браузер не может преобразовать запись. Выберите WAV PCM16, моно, 16 кГц.'),
     );
   }
   try {
@@ -113,10 +116,10 @@ async function listeningFile(data: FormData, file: File) {
     return wav;
   } catch (error) {
     if (error instanceof Error && error.message === 'voice.size')
-      invalid('attachments', 'Выберите аудиофайл до 32 МБ.');
+      invalid('attachments', tr('Выберите аудиофайл до 32 МБ.'));
     if (error instanceof Error && error.message === 'voice.length')
-      invalid('attachments', 'Выберите запись до 10 минут.');
-    invalid('attachments', 'Не удалось прочитать запись. Попробуйте WAV или MP3.');
+      invalid('attachments', tr('Выберите запись до 10 минут.'));
+    invalid('attachments', tr('Не удалось прочитать запись. Попробуйте WAV или MP3.'));
   }
 }
 
@@ -141,7 +144,7 @@ function Attachment({
       <Field
         name="attachments"
         type="file"
-        label={listening ? 'Аудиозапись' : 'Файл урока'}
+        label={listening ? tr('Аудиозапись') : tr('Файл урока')}
         accept={listening ? 'audio/*,.wav,.mp3,.m4a' : 'application/pdf,image/jpeg,image/png,image/webp'}
         onChange={(event) => setFile(event.currentTarget.files?.[0])}
         required={!current}
@@ -149,13 +152,13 @@ function Attachment({
       <small className="builder-file">
         {listening
           ? typeof OfflineAudioContext === 'undefined'
-            ? 'В этом браузере нужен WAV PCM16, моно, 16 кГц, до 10 минут.'
-            : 'До 10 минут и 32 МБ. Подойдут WAV или MP3.'
-          : 'PDF, JPG, PNG или WebP до 10 МБ. Изображения до 25 Мп.'}
-        {current && ` Если не выбрать новый файл, останется «${current.filename}».`}
+            ? tr('В этом браузере нужен WAV PCM16, моно, 16 кГц, до 10 минут.')
+            : tr('До 10 минут и 32 МБ. Подойдут WAV или MP3.')
+          : tr('PDF, JPG, PNG или WebP до 10 МБ. Изображения до 25 Мп.')}
+        {current && tr(' Если не выбрать новый файл, останется «{0}».', current.filename)}
       </small>
       {listening && source && (
-        <audio controls preload="none" src={source} aria-label="Запись для аудирования" />
+        <audio controls preload="none" src={source} aria-label={tr('Запись для аудирования')} />
       )}
     </>
   );
@@ -174,7 +177,7 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
   ].join('/');
   return (
     <Form
-      label={block ? 'Сохранить новую редакцию' : 'Добавить блок'}
+      label={block ? tr('Сохранить новую редакцию') : tr('Добавить блок')}
       reset={!block}
       showOnEdit={!!block}
       version={version}
@@ -182,7 +185,7 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
       replayAfterRefresh
       run={async (data, uuid) => {
         const kind = value(data, 'kind');
-        if (!isKind(kind)) invalid('kind', 'Выберите формат блока.');
+        if (!isKind(kind)) invalid('kind', tr('Выберите формат блока.'));
         const spec = {
           kind,
           prompt: value(data, 'prompt'),
@@ -195,7 +198,7 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
         };
         const picked = data.get('attachments');
         if (picked instanceof File && picked.name && !picked.size)
-          invalid('attachments', 'Выбран пустой файл. Выберите другой.');
+          invalid('attachments', tr('Выбран пустой файл. Выберите другой.'));
         const attachments = files(data);
         const audio =
           kind === 'listening' && attachments[0] ? await listeningFile(data, attachments[0]) : undefined;
@@ -266,13 +269,13 @@ function BuilderFields({
     <>
       {block?.assignment && (
         <p className="builder-revision">
-          Ученик начнёт задание заново. Предыдущие ответы и комментарии останутся в истории.
-          {block.assignment.mode === 'homework' && ' Срок и приоритет домашней работы сохранятся.'}
-          {block.adaptation && ' Примеры для закрепления останутся прежними.'}
+          {tr('Ученик начнёт задание заново. Предыдущие ответы и комментарии останутся в истории.')}
+          {block.assignment.mode === 'homework' && tr(' Срок и приоритет домашней работы сохранятся.')}
+          {block.adaptation && tr(' Примеры для закрепления останутся прежними.')}
         </p>
       )}
       <label>
-        Формат
+        {tr('Формат')}
         <select
           name="kind"
           value={kind}
@@ -294,7 +297,7 @@ function BuilderFields({
             checked={rawTable}
             onChange={(event) => setRawTable(event.target.checked)}
           />
-          Вставить строки через |
+          {tr('Вставить строки через |')}
         </label>
       )}
       <Note
@@ -302,9 +305,9 @@ function BuilderFields({
         label={
           kind === 'table'
             ? rawTable
-              ? 'Строки таблицы · разделяйте ячейки знаком |'
-              : 'Название таблицы'
-            : 'Текст блока'
+              ? tr('Строки таблицы · разделяйте ячейки знаком |')
+              : tr('Название таблицы')
+            : tr('Текст блока')
         }
         placeholder={kind === 'gap' ? 'The app doesn’t ___ after the update.' : ''}
         defaultValue={block?.prompt}
@@ -316,12 +319,12 @@ function BuilderFields({
           <TableEditor options={options} />
         </fieldset>
       )}
-      {kind === 'gap' && <small>Обозначьте пропуск тремя знаками подчёркивания ___.</small>}
+      {kind === 'gap' && <small>{tr('Обозначьте пропуск тремя знаками подчёркивания ___.')}</small>}
       {kind === 'link' && (
         <Field
           name="url"
           type="url"
-          label="Ссылка HTTPS"
+          label={tr('Ссылка HTTPS')}
           defaultValue={block?.url}
           maxLength={2048}
           required
@@ -338,8 +341,10 @@ function BuilderFields({
       {numeric && !defaults?.length && (
         <small>
           {kind === 'match'
-            ? 'Введите пары на одинаковых строках двух колонок. Для ученика правая колонка перемешается.'
-            : 'Введите части в правильном порядке. Для ученика они перемешаются.'}
+            ? tr(
+                'Введите пары на одинаковых строках двух колонок. Для ученика правая колонка перемешается.',
+              )
+            : tr('Введите части в правильном порядке. Для ученика они перемешаются.')}
         </small>
       )}
       {(numeric || kind === 'listening') && (
@@ -348,10 +353,10 @@ function BuilderFields({
           name="options"
           label={
             kind === 'listening'
-              ? 'Вопросы по одному на строку'
+              ? tr('Вопросы по одному на строку')
               : kind === 'match'
-                ? 'Левая колонка по одному на строку'
-                : 'Варианты по одному на строку'
+                ? tr('Левая колонка по одному на строку')
+                : tr('Варианты по одному на строку')
           }
           defaultValue={left.join('\n')}
           required
@@ -360,28 +365,32 @@ function BuilderFields({
       {kind === 'match' && (
         <Note
           name="right"
-          label="Правая колонка по одному на строку"
+          label={tr('Правая колонка по одному на строку')}
           defaultValue={rights.map((item) => item.text).join('\n')}
           required
         />
       )}
       {numeric && (
         <details key={kind + '-manual'} open={!!defaults?.length}>
-          <summary>Задать порядок вручную</summary>
+          <summary>{tr('Задать порядок вручную')}</summary>
           <input type="hidden" name="saved_order" value={defaults?.join(' ') ?? ''} />
           <Note
             name="key"
             label={
               kind === 'match'
-                ? 'Номера пар справа в порядке левой колонки'
-                : 'Номера правильных вариантов через пробел'
+                ? tr('Номера пар справа в порядке левой колонки')
+                : tr('Номера правильных вариантов через пробел')
             }
             defaultValue={defaults?.join(' ')}
           />
           <small>
             {defaults?.length
-              ? 'Очистите поле, чтобы перемешать варианты и сохранить прежний ответ. Если изменили число строк, укажите новые номера.'
-              : 'С номерами варианты останутся в указанном порядке. Для перемешивания очистите поле.'}
+              ? tr(
+                  'Очистите поле, чтобы перемешать варианты и сохранить прежний ответ. Если изменили число строк, укажите новые номера.',
+                )
+              : tr(
+                  'С номерами варианты останутся в указанном порядке. Для перемешивания очистите поле.',
+                )}
           </small>
         </details>
       )}
@@ -390,26 +399,33 @@ function BuilderFields({
           <Note
             key={kind + '-answers'}
             name="key"
-            label={kind === 'listening' ? 'Ответы по порядку вопросов' : 'Ответы по одному на строку'}
+            label={
+              kind === 'listening' ? tr('Ответы по порядку вопросов') : tr('Ответы по одному на строку')
+            }
             defaultValue={defaults?.join('\n')}
             required
           />
           {kind === 'listening' && (
             <small>
-              По одному ответу на вопрос. Варианты разделите знаком |, например bus | by bus.
+              {tr('По одному ответу на вопрос. Варианты разделите знаком |, например bus | by bus.')}
             </small>
           )}
         </>
       )}
       {exercise(kind) && (
         <>
-          <Note name="hint" label="Подсказка ученику" defaultValue={block?.hint} maxLength={4000} />
-          <Field name="skill" label="Навык" defaultValue={block?.skill} maxLength={120} />
+          <Note
+            name="hint"
+            label={tr('Подсказка ученику')}
+            defaultValue={block?.hint}
+            maxLength={4000}
+          />
+          <Field name="skill" label={tr('Навык')} defaultValue={block?.skill} maxLength={120} />
         </>
       )}
       <Field
         name="minutes"
-        label="Минут на блок"
+        label={tr('Минут на блок')}
         type="number"
         min={0}
         max={120}
@@ -417,13 +433,14 @@ function BuilderFields({
       />
       {exercise(kind) && (
         <label>
-          <input type="checkbox" name="warmup" defaultChecked={block?.warmup} /> Разминка
+          <input type="checkbox" name="warmup" defaultChecked={block?.warmup} />
+          {tr(' Разминка')}
         </label>
       )}
       {!block && (
         <label>
           <input type="checkbox" name="visible" />
-          {room.lesson.published ? 'Открыть ученику сразу' : 'Открыть ученику после публикации'}
+          {room.lesson.published ? tr('Открыть ученику сразу') : tr('Открыть ученику после публикации')}
         </label>
       )}
     </>
@@ -449,7 +466,11 @@ export function Controls({ room, block }: { room: Teacher; block: Block }) {
       <div className="inline">
         <Form
           label={
-            block.visible ? 'Скрыть' : lesson.published ? 'Открыть ученику' : 'Открыть после публикации'
+            block.visible
+              ? tr('Скрыть')
+              : lesson.published
+                ? tr('Открыть ученику')
+                : tr('Открыть после публикации')
           }
           secondary={block.visible}
           run={() =>
@@ -464,7 +485,7 @@ export function Controls({ room, block }: { room: Teacher; block: Block }) {
           label={
             <>
               <ArrowUp size={14} />
-              Выше
+              {tr('Выше')}
             </>
           }
           disabled={!index}
@@ -475,21 +496,21 @@ export function Controls({ room, block }: { room: Teacher; block: Block }) {
           label={
             <>
               <ArrowDown size={14} />
-              Ниже
+              {tr('Ниже')}
             </>
           }
           disabled={index === blocks.length - 1}
           run={() => move(1)}
         />
         <button type="button" className="link" aria-haspopup="dialog" onClick={() => setEditing(true)}>
-          Изменить
+          {tr('Изменить')}
         </button>
         {!block.assignment && (
           <Form
             secondary
-            label="Удалить"
+            label={tr('Удалить')}
             version={JSON.stringify(identify(room, block))}
-            confirm="Удалить блок из урока?"
+            confirm={tr('Удалить блок из урока?')}
             run={() =>
               api.DELETE('/api/v2/blocks/{block_id}', {
                 params: {
@@ -506,7 +527,7 @@ export function Controls({ room, block }: { room: Teacher; block: Block }) {
         )}
       </div>
       {editing && (
-        <Dialog title="Редактирование блока" variant="sheet" onClose={() => setEditing(false)}>
+        <Dialog title={tr('Редактирование блока')} variant="sheet" onClose={() => setEditing(false)}>
           <Builder room={room} block={block} />
         </Dialog>
       )}

@@ -11,8 +11,6 @@
 .voc-term .voc-speech {
   justify-self: end;
   margin: 0 2px 1px 0;
-  min-height: 43px;
-  min-width: 42px;
 }
 .voc-term input[name='term'] {
   padding-right: 44px;
@@ -60,9 +58,6 @@
 }
 .word-fields + .voc-guide {
   margin-top: 10px;
-}
-.voc-guide .link {
-  min-height: 36px;
 }
 .voc-guide-action {
   display: flex;

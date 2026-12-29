@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Eye, LockKeyhole } from 'lucide-react';
 import {
@@ -64,14 +65,14 @@ function WorkOwner({ id }: { id: number }) {
 
 function ReturnLink({ to, teacher }: { to: string; teacher: boolean }) {
   const label = to.startsWith('#bookmarks')
-    ? 'На потом'
+    ? tr('На потом')
     : to === '#inbox'
-      ? 'Уведомления'
+      ? tr('Уведомления')
       : to === '#practice'
-        ? 'Практика'
+        ? tr('Практика')
         : teacher
-          ? 'К проверке'
-          : 'Мои работы';
+          ? tr('К проверке')
+          : tr('Мои работы');
   return <a href={to}>← {label}</a>;
 }
 
@@ -106,7 +107,7 @@ function Lesson({
   const missingBlock = !preview && !focused && id > 0 && !target;
   const summary = !focused && room.summary && (
     <section className="paper stack lesson-summary">
-      <h2>Общий конспект</h2>
+      <h2>{tr('Общий конспект')}</h2>
       <p className="answer">{room.summary}</p>
     </section>
   );
@@ -116,11 +117,11 @@ function Lesson({
         {focused ? (
           <ReturnLink to={back} teacher={teacher} />
         ) : preview ? (
-          <a href={'#lesson/' + lesson.id}>← Вернуться к редактору</a>
+          <a href={'#lesson/' + lesson.id}>{tr('← Вернуться к редактору')}</a>
         ) : teacher ? (
           <OwnerLink lesson={room.lesson} />
         ) : (
-          <a href={'#calendar/day/' + local(lesson.start, timezone).slice(0, 10)}>← Уроки</a>
+          <a href={'#calendar/day/' + local(lesson.start, timezone).slice(0, 10)}>{tr('← Уроки')}</a>
         )}
         {!preview && !focused && back && <ReturnLink to={back} teacher={teacher} />}
         {!preview && (
@@ -128,21 +129,25 @@ function Lesson({
             <span className={'dot ' + (connected ? '' : 'muted')} />
             {connected ? (
               <>
-                Сервер <span>На связи</span>
+                {tr('Сервер ')}
+                <span>{tr('На связи')}</span>
               </>
             ) : (
-              'Сверяем по сети'
+              tr('Сверяем по сети')
             )}
           </span>
         )}
       </div>
       <div className="inline between">
         <div>
-          {focused && <div className="eyebrow">{teacher ? 'Проверка работы' : 'Домашняя работа'}</div>}
-          <h1>{lesson.title || 'Без темы'}</h1>
+          {focused && (
+            <div className="eyebrow">{teacher ? tr('Проверка работы') : tr('Домашняя работа')}</div>
+          )}
+          <h1>{lesson.title || tr('Без темы')}</h1>
           <p>
             {focused && teacher && <WorkOwner id={lesson.student_id} />}
-            {dateLabel(lesson.start, timezone)} · {lesson.duration} мин
+            {dateLabel(lesson.start, timezone)} · {lesson.duration}
+            {tr(' мин')}
             {preview && ' · ' + timezone}
             {' · '}
             {statusName(lesson.status)}
@@ -151,12 +156,13 @@ function Lesson({
         <div className="inline">
           {focused && (
             <a className="button quiet" href={'#lesson/' + lesson.id + '/' + id}>
-              Открыть урок
+              {tr('Открыть урок')}
             </a>
           )}
           {!focused && call && (
             <a className="button quiet" target="_blank" rel="noreferrer" href={call}>
-              Внешний звонок <ExternalLink size={16} />
+              {tr('Внешний звонок ')}
+              <ExternalLink size={16} />
             </a>
           )}
           {teacher && !focused && (
@@ -167,20 +173,20 @@ function Lesson({
                 href={'#preview/' + lesson.id}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Открыть в новой вкладке"
+                title={tr('Открыть в новой вкладке')}
               >
                 <Eye size={16} />
-                Предпросмотр
+                {tr('Предпросмотр')}
               </a>
               <Publish room={room} />
             </>
           )}
-          {preview && <span className="badge">Предпросмотр</span>}
+          {preview && <span className="badge">{tr('Предпросмотр')}</span>}
         </div>
       </div>
       {!preview && (
         <div className="inline">
-          {(teacher && !focused ? ['Словарь', 'Предложения', 'Разминка'] : ['Словарь']).map((label) => (
+          {(teacher && !focused ? ['words', 'drafts', 'warmup'] : ['words']).map((label) => (
             <button
               className="quiet"
               key={label}
@@ -191,22 +197,22 @@ function Lesson({
                 setPanel(panel === label ? '' : label);
               }}
             >
-              {label}
-              {teacher && label === 'Словарь' && <QuestionCount studentId={lesson.student_id} />}
+              {{ words: tr('Словарь'), drafts: tr('Предложения'), warmup: tr('Разминка') }[label]}
+              {teacher && label === 'words' && <QuestionCount studentId={lesson.student_id} />}
             </button>
           ))}
         </div>
       )}
-      {!preview && opened.includes('Словарь') && (
+      {!preview && opened.includes('words') && (
         <Dialog
-          title="Словарь"
+          title={tr('Словарь')}
           variant="drawer"
           preserve
-          open={panel === 'Словарь'}
+          open={panel === 'words'}
           onClose={() => setPanel('')}
         >
           <Words
-            active={panel === 'Словарь'}
+            active={panel === 'words'}
             room={room}
             student_id={lesson.student_id}
             bookmark={(entry_id) =>
@@ -215,23 +221,23 @@ function Lesson({
           />
         </Dialog>
       )}
-      {teacher && opened.includes('Предложения') && (
+      {teacher && opened.includes('drafts') && (
         <Dialog
-          title="Предложения"
+          title={tr('Предложения')}
           variant="drawer"
           preserve
-          open={panel === 'Предложения'}
+          open={panel === 'drafts'}
           onClose={() => setPanel('')}
         >
           <Drafts room={room} />
         </Dialog>
       )}
-      {teacher && opened.includes('Разминка') && (
+      {teacher && opened.includes('warmup') && (
         <Dialog
-          title="Разминка · Только мне"
+          title={tr('Разминка · Только мне')}
           variant="drawer"
           preserve
-          open={panel === 'Разминка'}
+          open={panel === 'warmup'}
           onClose={() => setPanel('')}
         >
           <Warmups room={room} />
@@ -244,10 +250,10 @@ function Lesson({
         <div className="stack">
           {missingBlock && (
             <div className="hint stack" role="status">
-              <p>Блок по этой ссылке недоступен.</p>
+              <p>{tr('Блок по этой ссылке недоступен.')}</p>
               <div className="inline">
-                <a href={'#lesson/' + lesson.id}>К началу урока</a>
-                <a href={teacher ? '#bookmarks/' + lesson.student_id : '#bookmarks'}>На потом</a>
+                <a href={'#lesson/' + lesson.id}>{tr('К началу урока')}</a>
+                <a href={teacher ? '#bookmarks/' + lesson.student_id : '#bookmarks'}>{tr('На потом')}</a>
               </div>
             </div>
           )}
@@ -261,15 +267,15 @@ function Lesson({
           )}
           {focused && !homework && (
             <Empty>
-              Домашнее задание больше недоступно.{' '}
-              <a href={back}>{back === '#inbox' ? 'К уведомлениям' : 'К списку работ'}</a>
+              {tr('Домашнее задание больше недоступно.')}{' '}
+              <a href={back}>{back === '#inbox' ? tr('К уведомлениям') : tr('К списку работ')}</a>
             </Empty>
           )}
           {!focused && !room.blocks.length && (
             <Empty>
               {teacher
-                ? 'Добавьте текст или упражнение в конструкторе.'
-                : 'Материалы появятся здесь, когда преподаватель откроет их.'}
+                ? tr('Добавьте текст или упражнение в конструкторе.')
+                : tr('Материалы появятся здесь, когда преподаватель откроет их.')}
             </Empty>
           )}
           {room.blocks.map((block, index) => {
@@ -285,11 +291,12 @@ function Lesson({
               >
                 <div className="inline between">
                   <div className="eyebrow">
-                    {index + 1} · {kindName(block.kind)} {editable?.warmup && '· Разминка'}
+                    {index + 1} · {kindName(block.kind)} {editable?.warmup && tr('· Разминка')}
                   </div>
                   {editable && !editable.visible && (
                     <small className="inline">
-                      <LockKeyhole size={15} /> Скрыто
+                      <LockKeyhole size={15} />
+                      {tr(' Скрыто')}
                     </small>
                   )}
                 </div>
@@ -329,7 +336,7 @@ function Lesson({
                     {!focused && <Controls room={room} block={editable} />}
                     {(!!editable.answer_key.length || !!editable.hint) && (
                       <details className="private">
-                        <summary>Ключ и подсказка · Только мне</summary>
+                        <summary>{tr('Ключ и подсказка · Только мне')}</summary>
                         <p>
                           {editable.answer_key
                             .map((k) => editable.options.find((item) => item.id === k)?.text ?? k)
@@ -358,7 +365,7 @@ function Lesson({
           {teacher && summary}
           {room.role === 'student' && homework && (
             <a href={back}>
-              {back === '#inbox' ? 'Вернуться к уведомлениям' : 'Вернуться к остальным работам'}
+              {back === '#inbox' ? tr('Вернуться к уведомлениям') : tr('Вернуться к остальным работам')}
             </a>
           )}
         </div>
@@ -401,13 +408,13 @@ export default function Room({
   if (user.role === 'student' && query.isError && (!query.data || denied))
     return (
       <main className="stack pupil-lesson">
-        <h1>{focused ? 'Не удалось открыть работу' : 'Не удалось открыть урок'}</h1>
+        <h1>{focused ? tr('Не удалось открыть работу') : tr('Не удалось открыть урок')}</h1>
         <Problem error={query.error} retry={() => void query.refetch()} />
         <div className="inline">
           {back && <ReturnLink to={back} teacher={false} />}
-          {!focused && <a href="#calendar">← Уроки</a>}
+          {!focused && <a href="#calendar">{tr('← Уроки')}</a>}
           {!focused && !back.startsWith('#bookmarks') && blockId > 0 && (
-            <a href="#bookmarks">На потом</a>
+            <a href="#bookmarks">{tr('На потом')}</a>
           )}
         </div>
       </main>
@@ -425,7 +432,7 @@ export default function Room({
             connected={connected}
           />
         ) : (
-          <p role="alert">Закрыто для вашей роли</p>
+          <p role="alert">{tr('Закрыто для вашей роли')}</p>
         )
       }
     </Remote>

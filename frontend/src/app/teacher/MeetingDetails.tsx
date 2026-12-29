@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import type { Teacher } from '../../features/content';
@@ -17,9 +18,9 @@ export function OwnerLink({ lesson }: { lesson: Meeting }) {
   const difference = owner && timeDifference(lesson.start, owner.timezone, timezone);
   return (
     <a className="inline" href={'#student/' + lesson.student_id}>
-      ← {owner?.name || 'К ученику'}
+      ← {owner?.name || tr('К ученику')}
       {difference && (
-        <span className="desk-difference" title="Разница с вашим временем в начале занятия">
+        <span className="desk-difference" title={tr('Разница с вашим временем в начале занятия')}>
           {difference}
         </span>
       )}
@@ -48,8 +49,8 @@ function Editor({ lesson, close }: { lesson: Meeting; close: () => void }) {
           />
         ) : (
           <Empty>
-            Встреча перемещена или недоступна.{' '}
-            <a href={'#calendar/' + lesson.student_id}>К расписанию</a>
+            {tr('Встреча перемещена или недоступна.')}{' '}
+            <a href={'#calendar/' + lesson.student_id}>{tr('К расписанию')}</a>
           </Empty>
         );
       }}
@@ -63,7 +64,7 @@ export function EditMeeting({ lesson }: { lesson: Meeting }) {
     <>
       <button className="quiet" aria-haspopup="dialog" onClick={() => setOpen(!open)}>
         <Pencil size={16} />
-        Изменить урок
+        {tr('Изменить урок')}
       </button>
       {open && <Editor lesson={lesson} close={() => setOpen(false)} />}
     </>

@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
 import { Copy } from 'lucide-react';
@@ -64,26 +65,29 @@ function CopyOutline({
         if (event.currentTarget.open) setOpened(true);
       }}
     >
-      <summary>Адаптировать план урока{included && ' · копируется'}</summary>
+      <summary>
+        {tr('Адаптировать план урока')}
+        {included && tr(' · копируется')}
+      </summary>
       <label>
         <input type="checkbox" checked={included} onChange={onToggle} />
-        Скопировать план этого урока
+        {tr('Скопировать план этого урока')}
       </label>
       {opened && (
         <Remote query={query}>
           {(source) => {
             if (source.material_id !== lesson.material_id)
-              return <p role="alert">Тема изменилась. Обновите список занятий.</p>;
+              return <p role="alert">{tr('Тема изменилась. Обновите список занятий.')}</p>;
             const plan = draft ?? source;
             const stale = plan.version !== source.version || plan.material_id !== source.material_id;
             return (
               <div className="stack">
-                <small>План виден только вам. Правки попадут только в копию.</small>
+                <small>{tr('План виден только вам. Правки попадут только в копию.')}</small>
                 {stale && (
                   <div role="alert">
-                    Исходный план изменился.
+                    {tr('Исходный план изменился.')}
                     <button type="button" className="quiet" onClick={() => onEdit(undefined)}>
-                      Загрузить новый план вместо правок
+                      {tr('Загрузить новый план вместо правок')}
                     </button>
                   </div>
                 )}
@@ -128,7 +132,7 @@ function CopySlot({
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [time, setTime] = useState('');
   const [titles, setTitles] = useState<Record<number, string>>({});
-  const label = (lesson.title.trim() || 'Без темы') + ' · ' + dateLabel(lesson.start, zone);
+  const label = (lesson.title.trim() || tr('Без темы')) + ' · ' + dateLabel(lesson.start, zone);
   const target = Temporal.PlainYearMonth.from(month);
   const start = Temporal.PlainDateTime.from(local(lesson.start, zone))
     .with({ year: target.year, month: target.month })
@@ -137,15 +141,17 @@ function CopySlot({
     <div className="series-date stack">
       <label>
         <input type="checkbox" name={'select' + lesson.id} checked={selected} onChange={onToggle} />
-        {label} · {lesson.duration} мин{lesson.status === 'cancelled' && ' · отменено'}
+        {label} · {lesson.duration}
+        {tr(' мин')}
+        {lesson.status === 'cancelled' && tr(' · отменено')}
       </label>
       <fieldset className="stack" hidden={!selected} disabled={!selected}>
         <Field
           name={'at' + lesson.id}
           type="datetime-local"
           required
-          label="Время новой встречи"
-          aria-label={'Время новой встречи · ' + label}
+          label={tr('Время новой встречи')}
+          aria-label={tr('Время новой встречи · ') + label}
           min={month + '-01T00:00'}
           max={month + '-' + target.daysInMonth + 'T23:59'}
           value={edits[month] ?? (time ? start.slice(0, 11) + time : start)}
@@ -157,8 +163,8 @@ function CopySlot({
         />
         <Field
           name={'title' + lesson.id}
-          label="Тема урока"
-          aria-label={'Тема урока · ' + label}
+          label={tr('Тема урока')}
+          aria-label={tr('Тема урока · ') + label}
           maxLength={250}
           value={titles[recipient] ?? lesson.title}
           onChange={(event) => setTitles({ ...titles, [recipient]: event.currentTarget.value })}
@@ -217,18 +223,19 @@ function CopyDialog({
     previewHeading.current?.focus();
   }, [preview]);
   return (
-    <Dialog title="Копировать программу" variant="sheet" onClose={onClose} busy={copying}>
+    <Dialog title={tr('Копировать программу')} variant="sheet" onClose={onClose} busy={copying}>
       <h3 data-dirty={!!preview || undefined}>
-        Из программы · {people.find((person) => person.id === source)?.name} · {month}
+        {tr('Из программы · ')}
+        {people.find((person) => person.id === source)?.name} · {month}
       </h3>
       <fieldset
         disabled={copying}
         onChangeCapture={copying ? (event) => event.stopPropagation() : undefined}
       >
         <Form
-          label="Проверить копию"
+          label={tr('Проверить копию')}
           disabled={copying || !recipient}
-          success={!!preview && !stale && 'Копия проверена'}
+          success={!!preview && !stale && tr('Копия проверена')}
           refresh={false}
           onEdit={() => setPreview(undefined)}
           run={async (data) => {
@@ -237,7 +244,7 @@ function CopyDialog({
             const dates = chosen.map((item) => {
               const title = value(data, 'title' + item.id).trim();
               if (!title && item.title.trim())
-                throw new RequestError(422, 'calendar.title', 'Укажите тему урока.', 0, [
+                throw new RequestError(422, 'calendar.title', tr('Укажите тему урока.'), 0, [
                   'title' + item.id,
                 ]);
               const included = outlines.includes(item.id);
@@ -246,7 +253,7 @@ function CopyDialog({
                 throw new RequestError(
                   409,
                   'calendar.material',
-                  'Тема изменилась. Проверьте план урока.',
+                  tr('Тема изменилась. Проверьте план урока.'),
                 );
               if (
                 draft &&
@@ -256,7 +263,7 @@ function CopyDialog({
                 throw new RequestError(
                   422,
                   'calendar.outline',
-                  'В плане урока допускается до 100 строк по 10 000 символов.',
+                  tr('В плане урока допускается до 100 строк по 10 000 символов.'),
                 );
               return {
                 lesson_id: item.id,
@@ -275,12 +282,12 @@ function CopyDialog({
               };
             });
             if (!dates.length)
-              throw new RequestError(422, 'calendar.no_dates', 'Выберите занятия для копирования.');
+              throw new RequestError(422, 'calendar.no_dates', tr('Выберите занятия для копирования.'));
             if (dates.length > 52)
               throw new RequestError(
                 422,
                 'calendar.too_many',
-                'За один раз можно скопировать до 52 занятий.',
+                tr('За один раз можно скопировать до 52 занятий.'),
               );
             const body = {
               source_student_id: source,
@@ -302,14 +309,14 @@ function CopyDialog({
               throw new RequestError(
                 409,
                 'calendar.goal_changed',
-                'Не удалось проверить цель месяца. Обновите программу.',
+                tr('Не удалось проверить цель месяца. Обновите программу.'),
               );
             }
             if (dates.some((date, index) => date.title && date.title !== items?.[index]?.title))
               throw new RequestError(
                 409,
                 'calendar.title_changed',
-                'Не удалось проверить изменённую тему. Обновите программу.',
+                tr('Не удалось проверить изменённую тему. Обновите программу.'),
               );
             setRejected(false);
             setPreview({
@@ -321,7 +328,7 @@ function CopyDialog({
           }}
         >
           <label>
-            Кому
+            {tr('Кому')}
             <select
               ref={recipientField}
               name="target"
@@ -336,7 +343,7 @@ function CopyDialog({
             >
               {!recipient && (
                 <option value="" disabled>
-                  Выберите активного ученика
+                  {tr('Выберите активного ученика')}
                 </option>
               )}
               {people.map((person) => (
@@ -347,12 +354,12 @@ function CopyDialog({
             </select>
           </label>
           <Field
-            label="На какой месяц"
+            label={tr('На какой месяц')}
             name="month"
             type="month"
             required
             defaultValue={targetMonth}
-            placeholder="ГГГГ-ММ"
+            placeholder={tr('ГГГГ-ММ')}
             pattern="[0-9]{4}-(0[1-9]|1[0-2])"
             min="0002-01"
             max="9998-12"
@@ -364,12 +371,14 @@ function CopyDialog({
             }}
           />
           <small>
-            Время студии · {zone}. При смене месяца даты пересчитаются, выбранное время сохранится.
+            {tr('Время студии · ')}
+            {zone}
+            {tr('. При смене месяца даты пересчитаются, выбранное время сохранится.')}
           </small>
           {(sources.isError || destinations.isError) && !available ? (
-            <small>Проверить цели не удалось. Можно скопировать занятия без цели.</small>
+            <small>{tr('Проверить цели не удалось. Можно скопировать занятия без цели.')}</small>
           ) : existing ? (
-            <small>Цель на этот месяц уже задана и останется прежней.</small>
+            <small>{tr('Цель на этот месяц уже задана и останется прежней.')}</small>
           ) : available && origin ? (
             <>
               <label>
@@ -379,11 +388,11 @@ function CopyDialog({
                   checked={copyGoal}
                   onChange={(event) => setChosenGoal(event.currentTarget.checked ? goalKey : undefined)}
                 />
-                Скопировать цель месяца. Ученик увидит её сразу.
+                {tr('Скопировать цель месяца. Ученик увидит её сразу.')}
               </label>
               {copyGoal && (
                 <Note
-                  label="Цель месяца для ученика"
+                  label={tr('Цель месяца для ученика')}
                   name="goal"
                   rows={3}
                   maxLength={4000}
@@ -396,7 +405,10 @@ function CopyDialog({
           ) : null}
           <div className="inline between">
             <strong aria-live="polite">
-              Выбрано · {chosen.length} из {lessons.length}
+              {tr('Выбрано · ')}
+              {chosen.length}
+              {tr(' из ')}
+              {lessons.length}
             </strong>
             <label>
               <input
@@ -404,7 +416,7 @@ function CopyDialog({
                 checked={all}
                 onChange={() => setSelected(all ? [] : lessons.map((item) => item.id))}
               />
-              {all ? 'Снять выделение' : 'Выбрать все'}
+              {all ? tr('Снять выделение') : tr('Выбрать все')}
             </label>
           </div>
           {lessons.map((item) => (
@@ -441,23 +453,24 @@ function CopyDialog({
                 setOutlines(event.target.checked ? chosen.map((item) => item.id) : [])
               }
             />{' '}
-            Скопировать планы уроков
+            {tr('Скопировать планы уроков')}
           </label>
           <small>
-            Копируются темы и длительность. Планы видны только вам. Упражнения, ответы, заметки и ссылки
-            на встречи останутся в исходных занятиях.
+            {tr(
+              'Копируются темы и длительность. Планы видны только вам. Упражнения, ответы, заметки и ссылки на встречи останутся в исходных занятиях.',
+            )}
           </small>
         </Form>
       </fieldset>
       {preview && (
         <Form
-          label="Скопировать"
+          label={tr('Скопировать')}
           replayAfterRefresh
           commandScope={preview.body.confirmed}
-          previewError={stale && 'Программа изменилась. Проверьте копию ещё раз.'}
+          previewError={stale && tr('Программа изменилась. Проверьте копию ещё раз.')}
           actions={
             <button type="button" className="quiet" onClick={() => recipientField.current?.focus()}>
-              Вернуться к изменениям
+              {tr('Вернуться к изменениям')}
             </button>
           }
           run={async (_, key) => {
@@ -479,42 +492,48 @@ function CopyDialog({
           }}
         >
           <h3 tabIndex={-1} ref={previewHeading}>
-            {preview.recipient.name} · {preview.month} · занятий {preview.body.dates.length}
+            {preview.recipient.name} · {preview.month}
+            {tr(' · занятий ')}
+            {preview.body.dates.length}
           </h3>
-          <small>Время студии · {zone}</small>
-          <ol className="stack" aria-label="Новые занятия">
+          <small>
+            {tr('Время студии · ')}
+            {zone}
+          </small>
+          <ol className="stack" aria-label={tr('Новые занятия')}>
             {preview.body.dates.map((date, index) => (
               <li key={date.lesson_id}>
-                <strong>{preview.titles[index]?.trim() || 'Без темы'}</strong>
+                <strong>{preview.titles[index]?.trim() || tr('Без темы')}</strong>
                 <div>
-                  {dateLabel(date.start, zone)} · {date.duration} мин
+                  {dateLabel(date.start, zone)} · {date.duration}
+                  {tr(' мин')}
                 </div>
                 {preview.recipient.timezone !== zone && (
                   <div>
                     <small>
-                      У ученика · {dateLabel(date.start, preview.recipient.timezone)} ·{' '}
-                      {preview.recipient.timezone}
+                      {tr('У ученика · ')}
+                      {dateLabel(date.start, preview.recipient.timezone)} · {preview.recipient.timezone}
                     </small>
                   </div>
                 )}
-                {date.include_outline && <small>С планом урока · только вам</small>}
+                {date.include_outline && <small>{tr('С планом урока · только вам')}</small>}
                 {date.outline && (
                   <details>
-                    <summary>Изменённый план урока</summary>
-                    <p className="hint">{date.outline.join('\n') || 'План очищен'}</p>
+                    <summary>{tr('Изменённый план урока')}</summary>
+                    <p className="hint">{date.outline.join('\n') || tr('План очищен')}</p>
                   </details>
                 )}
               </li>
             ))}
           </ol>
-          <p>Занятия будут скрыты до публикации.</p>
+          <p>{tr('Занятия будут скрыты до публикации.')}</p>
           {preview.body.copy_goal ? (
             <div className="hint stack">
-              <strong>Ученик сразу увидит цель месяца</strong>
+              <strong>{tr('Ученик сразу увидит цель месяца')}</strong>
               <p className="phrase">{preview.body.copy_goal.text}</p>
             </div>
           ) : (
-            <p>Цель месяца не копируется. Уже заданная цель сохранится.</p>
+            <p>{tr('Цель месяца не копируется. Уже заданная цель сохранится.')}</p>
           )}
         </Form>
       )}
@@ -528,11 +547,14 @@ export function CopyProgram({ onShowMonth, ...props }: Props & { onShowMonth?: (
   return (
     <>
       <button className="button quiet" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <Copy size={17} /> Копировать программу
+        <Copy size={17} />
+        {tr(' Копировать программу')}
       </button>
       {result && !open && (
         <span className="planning-result" role="status">
-          Скопировано занятий · {result.count} · {result.month}. До публикации их видите только вы.{' '}
+          {tr('Скопировано занятий · ')}
+          {result.count} · {result.month}
+          {tr('. До публикации их видите только вы.')}{' '}
           <a
             href={result.href}
             onClick={(event) => {
@@ -542,7 +564,8 @@ export function CopyProgram({ onShowMonth, ...props }: Props & { onShowMonth?: (
               }
             }}
           >
-            Открыть календарь · {result.name}
+            {tr('Открыть календарь · ')}
+            {result.name}
           </a>
         </span>
       )}

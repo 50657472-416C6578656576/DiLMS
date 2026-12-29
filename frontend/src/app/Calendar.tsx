@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n';
 import { useState } from 'react';
 import { Schedule, usePlans } from '../features/planning';
 import { listStudents } from '../features/identity';
@@ -15,7 +16,7 @@ function GoalText({ goal }: { goal: string }) {
     <>
       <div>{expanded ? goal : preview.slice(0, 120) + (preview.length > 120 ? '…' : '')}</div>
       <button className="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? 'Свернуть цель' : 'Показать цель полностью'}
+        {expanded ? tr('Свернуть цель') : tr('Показать цель полностью')}
       </button>
     </>
   );
@@ -26,11 +27,11 @@ function MonthGoal({ studentId, month }: { studentId: number; month: string }) {
   const goal = plans.data?.find((item) => item.month === month)?.goal.trim();
   if (plans.isSuccess && !goal) return null;
   return (
-    <section className="hint calendar-goal" aria-label="Цель месяца">
+    <section className="hint calendar-goal" aria-label={tr('Цель месяца')}>
       {plans.isError ? (
-        <h2 className="eyebrow">Не удалось обновить цель месяца</h2>
+        <h2 className="eyebrow">{tr('Не удалось обновить цель месяца')}</h2>
       ) : (
-        goal && <h2 className="eyebrow">Цель месяца</h2>
+        goal && <h2 className="eyebrow">{tr('Цель месяца')}</h2>
       )}
       <Remote query={plans}>{() => goal && <GoalText goal={goal} />}</Remote>
     </section>
@@ -60,7 +61,8 @@ export default function Calendar({
         teacher && studentId && !items.some((student) => student.id === studentId) ? (
           <main>
             <Empty>
-              Ученик недоступен. <a href="#calendar">Вернуться к расписанию</a>
+              {tr('Ученик недоступен. ')}
+              <a href="#calendar">{tr('Вернуться к расписанию')}</a>
             </Empty>
           </main>
         ) : (

@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useRef, useState, type Ref } from 'react';
 import { BookOpen, BookPlus, ChevronDown, Plus } from 'lucide-react';
 import { api, withKey } from '../../../shared/api/client';
@@ -31,7 +32,7 @@ export function MeaningFields({ item }: { item?: Entry }) {
         <div className="voc-term">
           <Field
             name="term"
-            label="Слово или фраза"
+            label={tr('Слово или фраза')}
             lang="en"
             required
             maxLength={160}
@@ -46,17 +47,17 @@ export function MeaningFields({ item }: { item?: Entry }) {
         <Field
           ref={translation}
           name="translation"
-          label="Перевод"
+          label={tr('Перевод')}
           maxLength={500}
           defaultValue={item?.translation}
-          placeholder="Можно добавить позже"
+          placeholder={tr('Можно добавить позже')}
         />
         <Field
           name="topic"
-          label="Тема"
+          label={tr('Тема')}
           maxLength={80}
           defaultValue={item?.topic}
-          placeholder="Работа"
+          placeholder={tr('Работа')}
         />
       </div>
       <TranslationSuggestion term={term} translation={translation} />
@@ -69,7 +70,7 @@ export function ExampleField({ item }: { item?: Entry }) {
     <Note
       name="examples"
       lang="en"
-      label="Примеры по одному на строку"
+      label={tr('Примеры по одному на строку')}
       autoFocus={!!item}
       defaultValue={item?.examples.join('\n')}
       placeholder="Let’s catch up after work."
@@ -82,7 +83,7 @@ export function DefinitionField({ item }: { item?: Entry }) {
   return (
     <Note
       name="definition"
-      label="Определение"
+      label={tr('Определение')}
       lang="en"
       autoFocus={!!item}
       maxLength={1000}
@@ -99,11 +100,13 @@ export function AliasField({ item }: { item?: Entry }) {
       <Note
         name="aliases"
         lang="en"
-        label="Другие формы по одной на строку"
+        label={tr('Другие формы по одной на строку')}
         defaultValue={item?.aliases.join('\n')}
         rows={2}
       />
-      <small>Тренировка примет и эти ответы на английском. До 10 вариантов по 160 символов.</small>
+      <small>
+        {tr('Тренировка примет и эти ответы на английском. До 10 вариантов по 160 символов.')}
+      </small>
     </div>
   );
 }
@@ -128,22 +131,26 @@ export function AddWord({
     <details className="word-add" ref={panel}>
       <summary>
         <BookPlus size={19} aria-hidden />
-        <span>Добавить слово</span>
+        <span>{tr('Добавить слово')}</span>
         <ChevronDown size={16} aria-hidden />
-        {dirty && <small>Черновик</small>}
+        {dirty && <small>{tr('Черновик')}</small>}
       </summary>
       <Form
         label={
           <>
             <Plus size={17} aria-hidden />
-            Добавить
+            {tr('Добавить')}
           </>
         }
         reset
         onDirtyChange={setDirty}
         version={room ? room.lesson.id + '/' + room.lesson.version : null}
         compare={
-          room && <p>Проверьте урок перед сохранением слова. Сейчас выбран «{room.lesson.title}».</p>
+          room && (
+            <p>
+              {tr('Проверьте урок перед сохранением слова. Сейчас выбран «{0}».', room.lesson.title)}
+            </p>
+          )
         }
         run={async (data, key) => {
           await api.POST('/api/v2/students/{student_id}/vocabulary', {
@@ -165,21 +172,21 @@ export function AddWord({
             {room.lesson.title}
             {room.role === 'teacher' &&
               !room.lesson.published &&
-              ' · Ученик увидит слово после публикации.'}
+              tr(' · Ученик увидит слово после публикации.')}
           </small>
         )}
         <MeaningFields />
         <div className="word-extra-fields inline">
           <details>
-            <summary>Примеры</summary>
+            <summary>{tr('Примеры')}</summary>
             <ExampleField />
           </details>
           <details>
-            <summary>Определение</summary>
+            <summary>{tr('Определение')}</summary>
             <DefinitionField />
           </details>
           <details>
-            <summary>Варианты ответа</summary>
+            <summary>{tr('Варианты ответа')}</summary>
             <AliasField />
           </details>
         </div>

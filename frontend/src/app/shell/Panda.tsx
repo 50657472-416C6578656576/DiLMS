@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 import { memo, useEffect, useRef, useState } from 'react';
 import './panda.css';
 
@@ -136,8 +137,8 @@ export const Panda = memo(function Panda({ role }: { role: Role }) {
       className="studio-panda"
       data-role={role}
       data-action={action}
-      aria-label="Помахать панде"
-      title="Помахать панде"
+      aria-label={tr('Помахать панде')}
+      title={tr('Помахать панде')}
       onClick={() => react('wave')}
     >
       <PandaArt role={role} />

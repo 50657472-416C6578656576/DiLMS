@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useState, type ComponentProps } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api, collectPage, read, withKey, RequestError, type Read } from '../../../shared/api/client';
@@ -14,16 +15,16 @@ type Statement = Read<'/api/v2/students/{student_id}/ledger'>;
 type Rate = NonNullable<Statement['account']>;
 type Student = { student_id: number; studentName: string };
 const titles = {
-  rate: 'Тариф за занятие',
-  payment: 'Внести оплату',
-  adjustment: 'Скорректировать остаток',
+  rate: tr('Тариф за занятие'),
+  payment: tr('Внести оплату'),
+  adjustment: tr('Скорректировать остаток'),
 };
 
 function movementTitle(item: Statement['items'][number]) {
-  if (item.kind === 'payment') return item.lessons > 1 ? 'Пакет' : 'Оплата';
-  if (item.kind === 'charge') return 'Занятие проведено';
-  if (item.kind === 'restore') return 'Списание отменено';
-  return 'Корректировка';
+  if (item.kind === 'payment') return item.lessons > 1 ? tr('Пакет') : tr('Оплата');
+  if (item.kind === 'charge') return tr('Занятие проведено');
+  if (item.kind === 'restore') return tr('Списание отменено');
+  return tr('Корректировка');
 }
 
 // A one-lesson payment can be sent without editing any fields. Keep even a pristine
@@ -61,7 +62,7 @@ function amount(data: FormData, key: 'amount' | 'price') {
     throw new RequestError(
       422,
       'billing.amount',
-      'Введите положительную сумму с точностью до двух знаков после запятой.',
+      tr('Введите положительную сумму с точностью до двух знаков после запятой.'),
     );
   const [whole, fraction = ''] = money.split('.');
   return whole + '.' + fraction.padEnd(2, '0');
@@ -80,7 +81,7 @@ function RateForm({
 }) {
   return (
     <BillingForm
-      label="Сохранить тариф"
+      label={tr('Сохранить тариф')}
       version={account?.version ?? null}
       onDirtyChange={(dirty) => onDirtyChange?.(dirty)}
       success={false}
@@ -94,12 +95,12 @@ function RateForm({
           },
         });
         close?.();
-        toast('Тариф сохранён');
+        toast(tr('Тариф сохранён'));
       }}
     >
       <div className="rate-fields">
         <Field
-          label="Стоимость занятия"
+          label={tr('Стоимость занятия')}
           inputMode="decimal"
           name="price"
           required
@@ -107,7 +108,7 @@ function RateForm({
           defaultValue={account?.price}
         />
         <Field
-          label="Валюта"
+          label={tr('Валюта')}
           name="currency"
           defaultValue={account?.currency ?? 'RUB'}
           required
@@ -117,8 +118,9 @@ function RateForm({
         />
       </div>
       <small>
-        Укажите три буквы валюты, например RUB или EUR. Тариф применяется к новым операциям. Прошлые
-        записи сохранятся.
+        {tr(
+          'Укажите три буквы валюты, например RUB или EUR. Тариф применяется к новым операциям. Прошлые записи сохранятся.',
+        )}
       </small>
     </BillingForm>
   );
@@ -147,11 +149,14 @@ function EntryFields({
   return (
     <>
       <small>
-        Сейчас занятий · {balance} · Тариф {price} {currency}
+        {tr('Сейчас занятий · ')}
+        {balance}
+        {tr(' · Тариф ')}
+        {price} {currency}
       </small>
       <Field
         name="lessons"
-        label={adjustment ? 'Изменение числа занятий' : 'Количество занятий'}
+        label={adjustment ? tr('Изменение числа занятий') : tr('Количество занятий')}
         type={adjustment ? 'number' : 'text'}
         inputMode={adjustment ? 'text' : 'numeric'}
         pattern={adjustment ? undefined : '[1-9][0-9]{0,2}'}
@@ -169,17 +174,17 @@ function EntryFields({
         onChange={(event) => setLessons(event.target.value)}
         onInput={(event) =>
           event.currentTarget.setCustomValidity(
-            event.currentTarget.valueAsNumber === 0 ? 'Укажите изменение, отличное от нуля.' : '',
+            event.currentTarget.valueAsNumber === 0 ? tr('Укажите изменение, отличное от нуля.') : '',
           )
         }
       />
       {adjustment ? (
-        <small>Например, −1 спишет одно занятие. Доход студии не изменится.</small>
+        <small>{tr('Например, −1 спишет одно занятие. Доход студии не изменится.')}</small>
       ) : (
         <>
           <Field
             name="amount"
-            label={'Сумма в ' + currency}
+            label={tr('Сумма в ') + currency}
             inputMode="decimal"
             required
             value={custom ?? total}
@@ -194,22 +199,31 @@ function EntryFields({
                 onRestoreRate();
               }}
             >
-              По тарифу · {total} {currency}
+              {tr('По тарифу · ')}
+              {total} {currency}
             </button>
           ) : (
             <small>
-              Сумма рассчитана по тарифу. Для скидки введите другую сумму. Деньги через студию не
-              переводятся.
+              {tr(
+                'Сумма рассчитана по тарифу. Для скидки введите другую сумму. Деньги через студию не переводятся.',
+              )}
             </small>
           )}
         </>
       )}
       {valid && (
         <p className="hint" role="status">
-          Останется занятий · {balance + count}
+          {tr('Останется занятий · ')}
+          {balance + count}
         </p>
       )}
-      <Note name="note" label="Комментарий" rows={2} maxLength={500} placeholder="Необязательно" />
+      <Note
+        name="note"
+        label={tr('Комментарий')}
+        rows={2}
+        maxLength={500}
+        placeholder={tr('Необязательно')}
+      />
     </>
   );
 }
@@ -225,12 +239,12 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
   if (!account || setupDirty)
     return (
       <>
-        <p>Настройте тариф. Каждый проведённый урок уменьшит остаток на одно занятие.</p>
+        <p>{tr('Настройте тариф. Каждый проведённый урок уменьшит остаток на одно занятие.')}</p>
         <RateForm student_id={student_id} account={account} onDirtyChange={setSetupDirty} />
       </>
     );
   const paid = items.reduce((sum, item) => (item.kind === 'payment' ? sum + item.lessons : sum), 0);
-  const date = new Intl.DateTimeFormat('ru-RU', {
+  const date = new Intl.DateTimeFormat(locale, {
     timeZone: timezone,
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -240,21 +254,26 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
     <>
       <div className="inline between">
         <strong className="billing-balance" data-low={balance <= 1}>
-          Осталось занятий · {balance}
+          {tr('Осталось занятий · ')}
+          {balance}
         </strong>
-        <small>Оплачено всего · {paid}</small>
+        <small>
+          {tr('Оплачено всего · ')}
+          {paid}
+        </small>
       </div>
       <div className="inline between">
         <span>
-          {account.price} {account.currency} за занятие
+          {account.price} {account.currency}
+          {tr(' за занятие')}
         </span>
         <button type="button" className="link" aria-haspopup="dialog" onClick={() => setAction('rate')}>
-          Изменить тариф
+          {tr('Изменить тариф')}
         </button>
       </div>
       <div className="inline billing-actions">
         <button type="button" aria-haspopup="dialog" onClick={() => setAction('payment')}>
-          Внести оплату
+          {tr('Внести оплату')}
         </button>
         <button
           type="button"
@@ -262,13 +281,14 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
           aria-haspopup="dialog"
           onClick={() => setAction('adjustment')}
         >
-          Скорректировать
+          {tr('Скорректировать')}
         </button>
       </div>
       {action && (
         <Dialog title={titles[action]} variant="sheet" onClose={close}>
           <p>
-            <strong>{studentName}</strong> · Только мне
+            <strong>{studentName}</strong>
+            {tr(' · Только мне')}
           </p>
           {action === 'rate' ? (
             <RateForm student_id={student_id} account={account} close={close} />
@@ -276,7 +296,7 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
             <BillingForm
               version={account.version}
               commandScope={String(rateRevision)}
-              label={action === 'payment' ? 'Записать оплату' : 'Сохранить корректировку'}
+              label={action === 'payment' ? tr('Записать оплату') : tr('Сохранить корректировку')}
               run={async (data, key) => {
                 await api.POST('/api/v2/students/{student_id}/entries', {
                   headers: withKey(key),
@@ -290,7 +310,7 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
                   },
                 });
                 close();
-                toast(action === 'payment' ? 'Оплата записана' : 'Остаток изменён');
+                toast(action === 'payment' ? tr('Оплата записана') : tr('Остаток изменён'));
               }}
             >
               <EntryFields
@@ -303,27 +323,28 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
           )}
         </Dialog>
       )}
-      <h3>Журнал операций</h3>
-      {!items.length && <p>Записей пока нет.</p>}
+      <h3>{tr('Журнал операций')}</h3>
+      {!items.length && <p>{tr('Записей пока нет.')}</p>}
       {items.slice(0, limit).map((item) => (
         <article className="row" key={item.id}>
           <div>
             <strong>
               {movementTitle(item)} · {item.lessons > 0 ? '+' : ''}
-              {item.lessons} зан.
+              {item.lessons}
+              {tr(' зан.')}
             </strong>
             <small>
-              <time dateTime={item.created_at}>{date.format(new Date(item.created_at))}</time> · Тариф{' '}
-              {item.price} {item.currency}
+              <time dateTime={item.created_at}>{date.format(new Date(item.created_at))}</time>
+              {tr(' · Тариф')} {item.price} {item.currency}
             </small>
             {item.note && <p>{item.note}</p>}
           </div>
           {item.lesson_id !== null &&
             (item.lesson_deleted ? (
-              <small>Занятие в корзине</small>
+              <small>{tr('Занятие в корзине')}</small>
             ) : (
               <a className="billing-lesson" href={'#lesson/' + item.lesson_id}>
-                К уроку
+                {tr('К уроку')}
               </a>
             ))}
           {item.kind === 'payment' && (
@@ -335,7 +356,7 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
       ))}
       {items.length > limit && (
         <button type="button" className="link" onClick={() => setLimit(limit + 10)}>
-          Показать ещё
+          {tr('Показать ещё')}
         </button>
       )}
     </>
@@ -360,13 +381,13 @@ export function Ledger({ student_id, studentName }: Student) {
   );
   return (
     <div className="columns">
-      <section className="paper stack" aria-label="Оплаты ученика">
+      <section className="paper stack" aria-label={tr('Оплаты ученика')}>
         <div className="inline between">
-          <h2>Пакет занятий</h2>
+          <h2>{tr('Пакет занятий')}</h2>
           <button
             type="button"
             className="quiet"
-            aria-label="Обновить журнал оплат"
+            aria-label={tr('Обновить журнал оплат')}
             disabled={ledger.isFetching || income.isFetching}
             onClick={() => {
               void ledger.refetch();
@@ -382,7 +403,7 @@ export function Ledger({ student_id, studentName }: Student) {
       </section>
       <section className="paper stack">
         <div className="inline between">
-          <h2>Доход студии</h2>
+          <h2>{tr('Доход студии')}</h2>
           <BillingOverview month={month} />
         </div>
         <MonthPicker month={month} onChange={setMonth} />

@@ -1,8 +1,9 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, withKey } from '../../../shared/api/client';
 import { useRefresh } from '../../../shared/api/queries';
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
-import { Form, ru } from '../../../shared/ui';
+import { Form, uiText } from '../../../shared/ui';
 import { assignment, send, snapshot, empty, currentStep, type Assignment } from '../api';
 import { Editor } from '../model/editor';
 import { AnswerField, answerReady, display } from './AnswerField';
@@ -62,9 +63,9 @@ export function AnswerEditor({
     };
   }, [editor]);
   const question = step && work.adaptation?.current ? work.adaptation.current : work;
-  if (denied) return <p role="alert">Работа больше недоступна.</p>;
+  if (denied) return <p role="alert">{tr('Работа больше недоступна.')}</p>;
   if (!state.value || !empty(question))
-    return <p role="alert">Обновите приложение для этого типа ответа.</p>;
+    return <p role="alert">{tr('Обновите приложение для этого типа ответа.')}</p>;
   if (state.phase === 'closed') return null;
   const isVoice = state.value.type === 'voice';
   const issue = !isVoice && attachmentIssue(state.files);
@@ -79,39 +80,48 @@ export function AnswerEditor({
   const rejected = state.phase === 'error' && !locked && lastWrite === 'attempt';
   const localStatus = isVoice
     ? state.files.length
-      ? 'Запись пока только в этой вкладке. При перезагрузке она исчезнет.'
-      : 'Запишите ответ или выберите аудиофайл.'
+      ? tr('Запись пока только в этой вкладке. При перезагрузке она исчезнет.')
+      : tr('Запишите ответ или выберите аудиофайл.')
     : state.files.length
-      ? 'Файлы пока только в этой вкладке. Они отправятся вместе с ответом.'
+      ? tr('Файлы пока только в этой вкладке. Они отправятся вместе с ответом.')
       : question.draft || lastWrite === 'draft'
-        ? ru.editor.clean
+        ? uiText.editor.clean
         : '';
   if (step && !currentStep(work))
     return state.unsaved ? (
       <div role="status" className="conflict stack">
-        <strong>Закрепление приостановлено</strong>
-        <p>Сначала исправьте основной ответ. Ваш черновик шага {step} остался в этой вкладке.</p>
+        <strong>{tr('Закрепление приостановлено')}</strong>
+        <p>
+          {tr('Сначала исправьте основной ответ. Ваш черновик шага ')}
+          {step}
+          {tr(' остался в этой вкладке.')}
+        </p>
         <p className="answer">{display(state.value, question)}</p>
         {state.other && (
           <button className="quiet" type="button" onClick={() => editor.resolve(false)}>
-            Отменить несохранённые изменения шага
+            {tr('Отменить несохранённые изменения шага')}
           </button>
         )}
       </div>
     ) : null;
   return (
     <section className="stack">
-      {step > 0 && <h3>Закрепление · {step}</h3>}
+      {step > 0 && (
+        <h3>
+          {tr('Закрепление · ')}
+          {step}
+        </h3>
+      )}
       {step > 0 && <p className="phrase">{question.prompt}</p>}
       {step > 0 && work.adaptation?.current?.hint && (
         <p className="hint">{work.adaptation.current.hint}</p>
       )}
       <small>
         {isVoice
-          ? 'Преподаватель услышит запись только после отправки.'
+          ? tr('Преподаватель услышит запись только после отправки.')
           : work.mode === 'homework'
-            ? 'До отправки ответ виден только вам'
-            : 'Преподаватель видит ваш ввод'}
+            ? tr('До отправки ответ виден только вам')
+            : tr('Преподаватель видит ваш ввод')}
       </small>
       <form
         onSubmit={(event) => {
@@ -137,7 +147,9 @@ export function AnswerEditor({
             : !step &&
               work.mode === 'homework' && (
                 <>
-                  {question.kind === 'open' && <small>Можно сдать только файлы, без текста.</small>}
+                  {question.kind === 'open' && (
+                    <small>{tr('Можно сдать только файлы, без текста.')}</small>
+                  )}
                   <AnswerFiles files={state.files} attach={editor.attach} />
                 </>
               )}
@@ -149,24 +161,24 @@ export function AnswerEditor({
           <div className="inline">
             <button type="submit" disabled={!ready}>
               {work.mode === 'homework' && !step
-                ? 'Сдать'
+                ? tr('Сдать')
                 : !step && work.status === 'incorrect'
-                  ? 'Проверить ещё раз'
-                  : 'Проверить'}
+                  ? tr('Проверить ещё раз')
+                  : tr('Проверить')}
             </button>
             <small role="status">
               {state.phase === 'clean'
                 ? localStatus
                 : rejected
-                  ? 'Ответ не отправлен'
-                  : ru.editor[state.phase]}
+                  ? tr('Ответ не отправлен')
+                  : uiText.editor[state.phase]}
             </small>
           </div>
         </fieldset>
       </form>
       {!step && !work.hint && work.hint_available !== false && (
         <Form
-          label="Попросить подсказку"
+          label={tr('Попросить подсказку')}
           disabled={locked || pending}
           secondary
           run={async (_, key) =>
@@ -181,17 +193,19 @@ export function AnswerEditor({
       {state.details && <span role="alert">{state.details}</span>}
       {state.other ? (
         <div className="conflict stack" role="alert">
-          <strong>На сервере</strong>
+          <strong>{tr('На сервере')}</strong>
           <p className="answer">{display(state.other.value, question)}</p>
           {!!state.files.length && (
             <p>
               {isVoice
                 ? state.other.editable
-                  ? 'Запись останется в этой вкладке при любом выборе ответа.'
-                  : 'Работа уже закрыта. При загрузке ответа с сервера локальная запись удалится.'
+                  ? tr('Запись останется в этой вкладке при любом выборе ответа.')
+                  : tr('Работа уже закрыта. При загрузке ответа с сервера локальная запись удалится.')
                 : state.other.editable
-                  ? 'Выбранные файлы останутся в форме при любом выборе ответа.'
-                  : 'Работа уже закрыта. Сверьте выбранные файлы с последней попыткой. При загрузке ответа выбор файлов сбросится.'}
+                  ? tr('Выбранные файлы останутся в форме при любом выборе ответа.')
+                  : tr(
+                      'Работа уже закрыта. Сверьте выбранные файлы с последней попыткой. При загрузке ответа выбор файлов сбросится.',
+                    )}
             </p>
           )}
           <div className="inline">
@@ -202,10 +216,10 @@ export function AnswerEditor({
                 if (state.other?.editable && state.files.length) editor.attach(state.files);
               }}
             >
-              Загрузить с сервера
+              {tr('Загрузить с сервера')}
             </button>
             {state.other.editable && (
-              <button onClick={() => editor.resolve(true)}>Сохранить мой вариант</button>
+              <button onClick={() => editor.resolve(true)}>{tr('Сохранить мой вариант')}</button>
             )}
           </div>
         </div>
@@ -215,12 +229,15 @@ export function AnswerEditor({
           <>
             {editor.awaitingReceipt && (
               <p className="hint">
-                Отправка пока не подтверждена. Сначала проверим, дошёл ли ответ. При необходимости
-                повторим отправку с тем же текстом и вложениями.
+                {tr(
+                  'Отправка пока не подтверждена. Сначала проверим, дошёл ли ответ. При необходимости повторим отправку с тем же текстом и вложениями.',
+                )}
               </p>
             )}
             <button className="quiet" onClick={() => void editor.retry()}>
-              {state.phase === 'error' && !locked ? 'Повторить сохранение' : 'Проверить и повторить'}
+              {state.phase === 'error' && !locked
+                ? tr('Повторить сохранение')
+                : tr('Проверить и повторить')}
             </button>
           </>
         )

@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Temporal } from '@js-temporal/polyfill';
@@ -6,23 +7,23 @@ import { api, read, RequestError, withKey, type Body } from '../../../shared/api
 import { useAccount, useScope } from '../../../shared/api/queries';
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { asZoned, dateLabel, today } from '../../../shared/lib/time';
-import { Field, Form, Note, Remote, value, number, ru } from '../../../shared/ui';
+import { Field, Form, Note, Remote, value, number, uiText } from '../../../shared/ui';
 import { usePlans, type People } from '../api';
 import { localDates, recurrence } from '../model/recurrence';
 import { ConfirmDialog, Dialog } from '../../../shared/ui/Dialog';
 import { MonthPicker } from '../../../shared/ui/MonthPicker';
 
 const dateOptions = { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' } as const;
-const unavailableTopic = 'Выберите доступную тему из программы или создайте новую.';
+const unavailableTopic = tr('Выберите доступную тему из программы или создайте новую.');
 
 function visibilityWarning(published?: boolean) {
   const status =
     published === true
-      ? 'Тема опубликована. Ученик сразу увидит занятие в календаре.'
+      ? tr('Тема опубликована. Ученик сразу увидит занятие в календаре.')
       : published === false
-        ? 'Сейчас тема не опубликована. При публикации ученик увидит и это занятие.'
-        : 'Если тема уже опубликована, ученик сразу увидит занятие в календаре.';
-  return status + ' Публикация действует на все занятия с этой темой.';
+        ? tr('Сейчас тема не опубликована. При публикации ученик увидит и это занятие.')
+        : tr('Если тема уже опубликована, ученик сразу увидит занятие в календаре.');
+  return status + tr(' Публикация действует на все занятия с этой темой.');
 }
 
 function expectedPublication(data: FormData) {
@@ -51,13 +52,15 @@ function SeriesDates({ start, titles }: { start: string; titles: string }) {
   return (
     <>
       <fieldset className="series-days">
-        <legend>Дни занятий каждую неделю</legend>
+        <legend>{tr('Дни занятий каждую неделю')}</legend>
         <small>
-          Чтобы изменить первый день, поменяйте дату начала. Остальные дни можно снять или добавить.
+          {tr(
+            'Чтобы изменить первый день, поменяйте дату начала. Остальные дни можно снять или добавить.',
+          )}
         </small>
         <input type="hidden" name="weekday" value={firstDay} />
         <div className="days">
-          {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day, i) => {
+          {[tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')].map((day, i) => {
             const weekday = i + 1;
             return (
               <label key={day}>
@@ -83,7 +86,7 @@ function SeriesDates({ start, titles }: { start: string; titles: string }) {
       </fieldset>
       <Field
         name="count"
-        label="Количество занятий"
+        label={tr('Количество занятий')}
         type="number"
         min={2}
         max={52}
@@ -93,13 +96,23 @@ function SeriesDates({ start, titles }: { start: string; titles: string }) {
       />
       {first && last && (
         <div className="series-range" aria-live="polite">
-          <div>Начало · {first.toLocaleString('ru-RU', dateOptions)}</div>
-          <div>Последнее занятие · {last.toLocaleString('ru-RU', dateOptions)}</div>
+          <div>
+            {tr('Начало · ')}
+            {first.toLocaleString(locale, dateOptions)}
+          </div>
+          <div>
+            {tr('Последнее занятие · ')}
+            {last.toLocaleString(locale, dateOptions)}
+          </div>
           {(first.month !== last.month || first.year !== last.year) && (
-            <strong>Серия продолжится в следующем месяце.</strong>
+            <strong>{tr('Серия продолжится в следующем месяце.')}</strong>
           )}
           {extraTitles(titles, size) && (
-            <p>Темы после строки {size} не войдут в серию. Можно увеличить число занятий.</p>
+            <p>
+              {tr('Темы после строки ')}
+              {size}
+              {tr(' не войдут в серию. Можно увеличить число занятий.')}
+            </p>
           )}
         </div>
       )}
@@ -126,7 +139,7 @@ function Topics({
       {(items) => (
         <>
           <label>
-            Из программы
+            {tr('Из программы')}
             <select
               ref={(node) => node?.setCustomValidity(missing ? unavailableTopic : '')}
               name={missing ? undefined : 'material'}
@@ -135,17 +148,17 @@ function Topics({
             >
               {missing && (
                 <option value={material} disabled>
-                  Тема недоступна. Выберите другую
+                  {tr('Тема недоступна. Выберите другую')}
                 </option>
               )}
-              <option value="">Новая тема</option>
+              <option value="">{tr('Новая тема')}</option>
               {items.map(
                 (item) =>
                   'items' in item && (
                     <optgroup key={item.id} label={item.month}>
                       {item.items.map((topic, index) => (
                         <option key={topic.material_id} value={topic.material_id}>
-                          {topic.title.trim() || 'Тема без названия №' + (index + 1)}
+                          {topic.title.trim() || tr('Тема без названия №') + (index + 1)}
                         </option>
                       ))}
                     </optgroup>
@@ -160,7 +173,8 @@ function Topics({
                 <input type="hidden" name="expected_published" value={String(selected.published)} />
               )}
               <small aria-live="polite">
-                {visibilityWarning(selected.published)} Для отдельного черновика выберите «Новая тема».
+                {visibilityWarning(selected.published)}
+                {tr(' Для отдельного черновика выберите «Новая тема».')}
               </small>
             </>
           )}
@@ -187,7 +201,8 @@ function pupilTime(start: string, zone: string, pupilZone?: string) {
   try {
     return (
       <small>
-        У ученика · {dateLabel(asZoned(start, zone), pupilZone)} · {pupilZone}
+        {tr('У ученика · ')}
+        {dateLabel(asZoned(start, zone), pupilZone)} · {pupilZone}
       </small>
     );
   } catch {
@@ -204,7 +219,7 @@ export function PlanningActions({
   const { action, onAction, people } = props;
   const [created, setCreated] = useState<Created>();
   const zone = useAccount().timezone;
-  if (!people.length) return <a href="#students">Сначала добавьте ученика →</a>;
+  if (!people.length) return <a href="#students">{tr('Сначала добавьте ученика →')}</a>;
   return (
     <>
       <button
@@ -212,16 +227,18 @@ export function PlanningActions({
         aria-haspopup="dialog"
         onClick={() => !action && onAction('series')}
       >
-        <CalendarDays size={17} /> План на месяц
+        <CalendarDays size={17} />
+        {tr(' План на месяц')}
       </button>
       {!hideLesson && (
         <button className="button" aria-haspopup="dialog" onClick={() => !action && onAction('new')}>
-          <Plus size={17} /> Новое занятие
+          <Plus size={17} />
+          {tr(' Новое занятие')}
         </button>
       )}
       {created && !action && (
         <span className="planning-result" role="status">
-          {created.count ? 'Создано занятий · ' + created.count : 'Занятие запланировано'} ·{' '}
+          {created.count ? tr('Создано занятий · ') + created.count : tr('Занятие запланировано')} ·{' '}
           {created.name} · {dateLabel(created.start, zone)}.{' '}
           <a
             href={created.href}
@@ -232,7 +249,7 @@ export function PlanningActions({
               }
             }}
           >
-            {created.count ? 'Открыть в календаре' : 'Открыть занятие'}
+            {created.count ? tr('Открыть в календаре') : tr('Открыть занятие')}
           </a>
         </span>
       )}
@@ -299,11 +316,11 @@ function Create({
   const [dateChanged, setDateChanged] = useState(false);
   const [preview, setPreview] = useState<Body<'/api/v2/lesson-series'>>();
   const discarded = [
-    otherDrafts && 'Черновики других учеников будут потеряны.',
+    otherDrafts && tr('Черновики других учеников будут потеряны.'),
     preview &&
       extraTitles(draft.titles ?? '', preview.dates.length) &&
-      'Темы сверх числа занятий будут потеряны.',
-    draft.material && draft.title?.trim() && 'Название новой темы будет потеряно.',
+      tr('Темы сверх числа занятий будут потеряны.'),
+    draft.material && draft.title?.trim() && tr('Название новой темы будет потеряно.'),
   ]
     .filter(Boolean)
     .join(' ');
@@ -350,11 +367,11 @@ function Create({
   return (
     <Dialog
       variant="sheet"
-      title={series ? 'План на месяц' : 'Новое занятие'}
+      title={series ? tr('План на месяц') : tr('Новое занятие')}
       busy={busy}
       onClose={() => onAction('')}
     >
-      <section aria-label="Запланировать" data-dirty={unconfirmed || undefined}>
+      <section aria-label={tr('Запланировать')} data-dirty={unconfirmed || undefined}>
         <fieldset
           className="stack"
           disabled={busy}
@@ -366,14 +383,14 @@ function Create({
               aria-pressed={!series}
               onClick={() => changeMode(false)}
             >
-              Урок
+              {tr('Урок')}
             </button>
             <button
               className={series ? 'selected' : ''}
               aria-pressed={series}
               onClick={() => changeMode(true)}
             >
-              Серия
+              {tr('Серия')}
             </button>
           </div>
           <Form
@@ -383,7 +400,7 @@ function Create({
               !series && (draft.material || discarded)
                 ? (data) =>
                     [
-                      `Добавить урок для ученика «${name}»?`,
+                      tr('Добавить урок для ученика «{0}»?', name),
                       draft.material && visibilityWarning(expectedPublication(data)),
                       discarded,
                     ]
@@ -393,14 +410,14 @@ function Create({
             }
             commandScope={startTime}
             onDirtyChange={setDirty}
-            success={series ? !!preview && 'Даты проверены' : ru.actions.saved}
+            success={series ? !!preview && tr('Даты проверены') : uiText.actions.saved}
             label={
               series ? (
-                'Проверить даты'
+                tr('Проверить даты')
               ) : (
                 <>
                   <Plus size={16} />
-                  Добавить урок
+                  {tr('Добавить урок')}
                 </>
               )
             }
@@ -449,7 +466,7 @@ function Create({
                 ).map((time, index) => ({
                   start: time,
                   duration,
-                  title: topics[index]?.trim() || 'Урок ' + (index + 1),
+                  title: topics[index]?.trim() || tr('Урок ') + (index + 1),
                 }));
                 const body = { student_id: student, timezone: zone, dates };
                 try {
@@ -463,7 +480,7 @@ function Create({
             })}
           >
             <label>
-              Ученик
+              {tr('Ученик')}
               <select
                 name="student"
                 data-autofocus={!studentId || undefined}
@@ -473,7 +490,7 @@ function Create({
               >
                 {!pupil && (
                   <option value="" disabled>
-                    Выберите активного ученика
+                    {tr('Выберите активного ученика')}
                   </option>
                 )}
                 {people.map((person) => (
@@ -491,14 +508,15 @@ function Create({
                 disabled={!pupil}
                 onClick={() => setGoalOpen(true)}
               >
-                <Target size={17} aria-hidden /> Цель месяца
+                <Target size={17} aria-hidden />
+                {tr(' Цель месяца')}
               </button>
             )}
             <Field
               name="start"
               data-autofocus={!!studentId || undefined}
               type="datetime-local"
-              label={(series ? 'Дата и время первого занятия · ' : 'Дата и время · ') + zone}
+              label={(series ? tr('Дата и время первого занятия · ') : tr('Дата и время · ')) + zone}
               required
               value={startTime}
               onChange={(event) => setStartTime(event.currentTarget.value)}
@@ -517,23 +535,23 @@ function Create({
                 <SeriesDates start={startTime} titles={draft.titles ?? ''} />
                 <Note
                   name="titles"
-                  label="Темы по одной на строку"
-                  placeholder="Урок 1&#10;Урок 2"
+                  label={tr('Темы по одной на строку')}
+                  placeholder={tr('Урок 1\nУрок 2')}
                   value={draft.titles ?? ''}
                   onChange={(event) => editDraft({ titles: event.target.value })}
                 />
                 <small>
-                  До публикации занятия видите только вы.{' '}
+                  {tr('До публикации занятия видите только вы.')}{' '}
                   {inCard && student === studentId && programMonth === month ? (
-                    'Список тем можно изменить в разделе «Программа месяца» под расписанием ученика.'
+                    tr('Список тем можно изменить в разделе «Программа месяца» под расписанием ученика.')
                   ) : (
                     <>
-                      Список тем можно изменить в{' '}
+                      {tr('Список тем можно изменить в')}{' '}
                       <a
                         href={busy ? undefined : '#student/' + student + '/' + programMonth}
                         aria-disabled={busy || undefined}
                       >
-                        программе месяца
+                        {tr('программе месяца')}
                       </a>
                       .
                     </>
@@ -552,7 +570,7 @@ function Create({
                 {!draft.material && (
                   <Field
                     name="title"
-                    placeholder="Название новой темы"
+                    placeholder={tr('Название новой темы')}
                     maxLength={250}
                     value={draft.title ?? ''}
                     onChange={(event) => editDraft({ title: event.target.value })}
@@ -569,18 +587,18 @@ function Create({
                   onChange={(event) => editDraft({ callUrl: event.target.value })}
                 />
                 <small id={callHint}>
-                  Оставьте поле пустым, чтобы использовать ссылку из профиля ученика.
+                  {tr('Оставьте поле пустым, чтобы использовать ссылку из профиля ученика.')}
                 </small>
-                {!draft.material && <small>До публикации занятие видите только вы.</small>}
+                {!draft.material && <small>{tr('До публикации занятие видите только вы.')}</small>}
               </>
             )}
           </Form>
-          {series && dateChanged && <p role="alert">Дата изменилась. Проверьте даты ещё раз.</p>}
+          {series && dateChanged && <p role="alert">{tr('Дата изменилась. Проверьте даты ещё раз.')}</p>}
           {series && preview && (
             <Form
-              label="Подтвердить серию"
+              label={tr('Подтвердить серию')}
               disabled={busy || !pupil}
-              confirm={discarded ? `Создать серию для ученика «${name}»? ${discarded}` : ''}
+              confirm={discarded ? tr('Создать серию для ученика «{0}»? {1}', name, discarded) : ''}
               run={lockPlanning('create', async (_, key) => {
                 const requested = revision.current;
                 await api.POST('/api/v2/lesson-series', { body: preview, headers: withKey(key) });
@@ -595,17 +613,20 @@ function Create({
               })}
             >
               <h3 tabIndex={-1} ref={previewHeading}>
-                {people.find((person) => person.id === preview.student_id)?.name} · занятий{' '}
-                {preview.dates.length}
+                {people.find((person) => person.id === preview.student_id)?.name}
+                {tr(' · занятий')} {preview.dates.length}
               </h3>
-              <p>Занятия появятся в календаре после подтверждения.</p>
-              <ol aria-label="Даты занятий">
+              <p>{tr('Занятия появятся в календаре после подтверждения.')}</p>
+              <ol aria-label={tr('Даты занятий')}>
                 {preview.dates.map((date) => (
                   <li key={date.start}>
                     {dateLabel(date.start, zone)} · {date.title}
                     {pupil && pupil.timezone !== zone && (
                       <div>
-                        <small>У ученика · {dateLabel(date.start, pupil.timezone)}</small>
+                        <small>
+                          {tr('У ученика · ')}
+                          {dateLabel(date.start, pupil.timezone)}
+                        </small>
                       </div>
                     )}
                   </li>
@@ -620,7 +641,7 @@ function Create({
       )}
       {switching && (
         <ConfirmDialog
-          message="Сменить режим планирования? Несохранённые изменения формы будут потеряны."
+          message={tr('Сменить режим планирования? Несохранённые изменения формы будут потеряны.')}
           cancel={() => setSwitching(false)}
           accept={switchMode}
         />
@@ -643,7 +664,7 @@ function GoalDialog({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   return (
-    <Dialog title="Цель месяца" variant="sheet" onClose={onClose} busy={saving}>
+    <Dialog title={tr('Цель месяца')} variant="sheet" onClose={onClose} busy={saving}>
       <strong>{pupil.name}</strong>
       <fieldset disabled={saving}>
         <MonthPicker
@@ -658,7 +679,7 @@ function GoalDialog({
       <ProgramEditor studentId={pupil.id} month={month} goalOnly={{ setDirty, setSaving }} />
       {nextMonth && (
         <ConfirmDialog
-          message="Сменить месяц? Несохранённые изменения цели будут потеряны."
+          message={tr('Сменить месяц? Несохранённые изменения цели будут потеряны.')}
           cancel={() => setNextMonth(undefined)}
           accept={() => {
             setDirty(false);
@@ -676,7 +697,7 @@ export function Program({ studentId, initialMonth }: { studentId: number; initia
   const month = initialMonth || today(zone).slice(0, 7);
   return (
     <section className="paper stack">
-      <h2>Программа месяца</h2>
+      <h2>{tr('Программа месяца')}</h2>
       <MonthPicker month={month} route={(period) => 'student/' + studentId + '/' + period} />
       <ProgramEditor studentId={studentId} month={month} />
     </section>
@@ -705,16 +726,19 @@ function ProgramEditor({
             key={studentId + '/' + month}
             showOnEdit
             {...(goalOnly && {
-              label: 'Сохранить цель',
-              success: 'Цель сохранена',
+              label: tr('Сохранить цель'),
+              success: tr('Цель сохранена'),
               onDirtyChange: goalOnly.setDirty,
             })}
             version={plan?.version ?? null}
             compare={
               <>
-                <p className="hint">Цель на сервере · {plan?.goal || 'Пусто'}</p>
+                <p className="hint">
+                  {tr('Цель на сервере · ')}
+                  {plan?.goal || tr('Пусто')}
+                </p>
                 {!goalOnly && (
-                  <p>Проверьте обновлённый список тем выше. Новые строки добавятся к нему.</p>
+                  <p>{tr('Проверьте обновлённый список тем выше. Новые строки добавятся к нему.')}</p>
                 )}
               </>
             }
@@ -730,7 +754,7 @@ function ProgramEditor({
                     throw new RequestError(
                       422,
                       'plan.title',
-                      `Строка ${index + 1} длиннее 250 символов. Сократите тему.`,
+                      tr('Строка {0} длиннее 250 символов. Сократите тему.', index + 1),
                       0,
                       ['topics'],
                     );
@@ -743,7 +767,7 @@ function ProgramEditor({
                 throw new RequestError(
                   422,
                   'plan.limit',
-                  'В программе можно сохранить до 100 тем. Уберите лишние строки или темы.',
+                  tr('В программе можно сохранить до 100 тем. Уберите лишние строки или темы.'),
                   0,
                   ['topics'],
                 );
@@ -776,32 +800,37 @@ function ProgramEditor({
           >
             <Note
               name="goal"
-              label="Цель месяца"
+              label={tr('Цель месяца')}
               defaultValue={plan?.goal}
               maxLength={4000}
-              placeholder="Например, провести интервью на английском"
+              placeholder={tr('Например, провести интервью на английском')}
             />
-            <small>После сохранения ученик увидит цель при следующем открытии календаря.</small>
+            <small>{tr('После сохранения ученик увидит цель при следующем открытии календаря.')}</small>
             {!goalOnly && (
               <>
-                <h3>Темы месяца · {topics.length}</h3>
+                <h3>
+                  {tr('Темы месяца · ')}
+                  {topics.length}
+                </h3>
                 <small>
-                  Список тем виден только вам. Ученик увидит в календаре все занятия с опубликованной
-                  темой.
+                  {tr(
+                    'Список тем виден только вам. Ученик увидит в календаре все занятия с опубликованной темой.',
+                  )}
                 </small>
                 {topics.length > 0 && (
                   <>
                     {topics.map((topic, index) => (
                       <label key={topic.material_id}>
                         <input type="checkbox" name={'remove' + topic.material_id} />
-                        Убрать из программы тему №{index + 1} «{topic.title.trim() || 'Без названия'}»
+                        {tr('Убрать из программы тему №')}
+                        {index + 1} {tr('«{0}»', topic.title.trim() || tr('Без названия'))}
                       </label>
                     ))}
-                    <small>Уже созданные уроки сохранятся.</small>
+                    <small>{tr('Уже созданные уроки сохранятся.')}</small>
                   </>
                 )}
-                <Note name="topics" label="Добавить темы по одной на строку" />
-                <small>До 250 символов на тему и до 100 тем в программе.</small>
+                <Note name="topics" label={tr('Добавить темы по одной на строку')} />
+                <small>{tr('До 250 символов на тему и до 100 тем в программе.')}</small>
               </>
             )}
           </Form>

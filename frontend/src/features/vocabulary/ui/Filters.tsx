@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import type { Ref } from 'react';
 import { api, collect, read } from '../../../shared/api/client';
 import { useRead } from '../../../shared/api/queries';
@@ -120,36 +121,36 @@ export function WordFilters({
         <input
           ref={search}
           name="filter"
-          aria-label="Поиск по словарю"
+          aria-label={tr('Поиск по словарю')}
           type="search"
-          placeholder="Слово, перевод или тема"
+          placeholder={tr('Слово, перевод или тема')}
           value={filters.query}
           onChange={(event) => setFilters({ ...filters, query: event.target.value })}
         />
       </div>
       <select
-        aria-label="Фильтр по уроку"
+        aria-label={tr('Фильтр по уроку')}
         title={sources.get(Number(filters.lesson))?.title}
         value={filters.lesson}
         onChange={(event) => setFilters({ ...filters, lesson: event.target.value })}
       >
-        <option value="">Все уроки</option>
+        <option value="">{tr('Все уроки')}</option>
         {[...lessonIds].map((id) => (
           <option key={String(id)} value={String(id)}>
-            {id === null ? 'Вне уроков' : sources.get(id)?.title || 'Урок №' + id}
+            {id === null ? tr('Вне уроков') : sources.get(id)?.title || tr('Урок №') + id}
           </option>
         ))}
       </select>
       {!!topics.size && (
         <select
-          aria-label="Фильтр по теме"
+          aria-label={tr('Фильтр по теме')}
           title={topics.get(filters.topic)}
           value={filters.topic}
           onChange={(event) => setFilters({ ...filters, topic: event.target.value })}
         >
-          <option value="">Все темы</option>
+          <option value="">{tr('Все темы')}</option>
           {[...topics]
-            .sort((a, b) => a[1].localeCompare(b[1], 'ru'))
+            .sort((a, b) => a[1].localeCompare(b[1], locale))
             .map(([id, title]) => (
               <option key={id} value={id}>
                 {title}
@@ -164,7 +165,7 @@ export function WordFilters({
             checked={filters.noExamples}
             onChange={(event) => setFilters({ ...filters, noExamples: event.target.checked })}
           />
-          Без примеров
+          {tr('Без примеров')}
         </label>
         <label>
           <input
@@ -172,7 +173,7 @@ export function WordFilters({
             checked={filters.noDefinition}
             onChange={(event) => setFilters({ ...filters, noDefinition: event.target.checked })}
           />
-          Без определения
+          {tr('Без определения')}
         </label>
         {(filters.weakOnly || items.some(needsPractice)) && (
           <label>
@@ -181,12 +182,12 @@ export function WordFilters({
               checked={filters.weakOnly}
               onChange={(event) => setFilters({ ...filters, weakOnly: event.target.checked })}
             />
-            С ошибкой или подсказкой
+            {tr('С ошибкой или подсказкой')}
           </label>
         )}
         {Object.values(filters).some(Boolean) && (
           <button type="button" className="link" onClick={() => setFilters(allWords)}>
-            Все слова
+            {tr('Все слова')}
           </button>
         )}
       </div>

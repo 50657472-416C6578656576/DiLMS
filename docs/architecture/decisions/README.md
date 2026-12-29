@@ -1,13 +1,13 @@
-# Реестр решений DiLMS 2.0
+# DiLMS 2.0 architecture decision log
 
-[Обзор R0](../overview.md) · [План этапов](../roadmap.md)
+[R0 overview](../overview.md) · [Roadmap](../roadmap.md)
 
-Решения с пометкой «согласовано» опираются на границы, заданные владельцем проекта. Детали с пометкой «предложено» подлежат ревью. Принятое решение сохраняем вместе с обстоятельствами выбора. Если выбор меняется, новая запись ссылается на прежнюю и объясняет причину пересмотра.
+Decisions marked “agreed” reflect the boundaries set by the project owner. Details marked “proposed” are subject to review. Keep each accepted decision together with the circumstances that led to it. When a decision changes, the new record links to the previous one and explains why we revisited it.
 
-| ADR | Что определяет | Когда проверить |
+| ADR | Scope | When to review |
 | --- | --- | --- |
-| [001. Одна студия](001-installation.md) | Границы установки и выпуска | R1, R11 |
-| [002. Django Ninja](002-server.md) | HTTP, ORM и асинхронность | R1, R5, R11 |
-| [003. Содержание и работа](003-assignment.md) | Владение, версии и история | R3–R5 |
-| [004. Команды и чтение](004-contracts.md) | Повторы, типы, события и права | R1, R5–R7 |
-| [005. Новый контур](005-transition.md) | Отдельная схема и переключение | Каждый вертикальный сценарий и R11 |
+| [001. One studio](001-installation.md) | Installation and release boundaries | R1, R11 |
+| [002. Django Ninja](002-server.md) | HTTP, ORM and asynchronous processing | R1, R5, R11 |
+| [003. Content and student work](003-assignment.md) | Ownership, versions and history | R3–R5 |
+| [004. Commands and reads](004-contracts.md) | Retries, types, events and permissions | R1, R5–R7 |
+| [005. Separate V2 environment](005-transition.md) | Separate schema and cutover | Each end-to-end workflow and R11 |

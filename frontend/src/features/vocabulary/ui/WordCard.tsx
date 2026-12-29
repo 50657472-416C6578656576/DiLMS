@@ -1,3 +1,4 @@
+import { language, tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Archive, ArchiveRestore, BookOpen, Check, Pencil, Plus, Tag } from 'lucide-react';
 import { api, collect, read } from '../../../shared/api/client';
@@ -31,7 +32,7 @@ function History({ id }: { id: number }) {
             ))}
           </div>
         ) : (
-          <Empty>Нет прежних примеров</Empty>
+          <Empty>{tr('Нет прежних примеров')}</Empty>
         )
       }
     </Remote>
@@ -47,7 +48,10 @@ function Examples({ examples, all }: { examples: string[]; all: boolean }) {
       ))}
       {examples.length > limit && (
         <details>
-          <summary lang="ru">Ещё примеры · {examples.length - limit}</summary>
+          <summary lang={language}>
+            {tr('Ещё примеры · ')}
+            {examples.length - limit}
+          </summary>
           {examples.slice(limit).map((text, i) => (
             <p key={i}>{text}</p>
           ))}
@@ -58,9 +62,9 @@ function Examples({ examples, all }: { examples: string[]; all: boolean }) {
 }
 
 const saveLabels = {
-  meaning: 'Сохранить изменения',
-  examples: 'Сохранить примеры',
-  definition: 'Сохранить определение',
+  meaning: tr('Сохранить изменения'),
+  examples: tr('Сохранить примеры'),
+  definition: tr('Сохранить определение'),
 };
 type Edit = keyof typeof saveLabels;
 
@@ -99,11 +103,11 @@ function EditWord({
         compare={
           <div>
             <p>
-              {item.term} · {item.translation || 'Без перевода'}
+              {item.term} · {item.translation || tr('Без перевода')}
             </p>
             {mode === 'meaning' && <p>{[item.topic, ...item.aliases].filter(Boolean).join(' · ')}</p>}
-            {mode === 'examples' && <p>{item.examples.join(' · ') || 'Примеров пока нет.'}</p>}
-            {mode === 'definition' && <p>{item.definition || 'Определения пока нет.'}</p>}
+            {mode === 'examples' && <p>{item.examples.join(' · ') || tr('Примеров пока нет.')}</p>}
+            {mode === 'definition' && <p>{item.definition || tr('Определения пока нет.')}</p>}
           </div>
         }
         run={async (data) => {
@@ -119,7 +123,7 @@ function EditWord({
             className="link"
             onClick={() => (dirty ? setDiscard(true) : close(false))}
           >
-            Отмена
+            {tr('Отмена')}
           </button>
         }
       >
@@ -134,7 +138,7 @@ function EditWord({
       </Form>
       {discard && (
         <ConfirmDialog
-          message={'Отменить несохранённые изменения в записи «' + item.term + '»?'}
+          message={tr('Отменить несохранённые изменения в записи «{0}»?', item.term)}
           cancel={() => setDiscard(false)}
           accept={() => close(false)}
         />
@@ -195,7 +199,9 @@ export function WordCard({
       aria-label={item.term}
       data-entry-id={item.id}
     >
-      {!visible && <small role="status">Редактируемое слово остаётся видимым вне подборки.</small>}
+      {!visible && (
+        <small role="status">{tr('Редактируемое слово остаётся видимым вне подборки.')}</small>
+      )}
       <div className="word-info">
         <div className="word-head">
           <div className="word-spoken voc-spoken">
@@ -208,8 +214,8 @@ export function WordCard({
                 <button
                   type="button"
                   className="quiet"
-                  title="Изменить слово"
-                  aria-label="Изменить слово"
+                  title={tr('Изменить слово')}
+                  aria-label={tr('Изменить слово')}
                   disabled={!!mode}
                   onClick={(event) => edit('meaning', event.currentTarget)}
                 >
@@ -222,12 +228,12 @@ export function WordCard({
                   item.archived ? (
                     <>
                       <ArchiveRestore size={17} aria-hidden />
-                      Восстановить
+                      {tr('Восстановить')}
                     </>
                   ) : (
-                    <span className="word-archive-icon" title="В архив">
+                    <span className="word-archive-icon" title={tr('В архив')}>
                       <Archive size={17} aria-hidden />
-                      <span>В архив</span>
+                      <span>{tr('В архив')}</span>
                     </span>
                   )
                 }
@@ -236,10 +242,12 @@ export function WordCard({
                   item.archived
                     ? ''
                     : dirty
-                      ? 'В этом слове есть несохранённые изменения. Отменить правки и убрать слово в архив?'
-                      : 'Убрать «' +
+                      ? tr(
+                          'В этом слове есть несохранённые изменения. Отменить правки и убрать слово в архив?',
+                        )
+                      : tr('Убрать «') +
                         item.term +
-                        '» из словаря и тренировок? В архиве останутся примеры и прогресс.'
+                        tr('» из словаря и тренировок? В архиве останутся примеры и прогресс.')
                 }
                 run={async () => {
                   await api.PATCH('/api/v2/vocabulary/entries/{entry_id}', {
@@ -255,11 +263,14 @@ export function WordCard({
         {item.translation ? (
           <p className="word-translation">{item.translation}</p>
         ) : (
-          <small>{full ? 'Добавьте перевод, чтобы повторять слово.' : 'Слово пока без перевода.'}</small>
+          <small>
+            {full ? tr('Добавьте перевод, чтобы повторять слово.') : tr('Слово пока без перевода.')}
+          </small>
         )}
         {!!item.aliases.length && (
           <small>
-            Также принимается · <span lang="en">{item.aliases.join(' · ')}</span>
+            {tr('Также принимается · ')}
+            <span lang="en">{item.aliases.join(' · ')}</span>
           </small>
         )}
         <div className="word-meta">
@@ -274,27 +285,34 @@ export function WordCard({
               <BookOpen size={14} aria-hidden />
               {source && !source.current ? (
                 <a href={'#lesson/' + item.lesson_id}>
-                  К уроку · {source.title || 'Урок №' + item.lesson_id}
+                  {tr('К уроку · ')}
+                  {source.title || tr('Урок №') + item.lesson_id}
                 </a>
               ) : (
-                <span>{source?.title || 'Урок №' + item.lesson_id}</span>
+                <span>{source?.title || tr('Урок №') + item.lesson_id}</span>
               )}
             </span>
           )}
-          {teacher && source?.hidden && <span className="word-hidden">Скрыто до публикации</span>}
-          <span>{item.own ? 'Моя запись' : teacher ? 'Запись ученика' : 'От преподавателя'}</span>
+          {teacher && source?.hidden && (
+            <span className="word-hidden">{tr('Скрыто до публикации')}</span>
+          )}
+          <span>
+            {item.own ? tr('Моя запись') : teacher ? tr('Запись ученика') : tr('От преподавателя')}
+          </span>
         </div>
         {mode !== 'meaning' && <WordGuide term={item.term} />}
       </div>
       <div className="word-practice">
         {item.definition && (
           <div>
-            <small>Определение</small>
+            <small>{tr('Определение')}</small>
             <p lang="en">{item.definition}</p>
           </div>
         )}
         {!!item.examples.length && <Examples examples={item.examples} all={searching} />}
-        {teacher && !item.examples.length && !item.definition && <small>Пока без примеров</small>}
+        {teacher && !item.examples.length && !item.definition && (
+          <small>{tr('Пока без примеров')}</small>
+        )}
         {!item.archived && item.examples_version > 0 && (
           <div>
             <button
@@ -303,7 +321,7 @@ export function WordCard({
               aria-expanded={history}
               onClick={() => setHistory(!history)}
             >
-              История примеров
+              {tr('История примеров')}
             </button>
             {history && <History id={item.id} />}
           </div>
@@ -320,12 +338,12 @@ export function WordCard({
               {item.examples.length ? (
                 <>
                   <Pencil size={15} aria-hidden />
-                  Изменить примеры
+                  {tr('Изменить примеры')}
                 </>
               ) : (
                 <>
                   <Plus size={16} aria-hidden />
-                  Добавить пример
+                  {tr('Добавить пример')}
                 </>
               )}
             </button>
@@ -338,18 +356,18 @@ export function WordCard({
               {item.definition ? (
                 <>
                   <Pencil size={15} aria-hidden />
-                  Изменить определение
+                  {tr('Изменить определение')}
                 </>
               ) : (
                 <>
                   <Plus size={16} aria-hidden />
-                  Добавить определение
+                  {tr('Добавить определение')}
                 </>
               )}
             </button>
           </div>
         )}
-        {saved && <small role="status">Изменения сохранены.</small>}
+        {saved && <small role="status">{tr('Изменения сохранены.')}</small>}
       </div>
       {mode && (
         <EditWord

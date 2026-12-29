@@ -1,3 +1,4 @@
+import { locale, tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { api, withKey, type Body, type Read } from '../../../shared/api/client';
 import { availableData } from '../../../shared/api/queries';
@@ -15,20 +16,20 @@ type Block = Teacher['blocks'][number];
 type Props = { item: Mistake; room: Teacher; unavailable: string };
 
 export const categories: Record<string, string> = {
-  grammar: 'Грамматика',
-  vocabulary: 'Лексика',
-  pronunciation: 'Произношение',
-  style: 'Стиль',
-  phrase: 'Построение фразы',
-  translation: 'Перевод',
-  other: 'Прочее',
+  grammar: tr('Грамматика'),
+  vocabulary: tr('Лексика'),
+  pronunciation: tr('Произношение'),
+  style: tr('Стиль'),
+  phrase: tr('Построение фразы'),
+  translation: tr('Перевод'),
+  other: tr('Прочее'),
 };
 export function categoryName(category: string) {
-  return Object.hasOwn(categories, category) ? categories[category] : category || 'Прочее';
+  return Object.hasOwn(categories, category) ? categories[category] : category || tr('Прочее');
 }
 
 export function repeatDate(day: string) {
-  return new Date(day).toLocaleDateString('ru-RU', {
+  return new Date(day).toLocaleDateString(locale, {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
@@ -56,7 +57,10 @@ function QuestionPreview({ question }: { question: Question }) {
       <small>{kindName(kind)}</small>
       <strong className="phrase">{prompt}</strong>
       {!!options.length && <p>{options.map((option) => option.text).join(' · ')}</p>}
-      <p>Ключ · {answers.join(kind === 'order' ? ' ' : ' · ')}</p>
+      <p>
+        {tr('Ключ · ')}
+        {answers.join(kind === 'order' ? ' ' : ' · ')}
+      </p>
     </div>
   );
 }
@@ -146,22 +150,22 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
     !tooLong;
   return (
     <div className="stack" data-dirty={changed || undefined}>
-      {!planned && <p role="alert">Урок больше не запланирован. Добавить разминку нельзя.</p>}
+      {!planned && <p role="alert">{tr('Урок больше не запланирован. Добавить разминку нельзя.')}</p>}
       {planned && unavailable && <p role="alert">{unavailable}</p>}
       {review ? (
         <Form
           key="confirm"
-          label="Добавить скрытый блок"
+          label={tr('Добавить скрытый блок')}
           disabled={!planned || !!unavailable}
           replayAfterRefresh
           previewError={
             planned &&
             stale &&
-            'Урок, источник или запись изменились. Вернитесь к заданию и проверьте его ещё раз.'
+            tr('Урок, источник или запись изменились. Вернитесь к заданию и проверьте его ещё раз.')
           }
           actions={
             <button type="button" className="quiet" onClick={() => setReview(undefined)}>
-              Изменить задание
+              {tr('Изменить задание')}
             </button>
           }
           run={async (_, key) => {
@@ -174,20 +178,28 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
           }}
         >
           <h3 ref={heading} tabIndex={-1}>
-            Предпросмотр разминки
+            {tr('Предпросмотр разминки')}
           </h3>
           <QuestionPreview question={review.question} />
-          {'from_adaptation' in review.body && saved?.hint && !stale && <p>Подсказка · {saved.hint}</p>}
+          {'from_adaptation' in review.body && saved?.hint && !stale && (
+            <p>
+              {tr('Подсказка · ')}
+              {saved.hint}
+            </p>
+          )}
           <p>
-            В уроке «{lesson.title || 'Без темы'}» появится скрытый блок. Ученик увидит задание, когда вы
-            его откроете. Запись об ошибке останется в вашем журнале.
+            {tr('В уроке «')}
+            {lesson.title || tr('Без темы')}
+            {tr(
+              '» появится скрытый блок. Ученик увидит задание, когда вы его откроете. Запись об ошибке останется в вашем журнале.',
+            )}
           </p>
-          {block?.hint && <small>Подсказка из исходного задания не переносится.</small>}
+          {block?.hint && <small>{tr('Подсказка из исходного задания не переносится.')}</small>}
         </Form>
       ) : (
         <Form
           key="edit"
-          label="Предпросмотр"
+          label={tr('Предпросмотр')}
           refresh={false}
           track={false}
           disabled={!planned || !!unavailable || !ready}
@@ -208,9 +220,12 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
             setReview({ version, question, body });
           }}
         >
-          <p>Навык · {item.skill || categoryName(item.category)}</p>
+          <p>
+            {tr('Навык · ')}
+            {item.skill || categoryName(item.category)}
+          </p>
           <label>
-            Источник задания
+            {tr('Источник задания')}
             <select
               ref={selector}
               data-autofocus
@@ -219,34 +234,34 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
             >
               {(saved || source === 'saved') && (
                 <option value="saved" disabled={!saved}>
-                  Сохранённый пример
+                  {tr('Сохранённый пример')}
                 </option>
               )}
-              <option value="library">Банк заданий</option>
+              <option value="library">{tr('Банк заданий')}</option>
               <option value="lesson" disabled={!templates.length}>
-                Из блоков урока
+                {tr('Из блоков урока')}
               </option>
-              <option value="new">Новый вопрос</option>
+              <option value="new">{tr('Новый вопрос')}</option>
             </select>
           </label>
           {source === 'saved' &&
             (saved ? (
               <p className="phrase">{saved.prompt}</p>
             ) : (
-              <p role="alert">Сохранённый пример недоступен. Выберите другой источник.</p>
+              <p role="alert">{tr('Сохранённый пример недоступен. Выберите другой источник.')}</p>
             ))}
           {source === 'library' && (
             <Remote query={library}>
               {() =>
                 bank.length ? (
                   <label>
-                    Упражнение из банка
+                    {tr('Упражнение из банка')}
                     <select
                       required
                       value={exercise?.id ?? ''}
                       onChange={(event) => setPicked(event.currentTarget.value)}
                     >
-                      <option value="">Выберите упражнение</option>
+                      <option value="">{tr('Выберите упражнение')}</option>
                       {bank.map((row) => (
                         <option key={row.id} value={row.id}>
                           {row.title} · {kindName(row.block.kind)} · {row.block.prompt}
@@ -256,8 +271,9 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
                   </label>
                 ) : (
                   <p>
-                    В банке пока нет упражнений с автопроверкой. Создайте новый вопрос или проверьте
-                    навык устно.
+                    {tr(
+                      'В банке пока нет упражнений с автопроверкой. Создайте новый вопрос или проверьте навык устно.',
+                    )}
                   </p>
                 )
               }
@@ -265,13 +281,13 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
           )}
           {source === 'lesson' && (
             <label>
-              Упражнение урока
+              {tr('Упражнение урока')}
               <select
                 required
                 value={lessonBlock?.id ?? ''}
                 onChange={(event) => setBlockId(Number(event.currentTarget.value))}
               >
-                <option value="">Выберите упражнение</option>
+                <option value="">{tr('Выберите упражнение')}</option>
                 {templates.map((row) => (
                   <option key={row.id} value={row.id}>
                     {kindName(row.kind)} · {row.prompt}
@@ -283,10 +299,12 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
           {(source === 'new' || block) && (
             <>
               {block && !textKey && <QuestionPreview question={block} />}
-              {lessonBlock && <small>Измените вопрос для разминки. Тип задания сохранится.</small>}
+              {lessonBlock && (
+                <small>{tr('Измените вопрос для разминки. Тип задания сохранится.')}</small>
+              )}
               <Note
                 name="prompt"
-                label={block ? 'Новая формулировка' : 'Новый вопрос с пропуском'}
+                label={block ? tr('Новая формулировка') : tr('Новый вопрос с пропуском')}
                 required
                 maxLength={4000}
                 value={prompt}
@@ -298,7 +316,7 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
                 <>
                   <Note
                     name="key"
-                    label="Правильный ответ"
+                    label={tr('Правильный ответ')}
                     required
                     value={answers}
                     onChange={(event) =>
@@ -308,20 +326,22 @@ function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: (
                       })
                     }
                   />
-                  <small>До 100 допустимых ответов, каждый с новой строки.</small>
+                  <small>{tr('До 100 допустимых ответов, каждый с новой строки.')}</small>
                 </>
               )}
             </>
           )}
           {duplicate && (
             <small>
-              Такой вопрос уже есть в уроке.{' '}
-              {source === 'saved' ? 'Выберите другой источник.' : 'Используйте другую формулировку.'}
+              {tr('Такой вопрос уже есть в уроке.')}{' '}
+              {source === 'saved'
+                ? tr('Выберите другой источник.')
+                : tr('Используйте другую формулировку.')}
             </small>
           )}
-          {tooLong && <p role="alert">Сократите вопрос до 4000 символов.</p>}
+          {tooLong && <p role="alert">{tr('Сократите вопрос до 4000 символов.')}</p>}
           {question && question.answer_key.length > 100 && (
-            <p role="alert">Оставьте не более 100 ответов.</p>
+            <p role="alert">{tr('Оставьте не более 100 ответов.')}</p>
           )}
         </Form>
       )}
@@ -339,10 +359,17 @@ export function WarmupItem({ item, room, unavailable, children }: Props & { chil
         <h3>{item.skill || categoryName(item.category)}</h3>
         <p className="answer">
           {item.manual_answer ||
-            (item.assignment_id ? 'Домашняя работа · Ответ в истории' : 'Исходный ответ недоступен')}
+            (item.assignment_id
+              ? tr('Домашняя работа · Ответ в истории')
+              : tr('Исходный ответ недоступен'))}
           {item.correction && ' → ' + item.correction}
         </p>
-        {item.due && <small>К повторению · {repeatDate(item.due)}</small>}
+        {item.due && (
+          <small>
+            {tr('К повторению · ')}
+            {repeatDate(item.due)}
+          </small>
+        )}
       </div>
       {room.lesson.status === 'planned' &&
         (unavailable ? (
@@ -352,7 +379,7 @@ export function WarmupItem({ item, room, unavailable, children }: Props & { chil
             {item.warmup && item.branch_version != null ? (
               <p>{item.warmup.prompt}</p>
             ) : (
-              <small>Выберите пример из банка, напишите вопрос или проверьте навык устно.</small>
+              <small>{tr('Выберите пример из банка, напишите вопрос или проверьте навык устно.')}</small>
             )}
             <button
               ref={trigger}
@@ -364,14 +391,18 @@ export function WarmupItem({ item, room, unavailable, children }: Props & { chil
                 setOpen(true);
               }}
             >
-              {item.warmup && item.branch_version != null ? 'Проверить задание' : 'Подготовить разминку'}
+              {item.warmup && item.branch_version != null
+                ? tr('Проверить задание')
+                : tr('Подготовить разминку')}
             </button>
           </>
         ))}
       {children}
-      {added && <p role="status">Разминка добавлена. Откройте блок в уроке, когда будете готовы.</p>}
+      {added && (
+        <p role="status">{tr('Разминка добавлена. Откройте блок в уроке, когда будете готовы.')}</p>
+      )}
       {open && (
-        <Dialog title="Разминка по ошибке" returnFocus={trigger} onClose={() => setOpen(false)}>
+        <Dialog title={tr('Разминка по ошибке')} returnFocus={trigger} onClose={() => setOpen(false)}>
           <WarmupEditor
             item={item}
             room={room}

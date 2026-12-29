@@ -1,10 +1,11 @@
+import { locale, tr } from '../../shared/i18n';
 import { Temporal } from '@js-temporal/polyfill';
 import type { Lesson } from '../../features/planning';
 import { local } from '../../shared/lib/time';
 
 export function shortDate(day: string, current: string) {
-  if (day === current) return 'Сегодня';
-  return new Date(day).toLocaleDateString('ru-RU', {
+  if (day === current) return tr('Сегодня');
+  return new Date(day).toLocaleDateString(locale, {
     day: 'numeric',
     month: 'short',
     ...(day.slice(0, 4) === current.slice(0, 4) ? {} : { year: 'numeric' }),
@@ -28,5 +29,5 @@ export function timeDifference(start: string, studentZone: string, teacherZone: 
   if (!minutes) return '';
   const absolute = Math.abs(minutes);
   const fraction = absolute % 60 ? ':' + String(absolute % 60).padStart(2, '0') : '';
-  return (minutes < 0 ? '−' : '+') + Math.floor(absolute / 60) + fraction + ' ч';
+  return (minutes < 0 ? '−' : '+') + Math.floor(absolute / 60) + fraction + tr(' ч');
 }

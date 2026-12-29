@@ -9,7 +9,7 @@ COMMAND: dict[str, Any] = {
             "name": "Idempotency-Key",
             "required": True,
             "schema": {"type": "string", "format": "uuid"},
-            "description": "Для повтора той же команды с тем же содержимым передайте прежний UUID.",
+            "description": "Reuse the same UUID when retrying the same command with the same payload.",
         }
     ]
 }
@@ -25,7 +25,7 @@ def upload_command(
             "type": "string",
             "contentMediaType": "application/json",
             "contentSchema": {"$ref": f"#/components/schemas/{model}"},
-            "description": f"Сериализованный JSON по схеме {model}.",
+            "description": f"A JSON string that conforms to the {model} schema.",
         },
         "attachments": files,
     }
@@ -41,11 +41,13 @@ def upload_command(
         "oneOf": parts,
     }
     description = {
-        "SubmitAnswer": "Для голосового ответа обязателен multipart с одним WAV в audio. "
-        "Для обычной домашней работы допустимо до пяти файлов attachments.",
-        "Homework": "Вложите до пяти файлов attachments или отправьте JSON без файлов.",
-        "NewBlock": "Для аудирования загрузите WAV в audio, для файла используйте attachments.",
-        "RevisionIn": "При замене аудио передайте WAV в audio, для замены файла используйте attachments.",
+        "SubmitAnswer": "Voice answers require multipart/form-data with one WAV file in `audio`. "
+        "For other homework answers, include up to five files in `attachments`.",
+        "Homework": "Include up to five files in `attachments` or send JSON without files.",
+        "NewBlock": "For a listening exercise, upload a WAV file in `audio`. "
+        "For a file block, use `attachments`.",
+        "RevisionIn": "To replace audio, upload a WAV file in `audio`. "
+        "To replace a file, use `attachments`.",
     }
     return {
         **COMMAND,

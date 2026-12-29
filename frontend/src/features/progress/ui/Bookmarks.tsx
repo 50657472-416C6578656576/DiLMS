@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { ArrowUpRight, BookmarkPlus, Eye, Highlighter, LockKeyhole, RefreshCw } from 'lucide-react';
@@ -17,8 +18,8 @@ import { toast } from '../../../shared/ui/toast';
 type Passage = { block_revision_id: number; fragment: string };
 type Item = Read<'/api/v2/students/{student_id}/bookmarks'>['items'][number];
 const messages = {
-  saved: 'Сохранено в «На потом». Видно только вам.',
-  existing: 'Уже есть в «На потом».',
+  saved: tr('Сохранено в «На потом». Видно только вам.'),
+  existing: tr('Уже есть в «На потом».'),
 };
 type SaveResult = keyof typeof messages;
 const limit = 500;
@@ -42,7 +43,7 @@ function SaveSource({ body }: { body: Body<'/api/v2/bookmarks'> }) {
       secondary
       label={
         <>
-          <BookmarkPlus size={17} aria-hidden /> {body.entry_id ? 'В закладки' : 'На потом'}
+          <BookmarkPlus size={17} aria-hidden /> {body.entry_id ? tr('В закладки') : tr('На потом')}
         </>
       }
       success={messages[result]}
@@ -70,9 +71,9 @@ function FragmentPicker({
   const fragment = text.trim();
   const invalid =
     Array.from(fragment).length > limit
-      ? 'Выберите не больше 500 символов.'
+      ? tr('Выберите не больше 500 символов.')
       : !prompt.includes(fragment)
-        ? 'Фрагмент должен точно совпадать с текстом задания.'
+        ? tr('Фрагмент должен точно совпадать с текстом задания.')
         : '';
 
   function choose(word: RegExpExecArray) {
@@ -87,21 +88,23 @@ function FragmentPicker({
 
   return (
     <Form
-      label="Сохранить фрагмент"
+      label={tr('Сохранить фрагмент')}
       disabled={!fragment || !!invalid}
       commandScope={fragment}
       track={false}
       run={(_, key) => save(fragment, key)}
       actions={
         <button type="button" className="quiet" onClick={cancel}>
-          Отмена
+          {tr('Отмена')}
         </button>
       }
     >
-      <p>Нажмите на одно слово или на первое и последнее слова фразы. Текст можно уточнить ниже.</p>
+      <p>
+        {tr('Нажмите на одно слово или на первое и последнее слова фразы. Текст можно уточнить ниже.')}
+      </p>
       <div
         role="group"
-        aria-label="Слова задания"
+        aria-label={tr('Слова задания')}
         className="inline"
         style={{
           maxHeight: '34dvh',
@@ -129,8 +132,8 @@ function FragmentPicker({
       </div>
       <Note
         name="fragment"
-        label="Выбранный фрагмент"
-        placeholder="До 500 символов"
+        label={tr('Выбранный фрагмент')}
+        placeholder={tr('До 500 символов')}
         rows={3}
         value={text}
         aria-invalid={!!invalid}
@@ -172,12 +175,13 @@ function PassageBookmark({ student_id, source }: { student_id: number; source: P
           disabled={state === 'saving'}
           onClick={() => setState(open ? 'closed' : 'open')}
         >
-          <Highlighter size={17} aria-hidden /> Выбрать фрагмент
+          <Highlighter size={17} aria-hidden />
+          {tr(' Выбрать фрагмент')}
         </button>
         {(state === 'saved' || state === 'existing') && <small role="status">{messages[state]}</small>}
       </div>
       {open && (
-        <Dialog title="Фрагмент задания" onClose={close} busy={state === 'saving'}>
+        <Dialog title={tr('Фрагмент задания')} onClose={close} busy={state === 'saving'}>
           <FragmentPicker
             prompt={source.fragment}
             cancel={close}
@@ -248,9 +252,9 @@ function BookmarkRow({
             <div className="inline between">
               <strong>
                 {item.entry_id
-                  ? 'Слово'
+                  ? tr('Слово')
                   : [
-                      item.is_fragment ? 'Фрагмент' : 'Задание',
+                      item.is_fragment ? tr('Фрагмент') : tr('Задание'),
                       item.kind && kindName(item.kind),
                       item.lesson_title,
                     ]
@@ -260,7 +264,7 @@ function BookmarkRow({
               {!teacher && (
                 <span className="badge inline">
                   {item.shared ? <Eye size={16} aria-hidden /> : <LockKeyhole size={16} aria-hidden />}
-                  {item.shared ? 'Видно преподавателю' : 'Только мне'}
+                  {item.shared ? tr('Видно преподавателю') : tr('Только мне')}
                 </span>
               )}
             </div>
@@ -270,22 +274,22 @@ function BookmarkRow({
           </>
         ) : (
           <>
-            <strong>Источник недоступен</strong>
-            <small>Если вы открывали доступ преподавателю, его можно отозвать.</small>
+            <strong>{tr('Источник недоступен')}</strong>
+            <small>{tr('Если вы открывали доступ преподавателю, его можно отозвать.')}</small>
           </>
         )}
         <div className="inline between">
           {visible && href && (
             <a className="inline" href={href} style={{ minHeight: 'var(--target)' }}>
-              {item.entry_id ? 'К слову' : 'К заданию'} <ArrowUpRight size={17} aria-hidden />
+              {item.entry_id ? tr('К слову') : tr('К заданию')} <ArrowUpRight size={17} aria-hidden />
             </a>
           )}
           {!teacher && (
             <div className="inline">
               <Form
                 secondary
-                label={share ? 'Обсудить с преподавателем' : 'Отозвать доступ'}
-                success={visible ? false : 'Доступ отозван'}
+                label={share ? tr('Обсудить с преподавателем') : tr('Отозвать доступ')}
+                success={visible ? false : tr('Доступ отозван')}
                 commandScope={share ? teacher_id + '/' + version : 'revoke'}
                 run={async () => {
                   await api.PATCH('/api/v2/bookmarks/{bookmark_id}', {
@@ -301,22 +305,22 @@ function BookmarkRow({
                   if (visible)
                     toast(
                       share
-                        ? 'Преподаватель видит закладку в разделе «На потом».'
-                        : 'Доступ преподавателя отозван.',
+                        ? tr('Преподаватель видит закладку в разделе «На потом».')
+                        : tr('Доступ преподавателя отозван.'),
                     );
                 }}
               />
               <Form
                 secondary
-                label="Удалить закладку"
-                confirm="Удалить закладку из «На потом»? Исходный материал сохранится."
+                label={tr('Удалить закладку')}
+                confirm={tr('Удалить закладку из «На потом»? Исходный материал сохранится.')}
                 version={version}
                 commandScope={version}
                 run={async () => {
                   await api.DELETE('/api/v2/bookmarks/{bookmark_id}', {
                     params: { path, query: { expected_version: item.version } },
                   });
-                  toast('Закладка удалена.');
+                  toast(tr('Закладка удалена.'));
                 }}
               />
             </div>
@@ -345,28 +349,28 @@ export function Bookmarks({ student_id }: { student_id: number }) {
     5000,
     allowed,
   );
-  if (!allowed) return <Empty>Закладки недоступны.</Empty>;
+  if (!allowed) return <Empty>{tr('Закладки недоступны.')}</Empty>;
   return (
     <section className="paper stack">
       <div className="inline between">
-        <h2 style={{ flex: 1 }}>{teacher ? 'Предложено к обсуждению' : 'Мои закладки'}</h2>
+        <h2 style={{ flex: 1 }}>{teacher ? tr('Предложено к обсуждению') : tr('Мои закладки')}</h2>
         <button
           type="button"
           className="quiet"
-          aria-label="Обновить закладки"
-          title="Обновить закладки"
+          aria-label={tr('Обновить закладки')}
+          title={tr('Обновить закладки')}
           disabled={query.isFetching}
           onClick={() => void query.refetch()}
         >
           <RefreshCw size={17} aria-hidden />
         </button>
       </div>
-      {teacher && <p>Здесь только те закладки, которые ученик предложил обсудить.</p>}
+      {teacher && <p>{tr('Здесь только те закладки, которые ученик предложил обсудить.')}</p>}
       <Remote query={query}>
         {({ items, teacher_id }) => {
           // A failed refresh cannot confirm that shared content is still available.
           if (query.isError) return null;
-          if (teacher && teacher_id !== user.id) return <p role="alert">Закладки недоступны.</p>;
+          if (teacher && teacher_id !== user.id) return <p role="alert">{tr('Закладки недоступны.')}</p>;
           const rows = teacher ? items.filter((item) => 'shared' in item && item.shared) : items;
           return rows.length ? (
             rows.map((item) => (
@@ -379,13 +383,14 @@ export function Bookmarks({ student_id }: { student_id: number }) {
               />
             ))
           ) : teacher ? (
-            <p>Пока нет закладок для обсуждения.</p>
+            <p>{tr('Пока нет закладок для обсуждения.')}</p>
           ) : (
             <div>
-              <strong>Нет закладок</strong>
+              <strong>{tr('Нет закладок')}</strong>
               <p>
-                В словаре нажмите «В закладки». В уроке нажмите «На потом», чтобы сохранить задание
-                целиком, или «Выбрать фрагмент», чтобы сохранить часть текста.
+                {tr(
+                  'В словаре нажмите «В закладки». В уроке нажмите «На потом», чтобы сохранить задание целиком, или «Выбрать фрагмент», чтобы сохранить часть текста.',
+                )}
               </p>
             </div>
           );

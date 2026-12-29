@@ -15,6 +15,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 from shared.errors import Problem, require
+from shared.language import language
 from shared.types import Actor
 
 from .access import (
@@ -120,7 +121,12 @@ def consent(request: HttpRequest, actor: Actor) -> HttpResponse:
 
 def consent_page(request: HttpRequest, context: dict[str, object], status: int = 200) -> HttpResponse:
     nonce = secrets.token_urlsafe(24)
-    response = render(request, "integrations/consent.html", {**context, "nonce": nonce}, status=status)
+    response = render(
+        request,
+        "integrations/consent.html",
+        {**context, "nonce": nonce, "lang": language(request)},
+        status=status,
+    )
     response["Content-Security-Policy"] = (
         f"default-src 'none'; style-src 'nonce-{nonce}'; base-uri 'none'; "
         "form-action 'self' https://chatgpt.com; frame-ancestors 'none'"

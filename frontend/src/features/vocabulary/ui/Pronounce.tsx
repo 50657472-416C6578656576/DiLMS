@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Square, Volume2 } from 'lucide-react';
 import { speakEnglish } from '../model/pronunciation';
@@ -14,7 +15,7 @@ function Speaker({ text }: { text: string }) {
   const [error, setError] = useState('');
   useLayoutEffect(() => () => cancel.current?.(), []);
 
-  const label = active ? 'Остановить озвучку' : `Озвучить «${text}»`;
+  const label = active ? tr('Остановить озвучку') : tr('Озвучить «{0}»', text);
   return (
     <>
       <button

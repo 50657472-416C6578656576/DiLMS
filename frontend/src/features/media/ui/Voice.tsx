@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { AudioLines, Mic, Pause, Play, Square } from 'lucide-react';
 import { RequestError } from '../../../shared/api/client';
@@ -89,17 +90,19 @@ export function Voice({ file, attach, minutes = 10, onBusyChange }: Props) {
       if (controller.signal.aborted) return;
       let reason: string;
       if (cause instanceof RequestError && cause.code === 'device.busy' && navigator.locks)
-        reason = 'Завершите звонок, запись или прослушивание в других окнах студии и попробуйте снова.';
+        reason = tr(
+          'Завершите звонок, запись или прослушивание в других окнах студии и попробуйте снова.',
+        );
       else if (cause instanceof RequestError) reason = cause.message;
-      else if (!input) reason = 'Микрофон недоступен. Разрешите запись или выберите аудиофайл.';
+      else if (!input) reason = tr('Микрофон недоступен. Разрешите запись или выберите аудиофайл.');
       else if (cause instanceof Error && cause.message === 'voice.empty')
-        reason = 'Запись пустая. Попробуйте ещё раз.';
+        reason = tr('Запись пустая. Попробуйте ещё раз.');
       else if (cause instanceof Error && cause.message === 'voice.length')
-        reason = `Выберите аудиофайл длительностью до ${minutes} мин.`;
+        reason = tr('Выберите аудиофайл длительностью до {0} мин.', minutes);
       else if (cause instanceof Error && cause.message === 'voice.size')
-        reason = 'Выберите аудиофайл размером до 32 МБ.';
-      else reason = 'Не удалось прочитать запись. Запишите ответ ещё раз или выберите WAV или MP3.';
-      setError(file ? reason + ' В ответе осталась прежняя запись.' : reason);
+        reason = tr('Выберите аудиофайл размером до 32 МБ.');
+      else reason = tr('Не удалось прочитать запись. Запишите ответ ещё раз или выберите WAV или MP3.');
+      setError(file ? reason + tr(' В ответе осталась прежняя запись.') : reason);
     } finally {
       if (operation.current === controller) {
         operation.current = null;
@@ -110,13 +113,17 @@ export function Voice({ file, attach, minutes = 10, onBusyChange }: Props) {
   }
 
   return (
-    <section className="stack" aria-label="Голосовой ответ">
-      <small>Ответ до {minutes} мин. Аудиофайл до 32 МБ.</small>
+    <section className="stack" aria-label={tr('Голосовой ответ')}>
+      <small>
+        {tr('Ответ до ')}
+        {minutes}
+        {tr(' мин. Аудиофайл до 32 МБ.')}
+      </small>
       {phase === 'asking' && (
         <div className="inline">
-          <span role="status">Ждём разрешения на микрофон…</span>
+          <span role="status">{tr('Ждём разрешения на микрофон…')}</span>
           <button type="button" className="quiet" onClick={cancel}>
-            Отмена
+            {tr('Отмена')}
           </button>
         </div>
       )}
@@ -125,23 +132,27 @@ export function Voice({ file, attach, minutes = 10, onBusyChange }: Props) {
           {phase === 'recording' ? (
             <>
               <strong className="inline" role="status">
-                <Mic size={16} aria-hidden /> Запись идёт
+                <Mic size={16} aria-hidden />
+                {tr(' Запись идёт')}
               </strong>
               <Timer minutes={limit} />
               <button type="button" onClick={() => finish.current?.()}>
-                <Square size={16} aria-hidden /> Остановить запись
+                <Square size={16} aria-hidden />
+                {tr(' Остановить запись')}
               </button>
               {limit !== minutes && (
                 <small role="status">
-                  Сейчас можно отправить до {minutes} мин. Таймер этой записи остался прежним.
+                  {tr('Сейчас можно отправить до ')}
+                  {minutes}
+                  {tr(' мин. Таймер этой записи остался прежним.')}
                 </small>
               )}
             </>
           ) : (
-            <span role="status">Готовим запись…</span>
+            <span role="status">{tr('Готовим запись…')}</span>
           )}
           <button type="button" className="link" onClick={cancel}>
-            {file ? 'Оставить прежнюю запись' : 'Отменить запись'}
+            {file ? tr('Оставить прежнюю запись') : tr('Отменить запись')}
           </button>
         </div>
       )}
@@ -151,11 +162,14 @@ export function Voice({ file, attach, minutes = 10, onBusyChange }: Props) {
             <div className="inline">
               <button type="button" className="quiet" onClick={() => void toggle()}>
                 {playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
-                {playing ? 'Приостановить прослушивание' : 'Прослушать перед отправкой'}
+                {playing ? tr('Приостановить прослушивание') : tr('Прослушать перед отправкой')}
               </button>
-              <small>Длительность {clock(duration)}</small>
+              <small>
+                {tr('Длительность ')}
+                {clock(duration)}
+              </small>
               <a href={url} download="answer.wav">
-                Скачать черновик
+                {tr('Скачать черновик')}
               </a>
               <button
                 type="button"
@@ -165,14 +179,15 @@ export function Voice({ file, attach, minutes = 10, onBusyChange }: Props) {
                   attach([]);
                 }}
               >
-                Удалить запись
+                {tr('Удалить запись')}
               </button>
             </div>
           )}
           {tooLong && (
             <p className="problem" role="alert">
-              Запись длиннее нового лимита в {minutes} мин. Запишите ответ заново или выберите другой
-              файл.
+              {tr('Запись длиннее нового лимита в ')}
+              {minutes}
+              {tr(' мин. Запишите ответ заново или выберите другой файл.')}
             </p>
           )}
           <div className="inline">
@@ -182,7 +197,7 @@ export function Voice({ file, attach, minutes = 10, onBusyChange }: Props) {
               disabled={playing}
               onClick={() => void prepare()}
             >
-              <Mic size={16} aria-hidden /> {file ? 'Перезаписать' : 'Записать ответ'}
+              <Mic size={16} aria-hidden /> {file ? tr('Перезаписать') : tr('Записать ответ')}
             </button>
             <button
               type="button"
@@ -190,12 +205,13 @@ export function Voice({ file, attach, minutes = 10, onBusyChange }: Props) {
               disabled={playing}
               onClick={() => picker.current?.click()}
             >
-              <AudioLines size={16} aria-hidden /> Выбрать аудиофайл
+              <AudioLines size={16} aria-hidden />
+              {tr(' Выбрать аудиофайл')}
             </button>
             <input
               ref={picker}
               hidden
-              aria-label="Или загрузите аудио"
+              aria-label={tr('Или загрузите аудио')}
               type="file"
               accept="audio/*"
               disabled={playing}

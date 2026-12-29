@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSessionPortal } from '../../../shared/ui/SessionBoundary';
@@ -49,11 +50,11 @@ function ChooseExample({ pick, close }: { pick: (block: TemplateBlock) => void; 
   const library = useLibrary();
   const [filter, setFilter] = useState('');
   return createPortal(
-    <Dialog title="Выберите пример" onClose={close}>
+    <Dialog title={tr('Выберите пример')} onClose={close}>
       <Field
         name="search"
         type="search"
-        label="Поиск по материалам"
+        label={tr('Поиск по материалам')}
         value={filter}
         onChange={(event) => setFilter(event.currentTarget.value)}
       />
@@ -71,7 +72,7 @@ function ChooseExample({ pick, close }: { pick: (block: TemplateBlock) => void; 
                       <strong>{item.title}</strong>
                       <TemplatePreview block={block} />
                       <button type="button" onClick={() => pick(block)}>
-                        Взять пример
+                        {tr('Взять пример')}
                       </button>
                     </article>,
                   ]
@@ -81,7 +82,9 @@ function ChooseExample({ pick, close }: { pick: (block: TemplateBlock) => void; 
           return results.length ? (
             results
           ) : (
-            <Empty>Нет подходящих заданий. Попробуйте другой запрос или введите свой пример.</Empty>
+            <Empty>
+              {tr('Нет подходящих заданий. Попробуйте другой запрос или введите свой пример.')}
+            </Empty>
           );
         }}
       </Remote>
@@ -117,7 +120,7 @@ function Example({
       <legend>{title}</legend>
       <button type="button" className="link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <BookMarked size={16} />
-        Из библиотеки
+        {tr('Из библиотеки')}
       </button>
       {open && (
         <ChooseExample
@@ -139,19 +142,19 @@ function Example({
         />
       )}
       <label>
-        Тип примера
+        {tr('Тип примера')}
         <select
           name={id + '-kind'}
           value={kind}
           onChange={(event) => setKind(event.currentTarget.value)}
         >
-          <option value="gap">Пропуск</option>
-          <option value="choice">Выбор ответа</option>
+          <option value="gap">{tr('Пропуск')}</option>
+          <option value="choice">{tr('Выбор ответа')}</option>
         </select>
       </label>
       <Note
         name={id + '-prompt'}
-        label="Задание"
+        label={tr('Задание')}
         required={!optional || !!(content || hint)}
         value={prompt}
         onChange={(event) => setPrompt(event.currentTarget.value)}
@@ -160,7 +163,7 @@ function Example({
         <>
           <Note
             name={id + '-options'}
-            label="Варианты по одному на строку"
+            label={tr('Варианты по одному на строку')}
             value={options}
             required={required}
             onChange={(event) => {
@@ -169,14 +172,14 @@ function Example({
             }}
           />
           <label>
-            Правильный ответ
+            {tr('Правильный ответ')}
             <select
               name={id + '-correct'}
               required={required}
               value={selected}
               onChange={(event) => setSelected(event.currentTarget.value)}
             >
-              <option value="">Выберите вариант</option>
+              <option value="">{tr('Выберите вариант')}</option>
               {choices.map((text, index) => (
                 <option key={index} value={index + 1}>
                   {text}
@@ -188,7 +191,7 @@ function Example({
       ) : (
         <Note
           name={id + '-correct'}
-          label="Правильные ответы по одному на строку"
+          label={tr('Правильные ответы по одному на строку')}
           required={required}
           value={answer}
           onChange={(event) => setAnswer(event.currentTarget.value)}
@@ -196,7 +199,7 @@ function Example({
       )}
       <Field
         name={id + '-hint'}
-        label="Подсказка к примеру"
+        label={tr('Подсказка к примеру')}
         value={hint}
         onChange={(event) => setHint(event.currentTarget.value)}
       />
@@ -207,13 +210,15 @@ function Example({
 export function Examples({ enabled, changed }: { enabled: boolean; changed: () => void }) {
   return (
     <fieldset className="stack" hidden={!enabled} disabled={!enabled}>
-      <Note name="hint" label="Новая подсказка после ошибки" />
-      <Note name="explanation" label="Объяснение после второй ошибки" required />
-      <p>Добавьте два или три разных примера. Разминка останется у вас для следующего занятия.</p>
-      <Example id="step1" title="Пример 1" changed={changed} />
-      <Example id="step2" title="Пример 2" changed={changed} />
-      <Example id="step3" title="Пример 3 · необязательно" optional changed={changed} />
-      <Example id="warmup" title="Разминка · необязательно" optional changed={changed} />
+      <Note name="hint" label={tr('Новая подсказка после ошибки')} />
+      <Note name="explanation" label={tr('Объяснение после второй ошибки')} required />
+      <p>
+        {tr('Добавьте два или три разных примера. Разминка останется у вас для следующего занятия.')}
+      </p>
+      <Example id="step1" title={tr('Пример 1')} changed={changed} />
+      <Example id="step2" title={tr('Пример 2')} changed={changed} />
+      <Example id="step3" title={tr('Пример 3 · необязательно')} optional changed={changed} />
+      <Example id="warmup" title={tr('Разминка · необязательно')} optional changed={changed} />
     </fieldset>
   );
 }

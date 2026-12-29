@@ -1,17 +1,17 @@
-# Переключение VPS с V1 на V2
+# Switch an existing VPS from V1 to V2
 
-Этот комплект предназначен для существующей установки в `/opt/dilms` с PostgreSQL 17, сетью `dilms_private`, Redis, TURN, локальным образом `dilms-tunnels:latest`, сертификатом `dilms` и таймерами systemd `dilms-renew`, `dilms-backup`. Перед применением проверить эти зависимости и содержимое обоих unit-файлов на конкретном сервере. Сборка клиента выполняется на рабочей машине. Снимки остаются на VPS.
+This kit targets an existing installation at `/opt/dilms` with PostgreSQL 17, the `dilms_private` network, Redis, TURN, the local `dilms-tunnels:latest` image, the `dilms` certificate, and the `dilms-renew` and `dilms-backup` systemd timers. Check those dependencies and both unit files on the target server before proceeding. Build the client on your workstation. Keep snapshots on the VPS.
 
-| Компонент | Как работает после перехода |
+| Component | After the switch |
 | --- | --- |
-| Прежний Compose | Остаются `db`, `redis`, `turn` и старое хранилище. Процессы `web`, `backend`, `mcp`, `tunnels` V1 остановлены. Не запускать весь прежний проект и не выполнять в нём `down`. |
-| Новый Compose | В `/opt/dilms-v2` работают отдельные web, backend, MCP, воркер туннелей и закрытый S3 с TLS. Публичные порты получает только web. |
-| Данные | Роли и базы `dilms_v2_preview` и `dilms_v2_live` разделены. V2 использует Redis DB 2, отдельные префиксы экземпляров, собственный том объектов и отдельные секреты. |
-| Резервирование | Прежний таймер запускает [backup.sh](backup.sh) для V2. Успешные копии попадают в `backups`. Сохраняется прежний срок ротации в семь дней. Каталог `snapshots` с финальным снимком V1 в эту ротацию не входит. |
+| Original Compose project | Keep `db`, `redis`, `turn` and the old object store running. Stop V1 `web`, `backend`, `mcp` and `tunnels`. Avoid starting the entire original project or running `down` there. |
+| New Compose project | `/opt/dilms-v2` runs separate web, backend, MCP, tunnel worker and private TLS-protected S3 services. Only web binds public ports. |
+| Data | The `dilms_v2_preview` and `dilms_v2_live` databases and roles are isolated. V2 uses Redis DB 2, separate instance prefixes, its own object volume and independent secrets. |
+| Backups | The existing timer runs [backup.sh](backup.sh) for V2. Completed backups go to `backups` with the same seven-day retention. The final V1 snapshot under `snapshots` is outside this rotation. |
 
-## До остановки V1
+## Before stopping V1
 
-Проверить [правила переноса](../docs/architecture/migration.md). Для новой поставки собрать клиент из того же чистого коммита, которым отмечены сервер и импортёр. В корне проекта выполнить следующие команды.
+Read the [migration rules](../docs/architecture/migration.md). Build the client from the same clean commit as the backend and importer. Run these commands at the project root.
 
 ```sh
 set -eu
@@ -26,7 +26,7 @@ cp -R frontend/dist "$dest/src/frontend/"
 (cd "$dest" && COPYFILE_DISABLE=1 tar -czf release.tgz src && shasum -a 256 release.tgz)
 ```
 
-Передать архив по проверенному SSH-соединению в **новый** каталог `/opt/dilms-v2` с правами 0700. Сверить SHA-256, распаковать архив. Следующие команды выполняются в этом каталоге под управлением оператора. Не выводить `docker compose config` с секретами. Скопировать проверенную ревизию V1 в `V1_REVISION` после сравнения исходников и миграций с экспортёром.
+Transfer the archive over a verified SSH connection to a **new** `/opt/dilms-v2` directory with mode 0700. Verify SHA-256 and unpack the archive. Run the following commands there as the operator. Avoid printing the resolved Compose configuration with secrets. Compare the V1 source and migrations with the exporter before copying the verified revision to `V1_REVISION`.
 
 ```sh
 set -eu
@@ -53,16 +53,16 @@ docker compose --env-file .env.live run --rm --no-deps -T -e V2_MAINTENANCE=1 \
   backend python manage.py migrate --noinput
 ```
 
-[prepare.py](prepare.py) выполняется однократно. Проверьте доступность выбранных локальных портов перед запуском. Не публикуйте репетицию. [roles.py](roles.py) проверяет роли, флаг публикации, соответствие паролей и доступ к занятиям на копии, откатывая изменения. Проверить запись, чтение, удаление пробного объекта и отказ анонимному клиенту в хранилище репетиции. Отдельно проверить место, запас памяти и отсутствие подключений между соседними базами.
+Run [prepare.py](prepare.py) once. Check that the selected loopback ports are available before starting. Keep the rehearsal private. [roles.py](roles.py) checks roles, publication flags, password consistency and lesson access on the copy, then rolls back the changes. Verify that a signed client can write, read and delete a test object and that the store denies anonymous access. Check free disk space, available memory and isolation between the databases.
 
-## Окно обслуживания
+## Maintenance window
 
-При согласованном переходе выполнить `bash cutover.sh` из каталога установки в сеансе, независимом от подключения оператора. [Сценарий](cutover.sh) проверяет отсутствие активного урока, останавливает писателей V1, снимает ещё одну копию, сверяет импорт и запускает V2 на локальных портах. После успешного HTTPS-запроса и перенастройки systemd он переводит web на прежние порты. Точный путь к последнему проверенному снимку записан в `.live-verified`.
+During the agreed window, run `bash cutover.sh` from the installation directory in a session that survives an operator disconnect. The [script](cutover.sh) checks for active lessons, stops V1 writers, takes another snapshot, verifies the import and starts V2 on loopback ports. After a successful HTTPS check and systemd reconfiguration, it binds web to the original ports. `.live-verified` records the exact path to the last verified snapshot.
 
-До открытия трафика при отказе сценарий пытается запустить V1. Проверить фактические порты и состояние процессов. При обрыве во время публикации сначала установить, могла ли V2 принять изменения. После открытия V2 прежнюю БД оставлять закрытой для приложения. Возврат на неё приведёт к потере новых записей. Сеансы, приглашения, OAuth и туннели требуют нового входа или выпуска полномочий.
+If a step fails before public traffic opens, the script tries to restart V1. Check actual bindings and process health. If the connection drops during publication, first establish whether V2 could have accepted writes. Once V2 is public, keep the old database closed to the application. Reverting to it would lose new records. Users need to sign in again, reissue invitations and reconnect OAuth clients and tunnels.
 
-## Эксплуатация
+## Operations
 
-Проверить `docker compose ps`, `python3 probe.py`, вход извне и таймеры systemd. Выполнить `systemctl start dilms-backup.service`, проверить `SHA256SUMS` и восстановить дамп в отдельную закрытую БД через `pg_restore --no-owner --no-acl -e`. Сверить объекты с размерами и хешами таблицы `media_storedobject`. После приёмки закрыть роль и БД репетиции для входа.
+Check `docker compose ps`, run `python3 probe.py`, verify external access and inspect the systemd timers. Run `systemctl start dilms-backup.service`, verify `SHA256SUMS` and restore the dump to an isolated private database with `pg_restore --no-owner --no-acl -e`. Compare the object sizes and hashes with `media_storedobject`. After acceptance, disable login for the rehearsal role and connections to the rehearsal database.
 
-Копия таймера содержит дамп PostgreSQL и архив неизменяемых объектов в ключах относительно префикса экземпляра. При восстановлении использовать изолированное хранилище, исключить повторную активацию старых сеансов и подключений до разрешения трафика. У [офлайн-копии studio_copy](../README.md#перенос-и-восстановление) собственный формат. Хранить окружение и ключи отдельно от копий, следить за местом, сроками публичного и внутреннего сертификатов и настроить защищённую внешнюю копию. Локальный снимок не защищает от потери VPS.
+The scheduled backup includes a PostgreSQL dump and a tar archive of immutable objects keyed relative to the instance prefix. Restore into isolated storage. Prevent reactivation of old sessions and connections before reopening traffic. The [offline studio_copy backup](../README.md#migration-and-recovery) has its own format. Store environment settings and keys separately from backups. Monitor disk space and both public and internal certificate expiry dates. Maintain an encrypted off-site backup in case the VPS is lost.

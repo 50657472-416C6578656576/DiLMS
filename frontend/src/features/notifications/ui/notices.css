@@ -34,7 +34,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.notice-popover .quiet[aria-label='Закрыть'] {
+.notice-popover .quiet.notice-close {
   min-width: var(--target);
   padding: 0;
   border-color: transparent;

@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, read, message, withKey, RequestError, type Read } from '../../../shared/api/client';
@@ -61,7 +62,7 @@ function Exercise({
   if (!editing) {
     const advance = (
       <button type="button" className={result ? '' : 'quiet'} onClick={next}>
-        {last ? 'Показать итог' : 'Дальше'}
+        {last ? tr('Показать итог') : tr('Дальше')}
       </button>
     );
     return (
@@ -69,7 +70,7 @@ function Exercise({
         {question}
         <div className="independent-result" data-correct={result}>
           <strong role="status" tabIndex={-1} ref={feedback}>
-            {result ? 'Верно' : 'Есть ошибка'}
+            {result ? tr('Верно') : tr('Есть ошибка')}
           </strong>
           <p className="answer" dir="auto">
             {display(answer, work)}
@@ -78,7 +79,7 @@ function Exercise({
         <div className="inline">
           {result && advance}
           <button type="button" className={result ? 'quiet' : ''} onClick={() => setEditing(true)}>
-            {result ? 'Ответить ещё раз' : 'Исправить ответ'}
+            {result ? tr('Ответить ещё раз') : tr('Исправить ответ')}
           </button>
           {!result && advance}
         </div>
@@ -87,7 +88,7 @@ function Exercise({
   }
   return (
     <Form
-      label="Проверить себя"
+      label={tr('Проверить себя')}
       version={work.block_revision_id}
       commandScope={key}
       refresh={false}
@@ -118,7 +119,10 @@ function Exercise({
       {question}
       {work.hint_available &&
         (hint ? (
-          <small className="hint">Подсказка · {hint}</small>
+          <small className="hint">
+            {tr('Подсказка · ')}
+            {hint}
+          </small>
         ) : (
           <div>
             <button
@@ -148,7 +152,7 @@ function Exercise({
                 }
               }}
             >
-              {loadingHint ? 'Загружаем подсказку…' : 'Показать подсказку'}
+              {loadingHint ? tr('Загружаем подсказку…') : tr('Показать подсказку')}
             </button>
             {hintError && (
               <p role="alert" className="problem">
@@ -198,15 +202,19 @@ function Round({ items }: { items: Assignment[] }) {
     if (moveFocus.current) heading.current?.focus();
     moveFocus.current = false;
   }, [current]);
-  if (!cards.length) return <p role="status">Эти задания больше недоступны. Обновите подборку.</p>;
+  if (!cards.length)
+    return <p role="status">{tr('Эти задания больше недоступны. Обновите подборку.')}</p>;
   if (finished)
     return (
       <div className="stack independent-round">
         <h2 tabIndex={-1} ref={heading}>
-          Практика завершена
+          {tr('Практика завершена')}
         </h2>
         <p role="status">
-          Верно {correct} из {cards.length}
+          {tr('Верно ')}
+          {correct}
+          {tr(' из ')}
+          {cards.length}
         </p>
         {!!wrong.length && (
           <div className="inline">
@@ -219,7 +227,7 @@ function Round({ items }: { items: Assignment[] }) {
                 move(ids[0] ?? 'summary');
               }}
             >
-              Повторить трудные
+              {tr('Повторить трудные')}
             </button>
           </div>
         )}
@@ -229,10 +237,18 @@ function Round({ items }: { items: Assignment[] }) {
     <div className="stack independent-round">
       <div className="inline between">
         <h2 tabIndex={-1} ref={heading}>
-          Задание {index + 1} из {cards.length}
+          {tr('Задание ')}
+          {index + 1}
+          {tr(' из ')}
+          {cards.length}
         </h2>
         <small role="status">
-          Проверено {checked.length} из {cards.length} · Верно {correct}
+          {tr('Проверено ')}
+          {checked.length}
+          {tr(' из ')}
+          {cards.length}
+          {tr(' · Верно ')}
+          {correct}
         </small>
       </div>
       {cards.map(({ work, key }, position) => (
@@ -279,38 +295,41 @@ export function Independent({ id }: { id: number }) {
       {(data) =>
         !data.items.length && !data.skills.length ? (
           <section className="stack paper">
-            <h2>Нет пройденных упражнений.</h2>
+            <h2>{tr('Нет пройденных упражнений.')}</h2>
             <p>
-              Здесь можно повторить задания с автоматической проверкой после того, как вы выполните их на
-              уроке или дома.
+              {tr(
+                'Здесь можно повторить задания с автоматической проверкой после того, как вы выполните их на уроке или дома.',
+              )}
             </p>
             <div className="inline">
               <a className="button" href="#calendar">
-                Перейти к урокам
+                {tr('Перейти к урокам')}
               </a>
             </div>
           </section>
         ) : (
           <section className="paper stack">
             <p>
-              Повторите до пяти упражнений из уроков. Оценки и статус домашней работы останутся прежними.
+              {tr(
+                'Повторите до пяти упражнений из уроков. Оценки и статус домашней работы останутся прежними.',
+              )}
             </p>
             <label>
-              Навык для практики
+              {tr('Навык для практики')}
               <select
                 value={skill === null ? '' : 'skill:' + skill}
                 onChange={(event) => {
                   if (canLeave()) setSkill(event.target.value ? event.target.value.slice(6) : null);
                 }}
               >
-                <option value="">Все навыки</option>
+                <option value="">{tr('Все навыки')}</option>
                 {data.skills.map((entry) => (
                   <option key={entry.skill} value={'skill:' + entry.skill}>
-                    {entry.skill || 'Без навыка'} · {entry.count}
+                    {entry.skill || tr('Без навыка')} · {entry.count}
                   </option>
                 ))}
                 {skill !== null && !data.skills.some((item) => item.skill === skill) && (
-                  <option value={'skill:' + skill}>{skill || 'Без навыка'} · 0</option>
+                  <option value={'skill:' + skill}>{skill || tr('Без навыка')} · 0</option>
                 )}
               </select>
             </label>
@@ -318,7 +337,7 @@ export function Independent({ id }: { id: number }) {
               <Round key={JSON.stringify(key)} items={data.items} />
             ) : (
               <p role="status">
-                В этой подборке больше нет заданий. Выберите другой навык или обновите подборку.
+                {tr('В этой подборке больше нет заданий. Выберите другой навык или обновите подборку.')}
               </p>
             )}
             <div className="inline between independent-footer">
@@ -329,18 +348,21 @@ export function Independent({ id }: { id: number }) {
                   if (canLeave()) setRound(round + 1);
                 }}
               >
-                Обновить подборку
+                {tr('Обновить подборку')}
               </button>
               {data.history.total > 0 && (
                 <div>
                   <h3>
                     {skill !== null
-                      ? 'За всё время по выбранному навыку'
-                      : 'За всё время по всем навыкам'}
+                      ? tr('За всё время по выбранному навыку')
+                      : tr('За всё время по всем навыкам')}
                   </h3>
                   <p>
-                    Верно · {data.history.correct} из {data.history.total}. С подсказкой ·{' '}
-                    {data.history.assisted}.
+                    {tr('Верно · ')}
+                    {data.history.correct}
+                    {tr(' из ')}
+                    {data.history.total}
+                    {tr('. С подсказкой ·')} {data.history.assisted}.
                   </p>
                 </div>
               )}

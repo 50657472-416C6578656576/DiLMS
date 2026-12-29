@@ -1,3 +1,4 @@
+import { tr } from '../../../shared/i18n';
 import type { RefObject } from 'react';
 import { WordGuide } from './WordGuide';
 
@@ -12,10 +13,10 @@ export function TranslationSuggestion({ term, translation }: Props) {
     if (!input || input.matches(':disabled')) return '';
     const word = input.form?.elements.namedItem('term');
     if (!(word instanceof HTMLInputElement) || word.value.trim() !== term.trim())
-      return 'Слово изменилось. Проверьте его и повторите поиск.';
+      return tr('Слово изменилось. Проверьте его и повторите поиск.');
     input.focus();
     if (input.value.trim() && input.value.trim() !== text)
-      return 'Уже есть свой перевод. Очистите поле, чтобы подставить другой.';
+      return tr('Уже есть свой перевод. Очистите поле, чтобы подставить другой.');
     if (!input.value.trim()) {
       // Treat the suggestion like a typed edit, including the unsaved-changes guard.
       input.setRangeText(text, 0, input.value.length, 'end');
