@@ -268,10 +268,19 @@ test('two WebRTC participants exchange simulated media and deny a third seat', a
     await student.keyboard.press('Escape');
     await expect(bell).toBeFocused();
     await expect(student).toHaveURL(original);
-    await student.locator('article.block').last().scrollIntoViewIfNeeded();
-    const scrollPosition = () => student.evaluate(() => window.scrollY);
+    const lastBlock = student.locator('article.block').last();
+    const quick = student.getByRole('group', { name: 'Управление звонком' });
+    await lastBlock.scrollIntoViewIfNeeded();
+    await expect(quick).toBeVisible();
+    const scrollPosition = () =>
+      lastBlock.evaluate((block) => ({
+        scrollY: window.scrollY,
+        block: block.id,
+        top: block.getBoundingClientRect().top,
+      }));
     const position = await scrollPosition();
-    expect(position).toBeGreaterThan(0);
+    expect(position.scrollY).toBeGreaterThan(0);
+    await expect(lastBlock).toBeInViewport();
     // Keep verification visible for several frames, as when returning from another tab.
     await student.route(
       '**/api/v2/session',
@@ -281,12 +290,23 @@ test('two WebRTC participants exchange simulated media and deny a third seat', a
       },
       { times: 1 },
     );
+    const refreshed = student.waitForResponse('**/lessons/' + lesson + '/room');
     await student.evaluate(() => window.dispatchEvent(new Event('online')));
     const shield = student.getByRole('dialog', { name: 'Проверка сеанса' });
     await expect(shield).toBeVisible();
     await expect(shield).toHaveCount(0);
-    await expect.poll(scrollPosition).toBe(position);
-    const quick = student.getByRole('group', { name: 'Управление звонком' });
+    const response = await refreshed;
+    expect(response.ok()).toBe(true);
+    await response.finished();
+    // Check the reading position after the refreshed room has had a chance to lay out.
+    await student.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect(bell).toBeFocused();
+    expect(await scrollPosition()).toEqual(position);
     await quick.getByRole('button', { name: 'Выключить микрофон в звонке' }).click();
     await expect(page.getByText('Микрофон собеседника выключен')).toBeVisible();
     await quick.getByRole('button', { name: 'Включить микрофон в звонке' }).click();

@@ -27,12 +27,32 @@ export function SessionBoundary({
   const surface = useRef<HTMLDivElement>(null);
   const shield = useRef<HTMLDialogElement>(null);
   const previous = useRef<HTMLElement | null>(null);
+  const position = useRef<{ url: string; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const root = surface.current!;
+    // Native dialogs return focus during DOM updates, when React may skip synthetic focus events.
+    function remember(event: FocusEvent) {
+      if (!root.hasAttribute('inert') && event.target instanceof HTMLElement)
+        previous.current = event.target;
+    }
+    root.addEventListener('focusin', remember);
+    return () => root.removeEventListener('focusin', remember);
+  }, []);
 
   useLayoutEffect(() => {
     if (!blocked) {
-      if (previous.current?.isConnected) previous.current.focus({ preventScroll: true });
+      const saved = position.current;
+      position.current = null;
+      if (saved?.url === location.href) {
+        if (previous.current?.isConnected) previous.current.focus({ preventScroll: true });
+        if (window.scrollY !== saved.top) window.scrollTo({ top: saved.top, behavior: 'instant' });
+      }
       return;
     }
+    // A native modal can shift the viewport even when focus is restored without scrolling.
+    // Keep the original reading position through retries. A new account remounts this boundary.
+    position.current = { url: location.href, top: window.scrollY };
     const root = surface.current!;
     const dialog = shield.current!;
     function cover() {
@@ -61,15 +81,7 @@ export function SessionBoundary({
 
   return (
     <>
-      <div
-        ref={surface}
-        className="session-content"
-        inert={blocked}
-        aria-hidden={blocked || undefined}
-        onFocusCapture={(event) => {
-          if (!blocked) previous.current = event.target;
-        }}
-      >
+      <div ref={surface} className="session-content" inert={blocked} aria-hidden={blocked || undefined}>
         <div ref={setHost} />
         {host && <PortalTarget.Provider value={host}>{children}</PortalTarget.Provider>}
       </div>

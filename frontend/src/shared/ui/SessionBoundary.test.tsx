@@ -97,6 +97,35 @@ it('keeps a long lesson in the layout and restores focus without scrolling on re
   expect(document.activeElement).toBe(preview);
 });
 
+it('restores a displaced viewport after verification only on the same page', () => {
+  const view = (blocked: boolean, error?: RequestError) => (
+    <SessionBoundary blocked={blocked} error={error} retry={vi.fn()}>
+      <main>Урок</main>
+    </SessionBoundary>
+  );
+  const initial = location.href;
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  try {
+    vi.stubGlobal('scrollY', 1700);
+    const { rerender } = render(view(false));
+    rerender(view(true));
+    vi.stubGlobal('scrollY', 1646);
+    rerender(view(true, unavailable));
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(view(false));
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 1700, behavior: 'instant' });
+    rerender(view(true));
+    history.replaceState(null, '', '#calendar');
+    vi.stubGlobal('scrollY', 0);
+    rerender(view(false));
+    expect(scroll).toHaveBeenCalledTimes(1);
+  } finally {
+    history.replaceState(null, '', initial);
+    scroll.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('keeps retry in front if a pending operation opens a dialog during a failed check', async () => {
   const leave = vi.fn();
   const room = (late: boolean) => (
