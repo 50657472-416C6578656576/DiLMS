@@ -147,3 +147,12 @@
     -webkit-line-clamp: 3;
   }
 }
+
+.review-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.review-tabs button {
+  flex: 1 1 auto;
+}

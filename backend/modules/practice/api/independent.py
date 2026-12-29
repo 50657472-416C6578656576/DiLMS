@@ -19,7 +19,13 @@ from ..commands import Independent
 from ..models import Assignment, IndependentAttempt
 from ..projection import assignment_views
 from .answers import pupil
-from .schemas import IndependentHistory, IndependentPage, IndependentResult, IndependentSkill
+from .schemas import (
+    IndependentHint,
+    IndependentHistory,
+    IndependentPage,
+    IndependentResult,
+    IndependentSkill,
+)
 
 router = Router()
 
@@ -67,12 +73,30 @@ def independent_pool(
         allowed = candidates.in_bulk(selection)
         rows = [allowed[pk] for pk in selection if pk in allowed]
     items = [
-        work.model_copy(update={"attempts": [], "hint": None, "adaptation": None})
-        for work in assignment_views(actor, rows, projection="independent")
+        work.model_copy(
+            update={
+                "attempts": [],
+                "hint": None,
+                "hint_available": bool(row.block_revision.hint),
+                "adaptation": None,
+            }
+        )
+        for row, work in zip(rows, assignment_views(actor, rows, projection="independent"), strict=True)
     ]
     return IndependentPage(
         items=items, next_cursor=None, skills=skills, history=IndependentHistory.model_validate(history)
     )
+
+
+@router.get("/independent/{assignment_id}/hint", response=IndependentHint)
+@transaction.atomic
+def independent_hint(request: HttpRequest, assignment_id: int, expected_version: int) -> IndependentHint:
+    actor = pupil(request)
+    work = assignment_for(actor, assignment_id, lock=True)
+    check_version(expected_version, work.version)
+    require(pool(actor).filter(pk=work.pk).exists(), 409, "practice.closed", "Повтор недоступен")
+    require(bool(work.block_revision.hint), 409, "practice.no_hint", "Подсказки нет")
+    return IndependentHint(text=work.block_revision.hint)
 
 
 @router.post("/independent/attempts", response={201: IndependentResult}, openapi_extra=COMMAND)
@@ -86,7 +110,10 @@ def independent_submit(request: HttpRequest, data: Independent) -> Status[Indepe
         require(pool(actor).filter(pk=work.pk).exists(), 409, "practice.closed", "Повтор недоступен")
         correct = validate(question(work, 0, None), data.answer.model_dump(), submit=True)
         row = IndependentAttempt.objects.create(
-            student_id=work.student_id, assignment=work, correct=correct is True
+            student_id=work.student_id,
+            assignment=work,
+            correct=correct is True,
+            assisted=data.assisted and bool(work.block_revision.hint),
         )
         return {"id": row.pk, "correct": row.correct, "assisted": row.assisted}
 

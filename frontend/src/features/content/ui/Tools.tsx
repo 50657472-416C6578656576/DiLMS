@@ -17,22 +17,27 @@ import './Tools.css';
 export function Publish({ room }: { room: Teacher }) {
   const { lesson } = room;
   const visible = room.blocks.filter((block) => block.visible).map(snapshot);
+  const version = JSON.stringify([
+    lesson.id,
+    lesson.version,
+    lesson.material_id,
+    lesson.material_version,
+    lesson.published,
+    visible,
+    room.summary,
+  ]);
   return (
     <Form
       label={lesson.published ? 'Снять с публикации' : 'Опубликовать'}
-      version={JSON.stringify([
-        lesson.id,
-        lesson.version,
-        lesson.material_id,
-        lesson.material_version,
-        lesson.published,
-        visible,
-      ])}
+      version={version}
+      commandScope={version}
       secondary={lesson.published}
       confirm={
         lesson.published
-          ? 'Скрыть материал и задания от ученика?'
-          : 'Будет открыто блоков · ' + visible.length + '. Опубликовать урок?'
+          ? 'Снять тему с публикации? Ученик перестанет видеть в календаре все занятия с этой темой. Материалы, конспект и задания станут недоступны. Все открытые классы этих занятий закроются.'
+          : 'Опубликовать тему? Ученик увидит в календаре все занятия с этой темой. Будет открыто блоков · ' +
+            visible.length +
+            (room.summary ? '. Ученик увидит сохранённый общий конспект.' : '.')
       }
       run={(_, key) =>
         api.POST('/api/v2/materials/{material_id}/publications', {
@@ -45,7 +50,9 @@ export function Publish({ room }: { room: Teacher }) {
           },
         })
       }
-    />
+    >
+      {!lesson.published && <small>Черновик · материалы скрыты от ученика</small>}
+    </Form>
   );
 }
 function Summary({ room }: { room: Teacher }) {
@@ -148,6 +155,68 @@ function LessonNote({
     </AutoNote>
   );
 }
+function PlanButton({ room, open }: { room: Teacher; open: () => void }) {
+  const blocks = room.blocks.filter((block) => block.assignment?.mode !== 'homework');
+  const planned = blocks.reduce((sum, block) => sum + block.minutes, 0);
+  const unknown = blocks.filter((block) => !block.minutes).length;
+  const remaining = room.lesson.duration - planned;
+  return (
+    <>
+      <button className="link" aria-haspopup="dialog" type="button" onClick={open}>
+        План урока · {planned} из {room.lesson.duration} мин
+      </button>
+      {!!room.blocks.length && (
+        <div className="lesson-plan-time" data-over={remaining < 0 || undefined}>
+          <progress
+            aria-label="Запланированное время"
+            value={Math.min(planned, room.lesson.duration)}
+            max={room.lesson.duration}
+          />
+          <small>
+            {remaining < 0
+              ? 'Превышение на ' + -remaining + ' мин'
+              : remaining > 0
+                ? 'В запасе ' + remaining + ' мин'
+                : 'Ровно по плану'}
+            {unknown > 0 && ' · без оценки ' + unknown}
+          </small>
+        </div>
+      )}
+    </>
+  );
+}
+
+// A topic can be swapped from another tab while a file, exercise or template is being edited.
+// Keep that form attached to its original material until the teacher discards the draft.
+function MaterialTool({ room, library = false }: { room: Teacher; library?: boolean }) {
+  const [shown, setShown] = useState(room);
+  const fields = useRef<HTMLFieldSetElement>(null);
+  const changed = shown.lesson.material_id !== room.lesson.material_id;
+  useLayoutEffect(() => {
+    if (!changed || !fields.current?.querySelector('[data-dirty], [data-pending]')) setShown(room);
+  }, [room, changed]);
+  const source = changed ? shown : room;
+  return (
+    <>
+      {changed && (
+        <div role="alert" className="conflict stack">
+          <strong>Тема занятия изменилась</strong>
+          <p>
+            Остался черновик для «{shown.lesson.title || 'Без темы'}». Скопируйте нужный текст перед
+            переходом к новой теме.
+          </p>
+          <button type="button" className="quiet" onClick={() => setShown(room)}>
+            Удалить черновик и открыть новую тему
+          </button>
+        </div>
+      )}
+      <fieldset ref={fields} disabled={changed} key={source.lesson.material_id}>
+        {library ? <Library room={source} /> : <Builder room={source} />}
+      </fieldset>
+    </>
+  );
+}
+
 function ToolGroups({ room }: { room: Teacher }) {
   const portal = useSessionPortal();
   const [show, setShow] = useState<boolean>();
@@ -161,13 +230,11 @@ function ToolGroups({ room }: { room: Teacher }) {
         <h3 className="eyebrow">
           <BookOpen size={16} aria-hidden /> Материалы урока
         </h3>
-        <button className="link" aria-haspopup="dialog" type="button" onClick={() => setPlan(true)}>
-          План урока · {room.blocks.reduce((sum, b) => sum + b.minutes, 0)} из {lesson.duration} мин
-        </button>
+        <PlanButton room={room} open={() => setPlan(true)} />
         {plan && createPortal(<PlanDialog room={room} close={() => setPlan(false)} />, portal)}
         <details open={!room.blocks.length}>
           <summary>Добавить блок</summary>
-          <Builder key={lesson.material_id} room={room} />
+          <MaterialTool room={room} />
         </details>
         <button
           className="link"
@@ -181,7 +248,7 @@ function ToolGroups({ room }: { room: Teacher }) {
         {show !== undefined &&
           createPortal(
             <Dialog title="Библиотека" wide preserve open={show} onClose={() => setShow(false)}>
-              <Library key={lesson.material_id} room={room} />
+              <MaterialTool room={room} library />
             </Dialog>,
             portal,
           )}
@@ -268,6 +335,24 @@ export function Tools({ room }: { room: Teacher }) {
             <X size={20} aria-hidden />
           </button>
         </header>
+        <nav className="inline between" aria-label="Записи урока">
+          <button
+            type="button"
+            className="link"
+            onClick={() => host.querySelector<HTMLTextAreaElement>('textarea[name="summary"]')?.focus()}
+          >
+            К конспекту
+          </button>
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              host.querySelector<HTMLTextAreaElement>('textarea[name="private_note"]')?.focus()
+            }
+          >
+            К личным заметкам
+          </button>
+        </nav>
       </dialog>
       <aside className="lesson-tools-sidebar" aria-label="Инструменты" ref={sidebar} />
       {createPortal(

@@ -156,6 +156,50 @@ class CalendarTests(TestCase):
         self.send(path + "/restore", {"expected_version": 1}, 200, key=key)
         self.assertEqual(len(self.client.get(ROOT + path + "/history").json()["items"]), 3)
 
+    def test_reusing_topic_checks_publication_and_shares_visibility(self) -> None:
+        material = create_material(self.one.pk, "Shared", published=True)
+        path = f"/students/{self.one.pk}/plans/2032-02"
+        result = self.send(
+            path,
+            {
+                "expected_version": None,
+                "goal": "C1",
+                "items": [{"material_id": material.pk, "title": material.title}],
+            },
+            200,
+            "put",
+        )
+        self.assertIs(result["items"][0]["published"], True)
+        command = {"student_id": self.one.pk, "start": SLOT, "duration": 60, "material_id": material.pk}
+        self.send("/lessons", {**command, "expected_published": False}, 409)
+        self.assertFalse(Lesson.objects.exists())
+        first = self.send("/lessons", {**command, "expected_published": True})
+        self.send(
+            "/lessons", {**command, "start": "2032-02-02T10:00:00+03:00", "expected_published": True}
+        )
+        self.assertEqual(len(self.student.get(ROOT + "/lessons").json()["items"]), 2)
+        self.assertEqual(self.other.get(ROOT + "/lessons").json()["items"], [])
+        Lesson.objects.update(class_until=Lesson.objects.get(pk=first["id"]).start)
+        self.send(
+            f"/materials/{material.pk}/publications",
+            {
+                "lesson_id": first["id"],
+                "lesson_version": first["version"],
+                "expected_version": material.version,
+                "published": False,
+                "visible_blocks": [],
+            },
+            200,
+        )
+        self.assertEqual(self.student.get(ROOT + "/lessons").json()["items"], [])
+        self.assertFalse(Lesson.objects.exclude(class_until=None).exists())
+        self.send(
+            "/lessons",
+            {**command, "start": "2032-02-03T10:00:00+03:00", "expected_published": True},
+            409,
+        )
+        self.assertEqual(Lesson.objects.count(), 2)
+
     def test_calendar_visibility_filters_and_unpublished_plan(self) -> None:
         first = self.meeting(call_url="https://example.test/private")
         published = create_material(self.one.pk, "Visible", published=True)
@@ -260,6 +304,45 @@ class CalendarTests(TestCase):
             "timezone": self.studio.timezone,
             "dates": [{"lesson_id": source["id"], "start": "2032-03-04T10:00:00+03:00", "duration": 45}],
         }
+
+    def test_only_teacher_can_adapt_a_copy_without_changing_the_original(self) -> None:
+        data = self.copy_with_source_goal()
+        row = data["dates"][0]
+        lesson = Lesson.objects.get(pk=row["lesson_id"])
+        material = lesson.material
+        material.outline = ["goals — original"]
+        material.published = True
+        material.save()
+        url = ROOT + f"/lessons/{lesson.pk}/outline"
+        for client in (self.student, self.other, self.support):
+            response = client.get(url)
+            self.assertEqual(response.status_code, 403)
+            self.assertNotIn("original", response.content.decode())
+        original = self.client.get(url).json()
+        self.assertEqual(original["outline"], material.outline)
+        row.update(
+            title="Another theme",
+            material_id=original["material_id"],
+            outline_version=original["version"],
+            outline=["goals — for second pupil"],
+        )
+        self.send("/program-copy/previews", data, 422)
+        row["include_outline"] = True
+        preview = self.send("/program-copy/previews", data, 200)
+        self.assertEqual(preview["items"][0]["title"], row["title"])
+        command = data | {"confirmed": preview["confirmed"]}
+        row["outline"] = []
+        self.send("/program-copies", command, 409)
+        row["outline"] = ["goals — for second pupil"]
+        row["outline_version"] += 1
+        self.send("/program-copy/previews", data, 409)
+        row["outline_version"] -= 1
+        copied = self.send("/program-copies", command)["items"][0]
+        target = Material.objects.get(pk=copied["material_id"])
+        self.assertEqual(target.outline, row["outline"])
+        self.assertEqual(target.title, "Another theme")
+        self.assertFalse(target.published)
+        self.assertEqual(self.client.get(url).json(), original)
 
     def test_program_copy_without_an_explicit_goal_never_shares_the_source_goal(self) -> None:
         data = self.copy_with_source_goal()

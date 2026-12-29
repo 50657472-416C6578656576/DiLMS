@@ -159,6 +159,7 @@ def room_data(actor: Actor, lesson_id: int, *, preview: bool) -> StudentRoom | T
     if preview:
         return PreviewRoom(
             role="preview",
+            student_timezone=lesson.student.timezone,
             lesson=base,
             summary=summary,
             blocks=[public_block(b, works.get(b.pk), assets) for b in blocks],
@@ -185,6 +186,7 @@ def room_data(actor: Actor, lesson_id: int, *, preview: bool) -> StudentRoom | T
         )
     settings_by_block = {w.block_id: branch_spec(w) for w in current}
     return TeacherRoom(
+        student_name=lesson.student.name,
         role="teacher",
         lesson=TeacherRoomLesson(**live.model_dump(), material_version=material.version),
         summary=summary,

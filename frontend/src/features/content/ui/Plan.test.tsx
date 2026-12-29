@@ -74,9 +74,10 @@ function submit() {
 
 it('keeps a card draft on its original topic even if another topic has the same version, then saves only the reloaded plan', async () => {
   const { patch, close, update } = openCard();
+  expect(screen.getByText(/Ученик увидит тему после публикации/)).toBeTruthy();
   const goal = screen.getByLabelText<HTMLTextAreaElement>('Цели урока');
   fireEvent.change(goal, { target: { value: 'Черновик про город' } });
-  update(second);
+  update({ ...second, lesson: { ...second.lesson, published: true } });
   const reload = await screen.findByRole('button', { name: 'Загрузить с сервера' });
   expect(screen.getByRole('alert').textContent).toContain('Тема встречи изменилась на «Музей»');
   expect(goal.isConnected && goal.value).toBe('Черновик про город');
@@ -87,6 +88,7 @@ it('keeps a card draft on its original topic even if another topic has the same 
   fireEvent.submit(submit().closest('form')!);
   expect(patch).not.toHaveBeenCalled();
   fireEvent.click(reload);
+  expect(screen.getByText(/Ученик увидит тему сразу после сохранения/)).toBeTruthy();
   expect(screen.getByDisplayValue('Купить билет')).toBeTruthy();
   expect(screen.getByLabelText<HTMLInputElement>('Тема урока').value).toBe('Музей');
   fireEvent.change(screen.getByLabelText('Тема урока'), { target: { value: 'Поход в музей' } });
@@ -175,4 +177,51 @@ it('does not close the new topic on a late success for the old material', async 
   expect(patch.mock.calls[0]?.[1]).toMatchObject({ params: { path: { material_id: 7 } } });
   fireEvent.click(reload);
   expect(screen.getByDisplayValue('Купить билет')).toBeTruthy();
+});
+
+it('keeps a draft editable across unrelated changes and uses fresh versions for the next save', async () => {
+  const { patch, close, update } = openCard();
+  patch.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.change(screen.getByLabelText('Цели урока'), { target: { value: 'Описать город' } });
+  fireEvent.click(submit());
+  await screen.findByRole('button', { name: 'Повторить отправку' });
+  update({ ...first, lesson: { ...first.lesson, version: 9, material_version: 11 } });
+  await screen.findByRole('button', { name: 'Сохранить план' });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByDisplayValue('Описать город')).toBeTruthy();
+  fireEvent.click(submit());
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(patch.mock.calls[1]?.[1]).toMatchObject({
+    body: {
+      lesson_version: 9,
+      expected_version: 11,
+      outline: ['goals — Описать город', 'Уточнить адрес'],
+    },
+  });
+});
+
+it('compares a concurrent plan for the same topic and allows explicitly saving the local draft', async () => {
+  const { patch, close, update } = openCard();
+  fireEvent.change(screen.getByLabelText('Цели урока'), { target: { value: 'Свой вариант' } });
+  update({
+    ...first,
+    lesson: { ...first.lesson, title: 'Другой заголовок', material_version: 10 },
+    outline: ['goals — Другая цель'],
+  });
+  const keep = await screen.findByRole('button', { name: 'Оставить мой вариант' });
+  expect(submit().disabled).toBe(true);
+  fireEvent.click(screen.getByText('План на сервере · Другой заголовок'));
+  expect(screen.getByDisplayValue('Другая цель').matches(':disabled')).toBe(true);
+  expect(screen.getByDisplayValue('Свой вариант')).toBeTruthy();
+  fireEvent.click(keep);
+  expect(patch).not.toHaveBeenCalled();
+  fireEvent.click(submit());
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(patch.mock.calls[0]?.[1]).toMatchObject({
+    body: {
+      title: 'Город',
+      expected_version: 10,
+      outline: ['goals — Свой вариант', 'Уточнить адрес'],
+    },
+  });
 });

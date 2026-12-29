@@ -162,6 +162,12 @@ class IdentityTests(TestCase):
         self.assertNotIn("voice_minutes", self.support.get(ROOT + "/me").json())
         self.assertNotIn("voice_minutes", Client().get(ROOT + "/session").json())
 
+    def test_my_profile_names_only_my_own_login(self) -> None:
+        self.register()
+        for client, login in ((self.client, "teacher"), (self.student, "pupil"), (self.support, "tech")):
+            self.assertEqual(client.get(ROOT + "/me").json()["username"], login)
+            self.assertNotIn("username", client.get(ROOT + "/session").json())
+
     def test_profile_roles_note_conflict_and_no_leaks(self) -> None:
         me = self.register()
         change = self.student.patch(
@@ -193,6 +199,32 @@ class IdentityTests(TestCase):
         self.assertEqual(Student.objects.get(pk=self.card["id"]).goal, "C1")
         self.assertEqual(StudentNote.objects.count(), 1)
         self.assertNotIn("revision", self.student.get(ROOT + self.path).json())
+
+    def test_initial_private_note_is_created_once_and_not_returned_to_pupils(self) -> None:
+        key = str(uuid4())
+        payload = {"name": "Fixture", "notes": "Synthetic teacher only"}
+        created = post(self.client, "/students", payload, key=key)
+        self.assertEqual(post(self.client, "/students", payload, key=key), created)
+        self.assertEqual(created["notes"]["value"], payload["notes"])
+        self.assertEqual(StudentNote.objects.filter(student_id=created["id"]).count(), 1)
+        path = f"/students/{created['id']}"
+        token = post(self.client, path + "/invitations")["token"]
+        post(
+            self.student,
+            "/invitations/redeem",
+            {"token": token, "username": "fixture", "password": PASSWORD},
+        )
+        for actor in (self.student, self.other, self.support):
+            self.assertNotIn(payload["notes"], actor.get(ROOT + path).content.decode())
+
+    def test_registration_can_correct_pupil_zone_without_using_the_token_on_error(self) -> None:
+        token = post(self.client, self.path + "/invitations")["token"]
+        data = {"username": "pupil", "password": PASSWORD, "token": token}
+        url = "/invitations/redeem"
+        post(self.student, url, data | {"timezone": "Wrong/Place"}, 422)
+        profile = post(self.student, url, data | {"timezone": "Asia/Almaty"})
+        self.assertEqual(profile["timezone"], "Asia/Almaty")
+        self.assertEqual(Student.objects.get(pk=self.card["id"]).timezone, "Asia/Almaty")
 
     def test_expired_replaced_and_reused_secret(self) -> None:
         stale = post(self.client, self.path + "/invitations")["token"]

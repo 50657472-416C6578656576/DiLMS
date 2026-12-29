@@ -25,6 +25,9 @@ type Id = Annotated[int, Field(ge=1, le=9007199254740991)]
 type Version = Annotated[int, Field(ge=0)]
 type Term = Annotated[str, Field(max_length=160), AfterValidator(trimmed)]
 type Translation = Annotated[str, Field(max_length=500), AfterValidator(trimmed)]
+type WordTranslation = Annotated[
+    str, Field(max_length=500), AfterValidator(lambda text: trimmed(text) if clean(text) else "")
+]
 type Aliases = Annotated[list[Term], Field(max_length=10)]
 type Examples = Annotated[
     list[Annotated[str, Field(max_length=1000), AfterValidator(trimmed)]], Field(max_length=20)
@@ -40,7 +43,7 @@ class Attached(Input):
 
 class NewWord(Attached):
     term: Term
-    translation: Translation
+    translation: WordTranslation = ""
     aliases: Aliases = []
     examples: Examples = []
     topic: WordTopic = ""
@@ -50,7 +53,7 @@ class NewWord(Attached):
 class WordPatch(Input):
     expected_version: Version
     term: Term | None = None
-    translation: Translation | None = None
+    translation: WordTranslation | None = None
     aliases: Aliases | None = None
     examples: Examples | None = None
     definition: Definition | None = None

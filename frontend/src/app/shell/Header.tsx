@@ -45,7 +45,12 @@ export function Header({ section }: { section: string }) {
   const { name, mascot } = useStudio();
   const messenger = 'messenger_url' in user ? safeUrl(user.messenger_url) : undefined;
   const room = section === 'lesson' || section === 'work';
-  const current = activeSection(section);
+  const current =
+    section === 'library'
+      ? 'drafts'
+      : teacher && section === 'bookmarks'
+        ? 'students'
+        : activeSection(section);
   const entries = [
     { to: 'today', label: 'Сегодня', Icon: House },
     ...(teacher ? [{ to: 'students', label: 'Ученики', Icon: UsersRound }] : []),
@@ -130,6 +135,7 @@ export function Header({ section }: { section: string }) {
               href={messenger}
               target="_blank"
               rel="noopener noreferrer"
+              title="Написать преподавателю"
               aria-label="Написать преподавателю"
             >
               <MessageCircleMore size={19} />

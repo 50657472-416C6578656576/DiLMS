@@ -12,9 +12,14 @@ export function usePreview(file: File | undefined, setError: (message: string) =
     setUrl(src);
     position.current = 0;
     const pause = () => playback.current?.abort();
+    const visibility = () => {
+      if (document.hidden) pause();
+    };
     window.addEventListener('pagehide', pause);
+    document.addEventListener('visibilitychange', visibility);
     return () => {
       window.removeEventListener('pagehide', pause);
+      document.removeEventListener('visibilitychange', visibility);
       pause();
       URL.revokeObjectURL(src);
     };
@@ -43,6 +48,15 @@ export function usePreview(file: File | undefined, setError: (message: string) =
       },
       { once: true },
     );
+    function failed() {
+      if (controller.signal.aborted) return;
+      setError(
+        unlock
+          ? 'Не удалось воспроизвести запись. Попробуйте ещё раз или скачайте черновик.'
+          : 'Для приватности записи завершите звонок или освободите устройства в другой вкладке.',
+      );
+      controller.abort();
+    }
     try {
       unlock = await claimDevice();
       if (controller.signal.aborted) return unlock();
@@ -50,15 +64,10 @@ export function usePreview(file: File | undefined, setError: (message: string) =
       player = new Audio(url);
       player.currentTime = position.current;
       player.onpause = player.onended = () => controller.abort();
+      player.onerror = failed;
       await player.play();
     } catch {
-      if (controller.signal.aborted) return;
-      setError(
-        unlock
-          ? 'Не удалось воспроизвести запись.'
-          : 'Для приватности записи завершите звонок или освободите устройства в другой вкладке.',
-      );
-      controller.abort();
+      failed();
     }
   }
   return { url, playing, toggle };

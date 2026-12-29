@@ -73,11 +73,20 @@ function useSchedule(section: string, visible: boolean) {
 // The session boundary owns this choice, including while the panel is hidden.
 function Selection({ route, children }: Props) {
   const [manual, setManual] = useState(0);
-  const { section, id, block } = route;
-  const visible = !['lesson', 'work', 'preview', 'connections', 'inbox', 'settings'].includes(section);
+  const { section, block } = route;
+  const id = section === 'drafts' ? 0 : route.id;
+  const visible = ![
+    'lesson',
+    'work',
+    'homework',
+    'preview',
+    'connections',
+    'inbox',
+    'settings',
+  ].includes(section);
   const lessons = useSchedule(section, visible);
   const now = useLessonClock(lessons);
-  const loadRoster = section === 'drafts' || section === 'student';
+  const loadRoster = section === 'library' || section === 'drafts' || section === 'student';
   const roster = useRead(
     visible ? ['students', false] : ['hidden-panel'],
     (signal) => listStudents(signal),
@@ -92,7 +101,7 @@ function Selection({ route, children }: Props) {
     if (expired) setManual(0);
   }, [expired]);
 
-  const study = links.some(({ to }) => section === to);
+  const study = section === 'bookmarks' || links.some(({ to }) => section === to);
   const unscopedWord = section === 'words' && !id && !!block;
   // An old link like #billing without an ID still needs a stable editor once it opens.
   const implicit = study && !id && !unscopedWord ? section : '';
@@ -118,11 +127,11 @@ function Selection({ route, children }: Props) {
       }
       return;
     }
-    // useRoute restores the old hash synchronously if the user keeps their draft.
+    // A rejected history change can take another tick to rewind.
     window.addEventListener(
-      'hashchange',
-      () => {
-        if (location.hash === '#' + target) setManual(choice);
+      'studio-route-decision',
+      (event) => {
+        if (event instanceof CustomEvent && event.detail === '#' + target) setManual(choice);
       },
       { once: true },
     );
@@ -155,6 +164,20 @@ function Selection({ route, children }: Props) {
       {children}
     </Panel.Provider>
   );
+}
+
+export function QuestionCount({ studentId }: { studentId: number }) {
+  const client = useQueryClient();
+  const scope = useScope();
+  const count = useSyncExternalStore(client.getQueryCache().subscribe, () => {
+    const home = client.getQueryState<Read<'/api/v2/home'>>([...scope, 'home']);
+    return home && availableData(home)?.word_questions?.[studentId];
+  });
+  return count ? (
+    <strong aria-label={'Вопросы без ответа · ' + count} title="Вопросы без ответа">
+      {count}
+    </strong>
+  ) : null;
 }
 
 export function PupilPanel() {
@@ -225,6 +248,7 @@ export function PupilPanel() {
               aria-current={section === to ? 'page' : undefined}
             >
               <Icon size={17} /> {label}
+              {pupil && to === 'words' && <QuestionCount studentId={pupil.id} />}
             </a>
           ))}
         </div>

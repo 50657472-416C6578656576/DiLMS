@@ -1,5 +1,8 @@
-import { ArrowRight, ChevronRight, Clock3 } from 'lucide-react';
+import { ArrowRight, ChevronRight, Clock3, Video } from 'lucide-react';
 import { useLessons, type Lesson } from '../../features/planning';
+import { useHome } from '../../features/notifications';
+import { safeUrl } from '../../shared/lib/navigation';
+import { useLessonClock } from '../shell/lessonClock';
 import { useWork } from '../../features/practice';
 import { useAccount } from '../../shared/api/queries';
 import { local, today } from '../../shared/lib/time';
@@ -16,16 +19,30 @@ function Desk({ id }: { id: number }) {
   const zone = useAccount().timezone;
   const lessons = useLessons(0, zone);
   const work = useWork(id);
-  const now = Date.now();
+  const home = useHome();
+  const now = useLessonClock(lessons.data);
   const day = today(zone);
   const items = lessons.data ?? [];
   const upcoming = items.filter((item) => item.status === 'planned' && endsAt(item) > now);
   const daily = items.filter(
     (item) => item.status !== 'cancelled' && local(item.start, zone).startsWith(day),
   );
+  const cancellations = items.filter(
+    (item) => item.status === 'cancelled' && local(item.start, zone).startsWith(day),
+  );
   const schedule = daily.length ? daily : upcoming.slice(0, 4);
   const next = lessons.isSuccess ? upcoming[0] : undefined;
   const start = next && local(next.start, zone);
+  const destination = home.isSuccess ? home.data.lessons?.[0] : undefined;
+  const call =
+    next &&
+    home.isSuccess &&
+    destination?.id === next.id &&
+    destination.version === next.version &&
+    Date.parse(destination.start) === Date.parse(next.start) &&
+    destination.duration === next.duration
+      ? safeUrl(home.data.next_call_url)
+      : undefined;
   const active = activeWorks(work.data ?? []);
   const first = active[0];
   return (
@@ -45,6 +62,11 @@ function Desk({ id }: { id: number }) {
           <a className="button" href={'#lesson/' + next.id}>
             Открыть урок <ArrowRight size={17} />
           </a>
+          {call && (
+            <a className="button quiet" href={call} target="_blank" rel="noreferrer">
+              <Video size={18} /> К звонку
+            </a>
+          )}
         </MeetingBanner>
       ) : (
         lessons.isSuccess &&
@@ -69,34 +91,44 @@ function Desk({ id }: { id: number }) {
               Все уроки <ArrowRight size={16} />
             </a>
           </div>
+          {lessons.isSuccess &&
+            cancellations.map((item) => (
+              <p className="inline" key={item.id}>
+                <span className="pupil-status" data-status="cancelled">
+                  Сегодня отменено
+                </span>
+                <time dateTime={item.start}>{local(item.start, zone).slice(11)}</time>
+                {item.title || 'Урок'}
+              </p>
+            ))}
           <Remote query={lessons}>
             {() =>
-              schedule.length ? (
-                schedule.map((lesson) => {
-                  const when = local(lesson.start, zone);
-                  const current =
-                    lesson.status === 'planned' &&
-                    Date.parse(lesson.start) <= now &&
-                    now < endsAt(lesson);
-                  return (
-                    <a className="row pupil-row" key={lesson.id} href={'#lesson/' + lesson.id}>
-                      <time className="pupil-time" dateTime={lesson.start}>
-                        {daily.length ? when.slice(11) : shortDate(when.slice(0, 10), day)}
-                        <small>{daily.length ? lesson.duration + ' мин' : when.slice(11)}</small>
-                      </time>
-                      <div className="pupil-copy">
-                        <strong>{lesson.title || 'Урок'}</strong>
-                        <small className="pupil-status" data-status={lesson.status}>
-                          {current ? 'Сейчас' : statusName(lesson.status)}
-                        </small>
-                      </div>
-                      <ChevronRight size={17} />
-                    </a>
-                  );
-                })
-              ) : (
-                <Empty>Расписание свободно. Здесь появятся запланированные встречи.</Empty>
-              )
+              schedule.length
+                ? schedule.map((lesson) => {
+                    const when = local(lesson.start, zone);
+                    const current =
+                      lesson.status === 'planned' &&
+                      Date.parse(lesson.start) <= now &&
+                      now < endsAt(lesson);
+                    return (
+                      <a className="row pupil-row" key={lesson.id} href={'#lesson/' + lesson.id}>
+                        <time className="pupil-time" dateTime={lesson.start}>
+                          {daily.length ? when.slice(11) : shortDate(when.slice(0, 10), day)}
+                          <small>{daily.length ? lesson.duration + ' мин' : when.slice(11)}</small>
+                        </time>
+                        <div className="pupil-copy">
+                          <strong>{lesson.title || 'Урок'}</strong>
+                          <small className="pupil-status" data-status={lesson.status}>
+                            {current ? 'Сейчас' : statusName(lesson.status)}
+                          </small>
+                        </div>
+                        <ChevronRight size={17} />
+                      </a>
+                    );
+                  })
+                : !cancellations.length && (
+                    <Empty>Расписание свободно. Здесь появятся запланированные встречи.</Empty>
+                  )
             }
           </Remote>
         </section>

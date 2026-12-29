@@ -1,12 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api, read, withKey, RequestError, type Body, type Read } from '../../../shared/api/client';
-import { useAccount } from '../../../shared/api/queries';
-import { dateLabel } from '../../../shared/lib/time';
+import { useAccount, useRefresh } from '../../../shared/api/queries';
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { Form, Remote, Field } from '../../../shared/ui';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { question } from '../model/drill';
-import { needsPractice } from './Progress';
+import { needsPractice, ReviewDate } from './Progress';
 import { useWordLessons } from './Filters';
 import type { Entry, Live } from './Words';
 
@@ -19,6 +18,11 @@ type Props = {
   items: Entry[];
   student_id: number;
   room: Extract<Live, { role: 'teacher' }> | undefined;
+};
+const hints = {
+  translation: 'Нужен заполненный перевод без пропусков.',
+  definition: 'В определении не должно быть самого слова или его вариантов.',
+  context: 'Слово должно встречаться в примере ровно один раз. Здесь показан первый подходящий пример.',
 };
 
 export function Batch({ items, student_id, room }: Props) {
@@ -40,12 +44,13 @@ export function Batch({ items, student_id, room }: Props) {
           <Remote query={lessons}>
             {(rows) => (
               <Composer
+                key={student_id}
                 student_id={student_id}
                 room={room}
                 items={items}
                 lessons={rows.filter(
                   (lesson): lesson is Lesson =>
-                    'published' in lesson && lesson.student_id === student_id,
+                    'published' in lesson && lesson.student_id === student_id && !lesson.deleted_at,
                 )}
               />
             )}
@@ -58,13 +63,16 @@ export function Batch({ items, student_id, room }: Props) {
 
 function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesson[] }) {
   const { timezone } = useAccount();
+  const refresh = useRefresh();
   const [preview, setPreview] = useState<BatchInput>();
   const [result, setResult] = useState<{ created: number; lesson_id: number | null }>();
   const initialTarget = room ? 'warmup' : 'homework';
   const [target, setTarget] = useState<BatchInput['target']>(initialTarget);
   const [source, setSource] = useState<BatchInput['source']>('translation');
-  const [lessonId, setLessonId] = useState(room?.lesson.id);
-  const [selected, setSelected] = useState<number[]>([]);
+  const [chosen, setChosen] = useState<Pick<Lesson, 'id' | 'version' | 'material_id'> | undefined>(
+    room?.lesson,
+  );
+  const [selected, setSelected] = useState<BatchInput['words']>([]);
   const [due, setDue] = useState('');
   // A single draft spans both forms, including choices made by bulk-selection buttons.
   const dirty =
@@ -73,7 +81,7 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
       selected.length > 0 ||
       !!due ||
       target !== initialTarget ||
-      lessonId !== room?.lesson.id ||
+      chosen?.id !== room?.lesson.id ||
       source !== 'translation');
   useWarnOnLeave(dirty);
   const stage = useRef<HTMLDivElement>(null);
@@ -90,36 +98,68 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
       ? lesson.status === 'planned'
       : lesson.published && (lesson.status === 'planned' || lesson.status === 'completed'),
   );
-  const lesson = eligible.find((item) => item.id === lessonId);
-  const published = new Set(lessons.filter((item) => item.published).map((item) => item.id));
-  const options = items.filter((word) => {
-    if (word.lesson_id !== null && !published.has(word.lesson_id)) return false;
-    const clue = question(word, source === 'translation' ? 'write' : source, true).clue;
-    return !!clue && (source === 'context' || !clue.includes('___'));
+  const lesson = eligible.find(
+    (item) =>
+      item.id === chosen?.id &&
+      item.version === chosen.version &&
+      item.material_id === chosen.material_id,
+  );
+  const date = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: timezone,
+    dateStyle: 'medium',
+    timeStyle: 'short',
   });
-  const picked = options.filter((word) => selected.includes(word.id));
-  const weak = options.filter(needsPractice);
+  const lessonLabel = (item: Lesson) =>
+    date.format(new Date(item.start)) + ' · ' + (item.title || 'Без темы');
+  const published = new Set(lessons.filter((item) => item.published).map((item) => item.id));
+  const options = items.flatMap((word) => {
+    if (
+      word.student_id !== student_id ||
+      word.archived ||
+      (word.lesson_id !== null && !published.has(word.lesson_id))
+    )
+      return [];
+    const clue = question(word, source === 'translation' ? 'write' : source, true).clue;
+    return clue.trim() && (source === 'context' || !clue.includes('___')) ? [{ word, clue }] : [];
+  });
+  const versions = new Map(options.map(({ word }) => [word.id, word.version]));
+  const picked = selected.filter(({ id, version }) => versions.get(id) === version);
+  const changed = selected.length !== picked.length;
+  const weak = options.filter(({ word }) => needsPractice(word));
+  const pickFirst = (rows: typeof options) =>
+    setSelected(rows.slice(0, 20).map(({ word: { id, version } }) => ({ id, version })));
   const stale =
-    preview &&
+    !!preview &&
     (!lesson ||
-      preview.lesson_version !== lesson.version ||
-      preview.material_id !== lesson.material_id ||
+      changed ||
       (room?.lesson.id === lesson.id && room.lesson.material_version !== preview.expected_version) ||
-      preview.words.some(
-        ({ id, version }) => !picked.some((word) => word.id === id && word.version === version),
-      ));
+      preview.student_id !== student_id);
   const content = result ? (
-    <p role="status">
-      Добавлено упражнений · {result.created}{' '}
-      {result.lesson_id && <a href={'#lesson/' + result.lesson_id}>К уроку</a>}
-    </p>
+    <div role="status" className="stack">
+      <strong>Добавлено упражнений · {result.created}</strong>
+      {result.lesson_id && (
+        <>
+          <p>
+            {target === 'homework'
+              ? 'Ученик увидит задания в уроке и в разделе «Мои работы».'
+              : 'Разминка пока скрыта от ученика. Откройте блоки в уроке, когда будете готовы.'}
+          </p>
+          <a href={'#lesson/' + result.lesson_id}>К уроку</a>
+        </>
+      )}
+    </div>
   ) : preview ? (
     <Form
       track={false}
       label="Подтвердить выдачу"
+      replayAfterRefresh
+      previewError={stale && 'Проверьте урок и слова заново.'}
+      actions={
+        <button type="button" className="quiet" onClick={() => setPreview(undefined)}>
+          Изменить выбор
+        </button>
+      }
       run={async (_, key) => {
-        if (stale)
-          throw new RequestError(409, 'vocabulary.preview_changed', 'Проверьте урок и слова заново.');
         try {
           const result = await read(
             api.POST('/api/v2/vocabulary/exercise-batches', { body: preview, headers: withKey(key) }),
@@ -131,72 +171,115 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
             void confirmed;
             const next = await read(api.POST('/api/v2/vocabulary/exercise-previews', { body: request }));
             setPreview({ ...request, confirmed: next.preview });
+            throw new RequestError(
+              409,
+              error.code,
+              'Предпросмотр обновлён. Проверьте вопросы и ответы ещё раз.',
+            );
           }
           throw error;
         }
       }}
     >
       <strong>
-        {preview.target === 'homework' ? 'На дом' : 'В разминку'} · {lesson?.title}
+        {preview.target === 'homework' ? 'На дом' : 'В разминку'} · {lesson && lessonLabel(lesson)}
       </strong>
-      {stale && <small role="alert">Урок или слова изменились. Обновите выбор перед выдачей.</small>}
-      {preview.due && <small>Срок · {preview.due}</small>}
-      {preview.confirmed.map((prompt, i) => (
-        <p key={i}>
-          {prompt.prompt}
-          <br />
-          {prompt.accepted.join(' · ')}
-        </p>
-      ))}
-      <button type="button" className="quiet" onClick={() => setPreview(undefined)}>
-        Изменить выбор
-      </button>
+      {stale && <small role="alert">Урок или слова изменились.</small>}
+      <p>
+        {preview.target === 'homework'
+          ? 'После подтверждения ученик увидит задания в уроке и в разделе «Мои работы».'
+          : 'Разминка останется скрытой, пока вы не откроете блоки в уроке.'}
+        {preview.due && (
+          <>
+            {' '}
+            Сдать до <ReviewDate day={preview.due} />.
+          </>
+        )}
+      </p>
+      {preview.confirmed.length < preview.words.length && (
+        <small>Одинаковые вопросы объединены. Подойдёт любой из указанных ответов.</small>
+      )}
+      <ol className="stack">
+        {preview.confirmed.map(({ prompt, accepted }) => (
+          <li key={prompt}>
+            {prompt}
+            <br />
+            <small>
+              Ответ · <span lang="en">{accepted.join(' / ')}</span>
+            </small>
+          </li>
+        ))}
+      </ol>
+      <small>
+        Каждый вопрос станет отдельным упражнением с автопроверкой. Правки словаря не изменят выданные
+        задания.
+      </small>
     </Form>
   ) : (
     <Form
       track={false}
       key="selection"
       label="Предпросмотр упражнений"
-      disabled={!lesson || !picked.length || picked.length !== selected.length}
+      disabled={!lesson || !picked.length || changed}
+      commandScope={JSON.stringify(selected)}
       refresh={false}
       run={async () => {
         if (!lesson) return;
-        const current =
-          room?.lesson.id === lesson.id
-            ? room
-            : await read(
-                api.GET('/api/v2/lessons/{lesson_id}/room', {
-                  params: { path: { lesson_id: lesson.id } },
-                }),
-              );
-        if (
-          current.role !== 'teacher' ||
-          current.lesson.student_id !== student_id ||
-          current.lesson.id !== lesson.id ||
-          current.lesson.material_id !== lesson.material_id ||
-          current.lesson.version !== lesson.version
-        )
-          throw new RequestError(409, 'vocabulary.context', 'Урок изменился. Заново выберите занятие.');
-        const body: Body<'/api/v2/vocabulary/exercise-previews'> = {
-          lesson_id: lesson.id,
-          lesson_version: lesson.version,
-          material_id: lesson.material_id,
-          expected_version: current.lesson.material_version,
-          student_id,
-          source,
-          target,
-          words: picked.map(({ id, version }) => ({ id, version })),
-          due: target === 'homework' && due ? due : null,
-        };
-        const result = await read(api.POST('/api/v2/vocabulary/exercise-previews', { body }));
-        setPreview({ ...body, confirmed: result.preview });
+        try {
+          const current =
+            room?.lesson.id === lesson.id
+              ? room
+              : await read(
+                  api.GET('/api/v2/lessons/{lesson_id}/room', {
+                    params: { path: { lesson_id: lesson.id } },
+                  }),
+                );
+          if (
+            current.role !== 'teacher' ||
+            current.lesson.student_id !== student_id ||
+            current.lesson.id !== lesson.id ||
+            current.lesson.material_id !== lesson.material_id ||
+            current.lesson.version !== lesson.version
+          )
+            throw new RequestError(
+              409,
+              'vocabulary.context',
+              'Урок изменился. Заново выберите занятие.',
+            );
+          const body: Body<'/api/v2/vocabulary/exercise-previews'> = {
+            lesson_id: lesson.id,
+            lesson_version: lesson.version,
+            material_id: lesson.material_id,
+            expected_version: current.lesson.material_version,
+            student_id,
+            source,
+            target,
+            words: picked,
+            due: target === 'homework' && due ? due : null,
+          };
+          const result = await read(api.POST('/api/v2/vocabulary/exercise-previews', { body }));
+          setPreview({ ...body, confirmed: result.preview });
+        } catch (error) {
+          if (error instanceof RequestError && (error.status === 409 || error.denied)) {
+            await Promise.all([
+              refresh('word-lessons', student_id),
+              refresh('words', student_id, false),
+            ]);
+          }
+          throw error;
+        }
       }}
     >
       <label>
         Куда добавить
         <select
           value={target}
-          onChange={(event) => setTarget(event.target.value === 'homework' ? 'homework' : 'warmup')}
+          onChange={(event) => {
+            const next = event.target.value === 'homework' ? 'homework' : 'warmup';
+            setTarget(next);
+            if (lesson && (next === 'homework' ? !lesson.published : lesson.status !== 'planned'))
+              setChosen(undefined);
+          }}
         >
           <option value="warmup">В разминку</option>
           <option value="homework">На дом</option>
@@ -207,16 +290,21 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
         <select
           value={lesson?.id ?? ''}
           required
-          onChange={(event) => setLessonId(event.target.value ? Number(event.target.value) : undefined)}
+          onChange={(event) =>
+            setChosen(eligible.find((item) => item.id === Number(event.target.value)))
+          }
         >
           <option value="">Выберите урок</option>
           {eligible.map((item) => (
             <option key={item.id} value={item.id}>
-              {dateLabel(item.start, timezone)} · {item.title || 'Без темы'}
+              {lessonLabel(item)}
             </option>
           ))}
         </select>
       </label>
+      {chosen && !lesson && !!eligible.length && (
+        <small role="alert">Урок изменился. Заново выберите занятие.</small>
+      )}
       {!eligible.length && (
         <small>
           {target === 'homework' ? 'Сначала опубликуйте урок ученика.' : 'Сначала запланируйте занятие.'}
@@ -225,7 +313,8 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
       {target === 'homework' && (
         <Field
           name="due"
-          label="Срок"
+          label="Срок (необязательно)"
+          aria-label="Срок"
           type="date"
           value={due}
           onChange={(event) => setDue(event.target.value)}
@@ -243,51 +332,67 @@ function Composer({ items, student_id, room, lessons }: Props & { lessons: Lesso
         >
           <option value="translation">Перевод</option>
           <option value="definition">Определение</option>
-          <option value="context">Пример</option>
+          <option value="context">Пример с пропуском</option>
         </select>
       </label>
-      <small>Выбрано слов · {picked.length} из 20</small>
+      <small>Доступные ученику слова из текущей подборки. {hints[source]}</small>
+      <small role="status">Выбрано слов · {picked.length} из 20</small>
       {!!options.length && (
         <div className="inline">
-          <button
-            type="button"
-            className="link"
-            onClick={() => setSelected(options.slice(0, 20).map((item) => item.id))}
-          >
+          <button type="button" className="link" onClick={() => pickFirst(options)}>
             {options.length > 20 ? 'Первые 20' : 'Выбрать все'}
           </button>
           {!!weak.length && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => setSelected(weak.slice(0, 20).map((item) => item.id))}
-            >
+            <button type="button" className="link" onClick={() => pickFirst(weak)}>
               С ошибкой или подсказкой
+            </button>
+          )}
+          {!!selected.length && (
+            <button type="button" className="link" onClick={() => setSelected([])}>
+              Снять выбор
             </button>
           )}
         </div>
       )}
-      {!options.length && <small>Нет доступных ученику слов с такой подсказкой.</small>}
-      {picked.length !== selected.length && (
-        <button type="button" className="quiet" onClick={() => setSelected([])}>
-          Сбросить изменившуюся подборку
-        </button>
+      {!options.length && (
+        <small>Подходящих слов нет. Выберите другую подсказку или измените фильтры словаря.</small>
       )}
-      {options.map((word) => (
-        <label key={word.id}>
-          <input
-            type="checkbox"
-            checked={selected.includes(word.id)}
-            disabled={selected.length >= 20 && !selected.includes(word.id)}
-            onChange={(event) =>
-              setSelected(
-                event.target.checked ? [...selected, word.id] : selected.filter((id) => id !== word.id),
-              )
-            }
-          />
-          {word.term} · {word.translation}
-        </label>
-      ))}
+      {changed && (
+        <div role="alert">
+          Некоторые слова изменились или стали недоступны. Выберите их заново.
+          <button type="button" className="link" onClick={() => setSelected(picked)}>
+            Убрать изменившиеся слова
+          </button>
+        </div>
+      )}
+      {!!options.length && (
+        <div
+          role="group"
+          aria-label="Доступные слова"
+          style={{ maxHeight: '40dvh', overflowY: 'auto', padding: 'var(--space-2)' }}
+        >
+          {options.map(({ word, clue }) => (
+            <label key={word.id}>
+              <input
+                type="checkbox"
+                checked={selected.some(({ id }) => id === word.id)}
+                disabled={selected.length >= 20 && !selected.some(({ id }) => id === word.id)}
+                onChange={(event) =>
+                  setSelected(
+                    event.target.checked
+                      ? [...selected, { id: word.id, version: word.version }]
+                      : selected.filter(({ id }) => id !== word.id),
+                  )
+                }
+              />
+              <span>
+                <strong lang="en">{word.term}</strong> <br />
+                <small lang={source === 'translation' ? 'ru' : 'en'}>{clue}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
     </Form>
   );
   return (

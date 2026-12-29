@@ -84,6 +84,7 @@ export class VideoCall {
     private status: (value: string) => void,
     private media: (state: MediaState) => void,
     private ended: () => void,
+    private peerMedia?: (state: MediaState | undefined) => void,
   ) {}
   private send(data: unknown) {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(data));
@@ -157,7 +158,8 @@ export class VideoCall {
         this.send({ type: 'answer', peer: this.peer, sdp: pc.localDescription?.sdp });
       }
     }
-    if (frame.type === 'media')
+    if (frame.type === 'media') {
+      this.peerMedia?.({ mic: frame.mic, camera: frame.camera, screen: frame.screen });
       this.status(
         frame.screen
           ? 'Собеседник показывает экран'
@@ -165,8 +167,10 @@ export class VideoCall {
             ? 'Звонок подключён'
             : 'Микрофон собеседника выключен',
       );
+    }
   }
   private async connect(peer: string | null) {
+    this.peerMedia?.(undefined);
     this.pc?.close();
     this.pc = undefined;
     this.queued = [];

@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Bell, X } from 'lucide-react';
+import { availableData } from '../../../shared/api/queries';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { NoticeList, useHome } from './Inbox';
 
@@ -13,7 +14,7 @@ export function NoticeBell({ inRoom }: { inRoom: boolean }) {
   const anchor = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const dismiss = useRef<HTMLButtonElement>(null);
-  const count = home.data?.unread ?? 0;
+  const count = availableData(home)?.unread ?? 0;
 
   useEffect(() => {
     const media = window.matchMedia?.(mobile);

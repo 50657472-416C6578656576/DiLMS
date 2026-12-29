@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ChartNoAxesColumn, Check, Lightbulb, X } from 'lucide-react';
+import type { Read } from '../../../shared/api/client';
+import { useScope } from '../../../shared/api/queries';
 import { Dialog } from '../../../shared/ui/Dialog';
 import type { Entry } from './Words';
 
@@ -36,10 +39,29 @@ function Score({ title, passed, total }: { title: string; passed: number; total:
 }
 
 function Report({ items }: { items: Entry[] }) {
+  // Only the server knows which cards are due in the pupil's timezone. Reuse the
+  // active review queue without loading a second deck just to show statistics.
+  const client = useQueryClient();
+  const scope = useScope();
+  const queue = useSyncExternalStore(client.getQueryCache().subscribe, () =>
+    client.getQueryState<Read<'/api/v2/students/{student_id}/reviews'>['items']>([
+      ...scope,
+      'reviews',
+      items[0]?.student_id,
+      false,
+    ]),
+  );
+  const due = new Map(
+    queue?.status === 'success' && !queue.isInvalidated && queue.fetchStatus === 'idle' && queue.data
+      ? queue.data.map((card) => [card.entry_id, card])
+      : [],
+  );
   const rows = items.flatMap((entry) => {
     const stat = entry.review;
     if (!stat || !(stat.choices || stat.written)) return [];
-    return [{ entry, stat, last: stat.recent.at(-1), weak: needsPractice(entry) }];
+    const card = due.get(entry.id);
+    const today = card?.meaning_version === entry.meaning_version && card.due_on === stat.due_on;
+    return [{ entry, stat, last: stat.recent.at(-1), weak: needsPractice(entry), today }];
   });
   const sum = (field: 'choices' | 'recognized' | 'written' | 'produced' | 'assisted') =>
     rows.reduce((total, row) => total + row.stat[field], 0);
@@ -47,8 +69,8 @@ function Report({ items }: { items: Entry[] }) {
   return (
     <>
       <p>
-        По словам в текущей подборке. Учитываются первые ответы по расписанию. Карточки с самооценкой и
-        свободная тренировка не влияют на результат.
+        Учитываются первые ответы по расписанию для слов из текущей подборки. Самооценка, свободная
+        тренировка, закрепление и другие верные варианты ответа не влияют на проценты.
       </p>
       <div className="word-scores">
         <Score title="Верный выбор" passed={sum('recognized')} total={sum('choices')} />
@@ -71,16 +93,21 @@ function Report({ items }: { items: Entry[] }) {
           <ul className="word-history">
             {rows
               .sort((a, b) => Number(b.weak) - Number(a.weak))
-              .map(({ entry, stat, last }) => (
+              .map(({ entry, stat, last, today }) => (
                 <li key={entry.id}>
                   <div>
                     <strong lang="en">{entry.term}</strong>
-                    <p>{entry.translation}</p>
+                    {entry.translation && <p>{entry.translation}</p>}
                     <small>
                       {last && outcomes[last].label}
                       {stat.due_on && (
                         <>
-                          {last && ' · '}Повтор <ReviewDate day={stat.due_on} />
+                          {last && ' · '}Повтор{' '}
+                          {today ? (
+                            <time dateTime={stat.due_on}>сегодня</time>
+                          ) : (
+                            <ReviewDate day={stat.due_on} />
+                          )}
                         </>
                       )}
                     </small>

@@ -20,31 +20,59 @@ export function Password({
   const id = useId();
   const [shown, setShown] = useState(false);
   const action = shown ? 'Скрыть' : 'Показать';
+  const creating = !login && name === 'password';
   return (
-    <div className="password-field">
-      <Field
-        id={id}
-        name={name}
-        label={label}
-        autoCapitalize="none"
-        spellCheck={false}
-        maxLength={256}
-        data-autofocus={name === 'current_password' || undefined}
-        type={shown ? 'text' : 'password'}
-        required
-        autoComplete={login ? 'current-password' : 'new-password'}
-      />
-      <button
-        type="button"
-        className="quiet"
-        aria-controls={id}
-        title={name === 'password' ? action + ' пароль' : action + ' значение поля «' + label + '»'}
-        onClick={() => setShown(!shown)}
-      >
-        {shown ? <EyeOff size={19} /> : <Eye size={19} />}
-      </button>
-    </div>
+    <>
+      <div className="password-field">
+        <Field
+          id={id}
+          name={name}
+          label={label}
+          autoCapitalize="none"
+          spellCheck={false}
+          minLength={creating ? 8 : undefined}
+          aria-describedby={creating ? id + '-hint' : undefined}
+          maxLength={256}
+          data-autofocus={name === 'current_password' || undefined}
+          type={shown ? 'text' : 'password'}
+          required
+          autoComplete={login ? 'current-password' : 'new-password'}
+        />
+        <button
+          type="button"
+          className="quiet"
+          aria-controls={id}
+          title={name === 'password' ? action + ' пароль' : action + ' значение поля «' + label + '»'}
+          onClick={() => setShown(!shown)}
+        >
+          {shown ? <EyeOff size={19} /> : <Eye size={19} />}
+        </button>
+      </div>
+      {creating && (
+        <small className="access-hint" id={id + '-hint'}>
+          От 8 символов. Пароль не должен состоять только из цифр или напоминать логин.
+        </small>
+      )}
+    </>
   );
+}
+
+function accessError(error: unknown) {
+  if (!(error instanceof RequestError)) return error;
+  const fields: Record<string, string> = {
+    'login.invalid': 'password',
+    'username.invalid': 'username',
+    'username.taken': 'username',
+    'password.weak': 'password',
+    'invitation.invalid': 'token',
+  };
+  const field = fields[error.code];
+  if (!field) return error;
+  const message =
+    error.code === 'invitation.invalid'
+      ? 'Код не подошёл. Проверьте его или попросите новое приглашение.'
+      : error.message;
+  return new RequestError(error.status, error.code, message, error.retryAfter, [field]);
 }
 
 export function Access({
@@ -63,26 +91,80 @@ export function Access({
   const [approved, setApproved] = useState(false);
   const [copy, setCopy] = useState('');
   const supportCode = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const loginHint = useId();
+  const step = mode === 'support' && approved ? 'approved' : mode;
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    panel.current?.querySelector<HTMLElement>('input, button')?.focus();
+  }, [step]);
   const submit = {
     login: 'Войти',
     teacher: 'Создать студию',
     register: 'Принять приглашение',
     support: 'Создать администратора',
   };
+  const actions = (
+    <>
+      {mode === 'support' && !approved && (
+        <button type="button" className={code ? '' : 'link'} onClick={() => setApproved(true)}>
+          Мне подтвердили доступ
+        </button>
+      )}
+      {mode === 'support' && approved && (
+        <button type="button" className="link" onClick={() => setApproved(false)}>
+          Вернуться к коду
+        </button>
+      )}
+      <div className="inline switches">
+        {mode !== 'login' && (
+          <button type="button" className="link" onClick={() => setMode('login')}>
+            У меня есть аккаунт
+          </button>
+        )}
+        {mode !== 'register' && !session.setup_required && (
+          <button type="button" className="link" onClick={() => setMode('register')}>
+            У меня есть приглашение
+          </button>
+        )}
+        {mode !== 'teacher' && session.setup_required && (
+          <button type="button" className="link" onClick={() => setMode('teacher')}>
+            Создать студию
+          </button>
+        )}
+        {mode !== 'support' && session.support_setup_required && (
+          <button type="button" className="link" onClick={() => setMode('support')}>
+            <ShieldCheck size={16} /> Настроить поддержку
+          </button>
+        )}
+      </div>
+    </>
+  );
   return (
     <main className="welcome">
-      <section className="intro stack">
+      <section className="intro stack" data-mascot={session.mascot || undefined}>
         <span className="eyebrow">Учебная студия</span>
         <h1>{session.name || 'DiLMS'}</h1>
         {session.slogan && <p>{session.slogan}</p>}
         {illustration}
       </section>
-      <section className="paper stack access-form">
+      <section ref={panel} className="paper stack access-form">
         <h2>{mode === 'login' ? 'Вход в студию' : submit[mode]}</h2>
         {mode === 'register' && <p>Введите код, который вам прислали, и придумайте логин и пароль.</p>}
-        {mode === 'teacher' && <p>Код настройки выдаёт тот, кто установил студию.</p>}
+        {mode === 'teacher' && (
+          <p>
+            Создайте аккаунт преподавателя. Подойдёт код настройки от владельца сервера или код
+            приглашения от администратора.
+          </p>
+        )}
         {mode === 'support' && !approved && (
           <>
+            <p>
+              Администратор управляет сеансами и следит за работой сервера. Для преподавания нужен
+              отдельный аккаунт.
+            </p>
             <p>
               Передайте код оператору. Заявка действует 15 минут с момента выдачи кода. После одобрения
               завершите настройку в этом браузере за 10 минут, пока действует заявка.
@@ -101,6 +183,7 @@ export function Access({
                 <button
                   className="quiet"
                   type="button"
+                  autoFocus
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(code);
@@ -118,6 +201,7 @@ export function Access({
             )}
             <Form
               label={code ? 'Запросить новый код' : 'Запросить код'}
+              actions={actions}
               secondary={!!code}
               {...(code ? { confirm: 'Предыдущий код станет недействительным. Заменить его?' } : {})}
               refresh={false}
@@ -126,14 +210,12 @@ export function Access({
                 setCopy('');
               }}
             />
-            <button type="button" className={code ? '' : 'link'} onClick={() => setApproved(true)}>
-              Мне подтвердили доступ
-            </button>
           </>
         )}
         {(mode !== 'support' || approved) && (
           <Form
             key={mode}
+            actions={actions}
             success={false}
             label={
               <>
@@ -148,41 +230,38 @@ export function Access({
                 password: value(form, 'password'),
               };
               const token = value(form, 'token');
-              if (mode === 'login') await api.POST('/api/v2/session', { body: credentials });
-              if (mode === 'support') await api.POST('/api/v2/setup/support', { body: credentials });
-              if (mode === 'register') {
-                try {
-                  await api.POST('/api/v2/invitations/redeem', { body: { ...credentials, token } });
-                } catch (error) {
-                  if (error instanceof RequestError && error.code === 'invitation.invalid') {
-                    throw new RequestError(
-                      error.status,
-                      error.code,
-                      'Код не подошёл. Проверьте его или попросите новое приглашение.',
-                      0,
-                      ['token'],
-                    );
-                  }
-                  throw error;
-                }
+              try {
+                if (mode === 'login') await api.POST('/api/v2/session', { body: credentials });
+                if (mode === 'support') await api.POST('/api/v2/setup/support', { body: credentials });
+                if (mode === 'register')
+                  await api.POST('/api/v2/invitations/redeem', {
+                    body: { ...credentials, token: token.trim(), timezone: value(form, 'timezone') },
+                  });
+                if (mode === 'teacher')
+                  await api.POST('/api/v2/setup/teacher', {
+                    body: {
+                      ...credentials,
+                      token,
+                      name: value(form, 'name'),
+                      studio_name: value(form, 'studio_name'),
+                      timezone: value(form, 'timezone'),
+                    },
+                  });
+              } catch (error) {
+                throw accessError(error);
               }
-              if (mode === 'teacher')
-                await api.POST('/api/v2/setup/teacher', {
-                  body: {
-                    ...credentials,
-                    token,
-                    name: value(form, 'name'),
-                    studio_name: value(form, 'studio_name'),
-                    timezone: value(form, 'timezone'),
-                  },
-                });
               changed();
             }}
           >
             {mode === 'teacher' && (
               <>
-                <Field name="studio_name" required />
-                <Field name="name" required />
+                <Field
+                  name="studio_name"
+                  defaultValue={session.name || 'DiLMS'}
+                  maxLength={150}
+                  required
+                />
+                <Field name="name" autoComplete="name" maxLength={150} required />
                 <Zone />
               </>
             )}
@@ -191,6 +270,9 @@ export function Access({
                 name="token"
                 label={mode === 'teacher' ? 'Код настройки' : 'Код приглашения'}
                 autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={512}
                 type="password"
                 required
               />
@@ -198,40 +280,29 @@ export function Access({
             <Field
               name="username"
               required
+              maxLength={150}
+              placeholder={mode === 'login' ? undefined : 'Например, alex.english'}
+              aria-describedby={mode === 'login' ? undefined : loginHint}
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
             />
+            {mode !== 'login' && (
+              <small id={loginHint} className="access-hint">
+                Без пробелов. Можно использовать буквы, цифры и знаки @ . + - _
+              </small>
+            )}
             <Password login={mode === 'login'} />
+            {mode === 'register' && (
+              <>
+                <Zone />
+                <small className="access-hint">
+                  Уроки будут показаны по этому времени. Проверьте часовой пояс устройства.
+                </small>
+              </>
+            )}
           </Form>
         )}
-        {mode === 'support' && approved && (
-          <button type="button" className="link" onClick={() => setApproved(false)}>
-            Вернуться к коду
-          </button>
-        )}
-        <div className="inline switches">
-          {mode !== 'login' && (
-            <button type="button" className="link" onClick={() => setMode('login')}>
-              У меня есть аккаунт
-            </button>
-          )}
-          {mode !== 'register' && !session.setup_required && (
-            <button type="button" className="link" onClick={() => setMode('register')}>
-              У меня есть приглашение
-            </button>
-          )}
-          {mode !== 'teacher' && session.setup_required && (
-            <button type="button" className="link" onClick={() => setMode('teacher')}>
-              Создать студию
-            </button>
-          )}
-          {mode !== 'support' && session.support_setup_required && (
-            <button type="button" className="link" onClick={() => setMode('support')}>
-              <ShieldCheck size={16} /> Настроить поддержку
-            </button>
-          )}
-        </div>
       </section>
     </main>
   );

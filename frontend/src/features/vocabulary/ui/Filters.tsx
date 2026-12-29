@@ -55,7 +55,7 @@ export function selectionOf(items: Entry[], filters: Filters) {
   );
 }
 
-export type LessonSource = { title: string; hidden: boolean; current: boolean };
+export type LessonSource = { title: string; version: number; hidden: boolean; current: boolean };
 
 export function useWordSources(
   student_id: number,
@@ -76,6 +76,7 @@ export function useWordSources(
       if (lesson.student_id === student_id)
         sources.set(lesson.id, {
           title: lesson.title,
+          version: lesson.version,
           hidden: 'published' in lesson && !lesson.published,
           current: false,
         });
@@ -84,6 +85,7 @@ export function useWordSources(
   if (room && room.lesson.student_id === student_id)
     sources.set(room.lesson.id, {
       title: room.lesson.title,
+      version: room.lesson.version,
       hidden: room.role === 'teacher' && !room.lesson.published,
       current: true,
     });

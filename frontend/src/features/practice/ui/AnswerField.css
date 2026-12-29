@@ -1,0 +1,26 @@
+.answer-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: calc(var(--target) + 2 * var(--space-2));
+  padding: var(--space-2);
+  background: var(--mint);
+  border-radius: var(--radius-control);
+  list-style: none;
+}
+.answer-order:empty::before {
+  content: 'Здесь появится ваш ответ';
+  color: var(--soft);
+}
+.answer-order li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  margin: 0;
+}
+.answer-order button.link {
+  justify-content: center;
+  flex: none;
+  width: var(--target);
+}

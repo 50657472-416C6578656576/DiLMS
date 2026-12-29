@@ -1,0 +1,48 @@
+.profile-field {
+  display: grid;
+  gap: var(--space-1);
+}
+.profile-field > a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--target);
+}
+.profile-preview {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--cover);
+  color: var(--cover-ink);
+  border-radius: var(--radius-control);
+}
+.profile-preview .eyebrow {
+  color: var(--cover-label);
+}
+.profile-preview strong {
+  font: 500 1.75rem/1.1 var(--font-display);
+}
+.profile-preview p {
+  color: var(--cover-soft);
+  white-space: pre-line;
+}
+.profile-account > .command .inline > button {
+  width: 100%;
+}
+.profile-pair {
+  display: grid;
+  gap: var(--space-4);
+}
+@media (min-width: 681px) {
+  .columns.profile-layout {
+    grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+  }
+  button.profile-jump {
+    display: none;
+  }
+}
+@media (min-width: 1060px) {
+  .profile-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

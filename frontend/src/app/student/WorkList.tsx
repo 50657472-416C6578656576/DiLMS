@@ -84,7 +84,7 @@ function WorkRow({ item, lesson, day }: { item: Assignment; lesson: string; day:
             {context}
           </small>
         )}
-        <strong className="pupil-clamp">{item.prompt}</strong>
+        <strong className="pupil-clamp">{question.prompt}</strong>
         {feedback && <small className="pupil-clamp">Отзыв преподавателя · {feedback.body}</small>}
         {saved && (
           <small className="pupil-draft">

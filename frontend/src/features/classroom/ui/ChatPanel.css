@@ -21,3 +21,63 @@
 .lesson-chat textarea {
   min-height: 4.5rem;
 }
+.lesson-chat small[role='alert'],
+.lesson-board small[role='alert'] {
+  color: var(--error);
+}
+.lesson-board {
+  gap: var(--space-2);
+}
+.lesson-board .canvas {
+  display: block;
+  aspect-ratio: 5 / 3;
+  height: auto;
+  background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
+  background-size: 4% calc(100% / 15);
+  cursor: crosshair;
+}
+.lesson-board .canvas[data-tool='view'] {
+  touch-action: auto;
+  cursor: default;
+}
+.lesson-board .canvas[data-tool='text'] {
+  cursor: text;
+}
+.lesson-board .canvas > * {
+  pointer-events: none;
+}
+.board-toolbar .quiet[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--mint);
+}
+.board-colors {
+  gap: var(--space-1);
+}
+.board-colors button {
+  min-width: var(--target);
+  padding: var(--space-1);
+  border-color: transparent;
+}
+.board-colors span {
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+}
+.board-text {
+  align-items: flex-end;
+}
+.board-text label {
+  flex: 1 1 14rem;
+}
+@media (max-width: 680px) {
+  .lesson-chat .chat-shortcut {
+    display: none;
+  }
+  .board-toolbar > div,
+  .board-toolbar button:not(.board-colors button),
+  .class-tools > button,
+  .board-text button {
+    flex-grow: 1;
+  }
+}

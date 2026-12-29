@@ -133,11 +133,15 @@ def copy_material(
     block_ids: list[int],
     author_id: int | None = None,
     include_outline: bool = False,
+    title: str | None = None,
+    outline: list[str] | None = None,
 ) -> Material:
     selected = [b for b in copyable_blocks(source.pk) if b.pk in block_ids]
     require(len(selected) == len(block_ids), 409, "copy.changed", "Изменился состав блоков")
     target = create_material(
-        student_id, source.title, outline=source.outline if include_outline else None
+        student_id,
+        title or source.title,
+        outline=(source.outline if outline is None else outline) if include_outline else None,
     )
     for block in selected:
         rev = block.current_revision

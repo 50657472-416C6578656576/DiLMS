@@ -143,6 +143,7 @@ class AssignmentView(BaseModel):
     due: date | None
     priority: bool
     hint: str | None
+    hint_available: bool | None = None
     draft: Answer | None
     draft_cleared: bool
     attempts: list[StudentAttempt | AttemptView]

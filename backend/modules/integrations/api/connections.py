@@ -27,6 +27,7 @@ class PermissionsIn(Input):
 
 
 class ConnectionView(Schema):
+    created_at: datetime | None = None
     id: int
     name: str
     grants: Grants
@@ -48,6 +49,7 @@ class TokenOutput(Schema):
 
 def view(row: McpConnection, tunnel_id: str | None = None) -> ConnectionView:
     return ConnectionView(
+        created_at=row.created_at,
         id=row.pk,
         name=row.name,
         grants=grants_for(row),

@@ -5,7 +5,8 @@ import { BlockNavigation } from './BlockNavigation';
 const blocks = [11, 12, 13].map((id) => ({
   id,
   kind: 'text' as const,
-  prompt: 'Exercise ' + id,
+  prompt: id === 11 ? '  First\n   exercise  ' : id === 12 ? '  ' : 'Long exercise '.repeat(5),
+  assets: id === 12 ? [{ id: 20, filename: 'menu.pdf', mime: 'application/pdf' }] : [],
   visible: id !== 12,
 }));
 
@@ -75,4 +76,27 @@ it('supports direct preview links, keyboard navigation and the block picker', ()
   route(13);
   expect(document.activeElement).toBe(cards[2]);
   expect(cards[2]?.scrollIntoView).toHaveBeenCalledTimes(1);
+});
+
+it('describes the content in the picker, including unnamed attachments and shortened prompts', () => {
+  mount('lesson/4/', 11);
+  expect(screen.getByRole('option', { name: '1 · Текст · First exercise' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: '2 · Текст · Скрыто · menu.pdf' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Блок 3' }).title).toMatch(/Long exercise .*…$/);
+});
+
+it('opens the picker before jumping and preserves native keys where showPicker is blocked', () => {
+  mount('lesson/4/', 13);
+  const select = screen.getByRole('combobox', { name: 'Перейти к блоку' });
+  const showPicker = vi.fn();
+  Object.defineProperty(select, 'showPicker', { value: showPicker });
+  expect(fireEvent.keyDown(select, { key: 'ArrowDown' })).toBe(false);
+  expect(showPicker).toHaveBeenCalledOnce();
+  expect(location.hash).toBe('#lesson/4/13');
+  showPicker.mockImplementation(() => {
+    throw new DOMException('Unavailable');
+  });
+  expect(fireEvent.keyDown(select, { key: 'ArrowUp' })).toBe(true);
+  expect(fireEvent.keyDown(select, { key: 'Tab' })).toBe(true);
+  expect(showPicker).toHaveBeenCalledTimes(2);
 });

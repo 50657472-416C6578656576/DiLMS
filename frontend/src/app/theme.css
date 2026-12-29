@@ -578,10 +578,38 @@ details.private,
   width: auto;
   max-width: 100%;
 }
-.month input {
+.month-field {
+  position: relative;
+  min-width: 0;
   flex: 1;
+}
+.month-field input {
+  width: 100%;
   text-align: center;
   font-weight: 600;
+}
+.month-field span {
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  background: var(--paper);
+  border-radius: var(--radius-control);
+  text-align: center;
+  font-weight: 600;
+  align-content: center;
+}
+.month-field span svg {
+  position: absolute;
+  right: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.month-field span::first-letter {
+  text-transform: uppercase;
+}
+.month-field:focus-within span {
+  display: none;
 }
 .month :is(a, button) {
   display: inline-flex;

@@ -111,6 +111,7 @@ class BuilderTests(TestCase):
         self.assertEqual(self.pupil.get(self.room + "/room").status_code, 404)
         preview = self.client.get(self.room + "/preview")
         self.assertEqual(preview.json()["role"], "preview")
+        self.assertEqual(preview.json()["student_timezone"], self.student.timezone)
         for value in ["call_url", "classroom", "secret", "private", "hidden", "answer_key", "minutes"]:
             self.assertNotIn(value, preview.content.decode())
         publish = self.context | {"published": True, "expected_version": 2, "visible_blocks": []}

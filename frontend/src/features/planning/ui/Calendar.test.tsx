@@ -3,11 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, RequestError } from '../../../shared/api/client';
 import { Account, type Profile } from '../../../shared/api/queries';
+import { today } from '../../../shared/lib/time';
 import { Schedule } from './Calendar';
 import { Program } from './Create';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   history.replaceState(null, '', '/');
 });
 
@@ -30,13 +32,17 @@ const lessons = [1, 2, 3, 4].map((id) => ({
   individual_time: id === 2,
 }));
 
-function show(page: 'student' | 'series' | 'move' | 'program' | 'copy', store?: QueryClient) {
+function show(
+  page: 'student' | 'series' | 'move' | 'program' | 'copy',
+  store?: QueryClient,
+  timezone = 'Europe/Moscow',
+) {
   const pupil = page === 'student';
   const user: Profile = {
     id: 1,
     name: 'Тест',
     role: pupil ? 'student' : 'teacher',
-    timezone: 'Europe/Moscow',
+    timezone,
     student_id: pupil ? 8 : null,
     version: 1,
   };
@@ -88,6 +94,7 @@ function show(page: 'student' | 'series' | 'move' | 'program' | 'copy', store?: 
           <Schedule
             studentId={student}
             people={pupil ? [] : people}
+            loadArchived={async () => [{ id: 10, name: 'Вера', timezone: 'UTC', call_url: '' }]}
             month={month}
             action={page === 'series' ? 'series' : ''}
           >
@@ -354,6 +361,7 @@ it('edits an individual meeting and returns from a nested series move without lo
   expect(panel.getByRole<HTMLButtonElement>('button', { name: /Перенести серию №11/ }).disabled).toBe(
     true,
   );
+  expect(panel.getByRole<HTMLButtonElement>('button', { name: /это и следующие/ }).disabled).toBe(true);
   fireEvent.click(panel.getByRole('button', { name: 'Изменить встречу' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(firstDay.getAttribute('aria-pressed')).toBe('true');
@@ -390,6 +398,9 @@ it('identifies each series and sends only the selected planned lessons, respecti
   fireEvent.click(exception);
   fireEvent.click(toggle);
   fireEvent.click(panel.getByRole('checkbox', { name: /Встреча 1.*1 февраля/ }));
+  fireEvent.click(submit);
+  expect((await panel.findByRole('alert')).textContent).toContain('укажите новое время');
+  expect(post).not.toHaveBeenCalled();
   fireEvent.change(panel.getByLabelText(/Новое время · Встреча 1/), {
     target: { value: '2037-02-11T11:00' },
   });
@@ -457,4 +468,193 @@ it('restores a pupil’s day before the goal on Back and leaves other history fi
   cleanup();
   show('student');
   expect(first().getAttribute('aria-pressed')).toBe('false');
+});
+
+function openFollowing(zone = 'Europe/Moscow', client?: QueryClient) {
+  show('move', client, zone);
+  fireEvent.click(screen.getByRole('button', { name: '1 февраля, занятий 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Перенести это и следующие занятия' }));
+  return within(screen.getByRole('dialog', { name: 'Это и следующие занятия · Алиса' }));
+}
+
+it('previews the whole series from the selected meeting across pages and months, skipping exceptions and other pupils', async () => {
+  const later = { ...lessons[0], id: 5, title: 'В марте', version: 7, start: '2037-03-28T09:00:00Z' };
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockResolvedValueOnce({
+      data: {
+        items: [
+          { ...lessons[0], id: 50, title: 'Раньше', start: '2037-01-30T09:00:00Z' },
+          ...lessons,
+          { ...lessons[0], id: 51, title: 'Чужой ученик', student_id: 9 },
+          { ...lessons[0], id: 52, title: 'Другая серия', series_id: 22 },
+        ],
+        next_cursor: 'march',
+      },
+      response: new Response(),
+    })
+    .mockResolvedValueOnce({ data: { items: [later], next_cursor: null }, response: new Response() });
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() });
+  const panel = openFollowing('Europe/Berlin');
+  const start = await panel.findByLabelText('Новые дата и время');
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(get).toHaveBeenLastCalledWith('/api/v2/students/{student_id}/lessons', {
+    params: { path: { student_id: 8 }, query: { from: lessons[0]?.start, cursor: 'march' } },
+    signal: expect.any(AbortSignal),
+  });
+  fireEvent.change(start, { target: { value: '2037-02-02T02:30' } });
+  fireEvent.click(panel.getByRole('button', { name: 'Проверить даты' }));
+  expect((await panel.findByRole('alert')).textContent).toContain('местное время отсутствует');
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(start, { target: { value: '2037-02-02T11:30' } });
+  fireEvent.click(panel.getByRole('button', { name: 'Проверить даты' }));
+  const preview = await panel.findByRole('list', { name: 'Даты занятий' });
+  expect(preview.textContent).toMatch(/Было · .*28 марта.*Стало · .*29 марта/);
+  expect(preview.textContent).toContain('Без изменений · Индивидуальное время');
+  expect(preview.textContent).toContain('Без изменений · Отменено');
+  expect(preview.textContent).not.toMatch(/Раньше|Чужой ученик|Другая серия|Встреча 4/);
+  expect(panel.getByRole('heading', { name: 'К переносу · 2. Без изменений · 2' })).toBe(
+    document.activeElement,
+  );
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(panel.getByLabelText('Длительность серии, мин'), { target: { value: '55' } });
+  expect(panel.queryByRole('button', { name: 'Подтвердить перенос' })).toBeNull();
+  fireEvent.click(panel.getByRole('button', { name: 'Проверить даты' }));
+  fireEvent.click(await panel.findByRole('button', { name: 'Подтвердить перенос' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(post).toHaveBeenCalledExactlyOnceWith('/api/v2/lesson-series/{series_id}/moves', {
+    params: { path: { series_id: 11 } },
+    headers: { 'Idempotency-Key': expect.any(String) },
+    body: {
+      expected_version: 6,
+      timezone: 'Europe/Berlin',
+      include_individual: false,
+      dates: [
+        { lesson_id: 1, expected_version: 3, start: '2037-02-02T11:30:00+01:00', duration: 55 },
+        { lesson_id: 5, expected_version: 7, start: '2037-03-29T11:30:00+02:00', duration: 55 },
+      ],
+    },
+  });
+});
+
+it('blocks an empty move, skips matching times and invalidates a preview on a concurrent series edit', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: 0 } } });
+  const following = [1, 1, 'teacher', 'lessons-following', 8, lessons[0]?.start];
+  client.setQueryData(following, lessons);
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() });
+  const panel = openFollowing('Europe/Moscow', client);
+  fireEvent.click(panel.getByRole('button', { name: 'Проверить даты' }));
+  expect((await panel.findByRole('status')).textContent).toContain('Нет изменений');
+  expect(panel.getByText('Без изменений · Время совпадает')).toBeTruthy();
+  const confirm = panel.getByRole<HTMLButtonElement>('button', { name: 'Подтвердить перенос' });
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(panel.getByLabelText('Новые дата и время'), {
+    target: { value: '2037-02-02T12:15' },
+  });
+  fireEvent.click(panel.getByRole('button', { name: 'Проверить даты' }));
+  await panel.findByText('К переносу · 1. Без изменений · 2');
+  client.setQueryData(
+    following,
+    lessons.map((item) => ({ ...item, series_version: 7 })),
+  );
+  expect((await panel.findByRole('alert')).textContent).toContain('Расписание изменилось');
+  expect(panel.queryByRole('button', { name: 'Подтвердить перенос' })).toBeNull();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('shows who will see a restored lesson and confirms any balance change, with no restore for an archived pupil', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: 0 } } });
+  client.setQueryData(
+    [1, 1, 'teacher', 'trash'],
+    [
+      { ...lessons[0], published: true, status: 'completed' },
+      { ...lessons[1], student_id: 10 },
+      { ...lessons[3], title: '' },
+    ],
+  );
+  const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() });
+  show('move', client);
+  fireEvent.click(screen.getByRole('button', { name: 'Корзина' }));
+  const archived = await screen.findByText(/Вера · 2 февраля/);
+  expect(archived.parentElement?.textContent).toContain('Сначала восстановите профиль ученика');
+  expect(screen.getByRole('link', { name: 'восстановите профиль ученика' }).getAttribute('href')).toBe(
+    '#student/10',
+  );
+  const buttons = screen.getAllByRole('button', { name: 'Восстановить' });
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons[1]!);
+  const hidden = screen.getByRole('dialog', { name: 'Подтвердите действие' });
+  expect(hidden.textContent).toMatch(/Без темы.*Борис.*скрытым/s);
+  expect(hidden.textContent).not.toContain('баланс');
+  fireEvent.click(within(hidden).getByRole('button', { name: 'Отмена' }));
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(buttons[0]!);
+  const confirm = screen.getByRole('dialog', { name: 'Подтвердите действие' });
+  expect(confirm.textContent).toMatch(
+    /Встреча 1.*Алиса.*Проведено.*снова увидит.*баланс.*снова спишется/s,
+  );
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Подтвердить' }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/v2/lessons/{lesson_id}/restore', {
+      params: { path: { lesson_id: 1 } },
+      headers: { 'Idempotency-Key': expect.any(String) },
+      body: { expected_version: 3 },
+    }),
+  );
+});
+
+it.each(['student', 'move'] as const)(
+  'brings the chosen day into view on a phone for %s and offers a direct return to today',
+  (page) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    show(page);
+    const entry = screen.getByRole('link', { name: 'Встреча 1' }).closest('article')!;
+    const scroll = vi.fn();
+    entry.scrollIntoView = scroll;
+    fireEvent.click(screen.getByRole('button', { name: '1 февраля, занятий 1' }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(screen.getByRole('link', { name: 'Сегодня' }).getAttribute('href')).toBe(
+      '#calendar/day/' + today('Europe/Moscow'),
+    );
+    if (page === 'student') {
+      expect(screen.queryByRole('button', { name: 'Корзина' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Изменить' })).toBeNull();
+    }
+  },
+);
+
+it('explains an individual starting point and retries only the reviewed changes with the original key', async () => {
+  const later = { ...lessons[0], id: 5, title: 'В марте', start: '2037-03-01T10:00:00Z' };
+  const unchanged = { ...lessons[0], id: 6, title: 'Без сдвига', start: '2037-03-08T09:00:00Z' };
+  vi.spyOn(api, 'GET').mockResolvedValueOnce({
+    data: { items: [lessons[1], later, unchanged], next_cursor: null },
+    response: new Response(),
+  });
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockRejectedValueOnce(new RequestError(503, 'offline', 'Нет связи'))
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  show('move');
+  fireEvent.click(screen.getByRole('button', { name: '2 февраля, занятий 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+  expect(screen.getByText(/У этой встречи индивидуальное время/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Перенести следующие занятия' }));
+  const panel = within(screen.getByRole('dialog', { name: 'Следующие занятия · Алиса' }));
+  expect(await panel.findByText(/Эта встреча останется на месте/)).toBeTruthy();
+  fireEvent.click(panel.getByRole('button', { name: 'Проверить даты' }));
+  expect((await panel.findByRole('list', { name: 'Даты занятий' })).tabIndex).toBe(0);
+  expect(panel.getByText('К переносу · 1. Без изменений · 2')).toBeTruthy();
+  fireEvent.click(await panel.findByRole('button', { name: 'Подтвердить перенос' }));
+  fireEvent.click(await panel.findByRole('button', { name: 'Повторить отправку' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(post.mock.calls[0]).toEqual(post.mock.calls[1]);
+  expect(post.mock.calls[1]?.[1]).toMatchObject({
+    body: {
+      include_individual: false,
+      dates: [{ lesson_id: 5, expected_version: 3, start: '2037-03-01T12:00:00+03:00', duration: 40 }],
+    },
+  });
 });

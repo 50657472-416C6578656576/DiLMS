@@ -26,6 +26,22 @@
 .lesson-materials > .link[aria-expanded='true'] {
   margin-bottom: var(--space-2);
 }
+.lesson-plan-time {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.lesson-plan-time progress {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--accent);
+}
+.lesson-plan-time[data-over] progress {
+  accent-color: var(--error);
+}
+.lesson-plan-time[data-over] small {
+  color: var(--error);
+}
 
 .lesson-tools-trigger {
   position: fixed;
@@ -80,6 +96,11 @@ html:has(.lesson-tools-panel[open]) {
 }
 .lesson-tools-panel > header button {
   padding: 0.65rem;
+}
+.lesson-tools-panel > nav {
+  flex-shrink: 0;
+  padding-inline: var(--space-4);
+  background: var(--paper);
 }
 .lesson-tools-panel > div {
   padding: 0.8rem 0.8rem calc(1rem + env(safe-area-inset-bottom));

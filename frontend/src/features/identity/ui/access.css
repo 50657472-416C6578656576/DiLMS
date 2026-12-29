@@ -35,6 +35,8 @@ main.welcome {
   letter-spacing: -0.035em;
 }
 .welcome .intro p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   color: var(--cover-soft);
   font-size: 1.06rem;
 }
@@ -50,8 +52,13 @@ main.welcome {
 .welcome h2 {
   font-size: clamp(1.42rem, 2.4vw, 1.85rem);
 }
-.access-form .command button[type='submit'] {
+.access-form .command fieldset > .inline > button,
+.access-form .switches {
   width: 100%;
+}
+.access-form .access-hint {
+  margin-top: calc(var(--space-1) - var(--space-4));
+  line-height: 1.35;
 }
 .access-form .switches {
   justify-content: space-between;
@@ -98,5 +105,18 @@ main.welcome {
   }
   .welcome .intro .studio-art {
     display: none;
+  }
+  .welcome .intro[data-mascot] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .welcome .intro[data-mascot] .studio-art {
+    display: block;
+    grid-area: 1 / 2 / 3 / 3;
+    width: min(21vw, 90px);
+    margin: 0;
+  }
+  .welcome .intro[data-mascot] p {
+    grid-column: 1 / -1;
   }
 }

@@ -1,5 +1,4 @@
 import { ChevronRight } from 'lucide-react';
-import type { Assignment } from '../../features/practice';
 import { useAccount } from '../../shared/api/queries';
 import { today } from '../../shared/lib/time';
 import { Empty, statusName } from '../../shared/ui';
@@ -7,17 +6,25 @@ import type { ReviewItem } from './queue';
 import { shortDate } from './dates';
 import './teacher.css';
 
-export function WorkRow({ item }: { item: Assignment | ReviewItem }) {
+function WorkRow({ item, showMode }: { item: ReviewItem; showMode: boolean }) {
   const current = today(useAccount().timezone);
-  const mode = 'mode' in item ? item.mode : 'homework';
-  const detail = 'student_name' in item ? item.student_name : statusName(mode);
+  const { mode = 'homework', reinforcing } = item;
+  const late =
+    item.due &&
+    item.due < current &&
+    (reinforcing || ['draft', 'returned', 'incorrect'].includes(item.status));
   const target = mode === 'homework' ? '#work/' : '#lesson/';
   const content = (
     <span className="desk-row-copy">
       <small>
-        {detail}
-        {'lesson_title' in item && item.lesson_title && ' · ' + item.lesson_title}
-        {'priority' in item && item.priority && ' · Главное'}
+        {item.student_name}
+        {item.lesson_title && ' · ' + item.lesson_title}
+        {showMode && ' · ' + statusName(mode)}
+        {item.priority && ' · Главное'}
+        {item.skill && ' · ' + item.skill}
+        {item.assisted && ' · С помощью'}
+        {reinforcing && ' · Закрепление'}
+        {item.warmup && ' · В разминке'}
       </small>
       <strong>{item.prompt || 'Без названия'}</strong>
       <small className="desk-detail">
@@ -25,7 +32,13 @@ export function WorkRow({ item }: { item: Assignment | ReviewItem }) {
           {item.status === 'incorrect' ? 'Есть ошибка' : statusName(item.status)}
         </span>
         {item.due && (
-          <span>{item.due === current ? 'Срок сегодня' : 'До ' + shortDate(item.due, current)}</span>
+          <span className="desk-status" data-status={late ? 'incorrect' : undefined}>
+            {late
+              ? 'Просрочено · ' + shortDate(item.due, current)
+              : item.due === current
+                ? 'Срок сегодня'
+                : 'До ' + shortDate(item.due, current)}
+          </span>
         )}
       </small>
     </span>
@@ -40,10 +53,18 @@ export function WorkRow({ item }: { item: Assignment | ReviewItem }) {
   );
 }
 
-export function ReviewRows({ items }: { items: ReviewItem[] }) {
+export function ReviewRows({
+  items,
+  empty,
+  showMode = false,
+}: {
+  items: ReviewItem[];
+  empty?: string | undefined;
+  showMode?: boolean;
+}) {
   return items.length ? (
-    items.map((item) => <WorkRow item={item} key={item.id} />)
+    items.map((item) => <WorkRow item={item} showMode={showMode} key={item.id} />)
   ) : (
-    <Empty>Всё проверено. Здесь появятся новые ответы учеников.</Empty>
+    <Empty>{empty ?? 'Всё проверено. Здесь появятся новые ответы учеников.'}</Empty>
   );
 }

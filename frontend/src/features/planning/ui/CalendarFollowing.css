@@ -1,0 +1,18 @@
+.following-preview {
+  max-height: min(38dvh, 22rem);
+  overflow-y: auto;
+  padding-inline-start: 1.8rem;
+  padding-inline-end: var(--space-1);
+  font-size: var(--size-label);
+}
+.following-preview li {
+  overflow-wrap: anywhere;
+}
+.following-preview strong {
+  color: var(--accent);
+}
+@media (max-width: 860px) {
+  .calendar-list .entry {
+    scroll-margin-block: 5rem;
+  }
+}

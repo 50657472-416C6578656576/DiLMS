@@ -1,0 +1,47 @@
+.draft-composer {
+  align-items: stretch;
+}
+.draft-prompt {
+  background: var(--mint);
+}
+details.draft-prompt {
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-4);
+}
+.draft-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.draft-options label {
+  justify-content: space-between;
+  font-size: var(--size-label);
+}
+.draft-sources button.link,
+.draft-queue button.link {
+  min-height: var(--target);
+  font-size: var(--size-label);
+}
+.draft-queue summary > small {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: 400;
+}
+.draft-queue .draft-block {
+  border-top: 1px solid var(--line);
+  padding-block-start: var(--space-3);
+  gap: var(--space-2);
+}
+.draft-blocks .draft-block label {
+  align-items: flex-start;
+}
+.draft-block label input {
+  margin-top: 0.15rem;
+}
+.draft-question {
+  display: block;
+  margin-top: var(--space-1);
+  white-space: pre-wrap;
+  font-weight: 400;
+  font-size: 1rem;
+}

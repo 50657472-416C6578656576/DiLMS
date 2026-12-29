@@ -1,37 +1,79 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowDown } from 'lucide-react';
-import { api, read, withKey } from '../../../shared/api/client';
+import { api, read, RequestError, withKey } from '../../../shared/api/client';
 import { useAccount, useRead, useScope } from '../../../shared/api/queries';
 import { Empty, Form, Note, Remote, value } from '../../../shared/ui';
+import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { messages, prependPage, type Chat, type Live } from '../model/updates';
 import './ChatPanel.css';
 
 type Props = { room: Live; connected: boolean; visible: boolean };
 
+export function LocalDraft({ text, discard }: { text: string; discard: () => void }) {
+  return (
+    <div className="stack">
+      <Note label="Черновик только у вас" name="draft" readOnly value={text} />
+      <small>Скопируйте текст до выхода из урока или повторного открытия класса.</small>
+      <Form
+        label="Удалить черновик"
+        secondary
+        refresh={false}
+        confirm="Удалить неотправленный текст?"
+        run={async () => discard()}
+      />
+    </div>
+  );
+}
+
 export function ChatPanel({ room, connected, visible }: Props) {
+  const [draft, setDraft] = useState('');
+  useWarnOnLeave(!!draft);
   const client = useQueryClient();
   const lesson_id = room.lesson.id;
   const key = ['lesson', lesson_id, 'chat', room.classroom.epoch];
   const full = [...useScope(), ...key];
   const chat = useRead(
     key,
-    (signal) => messages(lesson_id, signal, () => client.getQueryData<Chat>(full)),
+    async (signal) => {
+      try {
+        return await messages(lesson_id, signal, () => client.getQueryData<Chat>(full));
+      } catch (error) {
+        if (!(error instanceof RequestError) || error.code !== 'chat.reset') throw error;
+        return messages(lesson_id, signal, () => undefined);
+      }
+    },
     connected ? 20000 : 2000,
   );
   async function older(before: number) {
-    const page = await read(
-      api.GET('/api/v2/lessons/{lesson_id}/chat', {
-        params: { path: { lesson_id }, query: { before } },
-      }),
-    );
-    client.setQueryData<Chat>(full, (latest) =>
-      latest?.before === before ? prependPage(latest, page) : latest,
-    );
+    try {
+      const page = await read(
+        api.GET('/api/v2/lessons/{lesson_id}/chat', {
+          params: { path: { lesson_id }, query: { before } },
+        }),
+      );
+      client.setQueryData<Chat>(full, (latest) =>
+        latest?.before === before ? prependPage(latest, page) : latest,
+      );
+    } catch (error) {
+      // A denied history request also revokes the already displayed page.
+      if (error instanceof RequestError && error.denied)
+        await client.resetQueries({ queryKey: full, exact: true });
+      throw error;
+    }
   }
   return (
     <Remote query={chat}>
-      {(data) => <History room={room} visible={visible} data={data} older={older} />}
+      {(data) => (
+        <History
+          room={room}
+          visible={visible}
+          data={data}
+          older={older}
+          draft={draft}
+          setDraft={setDraft}
+        />
+      )}
     </Remote>
   );
 }
@@ -41,7 +83,14 @@ function History({
   data,
   visible,
   older,
-}: Pick<Props, 'room' | 'visible'> & { data: Chat; older: (before: number) => Promise<void> }) {
+  draft,
+  setDraft,
+}: Pick<Props, 'room' | 'visible'> & {
+  data: Chat;
+  older: (before: number) => Promise<void>;
+  draft: string;
+  setDraft: (text: string) => void;
+}) {
   const {
     lesson: { id: lesson_id },
     role: expected_role,
@@ -59,7 +108,8 @@ function History({
       }),
     [timezone],
   );
-  const [canSend, setCanSend] = useState(false);
+  const length = Array.from(draft).length;
+  const canSend = length <= 2000 && /[^\p{C}\s]/u.test(draft);
   const [away, setAway] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ row: HTMLElement; offset: number } | null>(null);
@@ -70,6 +120,17 @@ function History({
     setAway(false);
     const box = viewport.current;
     if (box) box.scrollTop = box.scrollHeight;
+  }
+
+  async function previous(cursor: number) {
+    await older(cursor);
+    // When the whole first page fits, following the bottom would hide the page just requested.
+    const box = viewport.current;
+    const row = box?.firstElementChild;
+    if (box && !anchor.current && row instanceof HTMLElement) {
+      anchor.current = { row, offset: Math.max(0, box.clientHeight - row.offsetHeight) };
+      setAway(true);
+    }
   }
 
   function remember(box: HTMLElement) {
@@ -102,7 +163,8 @@ function History({
     const restore = () => {
       if (!box.clientHeight) return;
       const saved = anchor.current;
-      box.scrollTop = saved ? saved.row.offsetTop - saved.offset : box.scrollHeight;
+      if (saved && !box.contains(saved.row)) latest();
+      else box.scrollTop = saved ? saved.row.offsetTop - saved.offset : box.scrollHeight;
     };
     restore();
     if (!window.ResizeObserver) return;
@@ -113,7 +175,7 @@ function History({
 
   return (
     <section className="stack lesson-chat" aria-label="Чат занятия">
-      {before !== null && <Form secondary refresh={false} label="Раньше" run={() => older(before)} />}
+      {before !== null && <Form secondary refresh={false} label="Раньше" run={() => previous(before)} />}
       <div
         className="chat stack"
         ref={viewport}
@@ -138,7 +200,8 @@ function History({
                 <Form
                   secondary
                   label="Удалить сообщение"
-                  confirm="Удалить сообщение у обоих участников?"
+                  version={item.revision}
+                  confirm="Удалить сообщение у обоих участников? Восстановить текст будет нельзя."
                   run={(_, key) =>
                     api.POST('/api/v2/lessons/{lesson_id}/chat/{message_id}/delete', {
                       params: { path: { lesson_id, message_id: item.id } },
@@ -157,8 +220,10 @@ function History({
           <ArrowDown size={16} aria-hidden /> К последним сообщениям
         </button>
       )}
+      {!open && draft && <LocalDraft text={draft} discard={() => setDraft('')} />}
       {open && (
         <Form
+          track={false}
           reset
           version={epoch}
           label="Отправить"
@@ -170,19 +235,21 @@ function History({
               headers: withKey(key),
               body: { epoch, expected_role, text: value(form, 'text') },
             });
-            setCanSend(false);
+            setDraft('');
             latest();
           }}
         >
           <Note
             name="text"
             label="Сообщение"
+            aria-label="Сообщение"
             rows={2}
             autoComplete="off"
-            maxLength={2000}
+            value={draft}
+            aria-invalid={length > 2000}
             required
             aria-keyshortcuts="Control+Enter Meta+Enter"
-            onChange={(event) => setCanSend(/[^\p{C}\s]/u.test(event.currentTarget.value))}
+            onChange={(event) => setDraft(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (
                 event.key === 'Enter' &&
@@ -194,7 +261,14 @@ function History({
               }
             }}
           />
-          <small>Отправить можно и с клавиатуры — Ctrl + Enter или ⌘ + Enter.</small>
+          <div className="inline between">
+            {length > 2000 ? (
+              <small role="alert">В сообщении {length} символов. Максимум 2000.</small>
+            ) : (
+              <small>{length} / 2000</small>
+            )}
+            <small className="chat-shortcut">Отправить — Ctrl + Enter или ⌘ + Enter.</small>
+          </div>
         </Form>
       )}
     </section>

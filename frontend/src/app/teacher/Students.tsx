@@ -1,23 +1,30 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Students as Directory, StudentPage as Card, listStudents } from '../../features/identity';
 import { CopyProgram, PlanningActions, useLessons } from '../../features/planning';
 import { availableData, useAccount, useRead } from '../../shared/api/queries';
 import { dateLabel, local, today } from '../../shared/lib/time';
 import { Empty, Remote } from '../../shared/ui';
+import { useLessonClock } from '../shell/lessonClock';
+import { timeDifference } from './dates';
 import { LessonRows, upcomingLessons } from './LessonRows';
 
 export function Students() {
   const zone = useAccount().timezone;
   const lessons = useLessons(0, zone);
+  const now = useLessonClock(lessons.data);
   const next = new Map<number, string>();
-  if (lessons.isSuccess) {
-    for (const item of upcomingLessons(lessons.data, Date.now())) {
+  const schedule = availableData(lessons);
+  if (schedule) {
+    for (const item of upcomingLessons(schedule, now).sort(
+      (a, b) => Date.parse(a.start) - Date.parse(b.start),
+    )) {
       if (!next.has(item.student_id)) next.set(item.student_id, dateLabel(item.start, zone));
     }
   }
   return (
     <Directory
-      nextLessons={lessons.isSuccess ? next : null}
+      nextLessons={schedule ? next : null}
+      difference={(studentZone) => timeDifference(new Date(now).toISOString(), studentZone, zone)}
       scheduleNotice={
         <Remote query={lessons}>
           {() => (next.size ? <small>Ближайшие занятия · {zone}</small> : null)}
@@ -31,17 +38,25 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
   const zone = useAccount().timezone;
   const period = month || today(zone).slice(0, 7);
   const lessons = useLessons(id, zone);
+  const now = useLessonClock(lessons.data);
   const students = useRead(['students', false], (signal) => listStudents(signal));
   const [planning, setPlanning] = useState('');
-  useEffect(() => setPlanning(''), [month]);
   const monthLessons =
     availableData(lessons)?.filter((item) => local(item.start, zone).startsWith(period)) ?? [];
   const [all, setAll] = useState(false);
   const [count, setCount] = useState(4);
+  const monthLabel =
+    month &&
+    new Date(month + '-01T00:00:00Z').toLocaleDateString('ru-RU', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
   return (
     <section className="paper stack" aria-label="Занятия ученика">
       <div className="inline between">
-        <h2>{all ? 'Все занятия' : 'Ближайшие занятия'}</h2>
+        <h2>{all ? 'Все занятия' : month ? 'Занятия · ' + monthLabel : 'Ближайшие занятия'}</h2>
+        {month && <a href={'#student/' + id}>Ближайшие занятия</a>}
         <button
           className="link"
           onClick={() => {
@@ -49,12 +64,12 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
             setCount(4);
           }}
         >
-          {all ? 'Только ближайшие' : 'Все занятия'}
+          {all ? (month ? 'За выбранный месяц' : 'Только ближайшие') : 'Все занятия'}
         </button>
       </div>
       <Remote query={lessons}>
         {(items) => {
-          const shown = all ? [...items].reverse() : upcomingLessons(items, Date.now());
+          const shown = all ? [...items].reverse() : month ? monthLessons : upcomingLessons(items, now);
           return shown.length ? (
             <>
               <LessonRows
@@ -70,10 +85,25 @@ function StudentLessons({ id, month }: { id: number; month: string }) {
               )}
             </>
           ) : (
-            <Empty>{all ? 'Пока нет занятий.' : 'Запланированных занятий пока нет.'}</Empty>
+            <Empty>
+              {all
+                ? 'Пока нет занятий.'
+                : month
+                  ? 'Месяц пока свободен.'
+                  : 'Запланированных занятий пока нет.'}{' '}
+              Запланируйте один урок или сразу несколько.
+            </Empty>
           );
         }}
       </Remote>
+      <div className="inline between">
+        <a href={'#works/' + id + '/homework'}>Домашние работы</a>
+        {availableData(lessons) && (
+          <small>
+            Проведено уроков · {lessons.data?.filter((item) => item.status === 'completed').length}
+          </small>
+        )}
+      </div>
       <Remote query={students}>
         {(people) =>
           people.some((person) => person.id === id) && (
@@ -113,10 +143,13 @@ export function StudentPage({
   children: ReactNode;
   month?: string;
 }) {
+  const zone = useAccount().timezone;
+  const difference = (studentZone: string) =>
+    timeDifference(new Date().toISOString(), studentZone, zone);
   return (
-    <Card key={id} id={id} month={month}>
+    <Card key={id} id={id} month={month} difference={difference}>
       <div className="stack">
-        <StudentLessons id={id} month={month} />
+        <StudentLessons key={month} id={id} month={month} />
         {children}
       </div>
     </Card>

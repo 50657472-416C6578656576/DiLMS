@@ -133,6 +133,12 @@ class ReviewQueueTests(TestCase):
             "lesson_title": self.first.material.title,
             "block_id": work.block_id,
             "prompt": "A question",
+            "mode": "homework",
+            "priority": False,
+            "skill": "",
+            "assisted": False,
+            "warmup": False,
+            "reinforcing": False,
             "status": "submitted",
             "due": "2031-05-06",
         }
@@ -221,6 +227,8 @@ class ReviewQueueTests(TestCase):
             [item["id"] for item in items], [priority.pk, early.pk, tied.pk, late.pk, undated.pk]
         )
         self.assertEqual(items[0]["student_name"], "Jo")
+        self.assertTrue(items[0]["priority"])
+        self.assertFalse(items[1]["priority"])
         self.assertEqual(items[0]["status"], "incorrect")
         self.assertIsNone(items[0]["due"])
         self.assertEqual(self.client.get(QUEUE).json()["items"], items)
@@ -234,6 +242,57 @@ class ReviewQueueTests(TestCase):
         for query in ({"cursor": "broken"}, {"cursor": foreign}, {"limit": 0}, {"limit": 101}):
             with self.subTest(query=query):
                 self.assertEqual(self.client.get(QUEUE, query).status_code, 422)
+
+    def test_overview_filters_all_pupils_without_exposing_attempts(self) -> None:
+        warm = self.work(self.first, "correct")
+        warm.block.warmup = True
+        warm.block.save()
+        self.work(self.second)
+        self.assertEqual(self.client.get(QUEUE).json()["total"], 1)
+        self.assertEqual(self.client.get(QUEUE, {"view": "homework"}).json()["total"], 2)
+        (item,) = self.client.get(QUEUE, {"view": "warmup"}).json()["items"]
+        self.assertEqual(item["block_id"], warm.block_id)
+        self.assertEqual(item["status"], "correct")
+        self.assertNotIn("attempts", item)
+        self.assertEqual(
+            self.client.get(QUEUE, {"view": "warmup", "student_id": str(self.second.student_id)}).json()[
+                "total"
+            ],
+            0,
+        )
+        client = Client()
+        client.force_login(self.pupil)
+        for view in ("homework", "warmup"):
+            self.assertEqual(client.get(QUEUE, {"view": view}).status_code, 403)
+        after = self.client.get(QUEUE, {"view": "homework", "limit": "1"}).json()["next_cursor"]
+        self.assertEqual(self.client.get(QUEUE, {"view": "warmup", "cursor": after}).status_code, 422)
+
+    def test_unpublished_warmup_with_no_assignment_still_opens_the_teacher_lesson(self) -> None:
+        block = add_block(
+            self.first.material,
+            self.teacher.pk,
+            kind="gap",
+            prompt="Warmup",
+            answer_key=["hidden"],
+            warmup=True,
+        )
+        response = self.client.get(QUEUE, {"view": "warmup"})
+        (item,) = response.json()["items"]
+        self.assertEqual(item["lesson_id"], self.first.pk)
+        self.assertEqual(item["block_id"], block.pk)
+        self.assertTrue(item["warmup"])
+        self.assertEqual(item["status"], "planned")
+        self.assertNotIn("hidden", response.content.decode())
+
+    def test_queue_explains_assistance_without_exposing_the_hint(self) -> None:
+        work = self.work(self.first, "incorrect")
+        work.hint_released, work.skill = True, "Speaking"
+        work.save()
+        response = self.client.get(QUEUE)
+        (item,) = response.json()["items"]
+        self.assertTrue(item["assisted"])
+        self.assertEqual(item["skill"], "Speaking")
+        self.assertNotIn("private hint", response.content.decode())
 
     def test_query_cost_is_constant_and_does_not_read_answers_or_keys(self) -> None:
         work = self.work(self.first, "incorrect")

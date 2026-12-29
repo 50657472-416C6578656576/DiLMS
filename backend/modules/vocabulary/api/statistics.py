@@ -17,7 +17,7 @@ def progress_for(rows: Sequence[VocabularyEntry], student_id: int) -> dict[int, 
         student_id=student_id,
         archived=False,
         pk__in=list(versions),
-    )
+    ).exclude(translation="")
     recent = (
         ReviewAttempt.objects.filter(alternative=False)
         .exclude(mode="cards")

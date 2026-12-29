@@ -47,7 +47,13 @@ function show(hash: string, role: 'student' | 'teacher' = 'student') {
   );
   for (const month of ['2038-02', '2038-03', '2038-04']) {
     client.setQueryData([...scope, 'lessons', 0, 'UTC', month], []);
-    client.setQueryData([...scope, 'report', 3, month], { text: 'Report ' + month, version: 1 });
+    client.setQueryData([...scope, 'report', 3, month], {
+      id: 3,
+      month,
+      published: true,
+      text: 'Report ' + month,
+      version: 1,
+    });
   }
   render(
     <QueryClientProvider client={client}>
@@ -92,7 +98,7 @@ it('keeps unsaved teacher feedback when a month change is cancelled', async () =
   fireEvent.change(draft, { target: { value: 'New comment' } });
   changeMonth('2038-03');
   await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
-  expect(location.hash).toBe('#progress/3/2038-02');
+  await waitFor(() => expect(location.hash).toBe('#progress/3/2038-02'));
   expect(screen.getByLabelText<HTMLInputElement>('Месяц').value).toBe('2038-02');
   expect(draft.isConnected && draft.value).toBe('New comment');
   changeMonth('2038-03');

@@ -12,6 +12,7 @@ import { Access, Profile } from '../features/identity';
 import { useRoute } from './route';
 import { useSession } from './session';
 import './theme.css';
+import { Panda } from './shell/Panda';
 import { Header } from './shell/Header';
 import { PupilNavigation } from './shell/PupilNavigation';
 import { Studio } from './shell/Studio';
@@ -20,6 +21,7 @@ import { AdminHeader, adminPage } from './admin/Header';
 
 const Panel = lazy(() => import('./admin/Panel'));
 
+const PreviousHomework = lazy(() => import('./PreviousHomework'));
 const Quick = lazy(() => import('../features/vocabulary').then((m) => ({ default: m.QuickWords })));
 const Study = lazy(() => import('./Study'));
 const Connections = lazy(() =>
@@ -65,6 +67,7 @@ function App() {
   const [reviewPosition, setReviewPosition] = useState<{
     generation: number;
     student: number;
+    filter: string;
     pages: string[];
   }>();
   function screen() {
@@ -72,14 +75,27 @@ function App() {
     if (section === 'settings' && !support)
       return <Profile changed={changed} passwordChanged={passwordChanged} refresh={verify} />;
     if (section === 'connections' && (teacher || support)) return <Connections />;
-    if (support) return <Panel drafts={section === 'drafts'} session={state.session} health={health} />;
-    if (teacher && section === 'drafts') return <Materials />;
+    if (support)
+      return (
+        <Panel
+          draftId={section === 'drafts' ? id : 0}
+          drafts={section === 'drafts'}
+          session={state.session}
+          health={health}
+        />
+      );
+    if (section === 'homework') return <PreviousHomework revisionId={id} />;
+    if (teacher && (section === 'drafts' || section === 'library'))
+      return <Materials draftId={id} library={section === 'library'} />;
+    if (teacher && section === 'bookmarks') return <Study section="bookmarks" id={id} month="" />;
     if (!teacher && section === 'bookmarks')
-      return <StudentBookmarks studentId={user.student_id ?? 0} />;
+      return <StudentBookmarks studentId={id && id !== user.student_id ? 0 : (user.student_id ?? 0)} />;
     if (!teacher && section === 'practice')
       return <StudentWorks key={section} studentId={user.student_id ?? 0} practice />;
     if (section === 'quick' && user.role === 'student' && user.student_id)
-      return <Quick student_id={user.student_id} />;
+      return (
+        <Quick student_id={user.student_id} mascot={state.session.mascot && <Panda role="student" />} />
+      );
     if (section === 'words' || section === 'progress' || (section === 'billing' && teacher))
       return (
         <Study
@@ -113,11 +129,15 @@ function App() {
           studentId={id}
           filter={action}
           initialPages={
-            reviewPosition?.generation === state.generation && reviewPosition.student === id
+            reviewPosition?.generation === state.generation &&
+            reviewPosition.student === id &&
+            reviewPosition.filter === action
               ? reviewPosition.pages
               : []
           }
-          remember={(pages) => setReviewPosition({ generation: state.generation, student: id, pages })}
+          remember={(pages) =>
+            setReviewPosition({ generation: state.generation, student: id, filter: action, pages })
+          }
         />
       ) : (
         <StudentWorks key={section} initial={action} studentId={user.student_id ?? 0} />

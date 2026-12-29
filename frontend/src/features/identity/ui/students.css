@@ -1,3 +1,11 @@
+.student-goal,
+.student-detail {
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+.student-goal {
+  margin-top: var(--space-2);
+}
 .student-fields,
 .student-summary {
   display: grid;
@@ -15,6 +23,7 @@
   padding: 0;
 }
 .student-summary .badge {
+  max-width: calc(100% - 0.5rem);
   margin-left: 0.5rem;
   padding-block: 0.12rem;
 }
@@ -54,5 +63,9 @@
   .student-actions .button {
     flex: 1 1 8rem;
     padding-inline: 0.6rem;
+  }
+  .student-directory .row > .command,
+  .student-directory .row > .command button {
+    width: 100%;
   }
 }

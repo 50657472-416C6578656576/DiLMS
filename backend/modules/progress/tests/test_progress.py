@@ -50,7 +50,13 @@ class ProgressTests(TestCase):
         self.assertEqual(self.pupil.get(path).status_code, 404)
         publish = f"{ROOT}/reports/{entry['id']}/publications"
         self.send(self.client, publish, {"expected_version": 0, "published": True}, 200)
-        self.send(self.client, path, {"expected_version": 1, "text": "Private edit"}, 200, "put")
+        updated = self.send(
+            self.client, path, {"expected_version": 1, "text": "Private edit"}, 200, "put"
+        )
+        self.assertEqual(updated["published_body"], "First")
+        self.assertEqual(self.client.get(path).json()["published_body"], "First")
+        self.assertIsNone(self.pupil.get(path).json()["published_body"])
+        self.assertNotContains(self.pupil.get(path), "Private edit")
         self.assertEqual(self.pupil.get(path).json()["text"], "First")
         self.assertEqual(self.client.get(path).json()["text"], "Private edit")
         self.send(self.client, publish, {"expected_version": 1, "published": False}, 409)
@@ -93,6 +99,9 @@ class ProgressTests(TestCase):
         for actor in (self.pupil, self.client):
             row = actor.get(listing).json()["items"][0]
             self.assertEqual(row["fragment"], "this passage")
+            self.assertEqual(row["lesson_title"], self.material.title)
+            self.assertEqual(row["kind"], "text")
+            self.assertTrue(row["is_fragment"])
             self.assertEqual((row["lesson_id"], row["block_id"]), (self.meeting.pk, block.pk))
         block.visible = False
         block.save()
@@ -156,6 +165,113 @@ class ProgressTests(TestCase):
             [1, 1, 60, 2, 2, 1, 60],
         )
         self.assertEqual(len(report["comparisons"]), 1)
+
+    def test_manual_answers_are_not_automatic_errors(self) -> None:
+        for i, status in enumerate(["cancelled", "planned"], start=1):
+            Lesson.objects.create(
+                student=self.student,
+                material=self.material,
+                start=self.meeting.start + timedelta(days=i),
+                status=status,
+            )
+        for i, status in enumerate(["submitted", "incorrect", "draft", "correct"]):
+            block = add_block(
+                self.material, self.owner.pk, kind="gap", prompt=f"Item {i}", answer_key=["am"]
+            )
+            work = issue_homework(self.meeting.pk, block)
+            work.status = status
+            work.save()
+            if status == "draft":
+                continue
+            with patch.object(timezone, "now", return_value=self.meeting.start + timedelta(hours=i)):
+                Attempt.objects.create(
+                    assignment=work,
+                    number=1,
+                    answer={"type": "text", "value": "am"},
+                    correct=None if status == "submitted" else status == "correct",
+                )
+        for client in (self.pupil, self.client):
+            data = client.get(self.path + "/progress?month=2031-01").json()
+            self.assertEqual([data[k] for k in ("planned", "completed", "cancelled")], [1, 1, 1])
+            self.assertEqual([data[k] for k in ("attempts", "checked", "correct")], [3, 2, 1])
+            self.assertEqual(
+                [
+                    data[k]
+                    for k in (
+                        "homework",
+                        "finished",
+                        "homework_pending",
+                        "homework_submitted",
+                        "homework_revision",
+                    )
+                ],
+                [4, 1, 1, 1, 1],
+            )
+
+    def test_progress_history_is_month_scoped_and_rechecks_visibility(self) -> None:
+        block = add_block(
+            self.material,
+            self.owner.pk,
+            kind="gap",
+            prompt="I ___",
+            skill="Tenses",
+            answer_key=["private-key"],
+            hint="private-hint",
+        )
+        work = issue_homework(self.meeting.pk, block)
+        for i in range(3):
+            with patch.object(
+                timezone, "now", return_value=self.meeting.start + timedelta(minutes=i - 1)
+            ):
+                Attempt.objects.create(
+                    assignment=work,
+                    number=i + 1,
+                    skill="Tenses",
+                    answer={"type": "text", "value": f"attempt-{i}"},
+                    correct=i != 1,
+                    assisted=i == 1,
+                )
+        WorkGrade.objects.create(attempt=Attempt.objects.latest("pk"), score=82)
+        url = self.path + "/progress"
+        endpoint = url + "/attempts"
+        params: dict[str, str | int] = {"month": "2031-01", "limit": 1}
+        for client in (self.pupil, self.client):
+            row = client.get(url, {"month": "2031-01"}).json()["skills"][0]
+            self.assertEqual(
+                row,
+                {
+                    "skill": "Tenses",
+                    "attempts": 0,
+                    "correct": 0,
+                    "assisted": 1,
+                    "previous_attempts": 1,
+                    "previous_correct": 1,
+                },
+            )
+            first = client.get(endpoint, params)
+            self.assertNotContains(first, "private-")
+            detail = first.json()["items"][0]
+            self.assertIs(detail["can_grade"], client is self.client)
+            self.assertEqual(
+                (detail["mode"], detail["grade"]["score"], detail["assets"]), ("homework", 82, [])
+            )
+            self.assertEqual(first.json()["items"][0]["answer"]["value"], "attempt-2")
+            second = client.get(endpoint, {**params, "cursor": first.json()["next_cursor"]})
+            self.assertEqual(second.json()["items"][0]["answer"]["value"], "attempt-1")
+            self.assertIsNone(second.json()["next_cursor"])
+        for role in ["other", "support"]:
+            user = User.objects.create_user(username=role)
+            if role == "other":
+                Student.objects.create(name="Other", user=user)
+            else:
+                SupportAdmin.objects.create(user=user)
+            client = Client()
+            client.force_login(user)
+            self.assertEqual(client.get(endpoint, params).status_code, 404 if role == "other" else 403)
+        block.visible = False
+        block.save()
+        self.assertEqual(self.pupil.get(endpoint, params).json()["items"], [])
+        self.assertEqual(self.pupil.get(url, {"month": "2031-01"}).json()["skills"], [])
 
     def test_save_whole_visible_revision_without_serializing_answer_key(self) -> None:
         block = add_block(
@@ -290,3 +406,10 @@ class ProgressTests(TestCase):
                 meeting.status = state
             previous = meeting
         self.assertEqual(mistake.warmups.count(), 5)
+        journal = self.client.get(self.path + "/mistakes").json()["items"][0]
+        self.assertTrue(journal["created_at"])
+        links = journal["recent_warmups"]
+        self.assertEqual(len(links), 2)
+        self.assertEqual(links[0]["lesson_id"], meeting.pk)
+        self.assertEqual(links[0]["block_id"], mistake.warmups.latest("pk").block_id)
+        self.assertNotIn("answer_key", links[0])

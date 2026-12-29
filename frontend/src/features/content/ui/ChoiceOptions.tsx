@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Note } from '../../../shared/ui';
 import './selection.css';
 
@@ -18,6 +18,7 @@ export function ChoiceOptions({
   options: string[];
   answers: (number | string)[];
 }) {
+  const editor = useRef<HTMLTextAreaElement | null>(null);
   const [text, setText] = useState(options.join('\n'));
   const [selected, setSelected] = useState(() => answers.filter((id) => typeof id === 'number'));
   const lines = splitLines(text);
@@ -42,13 +43,31 @@ export function ChoiceOptions({
 
   return (
     <>
+      {!multiple && !lines.length && (
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            const field = editor.current;
+            if (!field) return;
+            field.setRangeText('True\nFalse\nNot Given', 0, field.value.length, 'end');
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            field.focus();
+          }}
+        >
+          True / False / Not Given
+        </button>
+      )}
       <Note
         name="options"
         label="Варианты по одному на строку"
         placeholder={'opens\nopen\nopened'}
         value={text}
         onChange={(event) => update(event.target.value)}
-        ref={(input) => input?.setCustomValidity(invalid ? countHint : '')}
+        ref={(input) => {
+          editor.current = input;
+          input?.setCustomValidity(invalid ? countHint : '');
+        }}
         required
       />
       {invalid ? (

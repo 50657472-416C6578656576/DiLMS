@@ -26,6 +26,24 @@ class NoticeLinks(StudioFixture, TestCase):
         block = add_block(self.lesson.material, None, kind="open", prompt="Private exercise")
         return issue_homework(self.lesson.pk, block)
 
+    def test_only_the_pupil_sees_their_next_visible_call_destination(self) -> None:
+        url = ROOT + "/home"
+        self.assertIsNone(self.pupil.get(url).json()["next_call_url"])
+        self.student.call_url = "https://example.test/regular"
+        self.student.save()
+        self.assertEqual(self.pupil.get(url).json()["next_call_url"], self.student.call_url)
+        self.lesson.call_url = "https://example.test/override"
+        self.lesson.save()
+        response = self.pupil.get(url)
+        self.assertEqual(response.json()["next_call_url"], self.lesson.call_url)
+        self.assertNotIn(self.student.call_url, response.content.decode())
+        self.assertIsNone(self.other.get(url).json()["next_call_url"])
+        self.assertIsNone(self.owner.get(url).json()["next_call_url"])
+        self.assertEqual(self.support.get(url).status_code, 403)
+        self.lesson.material.published = False
+        self.lesson.material.save()
+        self.assertIsNone(self.pupil.get(url).json()["next_call_url"])
+
     def test_home_includes_actual_duration_until_meeting_ends(self) -> None:
         self.lesson.duration = 37
         self.lesson.save()

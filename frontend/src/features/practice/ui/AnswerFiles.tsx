@@ -20,7 +20,15 @@ export function attachmentIssue(files: File[]) {
   return '';
 }
 
-export function AnswerFiles({ files, attach }: { files: File[]; attach: (files: File[]) => void }) {
+export function AnswerFiles({
+  files,
+  attach,
+  label = 'Файлы к ответу',
+}: {
+  files: File[];
+  attach: (files: File[]) => void;
+  label?: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="stack">
@@ -40,17 +48,17 @@ export function AnswerFiles({ files, attach }: { files: File[]; attach: (files: 
           name="attachments"
           type="file"
           multiple
-          accept={formats.join(',')}
+          accept={[...formats, '.pdf', '.jpg', '.jpeg', '.png', '.webp'].join(',')}
           onChange={(event) => {
             const picker = event.currentTarget;
             if (picker.files?.length) attach([...files, ...picker.files]);
             picker.value = '';
           }}
         />
-        <small>До пяти файлов, всего до 10 МиБ</small>
+        <small>До пяти файлов, всего до 10 МиБ · JPG, PNG, WebP или PDF</small>
       </div>
       {!!files.length && (
-        <ul aria-label="Файлы к ответу">
+        <ul aria-label={label}>
           {files.map((file, index) => (
             <li className="inline between" key={index}>
               <span>

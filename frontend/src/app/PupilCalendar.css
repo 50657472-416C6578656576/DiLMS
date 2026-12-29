@@ -1,0 +1,31 @@
+@media (min-width: 861px) {
+  .calendar-layout.pupil-calendar {
+    grid-template-columns: minmax(21rem, 0.78fr) minmax(0, 1.22fr);
+  }
+}
+.pupil-calendar .calendar-lesson h3 {
+  margin: 0;
+  line-height: 1.4;
+  font-size: 1rem;
+  letter-spacing: normal;
+}
+.pupil-calendar .calendar-lesson svg {
+  flex-shrink: 0;
+}
+.pupil-calendar .calendar-lesson:focus-within h3 a {
+  text-decoration: underline;
+}
+.pupil-calendar .pupil-status[data-status='cancelled'],
+.pupil-calendar-cancelled {
+  color: var(--error);
+}
+.pupil-calendar .pupil-status[data-status='cancelled']::before {
+  background: currentColor;
+}
+.pupil-calendar-cancelled {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+.pupil-calendar [aria-pressed='true'] .pupil-calendar-cancelled {
+  color: inherit;
+}

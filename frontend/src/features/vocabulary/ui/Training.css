@@ -1,0 +1,142 @@
+.quick-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.quick-progress > div {
+  flex: 1;
+}
+.quick-progress .inline {
+  column-gap: var(--space-2);
+  row-gap: 0;
+  font-size: var(--size-label);
+}
+.quick-progress progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  margin-top: var(--space-2);
+  height: 6px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  color: var(--accent);
+  background: var(--mint);
+}
+.quick-progress progress::-webkit-progress-bar {
+  background: var(--mint);
+}
+.quick-progress progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.quick-progress progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.quick-prompt {
+  background: var(--mint);
+  border-radius: var(--radius-card);
+  text-align: center;
+  padding: var(--space-5) var(--space-3);
+}
+.quick-prompt .phrase {
+  font-weight: 650;
+  margin-top: var(--space-2);
+  padding: 0;
+}
+.quick-prompt strong {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: 1.15rem;
+  letter-spacing: 0.18em;
+}
+.quick-solution,
+.quick-feedback {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+.quick-feedback[data-correct='false'] {
+  background: var(--sun);
+}
+.quick-feedback small {
+  display: block;
+}
+.quick-feedback > button.link {
+  justify-self: start;
+  font-size: var(--size-label);
+}
+.quick-feedback p,
+.quick-solution strong {
+  font-weight: 650;
+  color: var(--ink);
+}
+.quick-solution p[lang] {
+  border-inline-start: 2px solid var(--control-line);
+  padding-inline-start: var(--space-2);
+}
+.quick-review .command .stack {
+  gap: var(--space-2);
+}
+.quick-review label:has(input[type='radio']) {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-control);
+}
+.quick-review label:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--mint);
+}
+.quick-review .command fieldset > .inline,
+.quick-review .quick-help,
+.quick-exits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+.quick-review .command fieldset > .inline > button:first-child {
+  flex: 1;
+}
+.quick-exits {
+  border-top: 1px solid var(--line);
+  font-size: var(--size-label);
+}
+.quick-exits a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.studio-dialog:has(.quick-exits)::backdrop {
+  backdrop-filter: blur(4px);
+}
+.studio-dialog:has(.quick-exits) {
+  width: min(30rem, 100% - 1.5rem);
+}
+.dialog-body:has(.quick-review) .quick-exits {
+  display: none;
+}
+.quick-review .quick-help {
+  gap: var(--space-1);
+}
+.quick-review .quick-help button {
+  padding-inline: 0;
+  font-size: var(--size-label);
+}
+.quick-review .quick-help button:last-child:nth-child(3) {
+  order: -1;
+}
+.quick-review .quick-prompt .phrase {
+  background: transparent;
+  padding: 0;
+}
+.quick-review .review-settings:not([open]) > summary {
+  border: 0;
+  padding-inline: 0;
+}
+.quick-progress small {
+  font-size: 0.8rem;
+}

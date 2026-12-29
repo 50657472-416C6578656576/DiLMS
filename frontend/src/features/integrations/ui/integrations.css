@@ -1,6 +1,25 @@
 .mcp-tunnels h2 svg {
   color: var(--accent);
 }
+.mcp-target {
+  scroll-margin-top: 7rem;
+}
+.mcp-jumps {
+  display: flex;
+  gap: var(--space-2, 0.5rem);
+}
+@media (max-width: 560px) {
+  .mcp-jumps {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 0.8fr;
+    width: 100%;
+  }
+  .mcp-jumps button {
+    min-width: 0;
+    padding: 0.4rem 0.2rem;
+    font-size: var(--size-label, 0.875rem);
+  }
+}
 .mcp-assistant {
   display: flex;
   flex-wrap: wrap;

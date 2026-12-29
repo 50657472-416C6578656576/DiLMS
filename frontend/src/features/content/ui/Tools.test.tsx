@@ -283,8 +283,9 @@ function mount(narrow: boolean) {
   };
 }
 
-it('keeps unsaved notes and the running clock when the teacher closes the panel', () => {
+it('keeps unsaved notes and the running clock when the teacher closes the panel', async () => {
   mount(true);
+  const patch = vi.spyOn(api, 'PATCH').mockRejectedValueOnce(new Error('offline'));
   const trigger = screen.getByRole('button', { name: 'Инструменты' });
   expect(screen.queryByRole('timer')).toBeNull();
   expect(screen.queryByRole('textbox', { name: 'Личные заметки' })).toBeNull();
@@ -297,13 +298,23 @@ it('keeps unsaved notes and the running clock when the teacher closes the panel'
   const privateSection = within(panel).getByText('Только мне').closest('section')!;
   expect(within(privateSection).queryByLabelText('Общий конспект')).toBeNull();
   const note = within(privateSection).getByLabelText('Личные заметки');
+  fireEvent.click(within(panel).getByRole('button', { name: 'К конспекту' }));
+  const summary = within(panel).getByLabelText('Общий конспект');
+  expect(document.activeElement).toBe(summary);
+  fireEvent.change(summary, { target: { value: 'Shared draft' } });
+  fireEvent.click(within(panel).getByRole('button', { name: 'К личным заметкам' }));
+  expect(document.activeElement).toBe(note);
   fireEvent.change(note, { target: { value: 'Draft' } });
   fireEvent.click(close);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(trigger);
   fireEvent.click(trigger);
   expect(screen.getByDisplayValue('Draft')).toBe(note);
+  expect(screen.getByDisplayValue('Shared draft')).toBe(summary);
   expect(screen.getByRole('button', { name: 'Приостановить таймер' })).toBeTruthy();
+  await screen.findByRole('button', { name: 'Повторить отправку' });
+  expect(patch).toHaveBeenCalledOnce();
+  expect(patch.mock.calls[0]?.[1]).toMatchObject({ body: { field: 'private_note', value: 'Draft' } });
 });
 
 it('keeps a single focused block editor across sidebar and dialog layouts', () => {
@@ -342,6 +353,53 @@ const sample: Teacher['blocks'][number] = {
   answer_key: [],
   assignment: null,
 };
+
+it('budgets class time without homework and shows unestimated blocks, spare time and overruns', () => {
+  const homework: Teacher['blocks'][number] = {
+    ...sample,
+    id: 33,
+    minutes: 25,
+    assignment: {
+      ...sample,
+      id: 34,
+      lesson_id: 5,
+      material_id: 7,
+      block_id: 33,
+      block_revision_id: 22,
+      mode: 'homework',
+      status: 'draft',
+      due: null,
+      priority: false,
+      retired: false,
+      draft: null,
+      draft_cleared: false,
+      attempts: [],
+      adaptation: null,
+    },
+  };
+  const { update } = openTools({
+    ...room,
+    blocks: [{ ...sample, minutes: 40 }, { ...sample, id: 32, minutes: 0 }, homework],
+  });
+  expect(screen.getByRole('button', { name: 'План урока · 40 из 60 мин' })).toBeTruthy();
+  expect(screen.getByText('В запасе 20 мин · без оценки 1')).toBeTruthy();
+  const progress = screen.getByRole<HTMLProgressElement>('progressbar', {
+    name: 'Запланированное время',
+  });
+  expect([progress.value, progress.max]).toEqual([40, 60]);
+  update({
+    ...room,
+    blocks: [
+      { ...sample, minutes: 60 },
+      { ...homework, minutes: 0 },
+    ],
+  });
+  expect(screen.getByText('Ровно по плану')).toBeTruthy();
+  update({ ...room, blocks: [{ ...sample, minutes: 75 }] });
+  expect(screen.getByText('Превышение на 15 мин')).toBeTruthy();
+  expect(progress.value).toBe(60);
+});
+
 const template: Read<'/api/v2/library/items'>['items'][number] = {
   id: 31,
   version: 32,
@@ -481,4 +539,59 @@ it('requires a new confirmation after a live block replacement with the same vis
   fireEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
   expect(post.mock.calls[0]?.[1]).toMatchObject({ body: { visible_blocks: [{ revision_id: 22 }] } });
+});
+
+it('confirms the saved summary and never replays a previous publication after a refresh', async () => {
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  const client = new QueryClient();
+  const view = (current: Teacher) => (
+    <QueryClientProvider client={client}>
+      <Publish room={current} />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(room));
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  expect(screen.getByText(/Черновик · материалы скрыты/)).toBeTruthy();
+  click('Опубликовать');
+  const updated = { ...room, summary: 'Сохранённые примеры' };
+  rerender(view(updated));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  click('Опубликовать');
+  expect(screen.getByText(/Ученик увидит сохранённый общий конспект/)).toBeTruthy();
+  expect(screen.getByRole('dialog').textContent).toContain(
+    'Ученик увидит в календаре все занятия с этой темой',
+  );
+  expect(post).not.toHaveBeenCalled();
+  click('Подтвердить');
+  fireEvent.click(await screen.findByRole('button', { name: 'Повторить отправку' }));
+  click('Подтвердить');
+  await screen.findByRole('button', { name: 'Повторить отправку' });
+  expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+  rerender(view({ ...updated, lesson: { ...room.lesson, published: true, material_version: 10 } }));
+  expect(screen.queryByRole('button', { name: 'Повторить отправку' })).toBeNull();
+  click('Снять с публикации');
+  const warning = screen.getByRole('dialog').textContent;
+  expect(warning).toContain('Ученик перестанет видеть в календаре все занятия с этой темой');
+  expect(warning).toContain('Все открытые классы этих занятий закроются');
+  expect(post).toHaveBeenCalledTimes(2);
+  click('Подтвердить');
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+  expect(post.mock.calls[2]?.[1]).toMatchObject({ body: { published: false, expected_version: 10 } });
+});
+
+it('keeps a block draft readable after another tab swaps the lesson topic and blocks retargeting', () => {
+  const { update } = openTools();
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Текст блока' });
+  fireEvent.change(editor, { target: { value: 'Original draft' } });
+  update({ ...room, lesson: { ...room.lesson, material_id: 20, title: 'A new topic' } });
+  expect(screen.getByText('Тема занятия изменилась')).toBeTruthy();
+  expect(screen.getByDisplayValue('Original draft')).toBe(editor);
+  expect(editor.closest('fieldset[disabled]')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить черновик и открыть новую тему' }));
+  expect(screen.queryByDisplayValue('Original draft')).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Текст блока' }).closest('fieldset[disabled]')).toBeNull();
 });

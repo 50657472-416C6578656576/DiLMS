@@ -130,6 +130,10 @@ class VocabularyTests(TestCase):
         data = {"student_id": self.student.pk, "phrase": "бегать"}
         self.send(self.client, "/phrase-requests", data, 403)
         asked = self.send(self.pupil, "/phrase-requests", data)
+        home = ROOT + "/home"
+        self.assertEqual(self.client.get(home).json()["word_questions"], {str(self.student.pk): 1})
+        self.assertEqual(self.pupil.get(home).json()["word_questions"], {})
+        self.assertEqual(self.other.get(home).json()["word_questions"], {})
         route = f"/phrase-requests/{asked['id']}/resolutions"
         decision = {"expected_version": 0, "action": "answer", "term": "race"}
         self.send(self.client, route, decision, 409)
@@ -139,6 +143,36 @@ class VocabularyTests(TestCase):
         self.assertEqual(ReviewSchedule.objects.count(), 2)
         self.assertEqual(VocabularyEntry.objects.get(term="run").examples.count(), 1)
         self.assertFalse(self.pupil.get(ROOT + self.path).json()["questions"])
+        self.assertEqual(self.client.get(home).json()["word_questions"], {})
+
+    def test_capture_a_term_now_and_start_reviews_only_after_adding_its_translation(self) -> None:
+        word = self.send(self.pupil, self.path, {"term": "bridge"})
+        self.assertEqual(word["translation"], "")
+        self.assertIsNone(word["review"])
+        queue = ROOT + f"/students/{self.student.pk}/reviews"
+        self.assertEqual(self.pupil.get(queue).json()["items"], [])
+        self.send(
+            self.pupil,
+            REVIEWS,
+            {
+                "entry_id": word["id"],
+                "expected_version": 0,
+                "meaning_version": 0,
+                "mode": "cards",
+                "direction": "en",
+                "answer": "yes",
+            },
+            422,
+        )
+        self.send(
+            self.pupil,
+            f"/vocabulary/entries/{word['id']}",
+            {"expected_version": 0, "translation": "мост"},
+            200,
+            "patch",
+        )
+        (card,) = self.pupil.get(queue).json()["items"]
+        self.assertEqual((card["term"], card["translation"]), ("bridge", "мост"))
 
     def test_new_words_are_due_today_and_become_reviews_after_any_attempt(self) -> None:
         word = self.word("bridge", "мост")
@@ -171,7 +205,7 @@ class VocabularyTests(TestCase):
     def test_word_statistics_show_only_scheduled_results_for_the_current_meaning(self) -> None:
         word = self.word("coffee", "кофе")
         schedule = ReviewSchedule.objects.get(entry_id=word["id"])
-        today = timezone.localdate()
+        today = timezone.localdate().replace(day=15)
         schedule.due_on = today + timedelta(days=2)
         schedule.save()
         for index in range(8):
@@ -188,6 +222,16 @@ class VocabularyTests(TestCase):
         for client in (self.client, self.pupil):
             response = client.get(ROOT + self.path)
             self.assertNotIn("private attempt", response.content.decode())
+            progress = client.get(
+                ROOT + f"/students/{self.student.pk}/progress", {"month": today.strftime("%Y-%m")}
+            ).json()
+            self.assertEqual(
+                [
+                    progress["vocabulary_" + key]
+                    for key in ("attempts", "correct", "choices", "recognized", "written", "produced")
+                ],
+                [6, 3, 2, 2, 4, 1],
+            )
             self.assertEqual(
                 response.json()["items"][0]["review"],
                 {

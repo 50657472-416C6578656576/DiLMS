@@ -1,86 +1,156 @@
 import { useState } from 'react';
 import { api, withKey, multipart, type Read } from '../../../shared/api/client';
-import { Examples, readExamples } from './Examples';
-import { Form, files, value } from '../../../shared/ui';
-import { Attach } from '../../../shared/ui/Assets';
+import { Field, statusName, value } from '../../../shared/ui';
 import { editable } from '../api';
-import { HomeworkOptions } from './HomeworkOptions';
+import { AnswerFiles, attachmentIssue } from './AnswerFiles';
+import { Examples, readExamples } from './Examples';
+import { HomeworkForm, HomeworkOptions } from './HomeworkOptions';
 
 type TeacherRoom = Extract<Read<'/api/v2/lessons/{lesson_id}/room'>, { role: 'teacher' }>;
-export function Homework({ room, block }: { room: TeacherRoom; block: TeacherRoom['blocks'][number] }) {
+type Props = { room: TeacherRoom; block: TeacherRoom['blocks'][number] };
+
+export function Homework({ room, block }: Props) {
   const { lesson } = room;
-  const source = block.assignment;
-  const carry = source && editable(source.status);
-  const [revision, setRevision] = useState(0);
-  const [steps, setSteps] = useState<boolean>();
-  const previous = room.blocks.find((item) => item.assignment?.priority)?.assignment?.id ?? null;
   if (
     !lesson.published ||
-    source?.mode === 'homework' ||
+    !['planned', 'completed'].includes(lesson.status) ||
+    block.assignment?.mode === 'homework' ||
     ['file', 'text', 'table', 'link'].includes(block.kind)
   )
     return null;
+  return <Issue key={[lesson.student_id, lesson.id, block.id].join('/')} room={room} block={block} />;
+}
+
+function Issue({ room, block }: Props) {
+  const { lesson } = room;
+  const source = block.assignment;
+  const carry = source && editable(source.status);
+  const canAdapt = ['gap', 'choice'].includes(block.kind);
+  const [revision, setRevision] = useState(0);
+  const [steps, setSteps] = useState<boolean>();
+  const [added, setAdded] = useState<File[]>([]);
+  const primary = room.blocks.find((item) => item.assignment?.priority);
+  const previous = primary?.assignment?.id ?? null;
+  const [original, setOriginal] = useState({ priority: previous, sourceVersion: source?.version });
   return (
-    <details>
-      <summary>Дать на дом</summary>
-      <Form
-        version={[lesson.version, block.version, source?.version, previous].join('/')}
-        commandScope={String(revision)}
-        label="Выдать задание"
-        run={(data, key) => {
-          const added = files(data);
-          const adaptation = steps ? readExamples(data) : null;
-          return api.POST('/api/v2/assignments', {
-            headers: withKey(key),
-            body: {
-              lesson_id: lesson.id,
-              lesson_version: lesson.version,
-              material_id: lesson.material_id,
-              block_revision_id: block.revision_id,
-              expected_version: block.version,
-              previous_visible: block.visible,
-              confirm_reveal: data.has('confirm'),
-              source_assignment_id: source?.id ?? null,
-              source_version: source?.version ?? null,
-              mode: data.get('mode') === 'continue' ? 'continue' : 'fresh',
-              due: value(data, 'due') || null,
-              priority: data.has('priority'),
-              previous_priority: previous,
-              adaptation,
-            },
-            ...(added.length ? { bodySerializer: multipart(added) } : {}),
-          });
-        }}
-      >
-        {!block.visible && (
-          <label>
-            <input type="checkbox" name="confirm" required /> Открыть скрытый блок ученику
-          </label>
-        )}
+    <HomeworkForm
+      title="Дать на дом"
+      version={[
+        lesson.version,
+        block.version,
+        block.revision_id,
+        block.visible,
+        source?.id,
+        source?.version,
+        previous,
+      ].join('/')}
+      commandScope={String(revision)}
+      replayAfterRefresh
+      reset
+      label="Выдать задание"
+      previewError={attachmentIssue(added)}
+      onDirtyChange={(dirty) => {
+        if (dirty) setOriginal({ priority: previous, sourceVersion: source?.version });
+        else {
+          setAdded([]);
+          setSteps(undefined);
+        }
+      }}
+      compare={
+        <>
+          {original.priority !== previous && <p>Главное задание изменилось. Проверьте приоритет.</p>}
+          {original.sourceVersion !== source?.version && (
+            <p>Работа на уроке изменилась. Проверьте ответ перед выдачей.</p>
+          )}
+          <p>
+            Блок сейчас {block.visible ? 'открыт' : 'скрыт'}.
+            {source && ' Работа на уроке · ' + statusName(source.status)}
+          </p>
+        </>
+      }
+      run={(data, key) =>
+        api.POST('/api/v2/assignments', {
+          headers: withKey(key),
+          body: {
+            lesson_id: lesson.id,
+            lesson_version: lesson.version,
+            material_id: lesson.material_id,
+            block_revision_id: block.revision_id,
+            expected_version: block.version,
+            previous_visible: block.visible,
+            confirm_reveal: data.has('confirm'),
+            source_assignment_id: source?.id ?? null,
+            source_version: source?.version ?? null,
+            mode: data.get('mode') === 'continue' ? 'continue' : 'fresh',
+            skill: value(data, 'skill').trim(),
+            due: value(data, 'due') || null,
+            priority: data.has('priority'),
+            previous_priority: previous,
+            adaptation: canAdapt && steps ? readExamples(data) : null,
+          },
+          ...(added.length ? { bodySerializer: multipart(added) } : {}),
+        })
+      }
+    >
+      {!block.visible && (
         <label>
-          Как начать
-          <select name="mode">
-            {carry && <option value="continue">Продолжить с сохранённого места</option>}
-            <option value="fresh">С чистого листа</option>
-          </select>
+          <input type="checkbox" name="confirm" required /> Открыть скрытый блок ученику
         </label>
-        {carry && <small>При продолжении перенесём подтверждённый ответ и отметку о помощи.</small>}
-        <HomeworkOptions priority={previous} />
-        <Attach />
-        {['gap', 'choice'].includes(block.kind) && (
+      )}
+      {carry ? (
+        <>
           <label>
-            <input
-              type="checkbox"
-              checked={!!steps}
-              onChange={(event) => setSteps(event.currentTarget.checked)}
-            />{' '}
-            Добавить закрепление
+            Как начать
+            <select name="mode">
+              <option value="continue">Продолжить с сохранённого места</option>
+              <option value="fresh">С чистого листа</option>
+            </select>
           </label>
-        )}
-        {steps !== undefined && ['gap', 'choice'].includes(block.kind) && (
-          <Examples enabled={steps} changed={() => setRevision((n) => n + 1)} />
-        )}
-      </Form>
-    </details>
+          <small>
+            {block.kind === 'voice'
+              ? 'При продолжении перенесём отметку о помощи. Голосовой ответ нужно записать заново.'
+              : 'При продолжении перенесём сохранённый ответ и отметку о помощи.'}
+          </small>
+        </>
+      ) : (
+        source && <small>Ответ уже сдан. Домашнее задание начнётся с чистого листа.</small>
+      )}
+      <Field
+        name="skill"
+        label="Навык или тема"
+        defaultValue={block.skill}
+        placeholder="Например, Past Simple"
+        maxLength={120}
+      />
+      <HomeworkOptions priority={previous} />
+      {primary && (
+        <small>
+          Сейчас главное задание · Блок {room.blocks.indexOf(primary) + 1} ·{' '}
+          {primary.prompt.length > 100 ? primary.prompt.slice(0, 100) + '…' : primary.prompt}
+        </small>
+      )}
+      <AnswerFiles
+        files={added}
+        label="Файлы к заданию"
+        attach={(files) => {
+          setAdded(files);
+          setRevision((n) => n + 1);
+        }}
+      />
+      {canAdapt && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!steps}
+            onChange={(event) => setSteps(event.currentTarget.checked)}
+          />{' '}
+          Добавить закрепление
+        </label>
+      )}
+      {steps !== undefined && canAdapt && (
+        <Examples enabled={steps} changed={() => setRevision((n) => n + 1)} />
+      )}
+      <small>Предыдущие попытки сохранятся. До отправки домашний ответ видит только ученик.</small>
+    </HomeworkForm>
   );
 }

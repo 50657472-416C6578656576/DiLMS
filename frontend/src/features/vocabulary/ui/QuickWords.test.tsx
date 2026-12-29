@@ -23,9 +23,10 @@ const user: Profile = {
 function renderQuick(terms: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData([1, 3, 'student', 'reviews', 9, true], []);
-  client.setQueryData([1, 3, 'student', 'free-cards', 9], {
-    items: terms.map((term, index) => ({ id: index + 1, translation: 'Пример ' + index, term })),
-  });
+  client.setQueryData(
+    [1, 3, 'student', 'quick-repeat', 9],
+    terms.map((term, index) => ({ id: index + 1, translation: 'Пример ' + index, term })),
+  );
   render(
     <QueryClientProvider client={client}>
       <Account.Provider value={{ user, generation: 1 }}>
@@ -77,6 +78,11 @@ function renderReview(
   client.setQueryData([1, 3, 'student', 'reviews', 9, quick], cards, {
     updatedAt: Date.parse('2037-01-01T23:58:00Z'),
   });
+  if (quick)
+    client.setQueryData(
+      [1, 3, 'student', 'quick-repeat', 9],
+      cards.map((card) => ({ ...card, id: card.entry_id, aliases: [] })),
+    );
   render(
     <QueryClientProvider client={client}>
       <Account.Provider value={{ user, generation: 1 }}>

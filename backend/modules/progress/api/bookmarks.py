@@ -40,6 +40,9 @@ class BookmarkId(Schema):
 
 
 class BookmarkView(BookmarkId):
+    lesson_title: str | None = None
+    kind: str | None = None
+    is_fragment: bool = Field(default_factory=bool)
     lesson_id: int | None
     block_id: int | None
     fragment: str
@@ -62,6 +65,9 @@ class Source:
     version: int
     lesson_id: int | None = None
     block_id: int | None = None
+    lesson_title: str | None = None
+    kind: str | None = None
+    is_fragment: bool = False
 
 
 def source_for(item: Bookmark) -> Source | None:
@@ -72,7 +78,7 @@ def source_for(item: Bookmark) -> Source | None:
         entry = visible_entries(pupil, item.student_id).filter(pk=item.entry_id, archived=False).first()
         if not entry:
             return None
-        fragment = f"{entry.term} — {entry.translation}"
+        fragment = f"{entry.term} — {entry.translation}" if entry.translation else entry.term
         return Source(fragment, fingerprint([entry.pk, entry.version, fragment]), entry.version)
     if item.block_revision_id is None:
         return None
@@ -85,7 +91,7 @@ def source_for(item: Bookmark) -> Source | None:
             block__archived=False,
             block__material__published=True,
         )
-        .select_related("block")
+        .select_related("block__material")
         .first()
     )
     if not revision:
@@ -105,6 +111,9 @@ def source_for(item: Bookmark) -> Source | None:
         revision.number,
         meeting,
         revision.block_id,
+        revision.block.material.title,
+        revision.kind,
+        bool(item.fragment),
     )
 
 
@@ -131,6 +140,9 @@ def view(actor: Actor, item: Bookmark, teacher_id: int) -> BookmarkView | Bookma
         id=item.pk,
         version=item.version,
         fragment=source.fragment,
+        lesson_title=source.lesson_title,
+        kind=source.kind,
+        is_fragment=source.is_fragment,
         lesson_id=source.lesson_id,
         block_id=source.block_id,
         block_revision_id=item.block_revision_id,

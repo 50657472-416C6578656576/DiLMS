@@ -41,6 +41,12 @@ const queue = Array.from({ length: 5 }, (_, i) => ({
   lesson_id: 50 + i,
   lesson_title: 'Тема урока ' + (i + 1),
   block_id: 60 + i,
+  mode: 'homework',
+  assisted: false,
+  priority: false,
+  warmup: false,
+  reinforcing: false,
+  skill: '',
   prompt: 'Ответ ' + (i + 1),
   status: i % 2 ? 'submitted' : 'incorrect',
   due: i ? null : '2031-02-07',
@@ -79,6 +85,19 @@ async function studio(page: Page) {
         });
       case 'home':
         return send({ unread: 0, lessons: [lesson], notifications: [] });
+      case 'billing':
+        return send({
+          month: '2031-02',
+          income: { EUR: '44.00' },
+          accounts: [
+            { student_id: card.id, name: card.name, price: '22.00', currency: 'EUR', balance: 2 },
+            { student_id: other.id, name: other.name, price: null, currency: null, balance: 0 },
+          ],
+        });
+      case 'students/8/bookmarks':
+        return send({ items: [], teacher_id: 7, next_cursor: null });
+      case 'library/items':
+      case 'drafts':
       case 'notifications':
         return list([]);
       case 'students':
@@ -92,28 +111,37 @@ async function studio(page: Page) {
         return list(url.searchParams.get('from')?.startsWith('2031-03') ? [] : lessons);
       case 'review-queue': {
         const student = Number(url.searchParams.get('student_id'));
-        const items = queue.filter((item) => !student || item.student_id === student);
-        return send({ items, total: items.length, next_cursor: null });
-      }
-      case 'students/8/assignments':
-        return list([
-          {
+        const view = url.searchParams.get('view');
+        const rows = [...queue];
+        if (view === 'homework' || view === 'all') {
+          rows.push({
+            ...queue[0]!,
             id: 17,
-            mode: 'homework',
             status: 'accepted',
-            lesson_id: 21,
+            lesson_id: lesson.id,
+            lesson_title: lesson.title,
             block_id: 81,
             prompt: 'Принятая работа',
-          },
-          {
+            assisted: true,
+            due: null,
+          });
+        }
+        if (view === 'all') {
+          rows.push({
+            ...queue[0]!,
             id: 18,
             mode: 'classwork',
             status: 'correct',
-            lesson_id: 21,
+            lesson_id: lesson.id,
+            lesson_title: lesson.title,
             block_id: 82,
             prompt: 'Классная работа',
-          },
-        ]);
+            due: null,
+          });
+        }
+        const items = rows.filter((item) => !student || item.student_id === student);
+        return send({ items, total: items.length, next_cursor: null });
+      }
       default:
         unexpected.push(path);
         return route.fulfill({ status: 404, json: {} });
@@ -149,7 +177,8 @@ test('teacher sees today in the teacher zone, four answers, and a queue across p
   const day = page.getByRole('region', { name: 'Расписание' });
   await expect(day.getByRole('heading', { name: 'Расписание на сегодня' })).toBeVisible();
   await expect(day.getByRole('link', { name: /01:00.*На вокзале.*Алиса Тестова/ })).toBeVisible();
-  await expect(day.getByText('Отменённый урок')).toHaveCount(0);
+  await expect(day.getByText('Отменённый урок')).toBeVisible();
+  await expect(day.getByRole('button', { name: 'Изменить занятие · Отменённый урок' })).toBeVisible();
   await expect(day.getByText('В музее')).toHaveCount(0);
 
   await day.getByRole('button', { name: 'Изменить занятие · На вокзале' }).click();
@@ -180,18 +209,30 @@ test('teacher sees today in the teacher zone, four answers, and a queue across p
   await expect(page.getByRole('button', { name: 'На проверке · 3' })).toBeVisible();
   await expect(page.getByText('Ответ 2')).toHaveCount(0);
   await page.getByRole('button', { name: 'На дом', exact: true }).click();
-  await expect(page.getByRole('link', { name: /Принятая работа/ })).toHaveAttribute(
-    'href',
-    '#work/21/81',
-  );
+  const accepted = page.getByRole('link', { name: /На вокзале.*С помощью.*Принятая работа/ });
+  await expect(accepted).toHaveAttribute('href', '#work/21/81');
+  await expect(page.getByRole('button', { name: 'На дом · 4' })).toBeVisible();
   await expect(page.getByText('Классная работа')).toHaveCount(0);
+  await filter.selectOption('0');
+  await expect(page).toHaveURL(/#works\/homework$/);
+  await expect(page.getByRole('button', { name: 'На дом · 6' })).toBeVisible();
+  await expect(accepted).toBeVisible();
+  await expect(page.getByText('Ответ 2')).toBeVisible();
+  await filter.selectOption('8');
+  await expect(page).toHaveURL(/#works\/8\/homework$/);
+  await expect(page.getByRole('button', { name: 'На дом · 4' })).toBeVisible();
   await page.getByRole('button', { name: 'Все', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Все · 5' })).toBeVisible();
+  await expect(accepted).toBeVisible();
   await expect(page.getByRole('link', { name: /Классная работа/ })).toHaveAttribute(
     'href',
     '#lesson/21/82',
   );
   await filter.selectOption('0');
-  await expect(page).toHaveURL(/#works$/);
+  await expect(page).toHaveURL(/#works\/all$/);
+  await expect(page.getByRole('button', { name: 'Все · 7' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(accepted).toBeVisible();
+  await expect(page.getByText('Ответ 2')).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/#works\/8\/all$/);
   await expect(page.getByText('Классная работа')).toBeVisible();
@@ -294,6 +335,46 @@ test('teacher can override the current lesson across screens and return to autom
   await expect(panel.getByRole('link', { name: 'Оплата' })).toHaveAttribute('href', '#billing/9');
   await choose.selectOption('auto');
   await expect(words).toHaveAttribute('href', '#words/8');
+  await fits(page);
+  expect(unexpected).toEqual([]);
+});
+
+test('legacy section links retain their destination and the studio overview opens in place', async ({
+  page,
+}) => {
+  const unexpected = await studio(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/#today');
+  const overview = page.getByRole('button', { name: 'Сводка оплат' });
+  await overview.click();
+  const summary = page.getByRole('dialog', { name: 'Оплаты студии' });
+  await expect(summary.getByText('44.00 EUR')).toBeVisible();
+  await expect(summary.getByRole('link', { name: /Борис Примеров.*Тариф не настроен/ })).toHaveAttribute(
+    'href',
+    '#billing/9',
+  );
+  await fits(page);
+  await page.keyboard.press('Escape');
+  await expect(overview).toBeFocused();
+  await expect(page).toHaveURL(/#today$/);
+  await page.goto('/#work');
+  await expect(page.getByText('Ответ 1', { exact: true })).toBeVisible();
+  await page.goto('/#bookmarks/8');
+  await expect(page.getByRole('heading', { name: 'Предложено к обсуждению' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /← Алиса Тестова/ })).toHaveAttribute(
+    'href',
+    '#student/8',
+  );
+  await fits(page);
+  await page.goto('/#library');
+  const nav = page.getByRole('navigation', { name: 'Материалы преподавателя' });
+  await expect(nav.getByRole('link', { name: 'Библиотека' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Библиотека' })).toBeVisible();
+  await nav.getByRole('link', { name: 'Из чата' }).click();
+  await expect(page).toHaveURL(/#drafts$/);
+  await expect(page.getByRole('heading', { name: 'Библиотека' })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Библиотека' })).toBeVisible();
   await fits(page);
   expect(unexpected).toEqual([]);
 });

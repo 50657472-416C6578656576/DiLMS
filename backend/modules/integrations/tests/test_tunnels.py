@@ -86,7 +86,7 @@ class TunnelTests(TestCase):
         shared_view, personal_view = teacher_view.json()["items"]
         self.assertNotIn("version", shared_view)
         self.assertEqual(personal_view["version"], 0)
-        self.assertEqual(support_view.json()["items"], [shared_view | {"version": 0}])
+        self.assertEqual(support_view.json()["items"], [shared_view | {"version": 0, "last_seen": None}])
         self.assertNotIn(row.tunnel_id, support_view.content.decode())
         for client, route, target, code in (
             (self.client, PERSONAL, common, 404),

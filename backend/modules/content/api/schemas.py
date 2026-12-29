@@ -170,12 +170,14 @@ class StudentRoom(Schema):
 
 class PreviewRoom(Schema):
     role: Literal["preview"]
+    student_timezone: str
     lesson: RoomLesson
     summary: str
     blocks: list[RoomBlock]
 
 
 class TeacherRoom(Schema):
+    student_name: str | None = None
     role: Literal["teacher"]
     lesson: TeacherRoomLesson
     summary: str

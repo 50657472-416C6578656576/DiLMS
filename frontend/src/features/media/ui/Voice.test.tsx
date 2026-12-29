@@ -1,14 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { RequestError } from '../../../shared/api/client';
 import { claimDevice } from '../../../shared/lib/device';
-import { toVoice } from '../model/wave';
+import { toVoice } from '../../../shared/lib/wave';
 import { Voice } from './Voice';
 
 vi.mock(import('../../../shared/lib/device'), async (original) => ({
   ...(await original()),
   claimDevice: vi.fn(),
 }));
-vi.mock(import('../model/wave'), async (original) => ({
+vi.mock(import('../../../shared/lib/wave'), async (original) => ({
   ...(await original()),
   toVoice: vi.fn(),
 }));
@@ -50,8 +51,68 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('keeps the previous draft after a busy microphone and a cancelled re-recording', async () => {
+  vi.stubGlobal('navigator', { locks: {}, mediaDevices: { getUserMedia: capture } });
+  const release = vi.fn();
+  const stream = makeStream();
+  vi.mocked(claimDevice)
+    .mockRejectedValueOnce(new RequestError(409, 'device.busy', 'Занято'))
+    .mockResolvedValueOnce(release);
+  capture.mockResolvedValueOnce(stream);
+  render(view(1, clip));
+  click('Перезаписать');
+  expect((await screen.findByRole('alert')).textContent).toContain('Завершите звонок');
+  expect(screen.getByRole('alert').textContent).toContain('осталась прежняя запись');
+  expect(capture).not.toHaveBeenCalled();
+  click('Перезаписать');
+  await screen.findByRole('timer');
+  expect(screen.queryByRole('alert')).toBeNull();
+  await act(async () => {
+    click('Оставить прежнюю запись');
+  });
+  expect(stream.track.stop).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledOnce();
+  expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  expect(toVoice).not.toHaveBeenCalled();
+  expect(attach).not.toHaveBeenCalled();
+  expect(screen.getByRole('link', { name: 'Скачать черновик' }).getAttribute('href')).toBe('blob:clip');
+});
+
+it('can pick the same audio again after failure and ignores a cancelled conversion that finishes late', async () => {
+  const source = new File(['sound'], 'voice.mp3', { type: 'audio/mpeg' });
+  let done!: (file: File) => void;
+  vi.mocked(toVoice)
+    .mockRejectedValueOnce(new Error('voice.empty'))
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        done = resolve;
+      }),
+    );
+  render(view(1, clip));
+  const pick = () => {
+    const input = screen.getByLabelText('Или загрузите аудио');
+    const open = vi.spyOn(input, 'click');
+    click('Выбрать аудиофайл');
+    expect(open).toHaveBeenCalledOnce();
+    fireEvent.change(input, { target: { files: [source] } });
+  };
+  pick();
+  expect((await screen.findByRole('alert')).textContent).toContain('Запись пустая');
+  expect(attach).not.toHaveBeenCalled();
+  pick();
+  expect(screen.queryByRole('alert')).toBeNull();
+  click('Оставить прежнюю запись');
+  expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  pick();
+  await waitFor(() => expect(attach).toHaveBeenCalledWith([clip]));
+  await act(async () => done(new File(['late'], 'other.wav')));
+  expect(attach).toHaveBeenCalledOnce();
+  expect(toVoice).toHaveBeenCalledTimes(3);
 });
 
 it('cancels the permission prompt immediately and discards late tracks without touching a new lease', async () => {
@@ -119,6 +180,7 @@ it('uses the original timer and finishes at the configured limit when the live s
   });
   expect(screen.getByRole('timer').textContent).toBe('0:00 / 1:00');
   rerender(view(2));
+  expect(screen.getByText(/Сейчас можно отправить до 2 мин/)).toBeTruthy();
   act(() => vi.advanceTimersByTime(59000));
   expect(screen.getByRole('timer').textContent).toBe('0:59 / 1:00');
   expect(stream.track.stop).not.toHaveBeenCalled();
@@ -144,12 +206,13 @@ it('stops recording on unmount and never attaches the interrupted clip', async (
   expect(toVoice).not.toHaveBeenCalled();
 });
 
-it('checks the lock before creating a player and releases it on pause, end and page hide', async () => {
+it('checks the lock and releases it on pause, end, page hide, app switch and playback failure', async () => {
   const players: Player[] = [];
   class Player {
     currentTime = 0;
     ended = false;
     onended?: () => void;
+    onerror?: () => void;
     play = vi.fn(async () => {});
     pause = vi.fn();
     load = vi.fn();
@@ -188,6 +251,24 @@ it('checks the lock before creating a player and releases it on pause, end and p
   fireEvent(window, new Event('pagehide'));
   expect(release).toHaveBeenCalledTimes(3);
   expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  await act(async () => {
+    click('Прослушать перед отправкой');
+  });
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  fireEvent(document, new Event('visibilitychange'));
+  expect(players[3]?.pause).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledTimes(4);
+  hidden.mockReturnValue(false);
+  await act(async () => {
+    click('Прослушать перед отправкой');
+  });
+  act(() => players[3]?.onerror?.());
+  expect(screen.queryByRole('alert')).toBeNull();
+  act(() => players[4]?.onerror?.());
+  expect(screen.getByRole('alert').textContent).toContain('Не удалось воспроизвести');
+  expect(release).toHaveBeenCalledTimes(5);
+  expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  expect(screen.getByRole('button', { name: 'Перезаписать' }).matches(':disabled')).toBe(false);
 });
 
 it('releases pending playback on file removal without starting sound', async () => {

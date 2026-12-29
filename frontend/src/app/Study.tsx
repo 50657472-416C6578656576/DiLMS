@@ -1,19 +1,36 @@
 import { useAccount, useRead } from '../shared/api/queries';
 import { Remote, Empty } from '../shared/ui';
 import { listStudents } from '../features/identity';
-import { Progress, Bookmark } from '../features/progress';
+import { Progress, Bookmark, Bookmarks } from '../features/progress';
 import { Ledger } from '../features/billing';
+import { AttemptGrade } from '../features/practice';
 import { Words } from '../features/vocabulary';
 import { usePanelStudent } from './shell/PupilNavigation';
 
 type Props = {
-  section: 'words' | 'progress' | 'billing';
+  section: 'words' | 'progress' | 'billing' | 'bookmarks';
   id: number;
   month: string;
   wordId?: number | undefined;
 };
 
-function Content({ section, id, month, wordId, pupil }: Props & { pupil?: string }) {
+function Content({
+  section,
+  id,
+  month,
+  wordId,
+  pupil,
+  pupilTimezone,
+}: Props & { pupil?: string; pupilTimezone?: string }) {
+  if (section === 'bookmarks')
+    return (
+      <>
+        <a className="link" href={'#student/' + id}>
+          ← {pupil}
+        </a>
+        <Bookmarks key={id} student_id={id} />
+      </>
+    );
   if (section === 'billing')
     return pupil !== undefined ? (
       <Ledger key={id} student_id={id} studentName={pupil} />
@@ -21,7 +38,26 @@ function Content({ section, id, month, wordId, pupil }: Props & { pupil?: string
       <Empty>Оплата доступна преподавателю.</Empty>
     );
   if (section === 'progress')
-    return <Progress key={id + '-' + month} initialMonth={month} student_id={id} />;
+    return (
+      <Progress
+        key={id + '-' + month}
+        initialMonth={month}
+        student_id={id}
+        pupilTimezone={pupilTimezone}
+        renderGrade={
+          pupil === undefined
+            ? undefined
+            : (item, onDirtyChange) => (
+                <AttemptGrade
+                  readOnly={!item.can_grade}
+                  key={item.id}
+                  attempt={{ id: item.id, grade: item.grade ?? null }}
+                  onDirty={(_, dirty) => onDirtyChange(dirty)}
+                />
+              )
+        }
+      />
+    );
   return (
     <Words
       key={id}
@@ -53,6 +89,7 @@ function TeacherStudy(props: Props) {
             <Empty>
               {
                 {
+                  bookmarks: 'Закладки недоступны.',
                   words: 'Словарь недоступен.',
                   progress: 'Прогресс недоступен.',
                   billing: 'Оплата недоступна.',
@@ -62,7 +99,16 @@ function TeacherStudy(props: Props) {
             </Empty>
           );
         }
-        return <Content {...props} id={pupil.id} pupil={pupil.name} />;
+        return (
+          <>
+            {(section === 'words' || section === 'progress') && (
+              <a className="link" href={'#student/' + pupil.id + (props.month ? '/' + props.month : '')}>
+                ← {pupil.name}
+              </a>
+            )}
+            <Content {...props} id={pupil.id} pupil={pupil.name} pupilTimezone={pupil.timezone} />
+          </>
+        );
       }}
     </Remote>
   );
@@ -73,7 +119,9 @@ export default function Study(props: Props) {
   const user = useAccount();
   return (
     <main className="stack">
-      <h1>{{ words: 'Словарь', progress: 'Прогресс', billing: 'Оплата' }[section]}</h1>
+      <h1>
+        {{ bookmarks: 'На потом', words: 'Словарь', progress: 'Прогресс', billing: 'Оплата' }[section]}
+      </h1>
       {user.role === 'teacher' ? (
         <TeacherStudy {...props} />
       ) : user.role !== 'student' || !user.student_id ? (

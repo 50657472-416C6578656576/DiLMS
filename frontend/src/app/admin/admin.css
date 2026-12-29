@@ -27,7 +27,7 @@
 .admin-short {
   display: none;
 }
-@media (max-width: 1289px) {
+@media (min-width: 1021px) and (max-width: 1289px) {
   .admin-top .change-password {
     width: var(--target);
     padding-inline: 0;
@@ -238,20 +238,6 @@ main.admin-panel {
   font-weight: 680;
   flex: none;
 }
-.admin-accounts dialog {
-  width: min(28rem, calc(100% - 2rem));
-  border: none;
-  color: var(--ink);
-  padding: var(--space-6);
-  border-radius: var(--radius-card);
-  box-shadow: 0 12px 45px #0e332936;
-}
-.admin-accounts dialog::backdrop {
-  background: #102e286b;
-}
-.admin-accounts dialog .inline {
-  justify-content: flex-end;
-}
 .revoke-confirm {
   background: var(--error);
 }
@@ -321,7 +307,21 @@ main.admin-panel {
   .admin-top .bar {
     gap: 0.4rem;
   }
-  .admin-top .bar > form button {
+  .admin-top .brand span {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.2;
+  }
+  .admin-top .studio-panda {
+    order: -1;
+  }
+  .admin-top .bar:has(> .studio-panda) .brand img {
+    display: none;
+  }
+  .admin-top .bar > form button,
+  .admin-top .change-password {
     font-size: 0.85rem;
     padding-inline: 0.35rem;
   }
@@ -397,8 +397,18 @@ main.admin-panel {
   .account-grid .admin-indicator {
     max-width: 6.25rem;
   }
-  .admin-accounts dialog button {
+  .admin-accounts .confirm-actions button {
     width: 100%;
+  }
+}
+@media (max-width: 480px) {
+  .admin-top .change-password {
+    width: 4.75rem;
+    padding-block: 0.25rem;
+  }
+  .admin-top .change-password svg,
+  .admin-top .bar > form button svg {
+    display: none;
   }
 }
 

@@ -74,8 +74,14 @@ const work: ReviewItem = {
   lesson_title: 'Тема',
   block_id: 7,
   prompt: 'Complete the phrase',
+  mode: 'homework',
+  warmup: false,
+  reinforcing: false,
   status: 'incorrect',
   due: '2027-01-15',
+  priority: true,
+  skill: 'Speaking',
+  assisted: true,
 };
 function mount(node: ReactNode, students = [student], lessons: Lesson[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: 0 } } });
@@ -142,6 +148,19 @@ it('shows only four upcoming lessons and answers on a free day, keeping the serv
   expect(screen.getAllByRole('link', { name: /Встреча \d/ })).toHaveLength(4);
   expect(screen.getAllByRole('link', { name: /Ответ \d/ })).toHaveLength(4);
   expect(screen.queryByText('Ответ 5')).toBeNull();
+});
+
+it('keeps cancelled lessons editable but out of the meeting banner, and explains queue priorities', async () => {
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { items: [{ ...work, due: '2020-04-04' }], total: 1, next_cursor: null },
+    response: new Response(),
+  });
+  mount(<Today />, [student], [{ ...meeting, start: new Date().toISOString(), status: 'cancelled' }]);
+  expect(screen.getByText('Отменено')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Изменить занятие/ })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Открыть урок' })).toBeNull();
+  expect(await screen.findByText(/Главное · Speaking · С помощью/)).toBeTruthy();
+  expect(screen.getByText(/Просрочено/)).toBeTruthy();
 });
 
 it.each([
@@ -404,6 +423,7 @@ it('shows archived details and private notes as text until the pupil is restored
   await waitFor(() =>
     expect(restore).toHaveBeenCalledExactlyOnceWith('/api/v2/students/{student_id}/restore', {
       params: { path: { student_id: student.id } },
+      headers: { 'Idempotency-Key': expect.any(String) },
       body: { expected_version: archived.version },
     }),
   );
@@ -433,4 +453,22 @@ it('includes an ongoing class across midnight, excluding ended and cancelled cla
       now,
     ),
   ).toEqual([lesson]);
+});
+
+it.each([
+  ['all', 'all'],
+  ['homework', 'homework'],
+  ['warmup', 'warmup'],
+])('restores the cross-pupil %s filter without downloading all assignments', async (filter, view) => {
+  const get = vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { items: [{ ...work, mode: 'classwork' }], total: 1, next_cursor: null },
+    response: new Response(),
+  });
+  mount(<Works studentId={0} filter={filter} />);
+  const row = await screen.findByRole('link', { name: /Complete the phrase/ });
+  expect(row.getAttribute('href')).toBe('#lesson/8/7');
+  expect(get).toHaveBeenCalledExactlyOnceWith(
+    '/api/v2/review-queue',
+    expect.objectContaining({ params: { query: { limit: 25, view } } }),
+  );
 });

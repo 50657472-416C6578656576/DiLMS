@@ -143,6 +143,7 @@ export function AutoNote({
   editor,
   name,
   label = fieldName(name) ?? name,
+  rows,
   maxLength = 32000,
   compare,
   children,
@@ -150,6 +151,7 @@ export function AutoNote({
   editor: ReturnType<typeof useAutoNote>;
   name: string;
   label?: string;
+  rows?: number;
   maxLength?: number;
   compare?: ReactNode;
   children?: ReactNode;
@@ -169,6 +171,7 @@ export function AutoNote({
         )}
       </div>
       <textarea
+        rows={rows}
         id={id}
         name={name}
         aria-describedby={id + '-status'}

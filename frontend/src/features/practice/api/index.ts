@@ -41,7 +41,7 @@ export function empty(question: Question): Answer | null {
     case 'fix':
       return { type: 'text', value: '' };
     case 'order':
-      return { type: 'order', value: question.options.map((option) => option.id) };
+      return { type: 'order', value: [] };
     case 'multi':
       return { type: 'multi', value: [] };
     case 'listening':
@@ -61,8 +61,7 @@ export function snapshot(work: Assignment, step = 0): Snapshot<Answer | null> {
   const current = branch?.current;
   const question = step && current ? current : work;
   const previous = !step && work.status !== 'draft' ? work.attempts[0]?.answer : undefined;
-  const initial: Answer | null =
-    question.draft_cleared && question.kind === 'order' ? { type: 'order', value: [] } : empty(question);
+  const initial = empty(question);
   return {
     version: step ? (branch?.version ?? 0) : work.version,
     editable: !work.retired && (step ? currentStep(work)?.step === step : editable(work.status)),

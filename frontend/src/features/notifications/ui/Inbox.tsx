@@ -1,7 +1,15 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, ExternalLink } from 'lucide-react';
 import { api, read, collect, withKey, type Read } from '../../../shared/api/client';
-import { useAccount, useRead, useRefresh, type Profile } from '../../../shared/api/queries';
+import {
+  availableData,
+  useAccount,
+  useRead,
+  useRefresh,
+  useScope,
+  type Profile,
+} from '../../../shared/api/queries';
 import { dateLabel } from '../../../shared/lib/time';
 import { Remote, Empty } from '../../../shared/ui';
 import { toast } from '../../../shared/ui/toast';
@@ -27,33 +35,52 @@ function target(item: Notice, user: Profile) {
 
 function useMarkRead() {
   const refresh = useRefresh();
-  const [pending, setPending] = useState(false);
-  async function mark(items: Notice[]) {
+  const client = useQueryClient();
+  const listKey = [...useScope(), 'notifications'];
+  const [pending, setPending] = useState<string>();
+  async function mark(items: Notice[], all = false) {
     const keys = items.filter((item) => !item.read).map((item) => item.key);
-    if (!keys.length) return;
-    setPending(true);
+    if (!keys.length || pending === 'all' || pending === keys[0]) return;
+    setPending(all ? 'all' : keys[0]);
     try {
       // The API accepts at most 100 receipts per command. Refresh even after a partial failure.
       for (let offset = 0; offset < keys.length; offset += 100) {
+        const batch = keys.slice(offset, offset + 100);
         await api.POST('/api/v2/notifications/read', {
           headers: withKey(crypto.randomUUID()),
-          body: { keys: keys.slice(offset, offset + 100) },
+          body: { keys: batch },
         });
+        // A failed refresh must not put an acknowledged batch back into the retry.
+        const state = client.getQueryState<Notice[]>(listKey);
+        if (state && availableData(state)) {
+          const confirmed = new Set(batch);
+          client.setQueryData<Notice[]>(listKey, (rows) =>
+            rows?.map((row) => (confirmed.has(row.key) ? { ...row, read: true } : row)),
+          );
+        }
       }
     } finally {
       await Promise.all([refresh('home'), refresh('notifications')]);
-      setPending(false);
+      setPending(undefined);
     }
   }
   return { mark, pending };
 }
 type Options = { close?: (() => void) | undefined; inRoom?: boolean | undefined };
-function NoticeRow({ item, close, inRoom, archive }: Options & { item: Notice; archive?: boolean }) {
+function NoticeRow({
+  item,
+  close,
+  inRoom,
+  receipts: { mark, pending },
+}: Options & { item: Notice; receipts: ReturnType<typeof useMarkRead> }) {
   const user = useAccount();
   const href = target(item, user);
-  const { mark, pending } = useMarkRead();
+  const [failed, setFailed] = useState(false);
+  const balance = user.role === 'teacher' && item.kind === 'balance';
+  const title = balance ? 'Пора пополнить баланс' : item.title;
   const detail = [
     user.role === 'teacher' && item.student_name,
+    balance && item.title,
     item.starts_at && dateLabel(item.starts_at, user.timezone),
     item.due &&
       (user.role === 'teacher' ? 'Срок сдачи · ' : 'Сдать до ') +
@@ -64,11 +91,12 @@ function NoticeRow({ item, close, inRoom, archive }: Options & { item: Notice; a
     .filter(Boolean)
     .join(' · ');
   function readOne() {
-    void mark([item]).catch(() => toast('Не удалось отметить уведомление прочитанным.'));
+    setFailed(false);
+    void mark([item]).catch(() => setFailed(true));
   }
   const text = (
     <span className="notice-text">
-      <strong>{item.title}</strong>
+      <strong>{title}</strong>
       {detail && <small>{detail}</small>}
     </span>
   );
@@ -83,7 +111,7 @@ function NoticeRow({ item, close, inRoom, archive }: Options & { item: Notice; a
           title={inRoom ? 'Открыть в новой вкладке' : undefined}
           onClick={() => {
             close?.();
-            readOne();
+            void mark([item]).catch(() => toast('Не удалось отметить уведомление прочитанным.'));
           }}
         >
           {text}
@@ -92,10 +120,26 @@ function NoticeRow({ item, close, inRoom, archive }: Options & { item: Notice; a
       ) : (
         text
       )}
-      {!item.read && (!href || archive) && (
-        <button className="quiet" disabled={pending} onClick={readOne}>
-          <Check size={16} aria-hidden /> Прочитано
+      {!item.read && (
+        <button
+          type="button"
+          className="quiet notice-read"
+          title="Отметить прочитанным"
+          aria-label={['Отметить прочитанным', title, detail].filter(Boolean).join(' · ')}
+          disabled={!!pending}
+          onClick={readOne}
+        >
+          <Check size={18} aria-hidden />
+          {!close && 'Прочитано'}
         </button>
+      )}
+      {!item.read && failed && (
+        <div className="problem" role="alert">
+          Не удалось отметить прочитанным.
+          <button type="button" className="link" disabled={!!pending} onClick={readOne}>
+            Повторить
+          </button>
+        </div>
       )}
     </div>
   );
@@ -109,7 +153,7 @@ export function NoticeList({ close, inRoom }: Options) {
       ),
     30_000,
   );
-  const { mark, pending } = useMarkRead();
+  const receipts = useMarkRead();
   const [failed, setFailed] = useState(false);
   return (
     <Remote query={query}>
@@ -123,24 +167,30 @@ export function NoticeList({ close, inRoom }: Options) {
               {!!unread.length && (
                 <button
                   className="link"
-                  disabled={pending}
+                  disabled={!!receipts.pending}
                   onClick={() => {
                     setFailed(false);
-                    void mark(unread).catch(() => setFailed(true));
+                    void receipts.mark(unread, true).catch(() => setFailed(true));
                   }}
                 >
-                  {pending ? 'Отмечаем…' : 'Прочитать все'}
+                  {receipts.pending === 'all' ? 'Отмечаем…' : 'Прочитать все'}
                 </button>
               )}
             </div>
-            {failed && (
+            {failed && !!unread.length && (
               <p className="problem" role="alert">
                 Не удалось отметить все уведомления. Проверьте список и повторите.
               </p>
             )}
             <div className="notice-items">
               {items.map((item) => (
-                <NoticeRow key={item.key} item={item} close={close} inRoom={inRoom} archive={!close} />
+                <NoticeRow
+                  key={item.key}
+                  item={item}
+                  close={close}
+                  inRoom={inRoom}
+                  receipts={receipts}
+                />
               ))}
             </div>
           </>
@@ -161,6 +211,7 @@ export function Inbox() {
 }
 export function Summary() {
   const home = useHome();
+  const receipts = useMarkRead();
   return (
     <Remote query={home}>
       {(data) => (
@@ -173,7 +224,7 @@ export function Summary() {
             .filter((item) => !item.read)
             .slice(0, 3)
             .map((item) => (
-              <NoticeRow key={item.key} item={item} />
+              <NoticeRow key={item.key} item={item} receipts={receipts} />
             ))}
         </section>
       )}

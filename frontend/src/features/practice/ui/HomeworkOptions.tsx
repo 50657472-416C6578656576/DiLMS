@@ -1,11 +1,92 @@
-import { useRef, useState } from 'react';
-import { Field } from '../../../shared/ui';
+import { useRef, useState, type ComponentProps } from 'react';
+import { api } from '../../../shared/api/client';
+import { Field, Form, value } from '../../../shared/ui';
 import type { Assignment } from '../api';
+
+export function HomeworkForm({
+  title,
+  onDirtyChange,
+  ...props
+}: ComponentProps<typeof Form> & { title: string }) {
+  const summary = useRef<HTMLElement>(null);
+  const [reset, setReset] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  function change(next: boolean) {
+    setDirty(next);
+    onDirtyChange?.(next);
+  }
+  function cancel() {
+    change(false);
+    setReset((n) => n + 1);
+    const details = summary.current?.closest('details');
+    if (details) details.open = false;
+    summary.current?.focus();
+  }
+  return (
+    <details>
+      <summary ref={summary}>{title}</summary>
+      <Form
+        {...props}
+        key={reset}
+        onDirtyChange={change}
+        actions={
+          (!props.showOnEdit || dirty) && (
+            <button type="button" className="quiet" onClick={cancel}>
+              Отмена
+            </button>
+          )
+        }
+      />
+    </details>
+  );
+}
+
+export function HomeworkSettings({ work, priority }: { work: Assignment; priority: number | null }) {
+  const [original, setOriginal] = useState({ due: work.due, selected: work.priority, priority });
+  return (
+    <HomeworkForm
+      title="Срок и приоритет"
+      showOnEdit
+      version={[work.version, priority].join('/')}
+      onDirtyChange={(dirty) => {
+        if (dirty) setOriginal({ due: work.due, selected: work.priority, priority });
+      }}
+      compare={
+        <>
+          {original.priority !== priority && <p>Главное задание изменилось. Проверьте приоритет.</p>}
+          <p>
+            Сейчас на сервере ·{' '}
+            {work.due
+              ? 'до ' + new Date(work.due).toLocaleDateString('ru-RU', { timeZone: 'UTC' })
+              : 'без срока'}{' '}
+            · {work.priority ? 'главное задание' : 'обычное задание'}
+          </p>
+        </>
+      }
+      run={(form) => {
+        const due = value(form, 'due') || null;
+        const selected = form.has('priority');
+        // Keeping an edited date must not undo a concurrent priority change, or vice versa.
+        return api.PATCH('/api/v2/assignments/{assignment_id}', {
+          params: { path: { assignment_id: work.id } },
+          body: {
+            expected_version: work.version,
+            ...(due !== original.due ? { due } : {}),
+            ...(selected !== original.selected
+              ? { priority: selected, previous_priority: priority }
+              : {}),
+          },
+        });
+      }}
+    >
+      <HomeworkOptions work={work} priority={priority} />
+    </HomeworkForm>
+  );
+}
 
 export function HomeworkOptions({ work, priority }: { work?: Assignment; priority: number | null }) {
   const date = useRef<HTMLInputElement>(null);
   const [hasDate, setHasDate] = useState(!!work?.due);
-  const [originalPriority] = useState(priority);
   const replacing = priority !== null && priority !== work?.id;
   function clearDeadline() {
     const input = date.current;
@@ -42,9 +123,6 @@ export function HomeworkOptions({ work, priority }: { work?: Assignment; priorit
             ? 'Главное задание урока'
             : 'Главное задание'}
       </label>
-      {originalPriority !== priority && (
-        <small role="status">Главное задание изменилось. Загрузите данные и проверьте приоритет.</small>
-      )}
     </>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Files, LayoutDashboard, LogOut, Plug } from 'lucide-react';
 import { ChangePassword, logout } from '../../features/identity';
 import type { Session } from '../../shared/api/queries';
+import { canLeave } from '../../shared/lib/navigation';
 import { Form } from '../../shared/ui';
 import { Panda } from '../shell/Panda';
 import book from '../shell/book.svg';
@@ -46,7 +47,7 @@ export function AdminHeader({
   return (
     <header className="top admin-top">
       <div className="bar">
-        <a className="brand" href="#today">
+        <a className="brand" href="#today" title={name}>
           <img width="35" height="35" alt="" src={book} />
           <span>{name}</span>
         </a>
@@ -76,6 +77,7 @@ export function AdminHeader({
           secondary
           refresh={false}
           run={async () => {
+            if (!canLeave()) return;
             await logout();
             changed();
           }}

@@ -99,7 +99,7 @@ function EditWord({
         compare={
           <div>
             <p>
-              {item.term} · {item.translation}
+              {item.term} · {item.translation || 'Без перевода'}
             </p>
             {mode === 'meaning' && <p>{[item.topic, ...item.aliases].filter(Boolean).join(' · ')}</p>}
             {mode === 'examples' && <p>{item.examples.join(' · ') || 'Примеров пока нет.'}</p>}
@@ -151,6 +151,7 @@ export function WordCard({
   focused = false,
   searching = false,
   search,
+  onRestored,
 }: {
   item: Entry;
   source: LessonSource | undefined;
@@ -159,6 +160,7 @@ export function WordCard({
   focused?: boolean;
   searching?: boolean;
   search?: RefObject<HTMLInputElement | null>;
+  onRestored?: () => void;
 }) {
   const [dirty, setDirty] = useState(false);
   const [mode, setMode] = useState<Edit>();
@@ -239,17 +241,22 @@ export function WordCard({
                         item.term +
                         '» из словаря и тренировок? В архиве останутся примеры и прогресс.'
                 }
-                run={() =>
-                  api.PATCH('/api/v2/vocabulary/entries/{entry_id}', {
+                run={async () => {
+                  await api.PATCH('/api/v2/vocabulary/entries/{entry_id}', {
                     params: { path: { entry_id: item.id } },
                     body: { expected_version: item.version, archived: !item.archived },
-                  })
-                }
+                  });
+                  if (item.archived) onRestored?.();
+                }}
               />
             </div>
           )}
         </div>
-        <p className="word-translation">{item.translation}</p>
+        {item.translation ? (
+          <p className="word-translation">{item.translation}</p>
+        ) : (
+          <small>{full ? 'Добавьте перевод, чтобы повторять слово.' : 'Слово пока без перевода.'}</small>
+        )}
         {!!item.aliases.length && (
           <small>
             Также принимается · <span lang="en">{item.aliases.join(' · ')}</span>

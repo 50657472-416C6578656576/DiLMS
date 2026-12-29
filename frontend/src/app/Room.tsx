@@ -21,7 +21,9 @@ import { RequestError } from '../shared/api/client';
 import { safeUrl } from '../shared/lib/navigation';
 import { dateLabel, local } from '../shared/lib/time';
 import { Assets } from '../shared/ui/Assets';
-import { Remote, Empty, kindName } from '../shared/ui';
+import { QuestionCount } from './shell/PupilNavigation';
+import { Remote, Empty, Problem, kindName, statusName } from '../shared/ui';
+import { OwnerLink, EditMeeting } from './teacher/MeetingDetails';
 import './Room.css';
 
 // Both roles observe the same confirmed attempts, even if the submit response was lost.
@@ -60,6 +62,19 @@ function WorkOwner({ id }: { id: number }) {
   return owner ? <strong>{owner.name} · </strong> : null;
 }
 
+function ReturnLink({ to, teacher }: { to: string; teacher: boolean }) {
+  const label = to.startsWith('#bookmarks')
+    ? 'На потом'
+    : to === '#inbox'
+      ? 'Уведомления'
+      : to === '#practice'
+        ? 'Практика'
+        : teacher
+          ? 'К проверке'
+          : 'Мои работы';
+  return <a href={to}>← {label}</a>;
+}
+
 function Lesson({
   room,
   id,
@@ -76,7 +91,7 @@ function Lesson({
   back: string;
 }) {
   const currentUser = useAccount();
-  const { timezone } = currentUser;
+  const timezone = room.role === 'preview' ? room.student_timezone : currentUser.timezone;
   const minutes = 'voice_minutes' in currentUser ? currentUser.voice_minutes : undefined;
   const [panel, setPanel] = useState('');
   const [opened, setOpened] = useState<string[]>([]);
@@ -86,20 +101,28 @@ function Lesson({
   useAnswerReaction(room, focused, id);
   const call = 'call_url' in lesson ? safeUrl(lesson.call_url) : null;
   const priority = room.blocks.find((block) => block.assignment?.priority)?.assignment?.id ?? null;
+  const target = id ? room.blocks.find((block) => block.id === id) : undefined;
+  const homework = focused && target?.assignment?.mode === 'homework' && !target.assignment.retired;
+  const missingBlock = !preview && !focused && id > 0 && !target;
+  const summary = !focused && room.summary && (
+    <section className="paper stack lesson-summary">
+      <h2>Общий конспект</h2>
+      <p className="answer">{room.summary}</p>
+    </section>
+  );
   return (
-    <main className="stack">
+    <main className={teacher ? 'stack' : 'stack pupil-lesson'}>
       <div className="inline between">
         {focused ? (
-          <a href={back}>{teacher ? '← К проверке' : '← Мои работы'}</a>
+          <ReturnLink to={back} teacher={teacher} />
         ) : preview ? (
           <a href={'#lesson/' + lesson.id}>← Вернуться к редактору</a>
+        ) : teacher ? (
+          <OwnerLink lesson={room.lesson} />
         ) : (
-          <a
-            href={teacher ? '#calendar' : '#calendar/day/' + local(lesson.start, timezone).slice(0, 10)}
-          >
-            ← Уроки
-          </a>
+          <a href={'#calendar/day/' + local(lesson.start, timezone).slice(0, 10)}>← Уроки</a>
         )}
+        {!preview && !focused && back && <ReturnLink to={back} teacher={teacher} />}
         {!preview && (
           <span className="eyebrow">
             <span className={'dot ' + (connected ? '' : 'muted')} />
@@ -120,6 +143,9 @@ function Lesson({
           <p>
             {focused && teacher && <WorkOwner id={lesson.student_id} />}
             {dateLabel(lesson.start, timezone)} · {lesson.duration} мин
+            {preview && ' · ' + timezone}
+            {' · '}
+            {statusName(lesson.status)}
           </p>
         </div>
         <div className="inline">
@@ -135,6 +161,7 @@ function Lesson({
           )}
           {teacher && !focused && (
             <>
+              <EditMeeting key={lesson.id} lesson={room.lesson} />
               <a
                 className="inline"
                 href={'#preview/' + lesson.id}
@@ -151,9 +178,9 @@ function Lesson({
           {preview && <span className="badge">Предпросмотр</span>}
         </div>
       </div>
-      {!focused && !preview && (
+      {!preview && (
         <div className="inline">
-          {(teacher ? ['Словарь', 'Предложения', 'Разминка'] : ['Словарь']).map((label) => (
+          {(teacher && !focused ? ['Словарь', 'Предложения', 'Разминка'] : ['Словарь']).map((label) => (
             <button
               className="quiet"
               key={label}
@@ -165,6 +192,7 @@ function Lesson({
               }}
             >
               {label}
+              {teacher && label === 'Словарь' && <QuestionCount studentId={lesson.student_id} />}
             </button>
           ))}
         </div>
@@ -214,6 +242,16 @@ function Lesson({
       )}
       <div className={teacher && !focused ? 'workspace' : 'reading'}>
         <div className="stack">
+          {missingBlock && (
+            <div className="hint stack" role="status">
+              <p>Блок по этой ссылке недоступен.</p>
+              <div className="inline">
+                <a href={'#lesson/' + lesson.id}>К началу урока</a>
+                <a href={teacher ? '#bookmarks/' + lesson.student_id : '#bookmarks'}>На потом</a>
+              </div>
+            </div>
+          )}
+          {!teacher && summary}
           {!focused && (
             <BlockNavigation
               blocks={room.blocks}
@@ -221,28 +259,21 @@ function Lesson({
               path={(preview ? 'preview/' : 'lesson/') + lesson.id + '/'}
             />
           )}
-          {focused &&
-            !room.blocks.some(
-              (block) =>
-                block.id === id && block.assignment?.mode === 'homework' && !block.assignment.retired,
-            ) && (
-              <Empty>
-                Домашнее задание больше недоступно. <a href={back}>К списку работ</a>
-              </Empty>
-            )}
+          {focused && !homework && (
+            <Empty>
+              Домашнее задание больше недоступно.{' '}
+              <a href={back}>{back === '#inbox' ? 'К уведомлениям' : 'К списку работ'}</a>
+            </Empty>
+          )}
           {!focused && !room.blocks.length && (
             <Empty>
               {teacher
                 ? 'Добавьте текст или упражнение в конструкторе.'
-                : 'Здесь пока нет открытых материалов.'}
+                : 'Материалы появятся здесь, когда преподаватель откроет их.'}
             </Empty>
           )}
           {room.blocks.map((block, index) => {
-            if (
-              focused &&
-              (block.id !== id || block.assignment?.mode !== 'homework' || block.assignment.retired)
-            )
-              return null;
+            if (focused && (!homework || block !== target)) return null;
             const editable = teacher ? room.blocks[index] : undefined;
             const link = safeUrl(block.url);
             return (
@@ -265,7 +296,9 @@ function Lesson({
                 {block.kind === 'table' ? (
                   <ContentTable prompt={block.prompt} options={block.options} />
                 ) : (
-                  <p className="phrase">{block.prompt}</p>
+                  <p className={block.kind === 'text' ? 'phrase lesson-text' : 'phrase'}>
+                    {block.prompt}
+                  </p>
                 )}
                 {link && (
                   <a target="_blank" rel="noreferrer" href={link}>
@@ -322,11 +355,11 @@ function Lesson({
               </article>
             );
           })}
-          {!focused && room.summary && (
-            <section className="paper stack">
-              <h2>Общий конспект</h2>
-              <p className="answer">{room.summary}</p>
-            </section>
+          {teacher && summary}
+          {room.role === 'student' && homework && (
+            <a href={back}>
+              {back === '#inbox' ? 'Вернуться к уведомлениям' : 'Вернуться к остальным работам'}
+            </a>
           )}
         </div>
         {teacher && !focused && <Tools room={room} key={lesson.id + '-' + lesson.student_id} />}
@@ -339,7 +372,7 @@ export default function Room({
   preview,
   blockId,
   focused = false,
-  back = '#works',
+  back = focused ? '#works' : '',
 }: {
   id: number;
   preview: boolean;
@@ -365,6 +398,20 @@ export default function Room({
     }, 2000);
     return () => clearInterval(timer);
   }, [preview, connected, denied, query.isFetching, query.refetch]);
+  if (user.role === 'student' && query.isError && (!query.data || denied))
+    return (
+      <main className="stack pupil-lesson">
+        <h1>{focused ? 'Не удалось открыть работу' : 'Не удалось открыть урок'}</h1>
+        <Problem error={query.error} retry={() => void query.refetch()} />
+        <div className="inline">
+          {back && <ReturnLink to={back} teacher={false} />}
+          {!focused && <a href="#calendar">← Уроки</a>}
+          {!focused && !back.startsWith('#bookmarks') && blockId > 0 && (
+            <a href="#bookmarks">На потом</a>
+          )}
+        </div>
+      </main>
+    );
   return (
     <Remote query={query}>
       {(room) =>

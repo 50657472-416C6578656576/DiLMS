@@ -47,6 +47,53 @@
         "title": "Account",
         "type": "object"
       },
+      "AccountBalance": {
+        "properties": {
+          "balance": {
+            "title": "Balance",
+            "type": "integer"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "student_id": {
+            "title": "Student Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "student_id",
+          "name",
+          "price",
+          "currency",
+          "balance"
+        ],
+        "title": "AccountBalance",
+        "type": "object"
+      },
       "Accounts": {
         "properties": {
           "events_backend": {
@@ -194,6 +241,18 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
           },
           "name": {
             "title": "Name",
@@ -571,6 +630,17 @@
               }
             ],
             "title": "Hint"
+          },
+          "hint_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint Available"
           },
           "id": {
             "title": "Id",
@@ -1274,6 +1344,21 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_fragment": {
+            "title": "Is Fragment",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
           "lesson_id": {
             "anyOf": [
               {
@@ -1284,6 +1369,17 @@
               }
             ],
             "title": "Lesson Id"
+          },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
           },
           "shared": {
             "title": "Shared",
@@ -1687,6 +1783,18 @@
       },
       "ConnectionView": {
         "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
           "expires_at": {
             "format": "date-time",
             "title": "Expires At",
@@ -1938,8 +2046,57 @@
           "lesson_id": {
             "$ref": "#/components/schemas/Identifier"
           },
+          "material_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outline": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 10000,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outline"
+          },
+          "outline_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Version"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "start": {
             "$ref": "#/components/schemas/Instant"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           }
         },
         "required": [
@@ -1968,6 +2125,32 @@
           "text"
         ],
         "title": "CopyGoal",
+        "type": "object"
+      },
+      "CopyOutline": {
+        "properties": {
+          "material_id": {
+            "title": "Material Id",
+            "type": "integer"
+          },
+          "outline": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Outline",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "material_id",
+          "version",
+          "outline"
+        ],
+        "title": "CopyOutline",
         "type": "object"
       },
       "CopyPreview": {
@@ -2252,12 +2435,35 @@
       },
       "DraftView": {
         "properties": {
+          "author_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Role"
+          },
           "blocks": {
             "items": {
               "$ref": "#/components/schemas/DraftBlock"
             },
             "title": "Blocks",
             "type": "array"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "due": {
             "anyOf": [
@@ -2899,6 +3105,17 @@
             "title": "Lessons",
             "type": "array"
           },
+          "next_call_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Call Url"
+          },
           "notifications": {
             "items": {
               "$ref": "#/components/schemas/NoticeView"
@@ -2909,6 +3126,13 @@
           "unread": {
             "title": "Unread",
             "type": "integer"
+          },
+          "word_questions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Word Questions",
+            "type": "object"
           }
         },
         "required": [
@@ -2945,6 +3169,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "required": [
@@ -3109,6 +3344,24 @@
         "title": "Homework",
         "type": "object"
       },
+      "HomeworkTarget": {
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "integer"
+          },
+          "lesson_id": {
+            "title": "Lesson Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lesson_id",
+          "block_id"
+        ],
+        "title": "HomeworkTarget",
+        "type": "object"
+      },
       "IceServer": {
         "properties": {
           "credential": {
@@ -3155,6 +3408,11 @@
             "title": "Assignment Id",
             "type": "integer"
           },
+          "assisted": {
+            "default": false,
+            "title": "Assisted",
+            "type": "boolean"
+          },
           "expected_version": {
             "title": "Expected Version",
             "type": "integer"
@@ -3166,6 +3424,19 @@
           "answer"
         ],
         "title": "Independent",
+        "type": "object"
+      },
+      "IndependentHint": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "IndependentHint",
         "type": "object"
       },
       "IndependentHistory": {
@@ -4136,6 +4407,17 @@
             "title": "Timezone",
             "type": "string"
           },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -4411,6 +4693,18 @@
             "title": "Correction",
             "type": "string"
           },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
           "due": {
             "anyOf": [
               {
@@ -4452,6 +4746,13 @@
             "maxLength": 4000,
             "title": "Note",
             "type": "string"
+          },
+          "recent_warmups": {
+            "items": {
+              "$ref": "#/components/schemas/WarmupLink"
+            },
+            "title": "Recent Warmups",
+            "type": "array"
           },
           "resolved": {
             "default": false,
@@ -4556,6 +4857,10 @@
             "title": "Kind",
             "type": "string"
           },
+          "lesson_deleted": {
+            "title": "Lesson Deleted",
+            "type": "boolean"
+          },
           "lesson_id": {
             "anyOf": [
               {
@@ -4583,6 +4888,7 @@
         "required": [
           "id",
           "lesson_id",
+          "lesson_deleted",
           "kind",
           "created_at",
           "lessons",
@@ -4707,6 +5013,17 @@
           },
           "duration": {
             "$ref": "#/components/schemas/Duration"
+          },
+          "expected_published": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Published"
           },
           "material_id": {
             "anyOf": [
@@ -4842,6 +5159,14 @@
           "name": {
             "$ref": "#/components/schemas/Name"
           },
+          "notes": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              }
+            ],
+            "default": ""
+          },
           "preferences": {
             "allOf": [
               {
@@ -4963,12 +5288,16 @@
             "default": ""
           },
           "translation": {
-            "$ref": "#/components/schemas/Translation"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WordTranslation"
+              }
+            ],
+            "default": ""
           }
         },
         "required": [
-          "term",
-          "translation"
+          "term"
         ],
         "title": "NewWord",
         "type": "object"
@@ -5601,6 +5930,11 @@
             "title": "Position",
             "type": "integer"
           },
+          "published": {
+            "default": false,
+            "title": "Published",
+            "type": "boolean"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -5708,6 +6042,10 @@
             "title": "Role",
             "type": "string"
           },
+          "student_timezone": {
+            "title": "Student Timezone",
+            "type": "string"
+          },
           "summary": {
             "title": "Summary",
             "type": "string"
@@ -5715,6 +6053,7 @@
         },
         "required": [
           "role",
+          "student_timezone",
           "lesson",
           "summary",
           "blocks"
@@ -5811,6 +6150,130 @@
         "title": "ProfileProgress",
         "type": "object"
       },
+      "ProgressAttempt": {
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/Answer"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/AssetView"
+            },
+            "title": "Assets",
+            "type": "array"
+          },
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "integer"
+          },
+          "assisted": {
+            "title": "Assisted",
+            "type": "boolean"
+          },
+          "can_grade": {
+            "default": false,
+            "title": "Can Grade",
+            "type": "boolean"
+          },
+          "correct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GradeView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "skill": {
+            "title": "Skill",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "assets",
+          "id",
+          "assignment_id",
+          "number",
+          "skill",
+          "prompt",
+          "options",
+          "answer",
+          "submitted_at",
+          "correct",
+          "assisted"
+        ],
+        "title": "ProgressAttempt",
+        "type": "object"
+      },
+      "ProgressAttempts": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressAttempt"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "ProgressAttempts",
+        "type": "object"
+      },
       "ProgressView": {
         "properties": {
           "assisted": {
@@ -5831,6 +6294,16 @@
               }
             ],
             "title": "Average Score"
+          },
+          "cancelled": {
+            "default": 0,
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "checked": {
+            "default": 0,
+            "title": "Checked",
+            "type": "integer"
           },
           "comparisons": {
             "items": {
@@ -5855,6 +6328,21 @@
             "title": "Homework",
             "type": "integer"
           },
+          "homework_pending": {
+            "default": 0,
+            "title": "Homework Pending",
+            "type": "integer"
+          },
+          "homework_revision": {
+            "default": 0,
+            "title": "Homework Revision",
+            "type": "integer"
+          },
+          "homework_submitted": {
+            "default": 0,
+            "title": "Homework Submitted",
+            "type": "integer"
+          },
           "independent_correct": {
             "title": "Independent Correct",
             "type": "integer"
@@ -5871,12 +6359,44 @@
             "title": "Month",
             "type": "string"
           },
+          "planned": {
+            "default": 0,
+            "title": "Planned",
+            "type": "integer"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillMonth"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
           "vocabulary_attempts": {
             "title": "Vocabulary Attempts",
             "type": "integer"
           },
+          "vocabulary_choices": {
+            "default": 0,
+            "title": "Vocabulary Choices",
+            "type": "integer"
+          },
           "vocabulary_correct": {
             "title": "Vocabulary Correct",
+            "type": "integer"
+          },
+          "vocabulary_produced": {
+            "default": 0,
+            "title": "Vocabulary Produced",
+            "type": "integer"
+          },
+          "vocabulary_recognized": {
+            "default": 0,
+            "title": "Vocabulary Recognized",
+            "type": "integer"
+          },
+          "vocabulary_written": {
+            "default": 0,
+            "title": "Vocabulary Written",
             "type": "integer"
           }
         },
@@ -6184,6 +6704,16 @@
           "password": {
             "$ref": "#/components/schemas/Password"
           },
+          "timezone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "token": {
             "maxLength": 512,
             "minLength": 1,
@@ -6284,6 +6814,17 @@
           "published": {
             "title": "Published",
             "type": "boolean"
+          },
+          "published_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Body"
           },
           "text": {
             "title": "Text",
@@ -6545,6 +7086,10 @@
       },
       "ReviewQueueItem": {
         "properties": {
+          "assisted": {
+            "title": "Assisted",
+            "type": "boolean"
+          },
           "block_id": {
             "title": "Block Id",
             "type": "integer"
@@ -6573,14 +7118,39 @@
             "title": "Lesson Title",
             "type": "string"
           },
+          "mode": {
+            "enum": [
+              "homework",
+              "classwork"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "boolean"
+          },
           "prompt": {
             "title": "Prompt",
             "type": "string"
           },
+          "reinforcing": {
+            "title": "Reinforcing",
+            "type": "boolean"
+          },
+          "skill": {
+            "title": "Skill",
+            "type": "string"
+          },
           "status": {
             "enum": [
+              "draft",
+              "returned",
               "submitted",
-              "incorrect"
+              "correct",
+              "accepted",
+              "incorrect",
+              "planned"
             ],
             "title": "Status",
             "type": "string"
@@ -6592,6 +7162,10 @@
           "student_name": {
             "title": "Student Name",
             "type": "string"
+          },
+          "warmup": {
+            "title": "Warmup",
+            "type": "boolean"
           }
         },
         "required": [
@@ -6602,6 +7176,12 @@
           "lesson_title",
           "block_id",
           "prompt",
+          "priority",
+          "skill",
+          "assisted",
+          "reinforcing",
+          "warmup",
+          "mode",
           "status",
           "due"
         ],
@@ -7175,6 +7755,44 @@
         "title": "SetupCode",
         "type": "object"
       },
+      "SkillMonth": {
+        "properties": {
+          "assisted": {
+            "title": "Assisted",
+            "type": "integer"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "correct": {
+            "title": "Correct",
+            "type": "integer"
+          },
+          "previous_attempts": {
+            "title": "Previous Attempts",
+            "type": "integer"
+          },
+          "previous_correct": {
+            "title": "Previous Correct",
+            "type": "integer"
+          },
+          "skill": {
+            "title": "Skill",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "attempts",
+          "correct",
+          "assisted",
+          "previous_attempts",
+          "previous_correct"
+        ],
+        "title": "SkillMonth",
+        "type": "object"
+      },
       "Source": {
         "enum": [
           "translation",
@@ -7447,6 +8065,17 @@
           "timezone": {
             "title": "Timezone",
             "type": "string"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
           },
           "version": {
             "title": "Version",
@@ -8019,6 +8648,13 @@
       },
       "Summary": {
         "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountBalance"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
           "income": {
             "additionalProperties": {
               "type": "string"
@@ -8033,7 +8669,8 @@
         },
         "required": [
           "income",
-          "month"
+          "month",
+          "accounts"
         ],
         "title": "Summary",
         "type": "object"
@@ -8407,6 +9044,17 @@
             "title": "Timezone",
             "type": "string"
           },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -8482,6 +9130,17 @@
             "const": "teacher",
             "title": "Role",
             "type": "string"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
           },
           "summary": {
             "title": "Summary",
@@ -9215,6 +9874,30 @@
         "title": "WarmupEntry",
         "type": "object"
       },
+      "WarmupLink": {
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "integer"
+          },
+          "lesson_id": {
+            "title": "Lesson Id",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lesson_id",
+          "start",
+          "block_id"
+        ],
+        "title": "WarmupLink",
+        "type": "object"
+      },
       "WordPatch": {
         "additionalProperties": false,
         "properties": {
@@ -9285,7 +9968,7 @@
           "translation": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Translation"
+                "$ref": "#/components/schemas/WordTranslation"
               },
               {
                 "type": "null"
@@ -9399,6 +10082,10 @@
       },
       "WordTopic": {
         "maxLength": 80,
+        "type": "string"
+      },
+      "WordTranslation": {
+        "maxLength": 500,
         "type": "string"
       },
       "WorkResult": {
@@ -10427,6 +11114,16 @@
               ],
               "title": "Month"
             }
+          },
+          {
+            "in": "query",
+            "name": "overview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Overview",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -11151,6 +11848,44 @@
           }
         },
         "summary": "Independent Submit"
+      }
+    },
+    "/api/v2/independent/{assignment_id}/hint": {
+      "get": {
+        "operationId": "modules_practice_api_independent_independent_hint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_version",
+            "required": true,
+            "schema": {
+              "title": "Expected Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndependentHint"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Independent Hint"
       }
     },
     "/api/v2/invitations/redeem": {
@@ -12107,6 +12842,38 @@
           }
         },
         "summary": "Change Lesson Note"
+      }
+    },
+    "/api/v2/lessons/{lesson_id}/outline": {
+      "get": {
+        "operationId": "modules_planning_api_program_copy_outline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyOutline"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Copy Outline",
+        "tags": [
+          "program"
+        ]
       }
     },
     "/api/v2/lessons/{lesson_id}/preview": {
@@ -13147,6 +13914,37 @@
         ]
       }
     },
+    "/api/v2/previous-homework/{revision_id}": {
+      "get": {
+        "operationId": "modules_practice_api_previous_previous_homework",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "title": "Revision Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeworkTarget"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Previous Homework"
+      }
+    },
     "/api/v2/program-copies": {
       "post": {
         "operationId": "modules_planning_api_program_copy_program",
@@ -13317,6 +14115,22 @@
                 }
               ],
               "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "pending",
+              "enum": [
+                "pending",
+                "homework",
+                "warmup",
+                "all"
+              ],
+              "title": "View",
+              "type": "string"
             }
           }
         ],
@@ -14421,6 +15235,70 @@
           }
         },
         "summary": "Monthly Progress"
+      }
+    },
+    "/api/v2/students/{student_id}/progress/attempts": {
+      "get": {
+        "operationId": "modules_progress_api_reports_monthly_attempts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "student_id",
+            "required": true,
+            "schema": {
+              "title": "Student Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressAttempts"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Monthly Attempts"
       }
     },
     "/api/v2/students/{student_id}/rate": {

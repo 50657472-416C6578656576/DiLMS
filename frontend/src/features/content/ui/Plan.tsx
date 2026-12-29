@@ -1,31 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../../shared/api/client';
 import { useRead } from '../../../shared/api/queries';
-import { Field, Form, Note, Remote, value } from '../../../shared/ui';
+import { OutlineFields, readOutline } from '../../../shared/ui/OutlineFields';
+import { Field, Form, Remote, value } from '../../../shared/ui';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { toast } from '../../../shared/ui/toast';
 import { context, getRoom, type Teacher } from '../api';
 
-// Imported V1 outlines keep their original field names. V2 also accepts free-form lines.
-const fields = {
-  goals: 'Цели урока',
-  grammar: 'Грамматика',
-  vocabulary: 'Лексика',
-  skills: 'Навыки',
-  materials: 'Материалы',
-  outcome: 'Ожидаемый результат',
-  homework: 'План домашней работы',
-};
-function splitOutline(lines: string[]) {
-  const values = new Map<string, string>();
-  const extra: string[] = [];
-  for (const line of lines) {
-    const key = Object.keys(fields).find((k) => line.startsWith(k + ' — '));
-    if (key && !values.has(key)) values.set(key, line.slice(key.length + 3));
-    else extra.push(line);
-  }
-  return { values, extra };
-}
 type Props = { close: () => void };
 function PlanForm({ room, close }: Props & { room: Teacher }) {
   const latest = room.lesson;
@@ -37,38 +18,41 @@ function PlanForm({ room, close }: Props & { room: Teacher }) {
       activePlan.current = null;
     };
   }, [identity]);
-  // Freeze untouched fields and the PATCH target with the draft until an explicit reload.
+  // Edits to other blocks change the write version without changing the plan.
+  const contents = JSON.stringify([latest.id, latest.material_id, latest.title, room.outline]);
   const [draft, setDraft] = useState<Teacher>();
   const plan = draft ?? room;
   const { lesson, outline } = plan;
-  const { values, extra } = splitOutline(outline);
-  const swapped = lesson.material_id !== latest.material_id;
+  const swapped = lesson.id !== latest.id || lesson.material_id !== latest.material_id;
   return (
     <Form
-      version={identity}
+      version={contents}
       commandScope={identity}
       onDirtyChange={(dirty) => setDraft(dirty ? room : undefined)}
       disabled={swapped}
       compare={
-        swapped && (
+        swapped ? (
           <p>
             Тема встречи изменилась на «{latest.title || 'Без темы'}». Загрузите её план, чтобы
             продолжить. Черновик текущего плана будет удалён.
           </p>
+        ) : (
+          <>
+            <p>Если оставите свой вариант, при сохранении он заменит тему и весь план.</p>
+            <details>
+              <summary>План на сервере · {latest.title || 'Без темы'}</summary>
+              <fieldset disabled className="stack" key={identity}>
+                <OutlineFields outline={room.outline} prefix="server-" />
+              </fieldset>
+            </details>
+          </>
         )
       }
       label="Сохранить план"
       run={async (data) => {
-        const sections = Object.keys(fields).flatMap((key) => {
-          const text = value(data, key);
-          return text.trim() ? [key + ' — ' + text] : [];
-        });
-        const text = value(data, 'other');
-        // Keep multi-line and duplicate custom sections intact when editing only the title.
-        const rest = text === extra.join('\n') ? extra : text.split('\n').filter(Boolean);
         await api.PATCH('/api/v2/materials/{material_id}', {
           params: { path: { material_id: lesson.material_id } },
-          body: { ...context(plan), title: value(data, 'title'), outline: [...sections, ...rest] },
+          body: { ...context(room), title: value(data, 'title'), outline: readOutline(data, outline) },
         });
         if (activePlan.current === identity) {
           close();
@@ -77,11 +61,13 @@ function PlanForm({ room, close }: Props & { room: Teacher }) {
       }}
     >
       <Field name="title" label="Тема урока" defaultValue={lesson.title} maxLength={250} required />
-      <p>План виден только вам. Задание на дом выдаётся отдельно в уроке.</p>
-      {Object.entries(fields).map(([key, label]) => (
-        <Note key={key} name={key} label={label} rows={2} defaultValue={values.get(key)} />
-      ))}
-      <Note name="other" label="Дополнительно" defaultValue={extra.join('\n')} />
+      <p>
+        {latest.published
+          ? 'Ученик увидит тему сразу после сохранения.'
+          : 'Ученик увидит тему после публикации.'}{' '}
+        План виден только вам. Задание на дом выдаётся отдельно в уроке.
+      </p>
+      <OutlineFields outline={outline} />
     </Form>
   );
 }

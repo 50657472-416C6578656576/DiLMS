@@ -44,6 +44,7 @@ class NewSlot(TimeSlot):
 
 
 class NewLesson(NewSlot):
+    expected_published: bool | None = None
     student_id: Identifier
     call_url: Call = ""
 
@@ -165,6 +166,7 @@ class UpdatePlan(Input):
 
 
 class PlanItemInfo(Schema):
+    published: bool = False
     material_id: int
     title: str
     position: int
@@ -186,10 +188,31 @@ class PlanPage(Schema):
     next_cursor: str | None
 
 
+class CopyOutline(Schema):
+    material_id: int
+    version: int
+    outline: list[str]
+
+
 class CopyDate(TimeSlot):
     lesson_id: Identifier
     block_ids: Annotated[list[Identifier], Field(max_length=100)] = []
     include_outline: bool = False
+    title: Annotated[str, Field(min_length=1, max_length=250)] | None = None
+    outline: list[Annotated[str, Field(max_length=10000)]] | None = Field(default=None, max_length=100)
+    material_id: Identifier | None = None
+    outline_version: Version | None = None
+
+    @model_validator(mode="after")
+    def check_override(self) -> Self:
+        if self.title is not None and not self.title.strip():
+            raise ValueError("Укажите тему урока")
+        fields = (self.outline, self.material_id, self.outline_version)
+        if any(value is not None for value in fields) and (
+            not self.include_outline or any(value is None for value in fields)
+        ):
+            raise ValueError("Уточните исходный план урока перед копированием")
+        return self
 
 
 class CopyGoal(Input):

@@ -1,17 +1,75 @@
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useSessionPortal } from '../../../shared/ui/SessionBoundary';
-import { Mic, MicOff, MonitorUp, Phone, PhoneOff, Video, VideoOff } from 'lucide-react';
+import { Mic, MicOff, MonitorUp, Phone, PhoneOff, Video, VideoOff, Volume2 } from 'lucide-react';
 import { VideoCall, type MediaState } from '../model/call';
 import type { Live } from '../model/updates';
 import { RequestError } from '../../../shared/api/client';
 import './Call.css';
 
+function CallVideo({
+  player,
+  label,
+  local = false,
+  camera = false,
+  hidden = false,
+}: {
+  player: RefObject<HTMLVideoElement | null>;
+  label: string;
+  local?: boolean;
+  camera?: boolean;
+  hidden?: boolean;
+}) {
+  const [blocked, setBlocked] = useState(false);
+  const [ready, setReady] = useState(false);
+  const play = async () => {
+    const video = player.current;
+    const stream = video?.srcObject;
+    if (!video || !stream) return;
+    try {
+      await video.play();
+      if (video.srcObject === stream) setBlocked(false);
+    } catch {
+      if (video.srcObject === stream && video.paused) setBlocked(true);
+    }
+  };
+  return (
+    <div className={local ? 'call-preview' : 'call-peer'} hidden={!local && !ready}>
+      <video
+        ref={player}
+        hidden={hidden}
+        playsInline
+        autoPlay
+        muted={local}
+        aria-label={label}
+        className={camera ? 'call-mirror' : undefined}
+        onLoadedMetadata={() => {
+          setReady(true);
+          void play();
+        }}
+        onPlaying={() => setBlocked(false)}
+        onEmptied={() => {
+          setReady(false);
+          setBlocked(false);
+        }}
+      />
+      <span>{label}</span>
+      {blocked && (
+        <button type="button" className="quiet" onClick={() => void play()}>
+          <Volume2 size={18} aria-hidden />
+          Начать воспроизведение
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Call({ room }: { room: Live }) {
   const portal = useSessionPortal();
   const [phase, setPhase] = useState<'idle' | 'joining' | 'active'>('idle');
   const [devices, setDevices] = useState<MediaState>({ mic: true, camera: true, screen: false });
+  const [peerMedia, setPeerMedia] = useState<MediaState>();
   const [pending, setPending] = useState<keyof MediaState>();
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -21,14 +79,29 @@ export function Call({ room }: { room: Live }) {
   const local = useRef<HTMLVideoElement>(null);
   const other = useRef<HTMLVideoElement>(null);
   const session = useRef<VideoCall | undefined>(undefined);
+  const leave = useCallback((message = '') => {
+    const call = session.current;
+    if (!call) return;
+    session.current = undefined;
+    call.close();
+    setPhase('idle');
+    setPending(undefined);
+    setDevices((prev) => ({ ...prev, screen: false }));
+    setPeerMedia(undefined);
+    setStatus(message ? '' : 'Звонок завершён');
+    setError(message);
+  }, []);
   useEffect(() => {
-    const leave = () => session.current?.close();
-    window.addEventListener('pagehide', leave);
+    const hide = () => leave();
+    const offline = () => leave('Нет связи с интернетом. Проверьте сеть и подключитесь снова.');
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('offline', offline);
     return () => {
-      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('offline', offline);
       leave();
     };
-  }, []);
+  }, [leave, room.lesson.id, room.classroom.epoch, room.role]);
   useEffect(() => {
     if (phase !== 'active' || !mic.current || !window.IntersectionObserver) return;
     const observer = new IntersectionObserver(
@@ -42,38 +115,44 @@ export function Call({ room }: { room: Live }) {
       setQuick(false);
     };
   }, [phase]);
-  const join = async () => {
+  const join = async (selected: MediaState) => {
     if (!local.current || !other.current || session.current) return;
+    setDevices(selected);
     setError('');
     setStatus('Подключаемся…');
     setPhase('joining');
+    let acquired = false;
     const call = new VideoCall(
       room,
       local.current,
       other.current,
-      setStatus,
+      (message) => {
+        if (session.current === call) setStatus(message);
+      },
       (state) => {
+        if (session.current !== call) return;
+        acquired = true;
         setDevices(state);
         setPhase('active');
       },
       () => {
-        session.current = undefined;
-        setPhase('idle');
-        setPending(undefined);
-        setDevices((prev) => ({ ...prev, screen: false }));
-        setStatus('Звонок завершён');
+        if (session.current === call) leave('Связь прервалась. Проверьте сеть и подключитесь снова.');
+      },
+      (state) => {
+        if (session.current === call) setPeerMedia(state);
       },
     );
     session.current = call;
     try {
-      await call.start(devices.mic, devices.camera);
+      await call.start(selected.mic, selected.camera);
     } catch (cause) {
       if (session.current !== call) return;
-      call.close();
-      setError(
+      leave(
         cause instanceof RequestError
           ? cause.message
-          : 'Проверьте доступ к устройствам или снимите флажки, чтобы войти без камеры и микрофона.',
+          : acquired
+            ? 'Не удалось подключиться. Проверьте сеть и повторите вход.'
+            : 'Проверьте разрешения браузера или войдите без камеры и микрофона.',
       );
     }
   };
@@ -90,7 +169,9 @@ export function Call({ room }: { room: Live }) {
       if (session.current === call)
         setError(
           kind === 'screen'
-            ? 'Не удалось переключить показ экрана.'
+            ? on
+              ? 'Показ не начат. Выберите окно или вкладку и разрешите показ.'
+              : 'Показ завершён. Проверьте, включена ли камера.'
             : 'Устройство недоступно. Проверьте подключение и разрешения браузера.',
         );
     } finally {
@@ -100,12 +181,25 @@ export function Call({ room }: { room: Live }) {
   const MicIcon = devices.mic ? Mic : MicOff;
   const CameraIcon = devices.camera ? Video : VideoOff;
   const waiting = phase === 'joining' || !!pending;
+  const hasDevices = devices.mic || devices.camera;
   const canShare = typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   return (
     <section className="stack call" aria-label="Звонок">
       <div hidden={phase !== 'active'} className="videos">
-        <video ref={other} playsInline autoPlay aria-label="Собеседник" />
-        <video ref={local} playsInline muted autoPlay aria-label={devices.screen ? 'Ваш экран' : 'Вы'} />
+        <CallVideo
+          player={other}
+          label={
+            (room.role === 'teacher' ? 'Ученик' : 'Преподаватель') +
+            (peerMedia && !peerMedia.camera && !peerMedia.screen ? ' · Камера выключена' : '')
+          }
+        />
+        <CallVideo
+          player={local}
+          local
+          camera={devices.camera}
+          hidden={!devices.camera && !devices.screen}
+          label={devices.screen ? 'Ваш экран' : devices.camera ? 'Вы' : 'Ваша камера выключена'}
+        />
       </div>
       <div className="inline">
         <label>
@@ -141,18 +235,30 @@ export function Call({ room }: { room: Live }) {
                 {devices.screen ? 'Остановить показ' : 'Показать экран'}
               </button>
             )}
-            <button className="leave-call" onClick={() => session.current?.close()}>
+            <button className="leave-call" onClick={() => leave()}>
               <PhoneOff size={18} aria-hidden />
               Завершить звонок
             </button>
           </>
         ) : (
-          <button onClick={() => void join()}>
-            <Phone size={18} aria-hidden />
-            Войти в звонок
-          </button>
+          <>
+            <button onClick={() => void join(devices)}>
+              <Phone size={18} aria-hidden />
+              {error ? 'Переподключиться' : 'Войти в звонок'}
+            </button>
+            {hasDevices && (
+              <button
+                className="quiet"
+                onClick={() => void join({ mic: false, camera: false, screen: false })}
+              >
+                Войти без камеры и микрофона
+              </button>
+            )}
+          </>
         )}
-        <small role="status">{waiting ? 'Ожидаем доступа к устройствам…' : status}</small>
+        <small role="status">
+          {pending || (phase === 'joining' && hasDevices) ? 'Ожидаем доступа к устройствам…' : status}
+        </small>
       </div>
       {phase === 'active' &&
         quick &&
@@ -182,8 +288,14 @@ export function Call({ room }: { room: Live }) {
           portal,
         )}
       {phase === 'idle' && <small>При входе включатся только отмеченные устройства.</small>}
-      {devices.screen && (
-        <small>Показываем экран без звука. После показа вернём прежние настройки камеры.</small>
+      {phase === 'active' && (
+        <small>
+          {devices.screen
+            ? 'Показываем экран без звука. После показа вернём прежние настройки камеры.'
+            : canShare
+              ? 'Для показа выберите окно без личных данных. Звук вкладки не передаётся.'
+              : 'Этот браузер не поддерживает показ экрана.'}
+        </small>
       )}
       {error && (
         <p className="problem" role="alert">

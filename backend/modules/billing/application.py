@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Sum
-from shared.errors import check_version, require
+from shared.errors import Problem, check_version, require
 from shared.receipts import current_receipt_id, execute
 from shared.types import Actor
 
@@ -54,6 +54,9 @@ def rate(
     require(actor.role == "teacher")
     student_for(actor, student_id, lock=True)
     account = BillingAccount.objects.select_for_update().filter(student_id=student_id).first()
+    # A PUT can be retried after its response was lost, even after a later payment.
+    if account is not None and (account.price, account.currency) == (price, currency):
+        return account
     require(
         (account.version if account else None) == expected, 409, "billing.conflict", "Тариф изменился"
     )
@@ -78,7 +81,9 @@ def post_entry(
 ) -> dict[str, object]:
     require(actor.role == "teacher")
     student_for(actor, student_id, lock=True)
-    account = BillingAccount.objects.select_for_update().get(student_id=student_id)
+    account = BillingAccount.objects.select_for_update().filter(student_id=student_id).first()
+    if account is None:
+        raise Problem(409, "billing.rate_required", "Сначала настройте тариф")
 
     def perform() -> dict[str, object]:
         check_version(expected, account.version)

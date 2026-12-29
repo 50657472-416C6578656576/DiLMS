@@ -1,0 +1,45 @@
+.builder-dimensions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-2);
+}
+.builder-grid {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+.builder-grid > div {
+  display: flex;
+  gap: var(--space-1);
+}
+.builder-grid textarea {
+  flex: 1 0 7.25rem;
+  min-height: var(--target);
+  padding: var(--space-2);
+}
+.builder-grid > div:first-child textarea,
+.content-table th {
+  background: var(--mint);
+  font-weight: 600;
+}
+.content-table td,
+.content-table th {
+  min-width: 6rem;
+  white-space: pre-wrap;
+}
+.content-table caption {
+  padding-bottom: var(--space-2);
+  font-weight: 600;
+  text-align: left;
+}
+.content-selection label,
+.content-table caption,
+.builder-file {
+  overflow-wrap: anywhere;
+}
+.builder-revision {
+  background: var(--sun);
+  border-radius: var(--radius-control);
+  padding: var(--space-3);
+}

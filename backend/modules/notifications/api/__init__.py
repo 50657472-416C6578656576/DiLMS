@@ -13,6 +13,7 @@ from shared.schemas import Input
 
 from modules.identity.public import actor_for
 from modules.planning.public import visible_lessons
+from modules.vocabulary.public import question_counts
 
 from ..application import inbox, mark_read
 
@@ -39,6 +40,7 @@ class NoticePage(Schema):
 
 
 class HomeLesson(Schema):
+    version: int | None = None
     id: int
     student_id: int
     title: str
@@ -51,6 +53,8 @@ class Home(Schema):
     lessons: list[HomeLesson]
     notifications: list[NoticeView]
     unread: int
+    next_call_url: str | None = None
+    word_questions: dict[str, int] = Field(default_factory=dict)
 
 
 class ReadKeys(Input):
@@ -63,10 +67,11 @@ def home(request: HttpRequest) -> Home:
     rows = (
         visible_lessons(actor)
         .filter(ends_at__gt=timezone.now(), status="planned")
-        .select_related("material")[:10]
+        .select_related("material", "student")[:10]
     )
     meetings = [
         HomeLesson(
+            version=row.version,
             id=row.pk,
             student_id=row.student_id,
             title=row.material.title,
@@ -76,9 +81,16 @@ def home(request: HttpRequest) -> Home:
         )
         for row in rows
     ]
+    # Only the effective destination for the pupil’s next visible meeting.
+    call = None
+    if actor.role == "student" and meetings:
+        first = rows[0]
+        call = first.call_url or first.student.call_url or None
     notices = inbox(actor)
     return Home(
         lessons=meetings,
+        next_call_url=call,
+        word_questions=question_counts(actor) if actor.role == "teacher" else {},
         notifications=[NoticeView.model_validate(n) for n in notices[:10]],
         unread=sum(not e.read for e in notices),
     )

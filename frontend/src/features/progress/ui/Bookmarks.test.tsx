@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { api, type Read } from '../../../shared/api/client';
+import { api, RequestError, type Read } from '../../../shared/api/client';
 import { Account, type Profile } from '../../../shared/api/queries';
 import { Bookmark, Bookmarks } from './Progress';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 function passage(fragment: string) {
   const post = vi
@@ -54,6 +57,30 @@ it('selects a phrase beyond the first 500 characters backwards and preserves pun
     body: { student_id: 3, block_revision_id: 7, fragment: phrase },
   });
   expect(open.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(open);
+});
+
+it('cancels selection without posting, returns focus and starts a fresh selection', () => {
+  const { open, post } = passage('A short exercise');
+  fireEvent.click(screen.getByRole('button', { name: 'short' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(open);
+  fireEvent.click(open);
+  expect(screen.getByDisplayValue('A short exercise')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+  expect(post).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(open);
+});
+
+it('closes on an already saved excerpt without changing or assuming its visibility', async () => {
+  const { open, post, save } = passage('A short exercise');
+  post.mockRejectedValueOnce(new RequestError(409, 'bookmark.exists', 'Закладка уже существует'));
+  fireEvent.click(save);
+  await screen.findByText('Уже есть в «На потом».');
+  expect(screen.queryByText(/Видно только вам/)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(open);
 });
 
@@ -146,6 +173,14 @@ it('saves a vocabulary entry in one click with no passage or length check', asyn
     body: { student_id: 3, entry_id: 22, fragment: '' },
   });
   expect(screen.queryByLabelText('Выбранный фрагмент')).toBeNull();
+  post.mockRejectedValueOnce(new RequestError(409, 'bookmark.exists', 'Закладка уже существует'));
+  fireEvent.click(screen.getByRole('button', { name: 'В закладки' }));
+  await screen.findByText('Уже есть в «На потом».');
+  expect(screen.queryByText(/Видно только вам/)).toBeNull();
+  post.mockRejectedValueOnce(new RequestError(409, 'bookmark.changed', 'Проверьте содержимое'));
+  fireEvent.click(screen.getByRole('button', { name: 'В закладки' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Проверьте содержимое');
+  expect(screen.queryByText('Уже есть в «На потом».')).toBeNull();
 });
 
 const student: Profile = {
@@ -261,6 +296,9 @@ it('links the teacher only to shared, available sources', async () => {
         block_revision_id: 10,
         shared: true,
         fragment: 'Exercise',
+        kind: 'open',
+        lesson_title: 'At the airport',
+        is_fragment: true,
       },
       { ...word, id: 11, fragment: 'Private' },
       { id: 12, version: 3 },
@@ -271,8 +309,97 @@ it('links the teacher only to shared, available sources', async () => {
   expect(screen.queryByText('Private')).toBeNull();
   expect(screen.queryByText('Источник недоступен')).toBeNull();
   expect(screen.getByRole('heading', { name: 'Предложено к обсуждению' })).toBeTruthy();
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getAllByRole('button')).toEqual([
+    screen.getByRole('button', { name: 'Обновить закладки' }),
+  ]);
+  expect(screen.getByText('Фрагмент · Свободный ответ · At the airport')).toBeTruthy();
+  expect(screen.getByText('Слово')).toBeTruthy();
   expect(screen.getAllByRole('link')).toHaveLength(2);
   expect(screen.getByRole('link', { name: 'К заданию' }).getAttribute('href')).toBe('#lesson/4/6');
   expect(screen.getByRole('link', { name: 'К слову' }).getAttribute('href')).toBe('#words/3/8');
+});
+
+it('does not render a shared list addressed to a different teacher', async () => {
+  vi.spyOn(api, 'GET').mockResolvedValue(page([{ ...word, shared: true }]));
+  listing({ ...teacher, id: 8 });
+  await screen.findByText('Закладки недоступны.');
+  expect(screen.queryByText(word.fragment)).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('shows a whole exercise with lesson context and takes the pupil to that block', async () => {
+  vi.spyOn(api, 'GET').mockResolvedValue(
+    page([
+      {
+        ...word,
+        entry_id: null,
+        lesson_id: 4,
+        block_id: 6,
+        block_revision_id: 10,
+        fragment: 'Describe the picture.',
+        kind: 'voice',
+        lesson_title: 'On holiday',
+        is_fragment: false,
+      },
+    ]),
+  );
+  listing(student);
+  await screen.findByText('Задание · Голос · On holiday');
+  expect(screen.getByRole('link', { name: 'К заданию' }).getAttribute('href')).toBe('#lesson/4/6');
+  expect(screen.queryByRole('link', { name: 'К слову' })).toBeNull();
+});
+
+it('hides stale shared text on refresh failure and retries without restoring revoked items', async () => {
+  vi.spyOn(api, 'GET')
+    .mockResolvedValueOnce(page([{ ...word, shared: true }]))
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockResolvedValue(page([]));
+  listing(teacher);
+  await screen.findByText(word.fragment);
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить закладки' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByText(word.fragment)).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить запрос' }));
+  await screen.findByText('Пока нет закладок для обсуждения.');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText(word.fragment)).toBeNull();
+});
+
+it('removes a revoked bookmark while the teacher stays on the page', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.spyOn(api, 'GET')
+    .mockResolvedValueOnce(page([{ ...word, shared: true }]))
+    .mockResolvedValue(page([]));
+  listing(teacher);
+  await screen.findByText(word.fragment);
+  vi.advanceTimersByTime(5000);
+  await screen.findByText('Пока нет закладок для обсуждения.');
+  expect(screen.queryByText(word.fragment)).toBeNull();
+});
+
+it('withdraws the deletion question when the reviewed source changes', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.spyOn(api, 'GET')
+    .mockResolvedValueOnce(page([word]))
+    .mockResolvedValue(page([{ ...word, fragment: 'wind — дуть', source_version: 7 }]));
+  const remove = vi.spyOn(api, 'DELETE');
+  listing(student);
+  fireEvent.click(await screen.findByRole('button', { name: 'Удалить закладку' }));
+  expect(screen.getByText(/Исходный материал сохранится/)).toBeTruthy();
+  vi.advanceTimersByTime(5000);
+  await screen.findByText('wind — дуть');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+});
+
+it.each([
+  { ...student, student_id: 4 },
+  { ...student, role: 'support' as const, student_id: null },
+])('does not load another pupil’s bookmarks for $role', (user) => {
+  const get = vi.spyOn(api, 'GET');
+  listing(user);
+  expect(screen.getByText('Закладки недоступны.')).toBeTruthy();
+  expect(get).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button')).toBeNull();
 });

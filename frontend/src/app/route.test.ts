@@ -1,11 +1,14 @@
 import { expect, it } from 'vitest';
-import { parseRoute, normalizeHash } from './route';
+import { parseRoute, normalizeHash, workOrigin } from './route';
 it('preserves V1 lesson and profile links and keeps a stable revision-independent block', () => {
   expect(parseRoute('#student/42/2027-02')).toMatchObject({
     section: 'student',
     id: 42,
     month: '2027-02',
   });
+  expect(parseRoute('#bookmarks/7')).toMatchObject({ section: 'bookmarks', id: 7 });
+  expect(parseRoute('#library')).toMatchObject({ section: 'library' });
+  expect(parseRoute('#work')).toMatchObject({ section: 'works' });
   expect(parseRoute('#lesson/88')).toMatchObject({ section: 'lesson', id: 88 });
   expect(parseRoute('#lesson/88/15')).toMatchObject({ section: 'lesson', id: 88, block: 15 });
   expect(parseRoute('#calendar/0/0/2027-03')).toMatchObject({
@@ -15,6 +18,7 @@ it('preserves V1 lesson and profile links and keeps a stable revision-independen
   });
 });
 it.each([
+  '#bookmarks/7/secret',
   '#invite/token',
   '#calendar/day/2030-02-29',
   '#calendar/day/invalid',
@@ -60,4 +64,20 @@ it('resolves old dictionary shortcuts and bookmarks to exact words', () => {
   for (const route of ['#vocabulary/8/12', '#words/8/12'])
     expect(parseRoute(route)).toMatchObject({ section: 'words', id: 8, block: 12 });
   expect(normalizeHash('#words/8/12/other')).toBe('');
+});
+
+it('keeps the explicit notification or work list as a return target and ignores invalid paths', () => {
+  for (const hash of ['#inbox', '#works/3/warmup', '#practice']) expect(workOrigin(hash)).toBe(hash);
+  for (const hash of ['#inbox/hidden', 'https://invalid.example', '#work/1/1', '#settings', null])
+    expect(workOrigin(hash)).toBeUndefined();
+});
+
+it('recognizes only exact legacy dictionary, draft and homework addresses', () => {
+  expect(parseRoute('#vocabulary')).toMatchObject({ section: 'words', id: 0 });
+  expect(parseRoute('#vocabulary/7')).toMatchObject({ section: 'words', id: 7 });
+  for (const section of ['homework', 'drafts']) {
+    expect(parseRoute('#' + section + '/12')).toMatchObject({ section, id: 12 });
+    for (const suffix of ['0', '12/13', '../7', '1abc', '9007199254740992'])
+      expect(normalizeHash('#' + section + '/' + suffix)).toBe('');
+  }
 });

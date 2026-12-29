@@ -56,7 +56,7 @@ test('a lost success and reconnect keep the round and count a retry once', async
     await route.abort('failed');
   });
   await pupil.goto('/#works');
-  await pupil.getByRole('button', { name: 'Повторить', exact: true }).click();
+  await pupil.getByRole('link', { name: 'Практика', exact: true }).click();
   const inputs = pupil.getByLabel('Ваш ответ');
   await expect(inputs).toHaveCount(5);
   const prompts = pupil.locator('form .phrase');
@@ -77,7 +77,7 @@ test('a lost success and reconnect keep the round and count a retry once', async
   await expect(inputs.first()).toHaveValue('word');
   expect(await prompts.allTextContents()).toEqual(order);
   const confirmed = pupil.waitForResponse((res) => new URL(res.url()).pathname === attempts);
-  await check.click();
+  await pupil.getByRole('button', { name: 'Повторить отправку' }).click();
   expect((await confirmed).status()).toBe(201);
   await expect(pupil.getByText('Верно', { exact: true })).toBeVisible();
   await expect(summary).toBeVisible();

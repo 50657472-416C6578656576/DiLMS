@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from django.db import transaction
 from django.http import HttpRequest
@@ -28,6 +28,8 @@ class DraftApplied(DraftSaved):
 
 
 class DraftView(DraftSaved):
+    author_role: str | None = None
+    created_at: datetime | None = None
     title: str
     mode: str
     state: str

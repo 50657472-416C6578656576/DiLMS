@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api, collectPage, read, withKey, RequestError, type Read } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
-import { today, dateLabel } from '../../../shared/lib/time';
+import { today } from '../../../shared/lib/time';
 import { Field, Form, Note, Remote, value, number } from '../../../shared/ui';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { MonthPicker } from '../../../shared/ui/MonthPicker';
 import { toast } from '../../../shared/ui/toast';
+import { BillingOverview, Income } from './BillingOverview';
 import './billing.css';
 
 type Statement = Read<'/api/v2/students/{student_id}/ledger'>;
@@ -17,6 +18,41 @@ const titles = {
   payment: 'Внести оплату',
   adjustment: 'Скорректировать остаток',
 };
+
+function movementTitle(item: Statement['items'][number]) {
+  if (item.kind === 'payment') return item.lessons > 1 ? 'Пакет' : 'Оплата';
+  if (item.kind === 'charge') return 'Занятие проведено';
+  if (item.kind === 'restore') return 'Списание отменено';
+  return 'Корректировка';
+}
+
+// A one-lesson payment can be sent without editing any fields. Keep even a pristine
+// fieldset on the submitted version while Form retains the original request for retry.
+function BillingForm({
+  version,
+  run,
+  ...props
+}: ComponentProps<typeof Form> & { version: number | null }) {
+  const [submitted, setSubmitted] = useState<{ version: number | null; scope: string | undefined }>();
+  return (
+    <Form
+      {...props}
+      replayAfterRefresh
+      version={submitted && submitted.scope === props.commandScope ? submitted.version : version}
+      onEdit={() => setSubmitted(undefined)}
+      run={async (data, key) => {
+        setSubmitted({ version, scope: props.commandScope });
+        try {
+          await run(data, key);
+          setSubmitted(undefined);
+        } catch (error) {
+          if (error instanceof RequestError && !error.uncertain) setSubmitted(undefined);
+          throw error;
+        }
+      }}
+    />
+  );
+}
 
 function amount(data: FormData, key: 'amount' | 'price') {
   const money = value(data, key).trim().replace(',', '.');
@@ -43,7 +79,7 @@ function RateForm({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   return (
-    <Form
+    <BillingForm
       label="Сохранить тариф"
       version={account?.version ?? null}
       onDirtyChange={(dirty) => onDirtyChange?.(dirty)}
@@ -84,7 +120,7 @@ function RateForm({
         Укажите три буквы валюты, например RUB или EUR. Тариф применяется к новым операциям. Прошлые
         записи сохранятся.
       </small>
-    </Form>
+    </BillingForm>
   );
 }
 
@@ -101,7 +137,8 @@ function EntryFields({
 }) {
   // Form keeps the dirty fieldset mounted on conflicts. Keep its original currency and forecast too.
   const [{ price, currency, balance }] = useState(() => ({ ...account, balance: initialBalance }));
-  const [lessons, setLessons] = useState('');
+  const [edited, setLessons] = useState<string>();
+  const lessons = edited ?? (adjustment ? '' : '1');
   const [custom, setCustom] = useState<string>();
   const count = Number(lessons);
   const valid =
@@ -115,12 +152,20 @@ function EntryFields({
       <Field
         name="lessons"
         label={adjustment ? 'Изменение числа занятий' : 'Количество занятий'}
-        type="number"
-        min={adjustment ? -999 : 1}
+        type={adjustment ? 'number' : 'text'}
+        inputMode={adjustment ? 'text' : 'numeric'}
+        pattern={adjustment ? undefined : '[1-9][0-9]{0,2}'}
+        min={-999}
         max={999}
         required
         data-autofocus
         value={lessons}
+        onFocus={(event) => {
+          if (!adjustment && edited === undefined) event.currentTarget.select();
+        }}
+        onClick={(event) => {
+          if (!adjustment && edited === undefined) event.currentTarget.select();
+        }}
         onChange={(event) => setLessons(event.target.value)}
         onInput={(event) =>
           event.currentTarget.setCustomValidity(
@@ -185,6 +230,11 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
       </>
     );
   const paid = items.reduce((sum, item) => (item.kind === 'payment' ? sum + item.lessons : sum), 0);
+  const date = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: timezone,
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
   const close = () => setAction(undefined);
   return (
     <>
@@ -216,15 +266,14 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
         </button>
       </div>
       {action && (
-        <Dialog title={titles[action]} onClose={close}>
+        <Dialog title={titles[action]} variant="sheet" onClose={close}>
           <p>
             <strong>{studentName}</strong> · Только мне
           </p>
           {action === 'rate' ? (
             <RateForm student_id={student_id} account={account} close={close} />
           ) : (
-            <Form
-              replayAfterRefresh
+            <BillingForm
               version={account.version}
               commandScope={String(rateRevision)}
               label={action === 'payment' ? 'Записать оплату' : 'Сохранить корректировку'}
@@ -250,7 +299,7 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
                 adjustment={action === 'adjustment'}
                 onRestoreRate={() => setRateRevision((value) => value + 1)}
               />
-            </Form>
+            </BillingForm>
           )}
         </Dialog>
       )}
@@ -260,22 +309,23 @@ function Journal({ student_id, studentName, data }: Student & { data: Statement 
         <article className="row" key={item.id}>
           <div>
             <strong>
-              {item.kind === 'payment'
-                ? 'Оплата'
-                : item.kind === 'charge'
-                  ? 'Списание'
-                  : item.kind === 'restore'
-                    ? 'Возврат'
-                    : 'Корректировка'}{' '}
-              · {item.lessons > 0 ? '+' : ''}
+              {movementTitle(item)} · {item.lessons > 0 ? '+' : ''}
               {item.lessons} зан.
             </strong>
             <small>
-              <time dateTime={item.created_at}>{dateLabel(item.created_at, timezone)}</time> · Тариф{' '}
+              <time dateTime={item.created_at}>{date.format(new Date(item.created_at))}</time> · Тариф{' '}
               {item.price} {item.currency}
             </small>
             {item.note && <p>{item.note}</p>}
           </div>
+          {item.lesson_id !== null &&
+            (item.lesson_deleted ? (
+              <small>Занятие в корзине</small>
+            ) : (
+              <a className="billing-lesson" href={'#lesson/' + item.lesson_id}>
+                К уроку
+              </a>
+            ))}
           {item.kind === 'payment' && (
             <strong>
               {item.amount} {item.currency}
@@ -331,22 +381,12 @@ export function Ledger({ student_id, studentName }: Student) {
         </Remote>
       </section>
       <section className="paper stack">
-        <h2>Доход студии</h2>
+        <div className="inline between">
+          <h2>Доход студии</h2>
+          <BillingOverview month={month} />
+        </div>
         <MonthPicker month={month} onChange={setMonth} />
-        <Remote query={income}>
-          {({ income }) =>
-            Object.keys(income).length ? (
-              Object.entries(income).map(([currency, total]) => (
-                <h3 key={currency}>
-                  {total} {currency}
-                </h3>
-              ))
-            ) : (
-              <p>Платежей пока нет</p>
-            )
-          }
-        </Remote>
-        <small>Оплаты всех учеников за месяц по времени студии · {timezone}</small>
+        <Remote query={income}>{({ income }) => <Income income={income} />}</Remote>
       </section>
     </div>
   );

@@ -1,7 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { api, withKey, type Body, type Read } from '../../../shared/api/client';
+import { availableData } from '../../../shared/api/queries';
+import { useLibrary, type TemplateBlock } from '../../../shared/api/library';
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
-import { Form, kindName, Note } from '../../../shared/ui';
+import { Form, kindName, Note, Remote } from '../../../shared/ui';
 import { Dialog } from '../../../shared/ui/Dialog';
 
 export type Mistake = Read<'/api/v2/students/{student_id}/mistakes'>['items'][number];
@@ -10,12 +12,34 @@ type Command = Body<'/api/v2/mistakes/{mistake_id}/warmups'>;
 type Entry = Extract<Command, { kind: string }>;
 type Question = Pick<Entry, 'kind' | 'prompt' | 'options' | 'answer_key'>;
 type Block = Teacher['blocks'][number];
-type Props = { item: Mistake; room: Teacher };
+type Props = { item: Mistake; room: Teacher; unavailable: string };
 
-function checkable(block: Block): block is Block & { kind: Entry['kind'] } {
+export const categories: Record<string, string> = {
+  grammar: 'Грамматика',
+  vocabulary: 'Лексика',
+  pronunciation: 'Произношение',
+  style: 'Стиль',
+  phrase: 'Построение фразы',
+  translation: 'Перевод',
+  other: 'Прочее',
+};
+export function categoryName(category: string) {
+  return Object.hasOwn(categories, category) ? categories[category] : category || 'Прочее';
+}
+
+export function repeatDate(day: string) {
+  return new Date(day).toLocaleDateString('ru-RU', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function checkable<T extends Block | TemplateBlock>(block: T): block is T & Question {
   return (
     ['gap', 'fix', 'choice', 'multi', 'order', 'match'].includes(block.kind) &&
-    block.answer_key.length > 0
+    !!block.answer_key?.length
   );
 }
 
@@ -41,15 +65,37 @@ function normalized(text: string) {
   return text.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) {
+function WarmupEditor({ item, room, unavailable, onAdded }: Props & { onAdded: () => void }) {
   const { lesson, blocks } = room;
   const templates = blocks.filter(checkable);
   const saved = item.branch_version != null ? item.warmup : null;
   const [source, setSource] = useState(saved ? 'saved' : 'new');
   const [blockId, setBlockId] = useState(0);
-  const block = source === 'lesson' ? templates.find((row) => row.id === blockId) : undefined;
+  const lessonBlock = source === 'lesson' ? templates.find((row) => row.id === blockId) : undefined;
+  const [picked, setPicked] = useState('');
+  const library = useLibrary(source === 'library');
+  const bank = (source === 'library' ? (availableData(library) ?? []) : []).flatMap((template) => {
+    if (template.category !== 'exercise') return [];
+    return template.blocks.flatMap((block, index) => {
+      if (!checkable(block)) return [];
+      return [
+        {
+          id: template.id + '/' + index,
+          version: template.version,
+          title: [template.level, template.title].filter(Boolean).join(' · '),
+          block,
+        },
+      ];
+    });
+  });
+  const exercise = bank.find((row) => row.id === picked);
+  const block = lessonBlock ?? exercise?.block;
   const [drafts, setDrafts] = useState<Record<string, { prompt?: string; answers?: string }>>({});
-  const draftKey = block ? String(block.id) : 'new';
+  const draftKey = exercise
+    ? 'library/' + exercise.id + '/' + exercise.version
+    : lessonBlock
+      ? String(lessonBlock.id)
+      : 'new';
   const draft = drafts[draftKey];
   const prompt = draft?.prompt ?? block?.prompt ?? '';
   const answers = draft?.answers ?? block?.answer_key.join('\n') ?? '';
@@ -67,11 +113,13 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
     lesson.version,
     lesson.material_version,
     source === 'saved' ? item.branch_version : null,
-    block?.revision_id,
-    block?.version,
+    lessonBlock?.revision_id,
+    lessonBlock?.version,
+    exercise?.id,
+    exercise?.version,
   ].join('/');
   const planned = lesson.status === 'planned';
-  const stale = review && review.version !== version;
+  const stale = !!review && review.version !== version;
   const textKey = !block || block.kind === 'gap' || block.kind === 'fix';
   const entry: Question = {
     kind: block?.kind ?? 'gap',
@@ -84,7 +132,7 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
           .filter(Boolean)
       : block.answer_key,
   };
-  const question = source === 'saved' ? saved : source === 'lesson' && !block ? null : entry;
+  const question = source === 'saved' ? saved : source !== 'new' && !block ? null : entry;
   // Django also checks past revisions, previously used warmups and adaptation steps.
   const duplicate =
     question && blocks.some((row) => normalized(row.prompt) === normalized(question.prompt));
@@ -99,11 +147,18 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
   return (
     <div className="stack" data-dirty={changed || undefined}>
       {!planned && <p role="alert">Урок больше не запланирован. Добавить разминку нельзя.</p>}
+      {planned && unavailable && <p role="alert">{unavailable}</p>}
       {review ? (
         <Form
           key="confirm"
           label="Добавить скрытый блок"
-          disabled={!planned || !!stale}
+          disabled={!planned || !!unavailable}
+          replayAfterRefresh
+          previewError={
+            planned &&
+            stale &&
+            'Урок, источник или запись изменились. Вернитесь к заданию и проверьте его ещё раз.'
+          }
           actions={
             <button type="button" className="quiet" onClick={() => setReview(undefined)}>
               Изменить задание
@@ -127,9 +182,7 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
             В уроке «{lesson.title || 'Без темы'}» появится скрытый блок. Ученик увидит задание, когда вы
             его откроете. Запись об ошибке останется в вашем журнале.
           </p>
-          {planned && stale && (
-            <p role="alert">Урок или запись изменились. Вернитесь к заданию и проверьте его ещё раз.</p>
-          )}
+          {block?.hint && <small>Подсказка из исходного задания не переносится.</small>}
         </Form>
       ) : (
         <Form
@@ -137,7 +190,7 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
           label="Предпросмотр"
           refresh={false}
           track={false}
-          disabled={!planned || !ready}
+          disabled={!planned || !!unavailable || !ready}
           onEdit={() => setChanged(true)}
           run={async () => {
             if (!question || !ready) return;
@@ -155,7 +208,7 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
             setReview({ version, question, body });
           }}
         >
-          <p>Навык · {item.skill || item.category}</p>
+          <p>Навык · {item.skill || categoryName(item.category)}</p>
           <label>
             Источник задания
             <select
@@ -169,6 +222,7 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
                   Сохранённый пример
                 </option>
               )}
+              <option value="library">Банк заданий</option>
               <option value="lesson" disabled={!templates.length}>
                 Из блоков урока
               </option>
@@ -181,12 +235,40 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
             ) : (
               <p role="alert">Сохранённый пример недоступен. Выберите другой источник.</p>
             ))}
+          {source === 'library' && (
+            <Remote query={library}>
+              {() =>
+                bank.length ? (
+                  <label>
+                    Упражнение из банка
+                    <select
+                      required
+                      value={exercise?.id ?? ''}
+                      onChange={(event) => setPicked(event.currentTarget.value)}
+                    >
+                      <option value="">Выберите упражнение</option>
+                      {bank.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.title} · {kindName(row.block.kind)} · {row.block.prompt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <p>
+                    В банке пока нет упражнений с автопроверкой. Создайте новый вопрос или проверьте
+                    навык устно.
+                  </p>
+                )
+              }
+            </Remote>
+          )}
           {source === 'lesson' && (
             <label>
               Упражнение урока
               <select
                 required
-                value={block?.id ?? ''}
+                value={lessonBlock?.id ?? ''}
                 onChange={(event) => setBlockId(Number(event.currentTarget.value))}
               >
                 <option value="">Выберите упражнение</option>
@@ -201,7 +283,7 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
           {(source === 'new' || block) && (
             <>
               {block && !textKey && <QuestionPreview question={block} />}
-              {block && <small>Измените вопрос для разминки. Тип задания сохранится.</small>}
+              {lessonBlock && <small>Измените вопрос для разминки. Тип задания сохранится.</small>}
               <Note
                 name="prompt"
                 label={block ? 'Новая формулировка' : 'Новый вопрос с пропуском'}
@@ -247,37 +329,53 @@ function WarmupEditor({ item, room, onAdded }: Props & { onAdded: () => void }) 
   );
 }
 
-export function WarmupItem({ item, room }: Props) {
+export function WarmupItem({ item, room, unavailable, children }: Props & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [added, setAdded] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <article className="entry stack">
+    <article className="stack">
       <div>
-        <h3>{item.skill || item.category}</h3>
-        <p>
-          {item.manual_answer || 'Попытка ' + item.attempt_id}
+        <h3>{item.skill || categoryName(item.category)}</h3>
+        <p className="answer">
+          {item.manual_answer ||
+            (item.assignment_id ? 'Домашняя работа · Ответ в истории' : 'Исходный ответ недоступен')}
           {item.correction && ' → ' + item.correction}
         </p>
-        {item.due && <small>К повторению · {item.due}</small>}
+        {item.due && <small>К повторению · {repeatDate(item.due)}</small>}
       </div>
-      {room.lesson.status === 'planned' && (
-        <button
-          ref={trigger}
-          aria-haspopup="dialog"
-          type="button"
-          className="quiet"
-          onClick={() => setOpen(true)}
-        >
-          {item.warmup && item.branch_version != null ? 'Проверить задание' : 'Подготовить разминку'}
-        </button>
-      )}
+      {room.lesson.status === 'planned' &&
+        (unavailable ? (
+          <small>{unavailable}</small>
+        ) : (
+          <>
+            {item.warmup && item.branch_version != null ? (
+              <p>{item.warmup.prompt}</p>
+            ) : (
+              <small>Выберите пример из банка, напишите вопрос или проверьте навык устно.</small>
+            )}
+            <button
+              ref={trigger}
+              aria-haspopup="dialog"
+              type="button"
+              className="quiet"
+              onClick={() => {
+                setAdded(false);
+                setOpen(true);
+              }}
+            >
+              {item.warmup && item.branch_version != null ? 'Проверить задание' : 'Подготовить разминку'}
+            </button>
+          </>
+        ))}
+      {children}
       {added && <p role="status">Разминка добавлена. Откройте блок в уроке, когда будете готовы.</p>}
       {open && (
         <Dialog title="Разминка по ошибке" returnFocus={trigger} onClose={() => setOpen(false)}>
           <WarmupEditor
             item={item}
             room={room}
+            unavailable={unavailable}
             onAdded={() => {
               setOpen(false);
               setAdded(true);

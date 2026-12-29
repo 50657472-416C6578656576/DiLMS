@@ -5,7 +5,7 @@ import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { Form, ru } from '../../../shared/ui';
 import { assignment, send, snapshot, empty, currentStep, type Assignment } from '../api';
 import { Editor } from '../model/editor';
-import { AnswerField, display } from './AnswerField';
+import { AnswerField, answerReady, display } from './AnswerField';
 import { AnswerFiles, attachmentIssue } from './AnswerFiles';
 
 export type VoiceControl = (
@@ -25,10 +25,14 @@ export function AnswerEditor({
   const refresh = useRefresh();
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [lastWrite, setLastWrite] = useState<'draft' | 'attempt'>();
   const [editor] = useState(
     () =>
       new Editor(snapshot(work, step), {
-        write: (command) => send(work.id, step, command),
+        write: (command) => {
+          setLastWrite(command.kind);
+          return send(work.id, step, command);
+        },
         check: async () => snapshot(await assignment(work.id), step),
         saved: (attempt) => {
           if (attempt) void refresh();
@@ -64,13 +68,24 @@ export function AnswerEditor({
   if (state.phase === 'closed') return null;
   const isVoice = state.value.type === 'voice';
   const issue = !isVoice && attachmentIssue(state.files);
+  const locked = state.blocked || editor.awaitingReceipt;
+  const pending = !!state.other || state.phase === 'unknown' || state.phase === 'offline';
+  const ready =
+    !locked &&
+    !pending &&
+    !issue &&
+    !(isVoice && voiceBusy) &&
+    answerReady(question, state.value, !!state.files.length);
+  const rejected = state.phase === 'error' && !locked && lastWrite === 'attempt';
   const localStatus = isVoice
     ? state.files.length
       ? 'Запись пока только в этой вкладке. При перезагрузке она исчезнет.'
       : 'Запишите ответ или выберите аудиофайл.'
     : state.files.length
       ? 'Файлы пока только в этой вкладке. Они отправятся вместе с ответом.'
-      : ru.editor.clean;
+      : question.draft || lastWrite === 'draft'
+        ? ru.editor.clean
+        : '';
   if (step && !currentStep(work))
     return state.unsaved ? (
       <div role="status" className="conflict stack">
@@ -98,47 +113,61 @@ export function AnswerEditor({
             ? 'До отправки ответ виден только вам'
             : 'Преподаватель видит ваш ввод'}
       </small>
-      <fieldset
-        className="stack"
-        disabled={state.blocked || editor.awaitingReceipt}
-        onBlur={() => void editor.flush()}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (ready) void editor.submit();
+        }}
       >
-        <AnswerField
-          question={question}
-          answer={state.value}
-          edit={editor.edit}
-          compose={editor.compose}
-        />
-        {isVoice
-          ? voice(state.files[0], editor.attach, setVoiceBusy)
-          : !step &&
-            work.mode === 'homework' && <AnswerFiles files={state.files} attach={editor.attach} />}
-        {issue && (
-          <small className="problem" role="alert">
-            {issue}
-          </small>
-        )}
-        <div className="inline">
-          <button
-            disabled={
-              (state.value.type === 'choice' && !state.value.value) ||
-              (state.value.type === 'order' && state.value.value.length !== question.options.length) ||
-              (isVoice && (voiceBusy || !state.files.length)) ||
-              !!issue ||
-              !!state.other ||
-              state.phase === 'unknown' ||
-              state.phase === 'offline'
-            }
-            onClick={() => void editor.submit()}
-          >
-            {work.mode === 'homework' && !step ? 'Сдать' : 'Проверить'}
-          </button>
-          <small role="status">{state.phase === 'clean' ? localStatus : ru.editor[state.phase]}</small>
-        </div>
-      </fieldset>
-      {!step && !work.hint && (
+        <fieldset
+          className="stack"
+          disabled={locked}
+          onBlur={() => {
+            if (state.phase === 'dirty') void editor.flush();
+          }}
+        >
+          <AnswerField
+            question={question}
+            answer={state.value}
+            edit={editor.edit}
+            compose={editor.compose}
+          />
+          {isVoice
+            ? voice(state.files[0], editor.attach, setVoiceBusy)
+            : !step &&
+              work.mode === 'homework' && (
+                <>
+                  {question.kind === 'open' && <small>Можно сдать только файлы, без текста.</small>}
+                  <AnswerFiles files={state.files} attach={editor.attach} />
+                </>
+              )}
+          {issue && (
+            <small className="problem" role="alert">
+              {issue}
+            </small>
+          )}
+          <div className="inline">
+            <button type="submit" disabled={!ready}>
+              {work.mode === 'homework' && !step
+                ? 'Сдать'
+                : !step && work.status === 'incorrect'
+                  ? 'Проверить ещё раз'
+                  : 'Проверить'}
+            </button>
+            <small role="status">
+              {state.phase === 'clean'
+                ? localStatus
+                : rejected
+                  ? 'Ответ не отправлен'
+                  : ru.editor[state.phase]}
+            </small>
+          </div>
+        </fieldset>
+      </form>
+      {!step && !work.hint && work.hint_available !== false && (
         <Form
           label="Попросить подсказку"
+          disabled={locked || pending}
           secondary
           run={async (_, key) =>
             api.POST('/api/v2/assignments/{assignment_id}/hints', {
@@ -153,9 +182,26 @@ export function AnswerEditor({
       {state.other ? (
         <div className="conflict stack" role="alert">
           <strong>На сервере</strong>
-          <p>{display(state.other.value, question)}</p>
+          <p className="answer">{display(state.other.value, question)}</p>
+          {!!state.files.length && (
+            <p>
+              {isVoice
+                ? state.other.editable
+                  ? 'Запись останется в этой вкладке при любом выборе ответа.'
+                  : 'Работа уже закрыта. При загрузке ответа с сервера локальная запись удалится.'
+                : state.other.editable
+                  ? 'Выбранные файлы останутся в форме при любом выборе ответа.'
+                  : 'Работа уже закрыта. Сверьте выбранные файлы с последней попыткой. При загрузке ответа выбор файлов сбросится.'}
+            </p>
+          )}
           <div className="inline">
-            <button className="quiet" onClick={() => editor.resolve(false)}>
+            <button
+              className="quiet"
+              onClick={() => {
+                editor.resolve(false);
+                if (state.other?.editable && state.files.length) editor.attach(state.files);
+              }}
+            >
               Загрузить с сервера
             </button>
             {state.other.editable && (
@@ -164,6 +210,7 @@ export function AnswerEditor({
           </div>
         </div>
       ) : (
+        !rejected &&
         ['unknown', 'offline', 'error'].includes(state.phase) && (
           <>
             {editor.awaitingReceipt && (
@@ -173,7 +220,7 @@ export function AnswerEditor({
               </p>
             )}
             <button className="quiet" onClick={() => void editor.retry()}>
-              Проверить и повторить
+              {state.phase === 'error' && !locked ? 'Повторить сохранение' : 'Проверить и повторить'}
             </button>
           </>
         )

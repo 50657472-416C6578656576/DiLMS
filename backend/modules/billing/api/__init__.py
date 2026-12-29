@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import HttpRequest
 from django.utils import timezone
 from ninja import Router, Schema, Status
@@ -13,7 +13,7 @@ from shared.pagination import page
 from shared.receipts import request_key
 from shared.schemas import Input
 
-from modules.identity.public import Studio, teacher_for
+from modules.identity.public import Student, Studio, teacher_for
 
 from ..application import post_entry, rate
 from ..models import BillingAccount, BillingEntry
@@ -50,6 +50,7 @@ class Posted(Schema):
 class Movement(Schema):
     id: int
     lesson_id: int | None
+    lesson_deleted: bool
     kind: str
     created_at: datetime
     lessons: int
@@ -66,9 +67,18 @@ class Ledger(Schema):
     next_cursor: str | None
 
 
+class AccountBalance(Schema):
+    student_id: int
+    name: str
+    price: Decimal | None
+    currency: str | None
+    balance: int
+
+
 class Summary(Schema):
     income: dict[str, Decimal]
     month: str
+    accounts: list[AccountBalance]
 
 
 @router.put("/students/{student_id}/rate", response=RateView)
@@ -103,7 +113,11 @@ def ledger(request: HttpRequest, student_id: int, limit: int = 25, cursor: str |
     account = BillingAccount.objects.filter(student_id=student_id).first()
     if account is None:
         return Ledger(account=None, balance=0, items=[], next_cursor=None)
-    rows = BillingEntry.objects.filter(account=account).order_by("-pk")
+    rows = (
+        BillingEntry.objects.filter(account=account)
+        .annotate(lesson_deleted=Q(lesson__deleted_at__isnull=False))
+        .order_by("-pk")
+    )
     entries, next_cursor = page(
         rows, scope=f"ledger:{actor.user_id}:{student_id}", limit=limit, cursor=cursor
     )
@@ -115,8 +129,28 @@ def ledger(request: HttpRequest, student_id: int, limit: int = 25, cursor: str |
     )
 
 
+def active_balances() -> list[AccountBalance]:
+    # Start with the roster so teachers can also open a pupil's first rate.
+    rows = (
+        Student.objects.filter(archived=False)
+        .annotate(balance=Sum("billingaccount__entries__lessons", default=0))
+        .order_by("name", "pk")
+        .values("pk", "name", "billingaccount__price", "billingaccount__currency", "balance")
+    )
+    return [
+        AccountBalance(
+            student_id=row["pk"],
+            name=row["name"],
+            price=row["billingaccount__price"],
+            currency=row["billingaccount__currency"],
+            balance=row["balance"],
+        )
+        for row in rows
+    ]
+
+
 @router.get("/billing", response=Summary)
-def billing_summary(request: HttpRequest, month: str | None = None) -> Summary:
+def billing_summary(request: HttpRequest, month: str | None = None, overview: bool = False) -> Summary:
     from shared.errors import Problem
 
     actor = teacher_for(request)
@@ -130,6 +164,7 @@ def billing_summary(request: HttpRequest, month: str | None = None) -> Summary:
     entries = BillingEntry.objects.filter(kind="payment", created_at__gte=start, created_at__lt=end)
     return Summary(
         month=current,
+        accounts=active_balances() if overview else [],
         income={
             item["currency"]: item["total"].quantize(Decimal("0.01"))
             for item in entries.values("currency").annotate(total=Sum("amount"))

@@ -1,21 +1,64 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../../shared/ui/Dialog';
-import { BookmarkPlus, Eye, LockKeyhole } from 'lucide-react';
-import { api, collectPage, read, withKey, type Read } from '../../../shared/api/client';
+import { ArrowUpRight, BookmarkPlus, Eye, Highlighter, LockKeyhole, RefreshCw } from 'lucide-react';
+import {
+  api,
+  collectPage,
+  read,
+  RequestError,
+  withKey,
+  type Body,
+  type Read,
+} from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
-import { Empty, Form, Note, Remote } from '../../../shared/ui';
+import { Empty, Form, kindName, Note, Remote } from '../../../shared/ui';
+import { toast } from '../../../shared/ui/toast';
 
 type Passage = { block_revision_id: number; fragment: string };
 type Item = Read<'/api/v2/students/{student_id}/bookmarks'>['items'][number];
-const saved = 'Сохранено в «На потом». Видно только вам.';
+const messages = {
+  saved: 'Сохранено в «На потом». Видно только вам.',
+  existing: 'Уже есть в «На потом».',
+};
+type SaveResult = keyof typeof messages;
 const limit = 500;
+
+async function saveBookmark(body: Body<'/api/v2/bookmarks'>, key: string): Promise<SaveResult> {
+  try {
+    await api.POST('/api/v2/bookmarks', { headers: withKey(key), body });
+    return 'saved';
+  } catch (error) {
+    // An existing bookmark may already be shared. Don't claim it is private.
+    if (error instanceof RequestError && error.status === 409 && error.code === 'bookmark.exists')
+      return 'existing';
+    throw error;
+  }
+}
+
+function SaveSource({ body }: { body: Body<'/api/v2/bookmarks'> }) {
+  const [result, setResult] = useState<SaveResult>('saved');
+  return (
+    <Form
+      secondary
+      label={
+        <>
+          <BookmarkPlus size={17} aria-hidden /> {body.entry_id ? 'В закладки' : 'На потом'}
+        </>
+      }
+      success={messages[result]}
+      run={async (_, key) => setResult(await saveBookmark(body, key))}
+    />
+  );
+}
 
 function FragmentPicker({
   prompt,
   save,
+  cancel,
 }: {
   prompt: string;
   save: (fragment: string, key: string) => Promise<void>;
+  cancel: () => void;
 }) {
   const words = useMemo(() => Array.from(prompt.matchAll(/\S+/gu)), [prompt]);
   const [anchor, setAnchor] = useState<RegExpExecArray>();
@@ -49,6 +92,11 @@ function FragmentPicker({
       commandScope={fragment}
       track={false}
       run={(_, key) => save(fragment, key)}
+      actions={
+        <button type="button" className="quiet" onClick={cancel}>
+          Отмена
+        </button>
+      }
     >
       <p>Нажмите на одно слово или на первое и последнее слова фразы. Текст можно уточнить ниже.</p>
       <div
@@ -58,6 +106,7 @@ function FragmentPicker({
         style={{
           maxHeight: '34dvh',
           overflow: 'auto',
+          overscrollBehavior: 'contain',
           gap: 'var(--space-1)',
           padding: 'var(--space-2)',
         }}
@@ -101,30 +150,19 @@ function FragmentPicker({
 }
 
 function PassageBookmark({ student_id, source }: { student_id: number; source: Passage }) {
-  const [state, setState] = useState<'closed' | 'open' | 'saving' | 'saved'>('closed');
+  const [state, setState] = useState<'closed' | 'open' | 'saving' | SaveResult>('closed');
   const trigger = useRef<HTMLButtonElement>(null);
   const open = state === 'open' || state === 'saving';
+  const wasOpen = useRef(false);
   useLayoutEffect(() => {
-    if (state === 'saved' && document.activeElement === document.body) trigger.current?.focus();
-  }, [state]);
+    if (!open && wasOpen.current && document.activeElement === document.body) trigger.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  const close = () => setState('closed');
   return (
     <div className="stack">
       <div className="inline">
-        <Form
-          secondary
-          label={
-            <>
-              <BookmarkPlus size={17} /> На потом
-            </>
-          }
-          success={saved}
-          run={(_, key) =>
-            api.POST('/api/v2/bookmarks', {
-              headers: withKey(key),
-              body: { student_id, block_revision_id: source.block_revision_id, fragment: '' },
-            })
-          }
-        />
+        <SaveSource body={{ student_id, block_revision_id: source.block_revision_id, fragment: '' }} />
         <button
           type="button"
           className="link"
@@ -134,22 +172,24 @@ function PassageBookmark({ student_id, source }: { student_id: number; source: P
           disabled={state === 'saving'}
           onClick={() => setState(open ? 'closed' : 'open')}
         >
-          Выбрать фрагмент
+          <Highlighter size={17} aria-hidden /> Выбрать фрагмент
         </button>
-        {state === 'saved' && <small role="status">{saved}</small>}
+        {(state === 'saved' || state === 'existing') && <small role="status">{messages[state]}</small>}
       </div>
       {open && (
-        <Dialog title="Фрагмент задания" onClose={() => setState('closed')} busy={state === 'saving'}>
+        <Dialog title="Фрагмент задания" onClose={close} busy={state === 'saving'}>
           <FragmentPicker
             prompt={source.fragment}
+            cancel={close}
             save={async (fragment, key) => {
               setState('saving');
               try {
-                await api.POST('/api/v2/bookmarks', {
-                  headers: withKey(key),
-                  body: { student_id, block_revision_id: source.block_revision_id, fragment },
-                });
-                setState('saved');
+                setState(
+                  await saveBookmark(
+                    { student_id, block_revision_id: source.block_revision_id, fragment },
+                    key,
+                  ),
+                );
               } catch (error) {
                 setState('open');
                 throw error;
@@ -174,17 +214,7 @@ export function Bookmark({
       <PassageBookmark key={source.block_revision_id} student_id={student_id} source={source} />
     ) : null;
   return (
-    <Form
-      secondary
-      label="В закладки"
-      success={saved}
-      run={(_, key) =>
-        api.POST('/api/v2/bookmarks', {
-          headers: withKey(key),
-          body: { student_id, fragment: '', entry_id: source.entry_id },
-        })
-      }
-    />
+    <SaveSource key={source.entry_id} body={{ student_id, fragment: '', entry_id: source.entry_id }} />
   );
 }
 
@@ -202,25 +232,41 @@ function BookmarkRow({
   const path = { bookmark_id: item.id };
   const visible = 'shared' in item;
   const share = visible && !item.shared;
+  const href = !visible
+    ? null
+    : item.entry_id
+      ? '#words/' + student_id + '/' + item.entry_id
+      : item.lesson_id && item.block_id
+        ? '#lesson/' + item.lesson_id + '/' + item.block_id
+        : null;
+  const version = [item.version, visible ? item.source_version : 'hidden'].join('/');
   return (
     <article className="row">
       <div className="stack">
         {visible ? (
           <>
-            {!teacher && (
-              <div className="inline">
+            <div className="inline between">
+              <strong>
+                {item.entry_id
+                  ? 'Слово'
+                  : [
+                      item.is_fragment ? 'Фрагмент' : 'Задание',
+                      item.kind && kindName(item.kind),
+                      item.lesson_title,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+              </strong>
+              {!teacher && (
                 <span className="badge inline">
-                  {item.shared ? <Eye size={16} /> : <LockKeyhole size={16} />}
+                  {item.shared ? <Eye size={16} aria-hidden /> : <LockKeyhole size={16} aria-hidden />}
                   {item.shared ? 'Видно преподавателю' : 'Только мне'}
                 </span>
-                <small>{item.entry_id == null ? 'Фрагмент урока' : 'Словарь'}</small>
-              </div>
-            )}
-            <p className="answer">{item.fragment}</p>
-            {item.entry_id && <a href={'#words/' + student_id + '/' + item.entry_id}>К слову</a>}
-            {item.lesson_id && item.block_id && (
-              <a href={'#lesson/' + item.lesson_id + '/' + item.block_id}>К заданию</a>
-            )}
+              )}
+            </div>
+            <p className="answer" dir="auto">
+              {item.fragment}
+            </p>
           </>
         ) : (
           <>
@@ -228,58 +274,99 @@ function BookmarkRow({
             <small>Если вы открывали доступ преподавателю, его можно отозвать.</small>
           </>
         )}
-        {!teacher && (
-          <div className="inline">
-            <Form
-              secondary
-              label={share ? 'Обсудить с преподавателем' : 'Отозвать доступ'}
-              success={visible ? false : 'Доступ отозван'}
-              commandScope={share ? teacher_id + '/' + item.source_version : 'revoke'}
-              run={() =>
-                api.PATCH('/api/v2/bookmarks/{bookmark_id}', {
-                  params: { path },
-                  body: {
-                    expected_version: item.version,
-                    shared: share,
-                    ...(share ? { recipient_id: teacher_id, source_version: item.source_version } : {}),
-                  },
-                })
-              }
-            />
-            <Form
-              secondary
-              label="Удалить закладку"
-              confirm="Удалить закладку из «На потом»?"
-              run={() =>
-                api.DELETE('/api/v2/bookmarks/{bookmark_id}', {
-                  params: { path, query: { expected_version: item.version } },
-                })
-              }
-            />
-          </div>
-        )}
+        <div className="inline between">
+          {visible && href && (
+            <a className="inline" href={href} style={{ minHeight: 'var(--target)' }}>
+              {item.entry_id ? 'К слову' : 'К заданию'} <ArrowUpRight size={17} aria-hidden />
+            </a>
+          )}
+          {!teacher && (
+            <div className="inline">
+              <Form
+                secondary
+                label={share ? 'Обсудить с преподавателем' : 'Отозвать доступ'}
+                success={visible ? false : 'Доступ отозван'}
+                commandScope={share ? teacher_id + '/' + version : 'revoke'}
+                run={async () => {
+                  await api.PATCH('/api/v2/bookmarks/{bookmark_id}', {
+                    params: { path },
+                    body: {
+                      expected_version: item.version,
+                      shared: share,
+                      ...(share
+                        ? { recipient_id: teacher_id, source_version: item.source_version }
+                        : {}),
+                    },
+                  });
+                  if (visible)
+                    toast(
+                      share
+                        ? 'Преподаватель видит закладку в разделе «На потом».'
+                        : 'Доступ преподавателя отозван.',
+                    );
+                }}
+              />
+              <Form
+                secondary
+                label="Удалить закладку"
+                confirm="Удалить закладку из «На потом»? Исходный материал сохранится."
+                version={version}
+                commandScope={version}
+                run={async () => {
+                  await api.DELETE('/api/v2/bookmarks/{bookmark_id}', {
+                    params: { path, query: { expected_version: item.version } },
+                  });
+                  toast('Закладка удалена.');
+                }}
+              />
+            </div>
+          )}
+        </div>
       </div>
     </article>
   );
 }
 
 export function Bookmarks({ student_id }: { student_id: number }) {
-  const teacher = useAccount().role === 'teacher';
-  const query = useRead(['bookmarks', student_id], (signal) =>
-    collectPage((cursor) =>
-      read(
-        api.GET('/api/v2/students/{student_id}/bookmarks', {
-          signal,
-          params: { path: { student_id }, query: cursor ? { cursor } : {} },
-        }),
+  const user = useAccount();
+  const teacher = user.role === 'teacher';
+  const allowed = teacher || (user.role === 'student' && user.student_id === student_id);
+  const query = useRead(
+    ['bookmarks', student_id],
+    (signal) =>
+      collectPage((cursor) =>
+        read(
+          api.GET('/api/v2/students/{student_id}/bookmarks', {
+            signal,
+            params: { path: { student_id }, query: cursor ? { cursor } : {} },
+          }),
+        ),
       ),
-    ),
+    5000,
+    allowed,
   );
+  if (!allowed) return <Empty>Закладки недоступны.</Empty>;
   return (
     <section className="paper stack">
-      <h2>{teacher ? 'Предложено к обсуждению' : 'Мои закладки'}</h2>
+      <div className="inline between">
+        <h2 style={{ flex: 1 }}>{teacher ? 'Предложено к обсуждению' : 'Мои закладки'}</h2>
+        <button
+          type="button"
+          className="quiet"
+          aria-label="Обновить закладки"
+          title="Обновить закладки"
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          <RefreshCw size={17} aria-hidden />
+        </button>
+      </div>
+      {teacher && <p>Здесь только те закладки, которые ученик предложил обсудить.</p>}
       <Remote query={query}>
         {({ items, teacher_id }) => {
+          // A failed refresh cannot confirm that shared content is still available.
+          if (query.isError) return null;
+          if (teacher && teacher_id !== user.id) return <p role="alert">Закладки недоступны.</p>;
           const rows = teacher ? items.filter((item) => 'shared' in item && item.shared) : items;
           return rows.length ? (
             rows.map((item) => (
@@ -291,8 +378,16 @@ export function Bookmarks({ student_id }: { student_id: number }) {
                 teacher_id={teacher_id}
               />
             ))
+          ) : teacher ? (
+            <p>Пока нет закладок для обсуждения.</p>
           ) : (
-            <Empty>Нет закладок</Empty>
+            <div>
+              <strong>Нет закладок</strong>
+              <p>
+                В словаре нажмите «В закладки». В уроке нажмите «На потом», чтобы сохранить задание
+                целиком, или «Выбрать фрагмент», чтобы сохранить часть текста.
+              </p>
+            </div>
           );
         }}
       </Remote>

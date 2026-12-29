@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Temporal } from '@js-temporal/polyfill';
-import { CalendarDays, Plus } from 'lucide-react';
-import { api, read, withKey, type Body } from '../../../shared/api/client';
-import { useAccount } from '../../../shared/api/queries';
+import { CalendarDays, Plus, Target } from 'lucide-react';
+import { api, read, RequestError, withKey, type Body } from '../../../shared/api/client';
+import { useAccount, useScope } from '../../../shared/api/queries';
 import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { asZoned, dateLabel, today } from '../../../shared/lib/time';
 import { Field, Form, Note, Remote, value, number, ru } from '../../../shared/ui';
@@ -12,8 +13,30 @@ import { ConfirmDialog, Dialog } from '../../../shared/ui/Dialog';
 import { MonthPicker } from '../../../shared/ui/MonthPicker';
 
 const dateOptions = { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' } as const;
+const unavailableTopic = 'Выберите доступную тему из программы или создайте новую.';
 
-function SeriesDates({ start }: { start: string }) {
+function visibilityWarning(published?: boolean) {
+  const status =
+    published === true
+      ? 'Тема опубликована. Ученик сразу увидит занятие в календаре.'
+      : published === false
+        ? 'Сейчас тема не опубликована. При публикации ученик увидит и это занятие.'
+        : 'Если тема уже опубликована, ученик сразу увидит занятие в календаре.';
+  return status + ' Публикация действует на все занятия с этой темой.';
+}
+
+function expectedPublication(data: FormData) {
+  return data.has('expected_published') ? data.get('expected_published') === 'true' : undefined;
+}
+
+function extraTitles(titles: string, count: number) {
+  return titles
+    .split('\n')
+    .slice(count)
+    .some((title) => title.trim());
+}
+
+function SeriesDates({ start, titles }: { start: string; titles: string }) {
   const [extras, setExtras] = useState<number[]>();
   const [count, setCount] = useState('8');
   const firstDay = /^\d{4}-/.test(start) ? Temporal.PlainDateTime.from(start).dayOfWeek : 0;
@@ -75,35 +98,73 @@ function SeriesDates({ start }: { start: string }) {
           {(first.month !== last.month || first.year !== last.year) && (
             <strong>Серия продолжится в следующем месяце.</strong>
           )}
+          {extraTitles(titles, size) && (
+            <p>Темы после строки {size} не войдут в серию. Можно увеличить число занятий.</p>
+          )}
         </div>
       )}
     </>
   );
 }
 
-function Topics({ id }: { id: number }) {
+function Topics({
+  id,
+  material,
+  onSelect,
+}: {
+  id: number;
+  material: string;
+  onSelect: (material: string) => void;
+}) {
   const plans = usePlans(id);
+  const selected = plans.data
+    ?.flatMap((plan) => ('items' in plan ? plan.items : []))
+    .find((topic) => String(topic.material_id) === material);
+  const missing = material && !selected;
   return (
     <Remote query={plans}>
       {(items) => (
-        <label>
-          Из программы
-          <select name="material">
-            <option value="">Новая тема</option>
-            {items.map(
-              (item) =>
-                'items' in item && (
-                  <optgroup key={item.id} label={item.month}>
-                    {item.items.map((topic, index) => (
-                      <option key={topic.material_id} value={topic.material_id}>
-                        {topic.title.trim() || 'Тема без названия №' + (index + 1)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ),
-            )}
-          </select>
-        </label>
+        <>
+          <label>
+            Из программы
+            <select
+              ref={(node) => node?.setCustomValidity(missing ? unavailableTopic : '')}
+              name={missing ? undefined : 'material'}
+              value={material}
+              onChange={(event) => onSelect(event.target.value)}
+            >
+              {missing && (
+                <option value={material} disabled>
+                  Тема недоступна. Выберите другую
+                </option>
+              )}
+              <option value="">Новая тема</option>
+              {items.map(
+                (item) =>
+                  'items' in item && (
+                    <optgroup key={item.id} label={item.month}>
+                      {item.items.map((topic, index) => (
+                        <option key={topic.material_id} value={topic.material_id}>
+                          {topic.title.trim() || 'Тема без названия №' + (index + 1)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ),
+              )}
+            </select>
+          </label>
+          {missing && <small role="alert">{unavailableTopic}</small>}
+          {selected && (
+            <>
+              {typeof selected.published === 'boolean' && (
+                <input type="hidden" name="expected_published" value={String(selected.published)} />
+              )}
+              <small aria-live="polite">
+                {visibilityWarning(selected.published)} Для отдельного черновика выберите «Новая тема».
+              </small>
+            </>
+          )}
+        </>
       )}
     </Remote>
   );
@@ -119,6 +180,21 @@ interface PlanningProps {
 }
 
 type Created = { name: string; start: string; href: string; count?: number };
+type Draft = { titles?: string; title?: string; callUrl?: string; material?: string };
+
+function pupilTime(start: string, zone: string, pupilZone?: string) {
+  if (!start || !pupilZone || zone === pupilZone) return null;
+  try {
+    return (
+      <small>
+        У ученика · {dateLabel(asZoned(start, zone), pupilZone)} · {pupilZone}
+      </small>
+    );
+  } catch {
+    // The form reports invalid local times on submit.
+    return null;
+  }
+}
 
 export function PlanningActions({
   hideLesson = false,
@@ -187,7 +263,17 @@ function Create({
   const zone = user.timezone;
   const [student, setStudent] = useState(studentId || people[0]?.id || 0);
   const series = action === 'series';
-  const name = people.find((person) => person.id === student)?.name ?? '';
+  const pupil = people.find((person) => person.id === student);
+  const name = pupil?.name ?? '';
+  const callHint = useId();
+  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const draft = drafts[student] ?? {};
+  function editDraft(change: Draft) {
+    setDrafts((all) => ({ ...all, [student]: { ...all[student], ...change } }));
+  }
+  const otherDrafts = Object.entries(drafts).some(
+    ([id, fields]) => Number(id) !== student && Object.values(fields).some((text) => text.trim()),
+  );
   const revision = useRef(0);
   const [pending, setPending] = useState<'preview' | 'create'>();
   const busy = !!pending;
@@ -208,9 +294,19 @@ function Create({
 
   const [dirty, setDirty] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const [dateChanged, setDateChanged] = useState(false);
   const [preview, setPreview] = useState<Body<'/api/v2/lesson-series'>>();
+  const discarded = [
+    otherDrafts && 'Черновики других учеников будут потеряны.',
+    preview &&
+      extraTitles(draft.titles ?? '', preview.dates.length) &&
+      'Темы сверх числа занятий будут потеряны.',
+    draft.material && draft.title?.trim() && 'Название новой темы будет потеряно.',
+  ]
+    .filter(Boolean)
+    .join(' ');
   const [unconfirmed, setUnconfirmed] = useState(false);
   const current = today(zone);
   const base = (current.startsWith(month) ? current : month + '-01') + 'T10:00';
@@ -243,6 +339,7 @@ function Create({
   function switchMode() {
     setSwitching(false);
     setDirty(false);
+    setDrafts({});
     onAction(series ? 'new' : 'series');
   }
   function changeMode(nextSeries: boolean) {
@@ -251,7 +348,12 @@ function Create({
     else switchMode();
   }
   return (
-    <Dialog title={series ? 'План на месяц' : 'Новое занятие'} busy={busy} onClose={() => onAction('')}>
+    <Dialog
+      variant="sheet"
+      title={series ? 'План на месяц' : 'Новое занятие'}
+      busy={busy}
+      onClose={() => onAction('')}
+    >
       <section aria-label="Запланировать" data-dirty={unconfirmed || undefined}>
         <fieldset
           className="stack"
@@ -277,6 +379,18 @@ function Create({
           <Form
             key={String(series)}
             disabled={busy}
+            confirm={
+              !series && (draft.material || discarded)
+                ? (data) =>
+                    [
+                      `Добавить урок для ученика «${name}»?`,
+                      draft.material && visibilityWarning(expectedPublication(data)),
+                      discarded,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                : ''
+            }
             commandScope={startTime}
             onDirtyChange={setDirty}
             success={series ? !!preview && 'Даты проверены' : ru.actions.saved}
@@ -303,6 +417,9 @@ function Create({
               const duration = number(data, 'duration');
               if (!series) {
                 const material_id = number(data, 'material') || null;
+                const published = expectedPublication(data);
+                if (draft.material && !material_id)
+                  throw new RequestError(422, 'calendar.material', unavailableTopic);
                 const lesson = await read(
                   api.POST('/api/v2/lessons', {
                     headers: withKey(key),
@@ -313,6 +430,9 @@ function Create({
                       duration,
                       call_url: value(data, 'call_url'),
                       material_id,
+                      ...(material_id && published !== undefined
+                        ? { expected_published: published }
+                        : {}),
                     },
                   }),
                 );
@@ -347,10 +467,15 @@ function Create({
               <select
                 name="student"
                 data-autofocus={!studentId || undefined}
-                value={student}
+                value={pupil ? student : ''}
                 required
                 onChange={(event) => setStudent(Number(event.currentTarget.value))}
               >
+                {!pupil && (
+                  <option value="" disabled>
+                    Выберите активного ученика
+                  </option>
+                )}
                 {people.map((person) => (
                   <option key={person.id} value={person.id}>
                     {person.name}
@@ -358,6 +483,17 @@ function Create({
                 ))}
               </select>
             </label>
+            {series && (
+              <button
+                type="button"
+                className="quiet"
+                aria-haspopup="dialog"
+                disabled={!pupil}
+                onClick={() => setGoalOpen(true)}
+              >
+                <Target size={17} aria-hidden /> Цель месяца
+              </button>
+            )}
             <Field
               name="start"
               data-autofocus={!!studentId || undefined}
@@ -367,6 +503,7 @@ function Create({
               value={startTime}
               onChange={(event) => setStartTime(event.currentTarget.value)}
             />
+            {pupilTime(startTime, zone, pupil?.timezone)}
             <Field
               name="duration"
               type="number"
@@ -377,19 +514,21 @@ function Create({
             />
             {series ? (
               <>
-                <SeriesDates start={startTime} />
+                <SeriesDates start={startTime} titles={draft.titles ?? ''} />
                 <Note
                   name="titles"
                   label="Темы по одной на строку"
                   placeholder="Урок 1&#10;Урок 2"
+                  value={draft.titles ?? ''}
+                  onChange={(event) => editDraft({ titles: event.target.value })}
                 />
                 <small>
                   До публикации занятия видите только вы.{' '}
                   {inCard && student === studentId && programMonth === month ? (
-                    'Цель и список тем можно изменить в разделе «Программа месяца» под расписанием ученика.'
+                    'Список тем можно изменить в разделе «Программа месяца» под расписанием ученика.'
                   ) : (
                     <>
-                      Цель и список тем можно изменить в{' '}
+                      Список тем можно изменить в{' '}
                       <a
                         href={busy ? undefined : '#student/' + student + '/' + programMonth}
                         aria-disabled={busy || undefined}
@@ -403,15 +542,36 @@ function Create({
               </>
             ) : (
               <>
-                <Topics id={student} />
-                <Field name="title" placeholder="Название новой темы" />
+                {pupil && (
+                  <Topics
+                    id={student}
+                    material={draft.material ?? ''}
+                    onSelect={(material) => editDraft({ material })}
+                  />
+                )}
+                {!draft.material && (
+                  <Field
+                    name="title"
+                    placeholder="Название новой темы"
+                    maxLength={250}
+                    value={draft.title ?? ''}
+                    onChange={(event) => editDraft({ title: event.target.value })}
+                  />
+                )}
                 <Field
                   name="call_url"
                   type="url"
-                  pattern="https://.*"
-                  key={student}
-                  defaultValue={people.find((person) => person.id === student)?.call_url}
+                  pattern="https://.+"
+                  maxLength={2048}
+                  placeholder="https://"
+                  aria-describedby={callHint}
+                  value={draft.callUrl ?? ''}
+                  onChange={(event) => editDraft({ callUrl: event.target.value })}
                 />
+                <small id={callHint}>
+                  Оставьте поле пустым, чтобы использовать ссылку из профиля ученика.
+                </small>
+                {!draft.material && <small>До публикации занятие видите только вы.</small>}
               </>
             )}
           </Form>
@@ -419,7 +579,8 @@ function Create({
           {series && preview && (
             <Form
               label="Подтвердить серию"
-              disabled={busy}
+              disabled={busy || !pupil}
+              confirm={discarded ? `Создать серию для ученика «${name}»? ${discarded}` : ''}
               run={lockPlanning('create', async (_, key) => {
                 const requested = revision.current;
                 await api.POST('/api/v2/lesson-series', { body: preview, headers: withKey(key) });
@@ -442,6 +603,11 @@ function Create({
                 {preview.dates.map((date) => (
                   <li key={date.start}>
                     {dateLabel(date.start, zone)} · {date.title}
+                    {pupil && pupil.timezone !== zone && (
+                      <div>
+                        <small>У ученика · {dateLabel(date.start, pupil.timezone)}</small>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -449,6 +615,9 @@ function Create({
           )}
         </fieldset>
       </section>
+      {goalOpen && pupil && (
+        <GoalDialog pupil={pupil} initialMonth={programMonth} onClose={() => setGoalOpen(false)} />
+      )}
       {switching && (
         <ConfirmDialog
           message="Сменить режим планирования? Несохранённые изменения формы будут потеряны."
@@ -460,66 +629,184 @@ function Create({
   );
 }
 
+function GoalDialog({
+  pupil,
+  initialMonth,
+  onClose,
+}: {
+  pupil: People[number];
+  initialMonth: string;
+  onClose: () => void;
+}) {
+  const [month, setMonth] = useState(initialMonth);
+  const [nextMonth, setNextMonth] = useState<string>();
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  return (
+    <Dialog title="Цель месяца" variant="sheet" onClose={onClose} busy={saving}>
+      <strong>{pupil.name}</strong>
+      <fieldset disabled={saving}>
+        <MonthPicker
+          month={month}
+          onChange={(next) => {
+            if (next === month || saving) return;
+            if (dirty) setNextMonth(next);
+            else setMonth(next);
+          }}
+        />
+      </fieldset>
+      <ProgramEditor studentId={pupil.id} month={month} goalOnly={{ setDirty, setSaving }} />
+      {nextMonth && (
+        <ConfirmDialog
+          message="Сменить месяц? Несохранённые изменения цели будут потеряны."
+          cancel={() => setNextMonth(undefined)}
+          accept={() => {
+            setDirty(false);
+            setMonth(nextMonth);
+            setNextMonth(undefined);
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
 export function Program({ studentId, initialMonth }: { studentId: number; initialMonth: string }) {
   const zone = useAccount().timezone;
   const month = initialMonth || today(zone).slice(0, 7);
-  const plans = usePlans(studentId);
   return (
     <section className="paper stack">
       <h2>Программа месяца</h2>
       <MonthPicker month={month} route={(period) => 'student/' + studentId + '/' + period} />
-      <Remote query={plans}>
-        {(items) => {
-          const plan = items.find((item) => item.month === month || item.month === month + '-01');
-          const topics = plan && 'items' in plan ? plan.items : [];
-          return (
-            <Form
-              key={month}
-              showOnEdit
-              version={plan?.version ?? null}
-              compare={<p>На сервере · {plan?.goal || 'Пусто'}</p>}
-              run={(data) => {
-                const remaining = topics
-                  .filter((topic) => !data.has('remove' + topic.material_id))
-                  .map((topic) => ({ material_id: topic.material_id, title: topic.title }));
-                const added = value(data, 'topics')
-                  .split('\n')
-                  .map((title) => title.trim())
-                  .filter(Boolean)
-                  .map((title) => ({ title }));
-                return api.PUT('/api/v2/students/{student_id}/plans/{month}', {
-                  params: { path: { student_id: studentId, month } },
-                  body: {
-                    expected_version: plan?.version ?? null,
-                    goal: value(data, 'goal'),
-                    items: [...remaining, ...added],
-                  },
-                });
-              }}
-            >
-              <Note name="goal" label="Цель месяца" defaultValue={plan?.goal} maxLength={4000} />
-              <small>После сохранения ученик увидит цель в своём календаре.</small>
-              <h3>Темы месяца</h3>
-              <small>
-                Список тем виден только вам. Чтобы ученик увидел тему, выберите её при создании урока и
-                опубликуйте урок.
-              </small>
-              {topics.length > 0 && (
-                <>
-                  {topics.map((topic, index) => (
-                    <label key={topic.material_id}>
-                      <input type="checkbox" name={'remove' + topic.material_id} />
-                      Убрать из программы тему №{index + 1} «{topic.title.trim() || 'Без названия'}»
-                    </label>
-                  ))}
-                  <small>Уже созданные уроки сохранятся.</small>
-                </>
-              )}
-              <Note name="topics" label="Добавить темы по одной на строку" />
-            </Form>
-          );
-        }}
-      </Remote>
+      <ProgramEditor studentId={studentId} month={month} />
     </section>
+  );
+}
+
+function ProgramEditor({
+  studentId,
+  month,
+  goalOnly,
+}: {
+  studentId: number;
+  month: string;
+  goalOnly?: { setDirty: (dirty: boolean) => void; setSaving: (saving: boolean) => void };
+}) {
+  const plans = usePlans(studentId);
+  const client = useQueryClient();
+  const queryKey = [...useScope(), 'plans', studentId];
+  return (
+    <Remote query={plans}>
+      {(items) => {
+        const plan = items.find((item) => item.month === month || item.month === month + '-01');
+        const topics = !goalOnly && plan && 'items' in plan ? plan.items : [];
+        return (
+          <Form
+            key={studentId + '/' + month}
+            showOnEdit
+            {...(goalOnly && {
+              label: 'Сохранить цель',
+              success: 'Цель сохранена',
+              onDirtyChange: goalOnly.setDirty,
+            })}
+            version={plan?.version ?? null}
+            compare={
+              <>
+                <p className="hint">Цель на сервере · {plan?.goal || 'Пусто'}</p>
+                {!goalOnly && (
+                  <p>Проверьте обновлённый список тем выше. Новые строки добавятся к нему.</p>
+                )}
+              </>
+            }
+            run={async (data) => {
+              const remaining = topics
+                .filter((topic) => !data.has('remove' + topic.material_id))
+                .map((topic) => ({ material_id: topic.material_id, title: topic.title }));
+              const added = value(data, 'topics')
+                .split('\n')
+                .map((line, index) => {
+                  const title = line.trim();
+                  if (Array.from(title).length > 250)
+                    throw new RequestError(
+                      422,
+                      'plan.title',
+                      `Строка ${index + 1} длиннее 250 символов. Сократите тему.`,
+                      0,
+                      ['topics'],
+                    );
+                  return title;
+                })
+                .filter(Boolean)
+                .map((title) => ({ title }));
+              const changed = !goalOnly && (added.length > 0 || remaining.length !== topics.length);
+              if (changed && remaining.length + added.length > 100)
+                throw new RequestError(
+                  422,
+                  'plan.limit',
+                  'В программе можно сохранить до 100 тем. Уберите лишние строки или темы.',
+                  0,
+                  ['topics'],
+                );
+              goalOnly?.setSaving(true);
+              try {
+                const saved = await read(
+                  api.PUT('/api/v2/students/{student_id}/plans/{month}', {
+                    params: { path: { student_id: studentId, month } },
+                    body: {
+                      expected_version: plan?.version ?? null,
+                      goal: value(data, 'goal'),
+                      ...(changed ? { items: [...remaining, ...added] } : {}),
+                    },
+                  }),
+                );
+                // Use the returned ids and version even if the subsequent list refresh fails.
+                await client.cancelQueries({ queryKey });
+                client.setQueryData<typeof items>(queryKey, (current) => {
+                  if (!current || saved.month !== month) return current;
+                  const previous = current.find((item) => item.month.slice(0, 7) === month);
+                  if (previous && previous.version >= saved.version) return current;
+                  return previous
+                    ? current.map((item) => (item === previous ? saved : item))
+                    : [saved, ...current].sort((a, b) => b.month.localeCompare(a.month));
+                });
+              } finally {
+                goalOnly?.setSaving(false);
+              }
+            }}
+          >
+            <Note
+              name="goal"
+              label="Цель месяца"
+              defaultValue={plan?.goal}
+              maxLength={4000}
+              placeholder="Например, провести интервью на английском"
+            />
+            <small>После сохранения ученик увидит цель при следующем открытии календаря.</small>
+            {!goalOnly && (
+              <>
+                <h3>Темы месяца · {topics.length}</h3>
+                <small>
+                  Список тем виден только вам. Ученик увидит в календаре все занятия с опубликованной
+                  темой.
+                </small>
+                {topics.length > 0 && (
+                  <>
+                    {topics.map((topic, index) => (
+                      <label key={topic.material_id}>
+                        <input type="checkbox" name={'remove' + topic.material_id} />
+                        Убрать из программы тему №{index + 1} «{topic.title.trim() || 'Без названия'}»
+                      </label>
+                    ))}
+                    <small>Уже созданные уроки сохранятся.</small>
+                  </>
+                )}
+                <Note name="topics" label="Добавить темы по одной на строку" />
+                <small>До 250 символов на тему и до 100 тем в программе.</small>
+              </>
+            )}
+          </Form>
+        );
+      }}
+    </Remote>
   );
 }

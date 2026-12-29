@@ -1,23 +1,39 @@
+import { useState } from 'react';
 import { Schedule, usePlans } from '../features/planning';
 import { listStudents } from '../features/identity';
 import { useAccount, useRead } from '../shared/api/queries';
 import { Empty, Remote } from '../shared/ui';
 import { today } from '../shared/lib/time';
+import './student/student.css';
+import './PupilCalendar.css';
+
+function GoalText({ goal }: { goal: string }) {
+  const [expanded, setExpanded] = useState(false);
+  if (goal.length <= 120 && goal.split('\n').length <= 3) return goal;
+  const preview = goal.replace(/\s+/g, ' ');
+  return (
+    <>
+      <div>{expanded ? goal : preview.slice(0, 120) + (preview.length > 120 ? '…' : '')}</div>
+      <button className="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Свернуть цель' : 'Показать цель полностью'}
+      </button>
+    </>
+  );
+}
 
 function MonthGoal({ studentId, month }: { studentId: number; month: string }) {
   const plans = usePlans(studentId);
+  const goal = plans.data?.find((item) => item.month === month)?.goal.trim();
+  if (plans.isSuccess && !goal) return null;
   return (
-    <Remote query={plans}>
-      {(items) => {
-        const goal = items.find((item) => item.month === month)?.goal.trim();
-        return goal ? (
-          <div className="hint calendar-goal">
-            <h2 className="eyebrow">Цель месяца</h2>
-            {goal}
-          </div>
-        ) : null;
-      }}
-    </Remote>
+    <section className="hint calendar-goal" aria-label="Цель месяца">
+      {plans.isError ? (
+        <h2 className="eyebrow">Не удалось обновить цель месяца</h2>
+      ) : (
+        goal && <h2 className="eyebrow">Цель месяца</h2>
+      )}
+      <Remote query={plans}>{() => goal && <GoalText goal={goal} />}</Remote>
+    </section>
   );
 }
 
@@ -52,6 +68,7 @@ export default function Calendar({
             key={[studentId, period, action, day].join('/')}
             initialDay={day}
             people={items}
+            loadArchived={(signal) => listStudents(signal, true)}
             month={period}
             studentId={teacher ? studentId : 0}
             action={teacher ? action : ''}

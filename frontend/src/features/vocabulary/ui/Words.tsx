@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api, read, withKey, type Read } from '../../../shared/api/client';
 import { availableData, useRead, useAccount, useRefresh } from '../../../shared/api/queries';
+import { useWarnOnLeave } from '../../../shared/lib/navigation';
 import { Form, Remote, Empty, Note, Field, value } from '../../../shared/ui';
 import { PracticeWords, FreePractice, useReviewQueue } from './Training';
 import { Batch } from './Batch';
@@ -18,6 +19,7 @@ import { Progress } from './Progress';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { WordFilters, allWords, selectionOf, useWordSources, type LessonSource } from './Filters';
 import { WordCard } from './WordCard';
+import { Pronounce } from './Pronounce';
 import { AddWord, lessonContext } from './WordFields';
 import './words.css';
 
@@ -52,7 +54,7 @@ async function vocabulary(student_id: number, archived: boolean, signal: AbortSi
   }
   return page;
 }
-function Archive({ student_id }: { student_id: number }) {
+function Archive({ student_id, onRestored }: { student_id: number; onRestored: () => void }) {
   const [open, setOpen] = useState(false);
   const [filters, setFilters] = useState(allWords);
   const archive = useRead(
@@ -86,6 +88,7 @@ function Archive({ student_id }: { student_id: number }) {
                       <WordCard
                         key={item.id}
                         item={item}
+                        onRestored={onRestored}
                         searching={!!filters.query.trim()}
                         source={item.lesson_id == null ? undefined : sources.get(item.lesson_id)}
                       />
@@ -122,7 +125,21 @@ function Questions({
   onAnswered: () => void;
 }) {
   const [dirty, setDirty] = useState(false);
-  if (teacher && !questions.length) return null;
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  function updateAnswer(id: number, term: string) {
+    setAnswers((current) => {
+      const next = { ...current };
+      if (term) next[id] = term;
+      else delete next[id];
+      return next;
+    });
+  }
+  // A pupil may withdraw the question while the teacher is still writing.
+  const removed = Object.keys(answers)
+    .map(Number)
+    .filter((id) => !questions.some((q) => q.id === id));
+  useWarnOnLeave(removed.length > 0);
+  if (teacher && !questions.length && !removed.length) return null;
   const title = (
     <>
       <MessageCircleQuestionMark size={19} aria-hidden />
@@ -176,60 +193,97 @@ function Questions({
       </div>
       {!!questions.length && (
         <ul>
-          {questions.map((question) => (
-            <li key={question.id} aria-label={question.phrase}>
-              <div>
-                <strong>{question.phrase}</strong>
-                <small className="inline">
-                  {question.lesson_id == null ? (
-                    'Вне уроков'
-                  ) : (
+          {questions.map((question) => {
+            const source = question.lesson_id == null ? undefined : sources.get(question.lesson_id);
+            return (
+              <li key={question.id} aria-label={question.phrase}>
+                <div>
+                  <strong>{question.phrase}</strong>
+                  <small className="inline">
+                    {question.lesson_id == null ? (
+                      'Вне уроков'
+                    ) : (
+                      <>
+                        <BookOpen size={14} aria-hidden />
+                        {source?.title || 'Урок №' + question.lesson_id}
+                      </>
+                    )}
+                  </small>
+                </div>
+                <Form
+                  label={teacher ? 'Ответить и сохранить' : 'Отозвать вопрос'}
+                  secondary={!teacher}
+                  version={
+                    teacher
+                      ? [question.version, question.lesson_id, source?.version, source?.hidden].join('/')
+                      : question.version
+                  }
+                  compare={teacher && <p>Проверьте вопрос и урок перед отправкой ответа.</p>}
+                  previewError={
+                    teacher && !!source?.hidden && 'Ответ можно сохранить после публикации урока.'
+                  }
+                  onDirtyChange={(dirty) => {
+                    if (!dirty) updateAnswer(question.id, '');
+                  }}
+                  run={async (data, key) => {
+                    const lesson =
+                      source ??
+                      (question.lesson_id
+                        ? await read(
+                            api.GET('/api/v2/lessons/{lesson_id}', {
+                              params: { path: { lesson_id: question.lesson_id } },
+                            }),
+                          )
+                        : null);
+                    await api.POST('/api/v2/phrase-requests/{request_id}/resolutions', {
+                      headers: withKey(key),
+                      params: { path: { request_id: question.id } },
+                      body: {
+                        expected_version: question.version,
+                        action: teacher ? 'answer' : 'withdraw',
+                        term: teacher ? value(data, 'term') : null,
+                        lesson_version: lesson?.version ?? null,
+                      },
+                    });
+                    if (teacher) onAnswered();
+                  }}
+                >
+                  {teacher && (
                     <>
-                      <BookOpen size={14} aria-hidden />
-                      {sources.get(question.lesson_id)?.title || 'Урок №' + question.lesson_id}
+                      <Field
+                        name="term"
+                        label="Как сказать по-английски"
+                        lang="en"
+                        required
+                        maxLength={160}
+                        autoComplete="off"
+                        value={answers[question.id] ?? ''}
+                        onChange={(event) => updateAnswer(question.id, event.currentTarget.value)}
+                      />
+                      <Pronounce term={answers[question.id] ?? ''} />
                     </>
                   )}
-                </small>
-              </div>
-              <Form
-                label={teacher ? 'Ответить и сохранить' : 'Отозвать вопрос'}
-                secondary={!teacher}
-                version={question.version}
-                run={async (data, key) => {
-                  const lesson = question.lesson_id
-                    ? await read(
-                        api.GET('/api/v2/lessons/{lesson_id}', {
-                          params: { path: { lesson_id: question.lesson_id } },
-                        }),
-                      )
-                    : null;
-                  await api.POST('/api/v2/phrase-requests/{request_id}/resolutions', {
-                    headers: withKey(key),
-                    params: { path: { request_id: question.id } },
-                    body: {
-                      expected_version: question.version,
-                      action: teacher ? 'answer' : 'withdraw',
-                      term: teacher ? value(data, 'term') : null,
-                      lesson_version: lesson?.version ?? null,
-                    },
-                  });
-                  if (teacher) onAnswered();
-                }}
-              >
-                {teacher && (
-                  <Field
-                    name="term"
-                    label="Как сказать по-английски"
-                    lang="en"
-                    required
-                    maxLength={160}
-                  />
-                )}
-              </Form>
-            </li>
-          ))}
+                </Form>
+              </li>
+            );
+          })}
         </ul>
       )}
+      {removed.map((id) => (
+        <div key={id}>
+          <p role="alert">Вопрос закрыт или недоступен. Скопируйте свой ответ перед закрытием.</p>
+          <input
+            aria-label="Несохранённый ответ"
+            lang="en"
+            readOnly
+            value={answers[id]}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <button type="button" className="link" onClick={() => updateAnswer(id, '')}>
+            Убрать ответ
+          </button>
+        </div>
+      ))}
     </section>
   );
 }
@@ -400,6 +454,7 @@ export function Words({
           return (
             <>
               <Questions
+                key={student_id}
                 questions={questions}
                 teacher={teacher}
                 student_id={student_id}
@@ -418,7 +473,7 @@ export function Words({
                     </span>
                   </h2>
                   <div className="inline">
-                    <Archive key={wordId} student_id={student_id} />
+                    <Archive key={wordId} student_id={student_id} onRestored={reset} />
                     <button
                       type="button"
                       className="quiet word-refresh"

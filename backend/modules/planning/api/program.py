@@ -33,7 +33,12 @@ def plan_goal(row: StudyPlan) -> s.PlanGoal:
 
 def plan_info(row: StudyPlan) -> s.PlanInfo:
     topics = [
-        s.PlanItemInfo(material_id=item.material_id, title=item.material.title, position=item.position)
+        s.PlanItemInfo(
+            material_id=item.material_id,
+            title=item.material.title,
+            position=item.position,
+            published=item.material.published,
+        )
         for item in row.items.select_related("material").order_by("position")
         if item.student_id == row.student_id == item.material.student_id
     ]
@@ -140,6 +145,19 @@ def swap_topics(request: HttpRequest, payload: s.Swap) -> s.SwapResult:
     return s.SwapResult(first=teacher_lesson(first), second=teacher_lesson(second))
 
 
+@router.get("/lessons/{lesson_id}/outline", response=s.CopyOutline)
+def copy_outline(request: HttpRequest, lesson_id: int) -> s.CopyOutline:
+    actor = teacher_for(request)
+    lesson = visible_lessons(actor).select_related("material").filter(pk=lesson_id).first()
+    if lesson is None:
+        missing()
+    return s.CopyOutline(
+        material_id=lesson.material_id,
+        version=lesson.material.outline_version,
+        outline=lesson.material.outline,
+    )
+
+
 def copy_sources(actor: Actor, command: s.CopyRequest) -> dict[int, Lesson]:
     for student_id in sorted({command.student_id, command.source_student_id}):
         student_for(actor, student_id, lock=True)
@@ -199,6 +217,13 @@ def copy_preview(
     for row in command.dates:
         source = lessons[row.lesson_id]
         material = source.material
+        if row.outline is not None:
+            require(
+                row.material_id == material.pk and row.outline_version == material.outline_version,
+                409,
+                "calendar.outline_changed",
+                "План исходного урока изменился. Проверьте копию ещё раз.",
+            )
         plan = source_plan(source, studio.timezone)
         if goal:
             require(
@@ -223,7 +248,9 @@ def copy_preview(
                 blocks,
             ]
         )
-        items.append(s.PreviewDate(start=utc(row.start), duration=row.duration, title=material.title))
+        items.append(
+            s.PreviewDate(start=utc(row.start), duration=row.duration, title=row.title or material.title)
+        )
     return s.CopyPreview(
         items=items,
         confirmed=confirmation(actor, studio, snapshot),
@@ -282,6 +309,8 @@ def copy_program(request: HttpRequest, payload: s.CopyCommand) -> Status[s.Copie
                 block_ids=row.block_ids,
                 author_id=actor.user_id,
                 include_outline=row.include_outline,
+                title=row.title,
+                outline=row.outline,
             )
             add_to_month(material, row.start.date().replace(day=1), preview.goal)
             new = app.add_lesson(actor, material, Slot(utc(row.start), row.duration))

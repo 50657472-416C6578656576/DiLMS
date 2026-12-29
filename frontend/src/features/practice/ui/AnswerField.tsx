@@ -1,31 +1,33 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { useId } from 'react';
+import { ArrowLeft, ArrowLeftRight, RotateCcw } from 'lucide-react';
 import type { Answer, Question } from '../api';
+import './AnswerField.css';
 
 function unsupported(answer: never) {
   void answer;
   return 'Обновите приложение для этого типа ответа.';
 }
-export function display(answer: Answer | null, question: Question) {
-  if (!answer) return 'Нет ответа';
-  const option = (id: number) => question.options.find((row) => row.id === id)?.text ?? '—';
+export function answerReady(question: Question, answer: Answer, hasFiles = false): boolean {
   switch (answer.type) {
     case 'text':
-      return answer.value || 'Пустой ответ';
+      return !!answer.value.trim() || (question.kind === 'open' && hasFiles);
     case 'choice':
-      return option(answer.value);
-    case 'order':
+      return !!answer.value;
     case 'multi':
-      return answer.value.map(option).join(answer.type === 'multi' ? ', ' : ' ');
-    case 'listening':
-      return answer.value.map((row) => option(row.id) + ' — ' + row.text).join('\n');
+      return answer.value.length > 0;
+    case 'order':
+      return answer.value.length === question.options.length;
     case 'match':
-      return answer.value.map((pair) => option(pair.left) + ' — ' + option(pair.right)).join('\n');
+      return answer.value.length === question.options.filter((item) => item.side === 'left').length;
+    case 'listening':
+      return (
+        answer.value.length === question.options.length && answer.value.every((row) => !!row.text.trim())
+      );
     case 'voice':
-      return 'Голосовой ответ';
-    default:
-      return unsupported(answer);
+      return hasFiles;
   }
 }
+export { display } from '../../../shared/lib/answer';
 export function AnswerField({
   question,
   answer,
@@ -37,31 +39,47 @@ export function AnswerField({
   edit: (value: Answer, immediate?: boolean) => void;
   compose?: (active: boolean) => void;
 }) {
+  const group = useId();
   const composition = {
     onCompositionStart: () => compose?.(true),
     onCompositionEnd: () => compose?.(false),
   };
   const options = question.options;
   switch (answer.type) {
-    case 'text':
+    case 'text': {
+      const field = {
+        ...composition,
+        maxLength: 16000,
+        value: answer.value,
+        onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+          edit({ type: 'text', value: event.target.value }),
+      };
       return (
         <label>
           Ваш ответ
-          <textarea
-            rows={question.kind === 'open' ? 4 : 2}
-            value={answer.value}
-            onChange={(event) => edit({ type: 'text', value: event.target.value })}
-            {...composition}
-          />
+          {question.kind === 'gap' ? (
+            <input {...field} placeholder="Введите пропущенное слово" enterKeyHint="done" />
+          ) : (
+            <textarea
+              {...field}
+              rows={4}
+              placeholder={
+                question.kind === 'fix' ? 'Напишите исправленное предложение' : 'Напишите ответ'
+              }
+            />
+          )}
         </label>
       );
+    }
     case 'choice':
       return (
-        <div className="stack options">
+        <div className="stack options" role="radiogroup" aria-label="Выберите один вариант">
+          <small>Выберите один вариант</small>
           {options.map((option) => (
             <label key={option.id}>
               <input
                 type="radio"
+                name={group}
                 checked={answer.value === option.id}
                 onChange={() => edit({ type: 'choice', value: option.id }, true)}
               />
@@ -72,7 +90,8 @@ export function AnswerField({
       );
     case 'multi':
       return (
-        <div className="stack options">
+        <div className="stack options" role="group" aria-label="Выберите все подходящие варианты">
+          <small>Выберите все подходящие варианты</small>
           {options.map((option) => (
             <label key={option.id}>
               <input
@@ -97,67 +116,97 @@ export function AnswerField({
       );
     case 'order': {
       const missing = options.filter((option) => !answer.value.includes(option.id));
-      const move = (index: number, delta: number) => {
+      const set = (value: number[]) => edit({ type: 'order', value }, true);
+      const swap = (index: number) => {
         const ids = [...answer.value];
-        const [id] = ids.splice(index, 1);
-        if (id !== undefined) {
-          ids.splice(index + delta, 0, id);
-          edit({ type: 'order', value: ids }, true);
-        }
+        const adjacent = ids.splice(index - 1, 2).reverse();
+        ids.splice(index - 1, 0, ...adjacent);
+        set(ids);
       };
+      const words = answer.value.map((id) => options.find((item) => item.id === id)?.text);
       return (
         <>
-          <ol className="order">
+          <small>
+            Выбирайте слова по порядку. Нажмите на слово в ответе, чтобы вернуть его вниз. Стрелки меняют
+            соседние слова местами.
+          </small>
+          <ol className="answer-order" aria-label="Составленный ответ" aria-live="polite">
             {answer.value.map((id, index) => (
-              <li className="row" key={id}>
-                <span>{options.find((item) => item.id === id)?.text}</span>
-                <div className="inline">
+              <li key={id}>
+                {index > 0 && (
                   <button
                     type="button"
-                    className="quiet"
-                    aria-label="Выше"
-                    disabled={!index}
-                    onClick={() => move(index, -1)}
+                    className="link"
+                    aria-label={`Поменять местами ${index} «${words[index - 1]}» и ${index + 1} «${words[index]}»`}
+                    disabled={words[index - 1] === words[index]}
+                    onClick={() => swap(index)}
                   >
-                    <ArrowUp size={16} />
+                    <ArrowLeftRight size={16} aria-hidden />
                   </button>
-                  <button
-                    type="button"
-                    className="quiet"
-                    aria-label="Ниже"
-                    disabled={index === answer.value.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
-                    <ArrowDown size={16} />
-                  </button>
-                </div>
+                )}
+                <button
+                  type="button"
+                  className="quiet"
+                  aria-label={`Убрать «${words[index]}» из позиции ${index + 1}`}
+                  onClick={() => set(answer.value.filter((word) => word !== id))}
+                >
+                  {words[index]}
+                </button>
               </li>
             ))}
           </ol>
           {missing.length > 0 && (
-            <div className="stack">
-              <small>Добавьте оставшиеся слова, затем расставьте их по порядку.</small>
-              <div className="inline">
-                {missing.map((option) => (
-                  <button
-                    className="quiet"
-                    type="button"
-                    key={option.id}
-                    aria-label={'Добавить «' + option.text + '»'}
-                    onClick={() => edit({ type: 'order', value: [...answer.value, option.id] }, true)}
-                  >
-                    + {option.text}
-                  </button>
-                ))}
-              </div>
+            <div className="inline" role="group" aria-label="Оставшиеся слова">
+              {missing.map((option) => (
+                <button
+                  className="quiet"
+                  type="button"
+                  key={option.id}
+                  aria-label={'Добавить «' + option.text + '»'}
+                  onClick={() => set([...answer.value, option.id])}
+                >
+                  + {option.text}
+                </button>
+              ))}
+            </div>
+          )}
+          {answer.value.length > 0 && (
+            <div className="inline">
+              <button type="button" className="link" onClick={() => set(answer.value.slice(0, -1))}>
+                <ArrowLeft size={16} aria-hidden /> Шаг назад
+              </button>
+              <button type="button" className="link" onClick={() => set([])}>
+                <RotateCcw size={16} aria-hidden /> Сначала
+              </button>
             </div>
           )}
         </>
       );
     }
-    case 'match':
+    case 'match': {
+      const variants = options.filter((item) => item.side === 'right');
+      const changePair = (left: number, right: number) => {
+        const pairs = new Map(answer.value.map((pair) => [pair.left, pair.right]));
+        const previous = pairs.get(left);
+        const occupied = answer.value.find((pair) => pair.right === right);
+        if (occupied) {
+          if (previous) pairs.set(occupied.left, previous);
+          else pairs.delete(occupied.left);
+        }
+        if (right) pairs.set(left, right);
+        else pairs.delete(left);
+        edit({ type: 'match', value: Array.from(pairs, ([left, right]) => ({ left, right })) }, true);
+      };
       return (
         <>
+          <small>
+            Подберите пару для каждой строки. Если вариант уже выбран, ответы поменяются местами.
+          </small>
+          <ol aria-label="Варианты для пар">
+            {variants.map((item) => (
+              <li key={item.id}>{item.text}</li>
+            ))}
+          </ol>
           {options
             .filter((item) => item.side === 'left')
             .map(({ id: left, text }) => (
@@ -165,35 +214,31 @@ export function AnswerField({
                 {text}
                 <select
                   value={answer.value.find((pair) => pair.left === left)?.right ?? ''}
-                  onChange={(event) => {
-                    const right = Number(event.target.value);
-                    const rest = answer.value.filter(
-                      (pair) => pair.left !== left && pair.right !== right,
-                    );
-                    edit({ type: 'match', value: right ? [...rest, { left, right }] : rest }, true);
-                  }}
+                  onChange={(event) => changePair(left, Number(event.target.value))}
                 >
                   <option value="">Выберите пару</option>
-                  {options
-                    .filter((item) => item.side === 'right')
-                    .map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.text}
-                      </option>
-                    ))}
+                  {variants.map((item, index) => (
+                    <option key={item.id} value={item.id}>
+                      {index + 1} · {item.text}
+                    </option>
+                  ))}
                 </select>
               </label>
             ))}
         </>
       );
+    }
     case 'listening':
       return (
         <>
+          <small>Ответьте на каждый вопрос</small>
           {options.map(({ id, text: prompt }) => (
             <label key={id}>
               {prompt}
               <input
                 {...composition}
+                placeholder="Ваш ответ"
+                maxLength={2000}
                 value={answer.value.find((row) => row.id === id)?.text ?? ''}
                 onChange={(event) => {
                   const text = event.target.value;

@@ -34,6 +34,20 @@ class IndependentPractice(TestCase):
         )
         self.path = f"{ROOT}/students/{self.student.pk}/independent"
 
+    def assert_private_exercise(self, file_path: str, assignment_id: int) -> None:
+        for role, status in (("elsewhere", 404), ("support", 403)):
+            user = User.objects.create_user(username=role)
+            if role == "elsewhere":
+                Student.objects.create(name="Other", user=user)
+            else:
+                SupportAdmin.objects.create(user=user)
+            client = Client()
+            client.force_login(user)
+            self.assertEqual(client.get(self.path).status_code, status)
+            self.assertEqual(client.get(file_path).status_code, status)
+            hint_path = f"{ROOT}/independent/{assignment_id}/hint"
+            self.assertEqual(client.get(hint_path, {"expected_version": 1}).status_code, status)
+
     def test_listening_uses_source_audio_with_the_same_access_as_the_lesson(self) -> None:
         recording = io.BytesIO()
         with wave.open(recording, "wb") as stream:
@@ -84,16 +98,7 @@ class IndependentPractice(TestCase):
         self.assertEqual(self.pupil.get(file_path).content, recording.getvalue())
         self.assertEqual(self.pupil.head(file_path).status_code, 200)
         self.assertEqual(self.client.get(self.path).status_code, 403)
-        for role, status in (("elsewhere", 404), ("support", 403)):
-            user = User.objects.create_user(username=role)
-            if role == "elsewhere":
-                Student.objects.create(name="Other", user=user)
-            else:
-                SupportAdmin.objects.create(user=user)
-            client = Client()
-            client.force_login(user)
-            self.assertEqual(client.get(self.path).status_code, status)
-            self.assertEqual(client.get(file_path).status_code, status)
+        self.assert_private_exercise(file_path, work.pk)
         command = {"assignment_id": work.pk, "expected_version": exercise["version"], "answer": answer}
         key = str(uuid4())
         for _ in range(2):

@@ -96,7 +96,11 @@ export function LessonRows({
               >
                 <Pencil size={16} />
               </button>
-              <MoveToTrash lesson={edit} compact />
+              <MoveToTrash
+                lesson={edit}
+                studentName={studentName ?? roster?.get(edit.student_id)?.name}
+                compact
+              />
             </div>
           )}
         </div>

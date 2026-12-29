@@ -157,7 +157,11 @@ class AnswerTests(TestCase):
         self.assertFalse(current.attempts.exists())
 
     def test_new_hint_and_adaptive_steps_do_not_erase_class_attempt(self) -> None:
+        before = self.pupil.get(ROOT + self.path).json()
+        self.assertIsNone(before["hint"])
+        self.assertTrue(before["hint_available"])
         self.send(self.pupil, self.path + "/hints", {"expected_version": 0}, 200)
+        self.assertFalse(self.pupil.get(ROOT + self.path).json()["hint_available"])
         old = self.answer(self.path, 1, "incorrect")
         branch = {
             "hint": "new hint",
@@ -171,6 +175,7 @@ class AnswerTests(TestCase):
         )
         path = f"/assignments/{work['id']}"
         self.assertNotIn("new hint", self.pupil.get(ROOT + path).content.decode())
+        self.assertFalse(self.pupil.get(ROOT + path).json()["hint_available"])
         self.send(self.pupil, path + "/hints", {"expected_version": 0}, 409)
         review = f"/attempts/{old['id']}/feedback"
         self.send(
@@ -200,6 +205,31 @@ class AnswerTests(TestCase):
         self.answer(path + "/steps/2", result["version"], "yes")
         self.assertEqual(self.pupil.get(ROOT + path).json()["adaptation"]["completed"], 2)
         self.assertEqual(Mistake.objects.count(), 1)
+
+    def test_pupil_can_request_a_practice_hint_only_for_a_completed_visible_exercise(self) -> None:
+        path = f"{ROOT}/independent/{self.work.pk}/hint"
+        self.assertEqual(self.pupil.get(path, {"expected_version": 0}).status_code, 409)
+        self.answer(self.path, 0, "am")
+        self.assertEqual(self.client.get(path, {"expected_version": 1}).status_code, 403)
+        self.assertEqual(self.pupil.get(path, {"expected_version": 0}).status_code, 409)
+        queue = self.pupil.get(f"{ROOT}/students/{self.student.pk}/independent")
+        self.assertNotContains(queue, "class secret")
+        self.assertTrue(queue.json()["items"][0]["hint_available"])
+        self.assertEqual(self.pupil.get(path, {"expected_version": 1}).json(), {"text": "class secret"})
+        result = self.send(
+            self.pupil,
+            "/independent/attempts",
+            {
+                "assignment_id": self.work.pk,
+                "expected_version": 1,
+                "assisted": True,
+                "answer": {"type": "text", "value": "am"},
+            },
+        )
+        self.assertTrue(result["assisted"])
+        self.assertFalse(Attempt.objects.get().assisted)
+        self.work.refresh_from_db()
+        self.assertFalse(self.work.hint_released)
 
     def test_fresh_priority_and_independent_result(self) -> None:
         self.answer(self.path, 0, "am")

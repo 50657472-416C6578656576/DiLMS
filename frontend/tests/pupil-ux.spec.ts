@@ -138,9 +138,22 @@ test('360px pupil sees a current lesson in local time and review before a long w
     archived: false,
   }));
   await pupil(page, {
+    home: {
+      lessons: [{ id: 5, version: 1, duration: 60, start: '2038-04-04T22:00:00Z' }],
+      next_call_url: 'https://example.test/lesson',
+      notifications: [],
+      unread: 0,
+    },
     lessons: {
       items: [
-        { id: 5, title: 'Lesson now', start: '2038-04-04T22:00:00Z', duration: 60, status: 'planned' },
+        {
+          id: 5,
+          version: 1,
+          title: 'Lesson now',
+          start: '2038-04-04T22:00:00Z',
+          duration: 60,
+          status: 'planned',
+        },
         {
           id: 6,
           title: 'Future lesson',
@@ -161,6 +174,10 @@ test('360px pupil sees a current lesson in local time and review before a long w
   await expect(page.getByText('Идёт занятие', { exact: true })).toBeVisible();
   await expect(page.getByText(/Сегодня, 06:00–07:00/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Открыть урок' })).toHaveAttribute('href', '#lesson/5');
+  await expect(page.getByRole('link', { name: 'К звонку' })).toHaveAttribute(
+    'href',
+    'https://example.test/lesson',
+  );
   await expect(page.getByRole('link', { name: /У меня пять минут/ })).toHaveAttribute('href', '#quick');
   await fits(page);
   await page.clock.setFixedTime(new Date('2038-04-06T00:00:00Z'));

@@ -34,6 +34,7 @@ def review_queue(
             entry__in=entries(actor, student_id, published_only=True),
             meaning_version=F("entry__meaning_version"),
         )
+        .exclude(entry__translation="")
         # A newly added word can already be due today. Count every attempt, including self-rating.
         .annotate(fresh=~Exists(ReviewAttempt.objects.filter(review_schedule_id=OuterRef("pk"))))
         .select_related("entry")
@@ -89,6 +90,7 @@ def record_review(
 ) -> dict[str, object]:
     check_version(command.expected_version, entry.version)
     check_version(command.meaning_version, entry.meaning_version)
+    require(bool(entry.translation), 422, "review.translation", "Сначала добавьте перевод")
     current = ReviewSchedule.objects.select_for_update().get(
         entry=entry, meaning_version=entry.meaning_version
     )
@@ -109,7 +111,7 @@ def record_review(
         "review.example",
         "Выберите пример",
     )
-    words = [app.word_value(row) for row in pool(actor, student.pk)]
+    words = [app.word_value(row) for row in pool(actor, student.pk) if row.translation]
     correct, alternative, typo = grade(app.word_value(entry), words, command)
     result = ReviewAttempt.objects.create(
         review_schedule=current,

@@ -507,6 +507,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/independent/{assignment_id}/hint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Independent Hint */
+        get: operations["modules_practice_api_independent_independent_hint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/invitations/redeem": {
         parameters: {
             query?: never;
@@ -781,6 +798,23 @@ export interface paths {
         head?: never;
         /** Change Lesson Note */
         patch: operations["modules_content_api_room_change_lesson_note"];
+        trace?: never;
+    };
+    "/api/v2/lessons/{lesson_id}/outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Copy Outline */
+        get: operations["modules_planning_api_program_copy_outline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v2/lessons/{lesson_id}/preview": {
@@ -1137,6 +1171,23 @@ export interface paths {
         put?: never;
         /** Resolve Phrase */
         post: operations["modules_vocabulary_api_entries_resolve_phrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/previous-homework/{revision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Previous Homework */
+        get: operations["modules_practice_api_previous_previous_homework"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1521,6 +1572,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/students/{student_id}/progress/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monthly Attempts */
+        get: operations["modules_progress_api_reports_monthly_attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/students/{student_id}/rate": {
         parameters: {
             query?: never;
@@ -1765,6 +1833,19 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** AccountBalance */
+        AccountBalance: {
+            /** Balance */
+            balance: number;
+            /** Currency */
+            currency: string | null;
+            /** Name */
+            name: string;
+            /** Price */
+            price: string | null;
+            /** Student Id */
+            student_id: number;
+        };
         /** Accounts */
         Accounts: {
             /**
@@ -1826,6 +1907,8 @@ export interface components {
             enabled: boolean;
             /** Id */
             id: number;
+            /** Last Seen */
+            last_seen?: string | null;
             /** Name */
             name: string;
             /** Online */
@@ -1923,6 +2006,8 @@ export interface components {
             due: string | null;
             /** Hint */
             hint: string | null;
+            /** Hint Available */
+            hint_available?: boolean | null;
             /** Id */
             id: number;
             /** Kind */
@@ -2133,8 +2218,14 @@ export interface components {
             fragment: string;
             /** Id */
             id: number;
+            /** Is Fragment */
+            is_fragment?: boolean;
+            /** Kind */
+            kind?: string | null;
             /** Lesson Id */
             lesson_id: number | null;
+            /** Lesson Title */
+            lesson_title?: string | null;
             /** Shared */
             shared: boolean;
             /** Source Version */
@@ -2261,6 +2352,8 @@ export interface components {
         };
         /** ConnectionView */
         ConnectionView: {
+            /** Created At */
+            created_at?: string | null;
             /**
              * Expires At
              * Format: date-time
@@ -2352,13 +2445,28 @@ export interface components {
              */
             include_outline: boolean;
             lesson_id: components["schemas"]["Identifier"];
+            material_id?: components["schemas"]["Identifier"] | null;
+            /** Outline */
+            outline?: string[] | null;
+            outline_version?: components["schemas"]["Version"] | null;
             start: components["schemas"]["Instant"];
+            /** Title */
+            title?: string | null;
         };
         /** CopyGoal */
         CopyGoal: {
             source_version: components["schemas"]["Version"];
             /** Text */
             text: string;
+        };
+        /** CopyOutline */
+        CopyOutline: {
+            /** Material Id */
+            material_id: number;
+            /** Outline */
+            outline: string[];
+            /** Version */
+            version: number;
         };
         /** CopyPreview */
         CopyPreview: {
@@ -2448,8 +2556,12 @@ export interface components {
         };
         /** DraftView */
         DraftView: {
+            /** Author Role */
+            author_role?: string | null;
             /** Blocks */
             blocks: components["schemas"]["DraftBlock"][];
+            /** Created At */
+            created_at?: string | null;
             /** Due */
             due: string | null;
             /** Id */
@@ -2646,10 +2758,16 @@ export interface components {
         Home: {
             /** Lessons */
             lessons: components["schemas"]["HomeLesson"][];
+            /** Next Call Url */
+            next_call_url?: string | null;
             /** Notifications */
             notifications: components["schemas"]["NoticeView"][];
             /** Unread */
             unread: number;
+            /** Word Questions */
+            word_questions?: {
+                [key: string]: number;
+            };
         };
         /** HomeLesson */
         HomeLesson: {
@@ -2668,6 +2786,8 @@ export interface components {
             student_id: number;
             /** Title */
             title: string;
+            /** Version */
+            version?: number | null;
         };
         /** HomeList */
         HomeList: {
@@ -2717,6 +2837,13 @@ export interface components {
             /** Source Version */
             source_version?: number | null;
         };
+        /** HomeworkTarget */
+        HomeworkTarget: {
+            /** Block Id */
+            block_id: number;
+            /** Lesson Id */
+            lesson_id: number;
+        };
         /** IceServer */
         IceServer: {
             /** Credential */
@@ -2733,8 +2860,18 @@ export interface components {
             answer: components["schemas"]["Answer"];
             /** Assignment Id */
             assignment_id: number;
+            /**
+             * Assisted
+             * @default false
+             */
+            assisted: boolean;
             /** Expected Version */
             expected_version: number;
+        };
+        /** IndependentHint */
+        IndependentHint: {
+            /** Text */
+            text: string;
         };
         /** IndependentHistory */
         IndependentHistory: {
@@ -3083,6 +3220,8 @@ export interface components {
             student_id: number | null;
             /** Timezone */
             timezone: string;
+            /** Username */
+            username?: string | null;
             /** Version */
             version: number;
         };
@@ -3200,6 +3339,8 @@ export interface components {
              * @default
              */
             correction: string;
+            /** Created At */
+            created_at?: string | null;
             due?: components["schemas"]["DueDate"] | null;
             /** Id */
             id: number;
@@ -3212,6 +3353,8 @@ export interface components {
              * @default
              */
             note: string;
+            /** Recent Warmups */
+            recent_warmups?: components["schemas"]["WarmupLink"][];
             /**
              * Resolved
              * @default false
@@ -3252,6 +3395,8 @@ export interface components {
             id: number;
             /** Kind */
             kind: string;
+            /** Lesson Deleted */
+            lesson_deleted: boolean;
             /** Lesson Id */
             lesson_id: number | null;
             /** Lessons */
@@ -3313,6 +3458,8 @@ export interface components {
             /** @default  */
             call_url: components["schemas"]["Call"];
             duration: components["schemas"]["Duration"];
+            /** Expected Published */
+            expected_published?: boolean | null;
             material_id?: components["schemas"]["Identifier"] | null;
             start: components["schemas"]["Instant"];
             student_id: components["schemas"]["Identifier"];
@@ -3354,6 +3501,8 @@ export interface components {
             level: string;
             name: components["schemas"]["Name"];
             /** @default  */
+            notes: components["schemas"]["Text"];
+            /** @default  */
             preferences: components["schemas"]["Text"];
             /** @default  */
             profession: components["schemas"]["Text"];
@@ -3380,7 +3529,8 @@ export interface components {
             term: components["schemas"]["Term"];
             /** @default  */
             topic: components["schemas"]["WordTopic"];
-            translation: components["schemas"]["Translation"];
+            /** @default  */
+            translation: components["schemas"]["WordTranslation"];
         };
         /** NoteIn */
         NoteIn: {
@@ -3558,6 +3708,11 @@ export interface components {
             material_id: number;
             /** Position */
             position: number;
+            /**
+             * Published
+             * @default false
+             */
+            published: boolean;
             /** Title */
             title: string;
         };
@@ -3597,6 +3752,8 @@ export interface components {
              * @constant
              */
             role: "preview";
+            /** Student Timezone */
+            student_timezone: string;
             /** Summary */
             summary: string;
         };
@@ -3628,6 +3785,48 @@ export interface components {
             continuation: components["schemas"]["NoteValue"];
             revision: components["schemas"]["NoteValue"];
         };
+        /** ProgressAttempt */
+        ProgressAttempt: {
+            answer: components["schemas"]["Answer"];
+            /** Assets */
+            assets: components["schemas"]["AssetView"][];
+            /** Assignment Id */
+            assignment_id: number;
+            /** Assisted */
+            assisted: boolean;
+            /**
+             * Can Grade
+             * @default false
+             */
+            can_grade: boolean;
+            /** Correct */
+            correct: boolean | null;
+            grade?: components["schemas"]["GradeView"] | null;
+            /** Id */
+            id: number;
+            /** Mode */
+            mode: string;
+            /** Number */
+            number: number;
+            /** Options */
+            options: components["schemas"]["Option"][];
+            /** Prompt */
+            prompt: string;
+            /** Skill */
+            skill: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
+        /** ProgressAttempts */
+        ProgressAttempts: {
+            /** Items */
+            items: components["schemas"]["ProgressAttempt"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** ProgressView */
         ProgressView: {
             /** Assisted */
@@ -3636,6 +3835,16 @@ export interface components {
             attempts: number;
             /** Average Score */
             average_score: number | null;
+            /**
+             * Cancelled
+             * @default 0
+             */
+            cancelled: number;
+            /**
+             * Checked
+             * @default 0
+             */
+            checked: number;
             /** Comparisons */
             comparisons: components["schemas"]["Comparison"][];
             /** Completed */
@@ -3646,6 +3855,21 @@ export interface components {
             finished: number;
             /** Homework */
             homework: number;
+            /**
+             * Homework Pending
+             * @default 0
+             */
+            homework_pending: number;
+            /**
+             * Homework Revision
+             * @default 0
+             */
+            homework_revision: number;
+            /**
+             * Homework Submitted
+             * @default 0
+             */
+            homework_submitted: number;
             /** Independent Correct */
             independent_correct: number;
             /** Minutes */
@@ -3654,10 +3878,37 @@ export interface components {
             missed: number;
             /** Month */
             month: string;
+            /**
+             * Planned
+             * @default 0
+             */
+            planned: number;
+            /** Skills */
+            skills?: components["schemas"]["SkillMonth"][];
             /** Vocabulary Attempts */
             vocabulary_attempts: number;
+            /**
+             * Vocabulary Choices
+             * @default 0
+             */
+            vocabulary_choices: number;
             /** Vocabulary Correct */
             vocabulary_correct: number;
+            /**
+             * Vocabulary Produced
+             * @default 0
+             */
+            vocabulary_produced: number;
+            /**
+             * Vocabulary Recognized
+             * @default 0
+             */
+            vocabulary_recognized: number;
+            /**
+             * Vocabulary Written
+             * @default 0
+             */
+            vocabulary_written: number;
         };
         /** Prompt */
         Prompt: {
@@ -3756,6 +4007,7 @@ export interface components {
         /** Redeem */
         Redeem: {
             password: components["schemas"]["Password"];
+            timezone?: components["schemas"]["Zone"] | null;
             /** Token */
             token: string;
             username: components["schemas"]["Name"];
@@ -3791,6 +4043,8 @@ export interface components {
             month: string;
             /** Published */
             published: boolean;
+            /** Published Body */
+            published_body?: string | null;
             /** Text */
             text: string;
             /** Version */
@@ -3873,6 +4127,8 @@ export interface components {
         };
         /** ReviewQueueItem */
         ReviewQueueItem: {
+            /** Assisted */
+            assisted: boolean;
             /** Block Id */
             block_id: number;
             /** Due */
@@ -3883,17 +4139,30 @@ export interface components {
             lesson_id: number;
             /** Lesson Title */
             lesson_title: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "homework" | "classwork";
+            /** Priority */
+            priority: boolean;
             /** Prompt */
             prompt: string;
+            /** Reinforcing */
+            reinforcing: boolean;
+            /** Skill */
+            skill: string;
             /**
              * Status
              * @enum {string}
              */
-            status: "submitted" | "incorrect";
+            status: "draft" | "returned" | "submitted" | "correct" | "accepted" | "incorrect" | "planned";
             /** Student Id */
             student_id: number;
             /** Student Name */
             student_name: string;
+            /** Warmup */
+            warmup: boolean;
         };
         /** ReviewQueuePage */
         ReviewQueuePage: {
@@ -4091,6 +4360,21 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** SkillMonth */
+        SkillMonth: {
+            /** Assisted */
+            assisted: number;
+            /** Attempts */
+            attempts: number;
+            /** Correct */
+            correct: number;
+            /** Previous Attempts */
+            previous_attempts: number;
+            /** Previous Correct */
+            previous_correct: number;
+            /** Skill */
+            skill: string;
+        };
         /** @enum {string} */
         Source: "translation" | "definition" | "context";
         /** @enum {string} */
@@ -4180,6 +4464,8 @@ export interface components {
             student_id: number | null;
             /** Timezone */
             timezone: string;
+            /** Username */
+            username?: string | null;
             /** Version */
             version: number;
             /** Voice Minutes */
@@ -4346,6 +4632,8 @@ export interface components {
         };
         /** Summary */
         Summary: {
+            /** Accounts */
+            accounts: components["schemas"]["AccountBalance"][];
             /** Income */
             income: {
                 [key: string]: string;
@@ -4477,6 +4765,8 @@ export interface components {
             studio: components["schemas"]["StudioInfo"];
             /** Timezone */
             timezone: string;
+            /** Username */
+            username?: string | null;
             /** Version */
             version: number;
         };
@@ -4507,6 +4797,8 @@ export interface components {
              * @constant
              */
             role: "teacher";
+            /** Student Name */
+            student_name?: string | null;
             /** Summary */
             summary: string;
         };
@@ -4736,6 +5028,18 @@ export interface components {
             /** Prompt */
             prompt: string;
         };
+        /** WarmupLink */
+        WarmupLink: {
+            /** Block Id */
+            block_id: number;
+            /** Lesson Id */
+            lesson_id: number;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
         /** WordPatch */
         WordPatch: {
             aliases?: components["schemas"]["Aliases"] | null;
@@ -4746,7 +5050,7 @@ export interface components {
             expected_version: components["schemas"]["Version"];
             term?: components["schemas"]["Term"] | null;
             topic?: components["schemas"]["WordTopic"] | null;
-            translation?: components["schemas"]["Translation"] | null;
+            translation?: components["schemas"]["WordTranslation"] | null;
         };
         /** WordProgress */
         WordProgress: {
@@ -4784,6 +5088,7 @@ export interface components {
             typo: boolean;
         };
         WordTopic: string;
+        WordTranslation: string;
         /** WorkResult */
         WorkResult: {
             /** Id */
@@ -5358,6 +5663,7 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string | null;
+                overview?: boolean;
             };
             header?: never;
             path?: never;
@@ -5828,6 +6134,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IndependentResult"];
+                };
+            };
+        };
+    };
+    modules_practice_api_independent_independent_hint: {
+        parameters: {
+            query: {
+                expected_version: number;
+            };
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndependentHint"];
                 };
             };
         };
@@ -6347,6 +6677,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteResult"];
+                };
+            };
+        };
+    };
+    modules_planning_api_program_copy_outline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyOutline"];
                 };
             };
         };
@@ -6970,6 +7322,28 @@ export interface operations {
             };
         };
     };
+    modules_practice_api_previous_previous_homework: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revision_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeworkTarget"];
+                };
+            };
+        };
+    };
     modules_planning_api_program_copy_program: {
         parameters: {
             query?: never;
@@ -7056,6 +7430,7 @@ export interface operations {
                 student_id?: number | null;
                 limit?: number;
                 cursor?: string | null;
+                view?: "pending" | "homework" | "warmup" | "all";
             };
             header?: never;
             path?: never;
@@ -7610,6 +7985,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProgressView"];
+                };
+            };
+        };
+    };
+    modules_progress_api_reports_monthly_attempts: {
+        parameters: {
+            query: {
+                month: string;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                student_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressAttempts"];
                 };
             };
         };

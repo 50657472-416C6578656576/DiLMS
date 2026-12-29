@@ -45,7 +45,13 @@ class ReviewQueueItem(Schema):
     lesson_title: str
     block_id: int
     prompt: str
-    status: Literal["submitted", "incorrect"]
+    priority: bool
+    skill: str
+    assisted: bool
+    reinforcing: bool
+    warmup: bool
+    mode: Literal["homework", "classwork"]
+    status: Literal["draft", "returned", "submitted", "correct", "accepted", "incorrect", "planned"]
     due: date | None
 
 
@@ -58,6 +64,10 @@ class ReviewQueuePage(Schema):
 class AttemptsPage(Schema):
     items: list[StudentAttempt | AttemptView]
     next_cursor: str | None
+
+
+class IndependentHint(Schema):
+    text: str
 
 
 class IndependentResult(Schema):

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ArrowLeft, BookMarked } from 'lucide-react';
 import { useLessons } from '../../features/planning';
 import { Independent, useWork } from '../../features/practice';
 import { useAccount } from '../../shared/api/queries';
@@ -5,50 +7,47 @@ import { go } from '../../shared/lib/navigation';
 import { Empty, Remote } from '../../shared/ui';
 import { LearningLinks, ShortSession, WorkList } from './WorkList';
 import { activeWorks, isActiveWork } from './work';
+import './Works.css';
 
-const routes = { active: 'works', done: 'works/done', all: 'works/all', repeat: 'practice' };
+const routes = { active: 'works', done: 'works/done', all: 'works/all' };
 type Filter = keyof typeof routes;
 
-function List({ id, practice, initial }: { id: number; practice: boolean; initial: string }) {
+function List({ id, initial }: { id: number; initial: string }) {
   const work = useWork(id);
   const lessons = useLessons(0, useAccount().timezone);
   const homeOnly = initial === 'homework';
-  const filter: Filter = practice
-    ? 'repeat'
-    : homeOnly || initial === 'all'
-      ? 'all'
-      : initial === 'done'
-        ? 'done'
-        : 'active';
+  const [requestedActive, setRequestedActive] = useState(false);
   return (
     <Remote query={work}>
       {(items) => {
         const available = items.filter((item) => !item.retired && item.lesson_id !== null);
         const active = activeWorks(available);
         const done = available.filter((item) => item.mode === 'homework' && !isActiveWork(item));
+        const showDone = !requestedActive && !active.length && done.length > 0;
+        const filter: Filter =
+          homeOnly || initial === 'all' ? 'all' : initial === 'done' || showDone ? 'done' : 'active';
         const rows = {
           active,
           done,
           all: homeOnly ? available.filter((item) => item.mode === 'homework') : available,
-          repeat: [],
         }[filter];
         const tabs = {
           active: 'В работе · ' + active.length,
           done: 'Сдано · ' + done.length,
           all: 'Все',
-          repeat: 'Повторить',
         };
         return (
           <section className="paper stack">
             <div className="inline between">
-              <div className="segments pupil-filters" role="group" aria-label="Подборка работ">
+              <div className="segments work-filters" role="group" aria-label="Подборка работ">
                 {(Object.keys(tabs) as Filter[]).map((key) => (
                   <button
                     key={key}
                     className={filter === key ? 'selected' : ''}
                     aria-pressed={filter === key}
                     onClick={() => {
-                      if (filter !== key) go(routes[key]);
+                      if (key === 'active') setRequestedActive(true);
+                      if (filter !== key || (key === 'done' && !initial)) go(routes[key]);
                     }}
                   >
                     {tabs[key]}
@@ -69,12 +68,7 @@ function List({ id, practice, initial }: { id: number; practice: boolean; initia
                 Только домашние задания
               </label>
             )}
-            {filter === 'repeat' ? (
-              <>
-                <h2>Самостоятельная практика</h2>
-                <Independent id={id} />
-              </>
-            ) : rows.length ? (
+            {rows.length ? (
               <WorkList
                 items={rows}
                 titles={
@@ -109,17 +103,29 @@ export default function Works({
   practice?: boolean;
   initial?: string;
 }) {
+  const unavailable = <Empty>Профиль ученика недоступен.</Empty>;
+  if (practice)
+    return (
+      <main className="stack pupil-practice">
+        <div className="inline between">
+          <a className="pupil-more" href="#works">
+            <ArrowLeft size={17} aria-hidden /> Мои работы
+          </a>
+          <a className="button quiet" href="#words">
+            <BookMarked size={17} aria-hidden /> Словарь
+          </a>
+        </div>
+        <h1>Самостоятельная практика</h1>
+        {studentId ? <Independent key={studentId} id={studentId} /> : unavailable}
+      </main>
+    );
   return (
     <main className="stack">
       <div className="inline between">
         <h1>Мои работы</h1>
-        <LearningLinks />
+        <LearningLinks practice />
       </div>
-      {studentId ? (
-        <List id={studentId} practice={practice} initial={initial} />
-      ) : (
-        <Empty>Профиль ученика недоступен.</Empty>
-      )}
+      {studentId ? <List id={studentId} initial={initial} /> : unavailable}
     </main>
   );
 }

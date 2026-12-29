@@ -25,14 +25,21 @@ MeResponse = s.TeacherMe | s.StudentMe | s.Me
 
 
 def me(actor: Actor) -> MeResponse:
+    user = User.objects.only("username").get(pk=actor.user_id)
     if actor.role == "support":
-        user = User.objects.get(pk=actor.user_id)
         return s.Me(
-            id=user.pk, role=actor.role, name=user.username, timezone="UTC", student_id=None, version=0
+            id=user.pk,
+            role=actor.role,
+            username=user.username,
+            name=user.username,
+            timezone="UTC",
+            student_id=None,
+            version=0,
         )
     studio = Studio.objects.get(pk=1)
     if actor.role == "teacher":
         return s.TeacherMe(
+            username=user.username,
             id=actor.user_id,
             name=studio.teacher,
             timezone=studio.timezone,
@@ -43,6 +50,7 @@ def me(actor: Actor) -> MeResponse:
     assert actor.student_id is not None
     student = student_for(actor, actor.student_id)
     return s.StudentMe(
+        username=user.username,
         voice_minutes=studio.voice_minutes,
         id=actor.user_id,
         name=student.name,
@@ -252,12 +260,21 @@ def create_student(request: HttpRequest, payload: s.NewStudent) -> Status[s.Teac
     actor = teacher_for(request)
     Studio.objects.select_for_update().get(owner_id=actor.user_id)
     data = payload.model_dump()
+    if not payload.notes:
+        data.pop("notes")
+
+    def create() -> dict[str, object]:
+        student = Student.objects.create(**payload.model_dump(exclude={"notes"}))
+        if payload.notes.strip():
+            update_note(actor, student, "notes", payload.notes, None)
+        return {"id": student.pk}
+
     result = execute(
         actor,
         "student.create",
         request_key(request),
         data,
-        lambda: {"id": Student.objects.create(**data).pk},
+        create,
     )
     return Status(201, teacher_card(Student.objects.get(pk=cast(int, result["id"]))))
 
@@ -302,7 +319,9 @@ def invite_student(request: HttpRequest, student_id: int) -> Status[s.Invite]:
 
 @router.post("/invitations/redeem", response={201: MeResponse})
 def register_student(request: HttpRequest, payload: s.Redeem) -> Status[MeResponse]:
-    return Status(201, me(app.redeem(request, payload.username, payload.password, payload.token)))
+    return Status(
+        201, me(app.redeem(request, payload.username, payload.password, payload.token, payload.timezone))
+    )
 
 
 @transaction.atomic

@@ -2,9 +2,33 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { go } from '../../../shared/lib/navigation';
 import { kindName } from '../../../shared/ui';
 import type { Live } from '../model/updates';
+import './BlockNavigation.css';
 
-type Block = Pick<Live['blocks'][number], 'id' | 'kind' | 'prompt'> & { visible?: boolean };
+type Block = Pick<Live['blocks'][number], 'id' | 'kind' | 'prompt'> & {
+  visible?: boolean;
+  assets?: Live['blocks'][number]['assets'];
+};
 type Props = { blocks: Block[]; id: number; path: string };
+
+function description(block: Block, index: number) {
+  const text = block.prompt.trim().replace(/\s+/g, ' ') || block.assets?.[0]?.filename || '';
+  const excerpt = text.length > 50 ? text.slice(0, 49) + '…' : text;
+  return [index + 1, kindName(block.kind), block.visible === false && 'Скрыто', excerpt]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function openPicker(event: KeyboardEvent<HTMLSelectElement>) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  // Avoid jumping to the first block before the list has even opened.
+  if (typeof event.currentTarget.showPicker !== 'function') return;
+  try {
+    event.currentTarget.showPicker();
+    event.preventDefault();
+  } catch {
+    // Keep native keyboard handling when the browser disallows showPicker.
+  }
+}
 
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   const { currentTarget: strip, target, key } = event;
@@ -96,13 +120,25 @@ export function BlockNavigation({ blocks, id, path }: Props) {
 
   if (blocks.length < 2) return null;
   const tabStop = blocks.some((block) => block.id === cursor) ? cursor : current;
-  const labels = blocks.map((block, index) =>
-    [index + 1, kindName(block.kind), block.visible === false && 'Скрыто', block.prompt.slice(0, 50)]
-      .filter(Boolean)
-      .join(' · '),
-  );
+  const labels = blocks.map(description);
   return (
     <nav className="block-nav" aria-label="Блоки урока">
+      <select
+        className="block-picker"
+        aria-label="Перейти к блоку"
+        value=""
+        onKeyDown={openPicker}
+        onChange={(event) => navigate(Number(event.currentTarget.value))}
+      >
+        <option value="" disabled hidden>
+          Блоки
+        </option>
+        {blocks.map((block, index) => (
+          <option value={block.id} key={block.id}>
+            {labels[index]}
+          </option>
+        ))}
+      </select>
       <div
         className="numbers"
         role="toolbar"
@@ -129,20 +165,6 @@ export function BlockNavigation({ blocks, id, path }: Props) {
           </button>
         ))}
       </div>
-      <select
-        aria-label="Блоки"
-        value=""
-        onChange={(event) => navigate(Number(event.currentTarget.value))}
-      >
-        <option value="" disabled hidden>
-          Блоки
-        </option>
-        {blocks.map((block, index) => (
-          <option value={block.id} key={block.id}>
-            {labels[index]}
-          </option>
-        ))}
-      </select>
     </nav>
   );
 }

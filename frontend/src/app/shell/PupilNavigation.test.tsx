@@ -120,6 +120,25 @@ function targets(id: number) {
   return ['#words/' + id, '#progress/' + id, '#billing/' + id];
 }
 
+it('shows unanswered questions only for the selected pupil and drops cleared counts', () => {
+  const { client } = show('#today');
+  const key = [1, teacher.id, teacher.role, 'home'];
+  act(() => {
+    client.setQueryData(key, { word_questions: { 3: 2 }, lessons: [] });
+  });
+  choose('3');
+  expect(screen.getByLabelText('Вопросы без ответа · 2').closest('a')?.getAttribute('href')).toBe(
+    '#words/3',
+  );
+  choose('7');
+  expect(screen.queryByLabelText('Вопросы без ответа · 2')).toBeNull();
+  choose('3');
+  act(() => {
+    client.setQueryData(key, { word_questions: {}, lessons: [] });
+  });
+  expect(screen.queryByLabelText('Вопросы без ответа · 2')).toBeNull();
+});
+
 it('uses a current lesson across midnight and switches exactly when it ends, without polling', () => {
   vi.useFakeTimers({ now: new Date('2038-05-07T00:00:00Z') });
   const { client, get } = show('#today');

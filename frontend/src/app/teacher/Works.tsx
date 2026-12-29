@@ -1,30 +1,13 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { listStudents } from '../../features/identity';
-import { useWork } from '../../features/practice';
 import { useRead } from '../../shared/api/queries';
 import { go } from '../../shared/lib/navigation';
 import { Empty, Remote } from '../../shared/ui';
-import { ReviewRows, WorkRow } from './ReviewRows';
+import { ReviewRows } from './ReviewRows';
 import { useReviewQueue } from './queue';
 
-function History({ id, homework }: { id: number; homework: boolean }) {
-  const query = useWork(id);
-  return (
-    <Remote query={query}>
-      {(items) => {
-        const rows = homework ? items.filter((item) => item.mode === 'homework') : items;
-        return rows.length ? (
-          rows.map((item) => <WorkRow key={item.id} item={item} />)
-        ) : (
-          <Empty>В этой подборке пока нет работ.</Empty>
-        );
-      }}
-    </Remote>
-  );
-}
-
-const filters = { pending: 'На проверке', homework: 'На дом', all: 'Все' } as const;
+const filters = { pending: 'На проверке', warmup: 'Разминка', homework: 'На дом', all: 'Все' } as const;
 
 type QueuePosition = { initialPages?: string[]; remember?: (pages: string[]) => void };
 
@@ -39,59 +22,63 @@ function ReviewQueue({
     update(next);
     remember?.(next);
   }
-  const queue = useReviewQueue(id, pages.at(-1));
+  const view = filter === 'warmup' || filter === 'all' || filter === 'homework' ? filter : 'pending';
+  const queue = useReviewQueue(id, pages.at(-1), view);
   const count = queue.isSuccess ? ' · ' + queue.data.total : '';
-  const selected = id && (filter === 'homework' || filter === 'all') ? filter : 'pending';
   return (
     <section className="paper stack" aria-label={id ? 'Работы ученика' : 'Общая очередь'}>
-      {id ? (
-        <div className="segments">
-          {(['pending', 'homework', 'all'] as const).map((key) => (
-            <button
-              key={key}
-              className={selected === key ? 'selected' : ''}
-              aria-pressed={selected === key}
-              onClick={() => go('works/' + id + '/' + key)}
-            >
-              {filters[key]}
-              {key === 'pending' && count}
-            </button>
-          ))}
+      <div className="segments review-tabs" role="group" aria-label="Подборка работ">
+        {(['pending', 'warmup', 'homework', 'all'] as const).map((key) => (
+          <button
+            key={key}
+            className={view === key ? 'selected' : ''}
+            aria-pressed={view === key}
+            onClick={() =>
+              go(id ? 'works/' + id + '/' + key : key === 'pending' ? 'works' : 'works/' + key)
+            }
+          >
+            {key === 'pending' && !id ? 'На проверку' : filters[key]}
+            {key === view && count}
+          </button>
+        ))}
+      </div>
+      {!!pages.length && (
+        <div className="inline">
+          <button className="quiet" onClick={() => setPages(pages.slice(0, -1))}>
+            <ArrowLeft size={16} /> Назад
+          </button>
         </div>
-      ) : (
-        <h2>На проверку{count}</h2>
       )}
-      {selected === 'pending' ? (
-        <>
-          {!!pages.length && (
-            <div className="inline">
-              <button className="quiet" onClick={() => setPages(pages.slice(0, -1))}>
-                <ArrowLeft size={16} /> Назад
+      <Remote query={queue}>
+        {({ items, next_cursor, total }) => (
+          <>
+            {!items.length && total > 0 ? (
+              <button className="quiet" onClick={() => setPages([])}>
+                Вернуться к началу очереди
               </button>
-            </div>
-          )}
-          <Remote query={queue}>
-            {({ items, next_cursor, total }) => (
-              <>
-                {!items.length && total > 0 ? (
-                  <button className="quiet" onClick={() => setPages([])}>
-                    Вернуться к началу очереди
-                  </button>
-                ) : (
-                  <ReviewRows items={items} />
-                )}
-                {next_cursor && (
-                  <button className="quiet" onClick={() => setPages([...pages, next_cursor])}>
-                    Следующие работы <ArrowRight size={16} />
-                  </button>
-                )}
-              </>
+            ) : (
+              <ReviewRows
+                items={items}
+                showMode={view === 'homework' || view === 'all'}
+                empty={
+                  view === 'warmup'
+                    ? 'Пока нет упражнений для разминки. В конструкторе отметьте упражнение «Разминка».'
+                    : view === 'homework'
+                      ? 'Домашних работ пока нет. Выдать работу можно со страницы урока.'
+                      : view === 'all'
+                        ? 'В этой подборке пока нет работ.'
+                        : undefined
+                }
+              />
             )}
-          </Remote>
-        </>
-      ) : (
-        <History id={id} homework={selected === 'homework'} />
-      )}
+            {next_cursor && (
+              <button className="quiet" onClick={() => setPages([...pages, next_cursor])}>
+                Следующие работы <ArrowRight size={16} />
+              </button>
+            )}
+          </>
+        )}
+      </Remote>
     </section>
   );
 }
@@ -114,7 +101,9 @@ export default function Works({
                 value={studentId}
                 onChange={(event) => {
                   const id = event.currentTarget.value;
-                  go(id === '0' ? 'works' : 'works/' + id);
+                  const keep =
+                    filter === 'warmup' || filter === 'all' || filter === 'homework' ? '/' + filter : '';
+                  go((id === '0' ? 'works' : 'works/' + id) + keep);
                 }}
               >
                 <option value="0">Все ученики</option>
@@ -136,14 +125,14 @@ export default function Works({
       {studentId ? (
         students.isSuccess &&
         (students.data.some((person) => person.id === studentId) ? (
-          <ReviewQueue {...position} id={studentId} filter={filter} key={studentId} />
+          <ReviewQueue {...position} id={studentId} filter={filter} key={studentId + '/' + filter} />
         ) : (
           <Empty>
             Ученик недоступен. <a href="#works">Вернуться к общей очереди</a>
           </Empty>
         ))
       ) : (
-        <ReviewQueue {...position} id={0} filter="" key={0} />
+        <ReviewQueue {...position} id={0} filter={filter} key={filter} />
       )}
     </main>
   );

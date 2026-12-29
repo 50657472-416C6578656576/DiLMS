@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { api, RequestError } from '../../shared/api/client';
 import { Account, type Profile, type Session } from '../../shared/api/queries';
 import { canLeave } from '../../shared/lib/navigation';
+import { Form } from '../../shared/ui';
 import { ToastRegion } from '../../shared/ui/toast';
 import { AdminHeader } from './Header';
 
@@ -30,7 +31,7 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
-function mount(section: string) {
+function mount(section: string, withDraft = false) {
   history.replaceState(null, '', '/#' + section);
   const changed = vi.fn();
   const passwordChanged = vi.fn().mockResolvedValue(undefined);
@@ -40,15 +41,40 @@ function mount(section: string) {
         <ToastRegion />
         <AdminHeader
           section={section}
-          session={session}
+          session={{ ...session, mascot: true }}
           changed={changed}
           passwordChanged={passwordChanged}
         />
+        {withDraft && (
+          <Form run={vi.fn()}>
+            <textarea aria-label="Черновик" />
+          </Form>
+        )}
       </Account.Provider>
     </QueryClientProvider>,
   );
   return { actor: userEvent.setup(), changed, passwordChanged };
 }
+
+it('keeps unsaved text on cancelled logout and leaves only after confirmation', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const logout = vi
+    .spyOn(api, 'DELETE')
+    .mockResolvedValueOnce({ data: undefined, response: new Response(null, { status: 204 }) });
+  const { actor, changed } = mount('drafts', true);
+  expect(screen.getByRole('link', { name: session.name }).title).toBe(session.name);
+  expect(screen.getByRole('button', { name: 'Помахать панде' }).dataset.role).toBe('admin');
+  await actor.type(screen.getByLabelText('Черновик'), 'demo');
+  const exit = screen.getByRole('button', { name: 'Выйти' });
+  await actor.click(exit);
+  expect(screen.getByDisplayValue('demo')).toBeTruthy();
+  expect(logout).not.toHaveBeenCalled();
+  expect(changed).not.toHaveBeenCalled();
+  await actor.click(exit);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(logout).toHaveBeenCalledWith('/api/v2/session');
+  expect(changed).toHaveBeenCalledOnce();
+});
 
 it('keeps the active admin section across a failed and successful password change', async () => {
   vi.spyOn(api, 'POST')

@@ -301,7 +301,7 @@ test('two WebRTC participants exchange simulated media and deny a third seat', a
     await preview.close();
     await expect.poll(() => Promise.all([videoReady(page), videoReady(student)])).toEqual([true, true]);
     await student.getByRole('button', { name: 'Чат', exact: true }).click();
-    await student.getByLabel('Сообщение', { exact: true }).fill('Keep this draft');
+    await student.getByRole('textbox', { name: 'Сообщение', exact: true }).fill('Keep this draft');
     await student.getByRole('link', { name: '← Уроки' }).click();
     const leave = student.getByRole('dialog', { name: 'Подтвердите действие' });
     await expect(leave).toContainText('Покинуть урок');
@@ -311,7 +311,9 @@ test('two WebRTC participants exchange simulated media and deny a third seat', a
     await expect.poll(pongs, { timeout: 25000 }).toBeGreaterThanOrEqual(before + 2);
     await leave.getByRole('button', { name: 'Отмена' }).click();
     await expect(student).toHaveURL(original);
-    await expect(student.getByLabel('Сообщение', { exact: true })).toHaveValue('Keep this draft');
+    await expect(student.getByRole('textbox', { name: 'Сообщение', exact: true })).toHaveValue(
+      'Keep this draft',
+    );
     await expect.poll(() => videoReady(student)).toBe(true);
     await shareScreen(page, student);
   } catch (error) {
@@ -360,4 +362,39 @@ test('two WebRTC participants exchange simulated media and deny a third seat', a
       .toBe(false);
   }
   await student.close();
+});
+
+test('cancelling browser Back in a lesson preserves the preceding page and the chat draft', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const post = await teacher(page);
+  const pupil = await browser.newPage({
+    ...(baseURL ? { baseURL } : {}),
+    viewport: { width: 360, height: 720 },
+  });
+  const id = await enroll(post, pupil);
+  const lesson = await createLesson(post, id, 1, '2038-05-10T11:00:00+03:00');
+  const url = '/#lesson/' + lesson;
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Открыть класс', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Закрыть класс' })).toBeVisible();
+  await pupil.goto('/#bookmarks');
+  await expect(pupil.getByRole('heading', { name: 'На потом', exact: true }).first()).toBeVisible();
+  await pupil.goto(url);
+  await expect(pupil.getByRole('link', { name: '← На потом' })).toHaveAttribute('href', '#bookmarks');
+  await pupil.getByRole('button', { name: 'Чат', exact: true }).click();
+  const field = pupil.getByRole('textbox', { name: 'Сообщение', exact: true });
+  await field.fill('Stay here');
+  const guard = pupil.getByRole('dialog', { name: 'Подтвердите действие' });
+  await pupil.goBack();
+  await guard.getByRole('button', { name: 'Отмена' }).click();
+  await expect(pupil).toHaveURL(new RegExp('#lesson/' + lesson + '$'));
+  await expect(field).toHaveValue('Stay here');
+  await pupil.goBack();
+  await guard.getByRole('button', { name: 'Подтвердить' }).click();
+  await expect(pupil).toHaveURL(/#bookmarks$/);
+  await expect(pupil.getByRole('heading', { name: 'На потом', exact: true }).first()).toBeVisible();
+  await pupil.close();
 });

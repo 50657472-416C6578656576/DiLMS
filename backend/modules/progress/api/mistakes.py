@@ -1,8 +1,10 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
+from django.db.models import F, Window
+from django.db.models.functions import RowNumber
 from django.http import HttpRequest
 from ninja import Router, Schema, Status
 from pydantic import Field
@@ -43,7 +45,15 @@ class MistakePatch(MistakeFields):
     expected_version: int
 
 
+class WarmupLink(Schema):
+    lesson_id: int
+    start: datetime
+    block_id: int
+
+
 class MistakeView(MistakeFields):
+    created_at: datetime | None = None
+    recent_warmups: list[WarmupLink] = Field(default_factory=list)
     warmup: Question | None = None
     branch_version: int | None = None
     id: int
@@ -90,6 +100,36 @@ def lock_mistake(actor: Actor, pk: int) -> Mistake:
     return Mistake.objects.select_for_update().get(pk=pk)
 
 
+def recent_warmups(student_id: int, ids: list[int]) -> dict[int, list[WarmupLink]]:
+    meeting = "block__material__lesson"
+    rows = (
+        MistakeWarmup.objects.filter(
+            mistake_id__in=ids,
+            block__archived=False,
+            block__material__student_id=student_id,
+            block__material__lesson__student_id=student_id,
+            block__material__lesson__deleted_at=None,
+            block__material__lesson__status__in=["planned", "completed"],
+        )
+        .annotate(
+            lesson_id=F(f"{meeting}__pk"),
+            start=F(f"{meeting}__start"),
+            position=Window(
+                expression=RowNumber(),
+                partition_by=F("mistake_id"),
+                order_by=[F(f"{meeting}__start").desc(), F(f"{meeting}__pk").desc(), F("pk").desc()],
+            ),
+        )
+        .filter(position__lte=5)
+        .order_by("mistake_id", "position")
+        .values("mistake_id", "lesson_id", "start", "block_id")
+    )
+    result: dict[int, list[WarmupLink]] = {}
+    for row in rows:
+        result.setdefault(row["mistake_id"], []).append(WarmupLink.model_validate(row))
+    return result
+
+
 @router.get("/students/{student_id}/mistakes", response=MistakesPage)
 @transaction.atomic
 def mistake_journal(
@@ -105,9 +145,11 @@ def mistake_journal(
             assignment_id__in=[m.assignment_id for m in items if m.assignment_id], warmup__isnull=False
         )
     }
+    history = recent_warmups(student_id, [item.pk for item in items])
     views = []
     for item in items:
         view = MistakeView.model_validate(item, from_attributes=True)
+        view.recent_warmups = history.get(item.pk, [])
         if item.assignment_id and (branch := branches.get(item.assignment_id)):
             view.branch_version = branch.version
             view.warmup = Question.model_validate(branch.warmup)

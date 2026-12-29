@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { go } from '../lib/navigation';
 import { monthAt } from '../lib/time';
 
@@ -31,13 +31,21 @@ export function MonthPicker(props: Props) {
   return (
     <div className="inline month between">
       {step(-1)}
-      <input
-        aria-label="Месяц"
-        name="month"
-        type="month"
-        value={props.month}
-        onChange={(event) => choose(event.target.value)}
-      />
+      <div className="month-field">
+        <input
+          aria-label="Месяц"
+          name="month"
+          type="month"
+          value={props.month}
+          onChange={(event) => choose(event.target.value)}
+        />
+        <span aria-hidden="true">
+          {new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+            .format(new Date(props.month + '-01T00:00:00Z'))
+            .replace(/ г\.$/, '')}
+          <CalendarDays size={16} />
+        </span>
+      </div>
       {step(1)}
     </div>
   );

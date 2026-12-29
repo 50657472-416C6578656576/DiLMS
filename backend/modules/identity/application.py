@@ -234,7 +234,9 @@ def setup_teacher(
 
 
 @transaction.atomic
-def redeem(request: HttpRequest, username: str, password: str, token: str) -> Actor:
+def redeem(
+    request: HttpRequest, username: str, password: str, token: str, zone: str | None = None
+) -> Actor:
     guest(request)
     student_id = (
         Invitation.objects.filter(role="student", digest=digest(token))
@@ -252,7 +254,9 @@ def redeem(request: HttpRequest, username: str, password: str, token: str) -> Ac
     user = new_user(username, password)
     student.user = user
     student.version += 1
-    student.save(update_fields=["user", "version"])
+    if zone is not None:
+        student.timezone = zone
+    student.save(update_fields=["user", "version", "timezone"])
     return start_session(request, user)
 
 

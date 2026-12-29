@@ -9,6 +9,7 @@ from shared.types import Actor
 from modules.media.public import AssetView, assets_for
 from modules.planning.public import visible_lessons
 
+from .domain import EDITABLE
 from .dto import (
     AssignmentView,
     AttemptQuestion,
@@ -142,6 +143,13 @@ class WorkData:
                 "due": work.due,
                 "priority": work.priority,
                 "hint": hint if work.hint_released else None,
+                "hint_available": bool(
+                    hint
+                    and not work.hint_released
+                    and work.status in EDITABLE
+                    and not work.retired_at
+                    and (not branch or branch.failures > 0)
+                ),
                 "draft": draft.answer if draft and draft.answer else None,
                 "draft_cleared": draft is not None and draft.answer == {},
                 "attempts": [latest] if latest else [],

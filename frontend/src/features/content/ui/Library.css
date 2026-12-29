@@ -1,0 +1,26 @@
+.library-filters > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-3);
+}
+.library-filters select {
+  text-overflow: ellipsis;
+}
+.library-template > summary small {
+  padding-inline-start: 1.1rem;
+}
+.library-template > details,
+.library-template .command + .command {
+  margin-block-start: var(--space-3);
+}
+.library-template li small {
+  display: block;
+}
+:is(.library-template, .library-save) .content-selection {
+  max-height: min(45dvh, 30rem);
+  overflow-y: auto;
+  padding: var(--space-1);
+}
+:is(.library-template, .library-save) .content-selection span {
+  white-space: pre-wrap;
+}

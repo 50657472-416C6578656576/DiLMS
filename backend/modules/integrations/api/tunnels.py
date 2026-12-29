@@ -1,7 +1,7 @@
 import json
 import re
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
@@ -61,6 +61,7 @@ class TunnelView(Schema):
 
 
 class AdminTunnelView(TunnelView):
+    last_seen: datetime | None = None
     version: int
 
 
@@ -108,7 +109,7 @@ def seal(tunnel_id: str, key: str) -> bytes:
     return cipher.encrypt(f"{tunnel_id}:{key}".encode())
 
 
-def view(row: OpenAITunnel, editable: bool) -> TunnelView:
+def view(row: OpenAITunnel, actor: Actor) -> TunnelView:
     status: TunnelStatus = "unknown"
     if not row.enabled:
         status = "disabled"
@@ -122,7 +123,13 @@ def view(row: OpenAITunnel, editable: bool) -> TunnelView:
         online=status == "online",
         status=status,
     )
-    return AdminTunnelView(**basic.model_dump(), version=row.version) if editable else basic
+    if actor.role == "support" or row.owner_id == actor.user_id:
+        return AdminTunnelView(
+            **basic.model_dump(),
+            version=row.version,
+            last_seen=row.last_seen if actor.role == "support" else None,
+        )
+    return basic
 
 
 @router.get("/tunnels", response=TunnelPage)
@@ -134,7 +141,7 @@ def list_tunnels(request: HttpRequest) -> TunnelPage:
         at_limit=OpenAITunnel.objects.count() >= MAX_TUNNELS,
         chatgpt_cimd=cimd_enabled(),
         mcp_url=origin() + "/mcp" if valid_origin(settings.MCP_ORIGIN) else None,
-        items=[view(row, actor.role == "support" or row.owner_id == actor.user_id) for row in rows],
+        items=[view(row, actor) for row in rows],
     )
 
 

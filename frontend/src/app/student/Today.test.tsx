@@ -31,11 +31,12 @@ const lesson: Lesson = {
   version: 1,
 };
 
-function show(lessons: Lesson[]) {
+function show(lessons: Lesson[], call?: string, nextId = 9) {
   vi.useFakeTimers({ now: new Date('2038-04-04T22:30:00Z') });
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   const scope = [1, user.id, user.role];
   client.setQueryData([...scope, 'lessons', 0, user.timezone, ''], lessons);
+  client.setQueryData([...scope, 'home'], { lessons: [{ ...lesson, id: nextId }], next_call_url: call });
   client.setQueryData([...scope, 'works', 3], []);
   client.setQueryData([...scope, 'word-shortcut', 3], false);
   render(
@@ -87,7 +88,24 @@ it('updates a rescheduled lesson and newly assigned homework while Today stays o
   expect(screen.getByRole('link', { name: /A new exercise/ }).getAttribute('href')).toBe('#work/9/7');
 });
 
-it('ignores a cancelled lesson and presents the next four meetings for an empty day', () => {
+it.each([
+  ['https://example.test/lesson', 9, true],
+  ['https://example.test/old', 10, false],
+  ['http://example.test', 9, false],
+] as const)('only links the matching secure call on Today (%s, %i)', (url, id, expected) => {
+  show([lesson], url, id);
+  const link = screen.queryByRole('link', { name: 'К звонку' });
+  if (!expected) return expect(link).toBeNull();
+  expect(link?.getAttribute('href')).toBe(url);
+  expect(link?.getAttribute('target')).toBe('_blank');
+});
+
+it('does not use a previous call URL while the same meeting is being rescheduled', () => {
+  show([{ ...lesson, version: 2, start: '2038-04-04T22:15:00Z' }], 'https://example.test/old');
+  expect(screen.queryByRole('link', { name: 'К звонку' })).toBeNull();
+});
+
+it('acknowledges a cancelled lesson and presents the next four meetings for an empty day', () => {
   show([
     { ...lesson, status: 'cancelled' },
     ...[6, 7, 8, 9, 10].map((day) => ({
@@ -101,7 +119,8 @@ it('ignores a cancelled lesson and presents the next four meetings for an empty 
   expect(screen.getByText('Ближайшие уроки')).toBeTruthy();
   expect(screen.getAllByRole('link', { name: /Class/ })).toHaveLength(4);
   expect(screen.queryByText('Class 10')).toBeNull();
-  expect(screen.queryByText('Topic')).toBeNull();
+  expect(screen.getByText('Сегодня отменено').parentElement?.textContent).toContain('Topic');
+  expect(screen.queryByRole('link', { name: /Topic/ })).toBeNull();
 });
 
 it('offers a useful start when neither lessons, assignments nor words exist yet', () => {

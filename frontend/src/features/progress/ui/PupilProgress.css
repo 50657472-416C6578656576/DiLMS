@@ -1,0 +1,69 @@
+.pupil-progress-bar > a,
+.pupil-progress-facts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+.pupil-progress-bar > .month {
+  width: min(100%, 22rem);
+}
+.pupil-progress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-5);
+}
+.pupil-progress-grid h3 {
+  margin-bottom: var(--space-2);
+  font-size: 1rem;
+}
+.pupil-progress-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pupil-progress-facts strong {
+  display: block;
+  color: var(--accent);
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--space-1);
+}
+.pupil-progress-facts :is(p, a) {
+  font-size: var(--size-label);
+}
+.pupil-progress-skills {
+  table-layout: fixed;
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.pupil-progress-skills :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+}
+.pupil-progress-skills small {
+  display: block;
+}
+.pupil-progress .attempt {
+  display: grid;
+  gap: var(--space-2);
+}
+@media (max-width: 760px) {
+  .pupil-progress-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-3);
+  }
+  .pupil-progress-facts strong {
+    font-size: 1.25rem;
+  }
+  .pupil-progress-skills {
+    font-size: var(--size-label);
+  }
+}
+@media (max-width: 345px) {
+  .pupil-progress-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

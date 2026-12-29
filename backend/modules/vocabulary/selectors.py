@@ -6,7 +6,7 @@ from modules.identity.public import student_for
 from .models import Example, PhraseRequest, ReviewAttempt, VocabularyEntry
 
 
-def attachment(student_id: int, published: bool) -> Q:
+def attachment(student_id: int | F, published: bool) -> Q:
     active = Q(
         lesson__deleted_at=None, lesson__student_id=student_id, lesson__material__student_id=student_id
     )

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { api } from '../../../shared/api/client';
+import { api, RequestError } from '../../../shared/api/client';
 import { Account, type Profile } from '../../../shared/api/queries';
 import { Warmups } from './Progress';
 import type { Mistake, Teacher } from './Warmup';
@@ -117,6 +117,24 @@ function setup(items: Mistake[] = [mistake], role: Profile['role'] = 'teacher') 
   return {
     post,
     refresh,
+    setLibrary: (version: number, prompt = 'My brother … abroad.') =>
+      client.setQueryData(
+        [2, user.id, role, 'library'],
+        [
+          { id: 55, title: 'Школа', category: 'lesson', version, blocks: [choice] },
+          {
+            id: 56,
+            title: 'Глаголы',
+            level: 'A1',
+            category: 'exercise',
+            version,
+            blocks: [
+              { ...choice, kind: 'text', prompt: 'Без проверки', answer_key: [] },
+              { ...choice, prompt },
+            ],
+          },
+        ],
+      ),
     updateLesson: (fields: Partial<Teacher['lesson']>) => rerender(tree({ ...room.lesson, ...fields })),
     updateMistake: (next: Mistake) => client.setQueryData(scope, [next]),
   };
@@ -234,6 +252,9 @@ it('retains the new prompt across a stale preview, retries the reviewed command 
   const retry = await screen.findByRole('button', { name: 'Повторить отправку' });
   expect(screen.queryByText(/Разминка добавлена/)).toBeNull();
   expect(screen.getByText('We … happy.')).toBeTruthy();
+  updateLesson({ material_version: 6 });
+  expect(screen.getByText(/Повтор отправит тот же запрос/)).toBeTruthy();
+  expect(retry.hasAttribute('disabled')).toBe(false);
   fireEvent.click(retry);
   await screen.findByText(/Разминка добавлена/);
   expect(post).toHaveBeenCalledTimes(2);
@@ -276,4 +297,141 @@ it('retains the draft if a lesson is completed while the teacher edits it', () =
   fireEvent.click(button('Закрыть без сохранения'));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(post).not.toHaveBeenCalled();
+});
+
+it('records a private oral mistake in this lesson, retaining the submission and focus on retry', async () => {
+  const { post } = setup([]);
+  const trigger = button('Записать устную ошибку');
+  fireEvent.click(trigger);
+  expect(document.activeElement).toBe(screen.getByLabelText('Исходный ответ'));
+  change('Исходный ответ', 'He go');
+  change('Исправление', 'He goes');
+  change('Категория', 'grammar');
+  change('Личная заметка', 'Обсудить глаголы');
+  expect(post).not.toHaveBeenCalled();
+  post.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(button('Добавить в журнал'));
+  const retry = await screen.findByRole('button', { name: 'Повторить отправку' });
+  expect(screen.getByDisplayValue('He go')).toBeTruthy();
+  fireEvent.click(retry);
+  await screen.findByText('Ошибка добавлена в журнал');
+  expect(post.mock.calls[0]).toEqual([
+    '/api/v2/mistakes',
+    {
+      headers: { 'Idempotency-Key': expect.any(String) },
+      body: {
+        student_id: 5,
+        material_id: 3,
+        manual_answer: 'He go',
+        correction: 'He goes',
+        category: 'grammar',
+        note: 'Обсудить глаголы',
+        skill: '',
+        resolved: false,
+        due: null,
+      },
+    },
+  ]);
+  expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  fireEvent.click(trigger);
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Исходный ответ').value).toBe('');
+});
+
+it('limits the initial list, links to the pupil journal and allows marking a skill as mastered after an oral check', async () => {
+  const patch = vi
+    .spyOn(api, 'PATCH')
+    .mockResolvedValue({ data: { id: 10, version: 7 }, response: new Response() });
+  setup(Array.from({ length: 4 }, (_, i) => ({ ...mistake, id: i + 7, skill: 'Навык ' + (i + 1) })));
+  expect(screen.getByRole('link', { name: 'Журнал ошибок' }).getAttribute('href')).toBe('#progress/5');
+  expect(screen.getByText('К повторению · 4')).toBeTruthy();
+  expect(screen.queryByText('Навык 4')).toBeNull();
+  fireEvent.click(button('Ещё ошибок · 1'));
+  const row = within(screen.getByText('Навык 4').closest('article')!);
+  fireEvent.click(row.getByRole('button', { name: 'Изменить запись' }));
+  fireEvent.click(screen.getByLabelText('Закрепили'));
+  expect(patch).not.toHaveBeenCalled();
+  fireEvent.click(button('Сохранить запись'));
+  await screen.findByText(/Запись обновлена/);
+  expect(patch).toHaveBeenCalledWith('/api/v2/mistakes/{mistake_id}', {
+    params: { path: { mistake_id: 10 } },
+    body: {
+      expected_version: 6,
+      skill: 'Навык 4',
+      category: 'other',
+      correction: mistake.correction,
+      note: mistake.note,
+      due: null,
+      resolved: true,
+    },
+  });
+  fireEvent.click(button('Свернуть список'));
+  expect(screen.queryByText('Навык 4')).toBeNull();
+});
+
+it('uses the pupil calendar for repeat dates, allowing a different lesson on the same UTC day', async () => {
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { id: 5, timezone: 'Pacific/Kiritimati' },
+    response: new Response(),
+  });
+  const { updateLesson } = setup([{ ...mistake, due: '2031-02-05' }]);
+  await screen.findByRole('button', { name: 'Подготовить разминку' });
+  updateLesson({ start: '2031-02-04T09:30:00Z' });
+  expect(screen.getByText('Срок повторения наступит после урока.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Подготовить разминку' })).toBeNull();
+  expect(button('Изменить запись')).toBeTruthy();
+});
+
+it('uses only reviewed exercise content from the bank, blocking a changed example before confirmation', async () => {
+  const get = vi.spyOn(api, 'GET');
+  const { post, setLibrary } = setup();
+  fireEvent.click(button('Подготовить разминку'));
+  expect(get).not.toHaveBeenCalled();
+  setLibrary(1);
+  change('Источник задания', 'library');
+  expect(screen.queryByRole('option', { name: /Без проверки|Школа/ })).toBeNull();
+  change('Упражнение из банка', '56/1');
+  expect(screen.getByText('Ключ · lives')).toBeTruthy();
+  fireEvent.click(button('Предпросмотр'));
+  expect(post).not.toHaveBeenCalled();
+  setLibrary(2, 'His cousin … in London.');
+  await screen.findByRole('alert');
+  expect(button('Добавить скрытый блок').disabled).toBe(true);
+  fireEvent.click(button('Изменить задание'));
+  expect(screen.getByDisplayValue('His cousin … in London.')).toBeTruthy();
+  fireEvent.click(button('Предпросмотр'));
+  expect(screen.queryByText(choice.hint)).toBeNull();
+  fireEvent.click(button('Добавить скрытый блок'));
+  await screen.findByText(/Разминка добавлена/);
+  expect(post.mock.calls[0]?.[1]).toEqual({
+    params: { path: { mistake_id: 7 } },
+    headers: { 'Idempotency-Key': expect.any(String) },
+    body: {
+      ...target,
+      kind: 'choice',
+      prompt: 'His cousin … in London.',
+      options: choice.options,
+      answer_key: [12],
+    },
+  });
+});
+
+it('offers a retry when the bank fails to load and keeps a separate new question draft', async () => {
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockRejectedValueOnce(new RequestError(503, 'busy', 'Банк недоступен'))
+    .mockResolvedValueOnce({ data: { items: [], next_cursor: null }, response: new Response() });
+  setup();
+  fireEvent.click(button('Подготовить разминку'));
+  change('Новый вопрос с пропуском', 'My draft');
+  change('Источник задания', 'library');
+  await screen.findByText('Банк недоступен');
+  expect(button('Предпросмотр').disabled).toBe(true);
+  fireEvent.click(button('Повторить запрос'));
+  await screen.findByText(/В банке пока нет/);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(get).toHaveBeenCalledTimes(2);
+  change('Источник задания', 'new');
+  expect(screen.getByDisplayValue('My draft')).toBeTruthy();
 });

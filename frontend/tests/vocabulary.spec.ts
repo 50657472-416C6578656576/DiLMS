@@ -107,3 +107,31 @@ test('mobile vocabulary examples and a five-word review keep the sixth word due'
   await expect(report.getByText('bridge', { exact: true })).toBeVisible();
   await student.close();
 });
+
+test('a pupil can jot down a word on mobile and finish its translation before training', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const post = await teacher(page);
+  const pupil = await browser.newPage({
+    ...(baseURL ? { baseURL } : {}),
+    viewport: { width: 360, height: 800 },
+  });
+  await enroll(post, pupil);
+  await pupil.goto('/#words');
+  await pupil.getByText('Добавить слово', { exact: true }).click();
+  await pupil.getByLabel('Слово или фраза', { exact: true }).fill('notebook');
+  await pupil.getByRole('button', { name: 'Добавить', exact: true }).click();
+  const entry = pupil.getByRole('article', { name: 'notebook', exact: true });
+  await expect(entry.getByText('Добавьте перевод, чтобы повторять слово.')).toBeVisible();
+  await expect(pupil.getByRole('button', { name: 'Свободная тренировка' })).toBeDisabled();
+  await pupil.reload();
+  await entry.getByRole('button', { name: 'Изменить слово' }).click();
+  await entry.getByLabel('Перевод', { exact: true }).fill('тетрадь');
+  await entry.getByRole('button', { name: 'Сохранить изменения' }).click();
+  await expect(entry.getByText('тетрадь', { exact: true })).toBeVisible();
+  await expect(pupil.getByText('Новых · 1', { exact: true })).toBeVisible();
+  await expect(pupil.getByRole('button', { name: 'Свободная тренировка' })).toBeEnabled();
+  await pupil.close();
+});

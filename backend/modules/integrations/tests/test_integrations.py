@@ -306,7 +306,11 @@ class IntegrationsTests(TestCase):
             visible = client.get(ROOT + "/tunnels").content.decode()
             for secret in [spec["api_key"], "sealed_key", str(row.revision)]:
                 self.assertNotIn(secret, visible)
-        self.assertNotIn("version", self.client.get(ROOT + "/tunnels").json()["items"][0])
+        OpenAITunnel.objects.filter(pk=row.pk).update(last_seen=timezone.now())
+        self.assertIsNotNone(self.admin.get(ROOT + "/tunnels").json()["items"][0]["last_seen"])
+        shared = self.client.get(ROOT + "/tunnels").json()["items"][0]
+        self.assertNotIn("version", shared)
+        self.assertNotIn("last_seen", shared)
         resource = resource_url(ID)
         auth = self.exchange(self.code(resource))
         unspent = self.code(resource)

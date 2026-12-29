@@ -1,9 +1,23 @@
-from django.db.models import Case, F, Value, When
+from django.db.models import Case, Count, F, Value, When
+from shared.errors import require
+from shared.types import Actor
 
 from modules.planning.public import Lesson
 
 from .models import PhraseRequest, ReviewAttempt, VocabularyEntry
-from .selectors import visible_entries, visible_reviews
+from .selectors import attachment, visible_entries, visible_reviews
+
+
+def question_counts(actor: Actor) -> dict[str, int]:
+    require(actor.role == "teacher")
+    rows = (
+        PhraseRequest.objects.filter(
+            attachment(F("student_id"), False), student__archived=False, closed_at=None
+        )
+        .values("student_id")
+        .annotate(total=Count("pk"))
+    )
+    return {str(row["student_id"]): row["total"] for row in rows}
 
 
 def swap_lessons(first: Lesson, second: Lesson) -> None:
@@ -17,4 +31,11 @@ def swap_lessons(first: Lesson, second: Lesson) -> None:
     )
 
 
-__all__ = ["VocabularyEntry", "ReviewAttempt", "visible_entries", "visible_reviews", "swap_lessons"]
+__all__ = [
+    "question_counts",
+    "VocabularyEntry",
+    "ReviewAttempt",
+    "visible_entries",
+    "visible_reviews",
+    "swap_lessons",
+]

@@ -1,18 +1,31 @@
+import { useState } from 'react';
 import { tableRows } from '../model/table';
+import './Builder.css';
 
-export function ContentTable({
-  prompt,
-  options,
-}: {
-  prompt: string;
-  options: readonly { text: string }[];
-}) {
+type TableOptions = readonly { text: string }[];
+
+export function ContentTable({ prompt, options }: { prompt: string; options: TableOptions }) {
+  const rows = tableRows(prompt, options);
+  const headings = options.length ? rows.shift() : undefined;
   return (
-    <div className="table">
+    <div className="table content-table" role="region" aria-label="Таблица" tabIndex={0}>
       <table>
-        {!!options.length && <caption>{prompt}</caption>}
+        {headings && (
+          <>
+            <caption>{prompt}</caption>
+            <thead>
+              <tr>
+                {headings.map((cell, index) => (
+                  <th scope="col" key={index}>
+                    {cell}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          </>
+        )}
         <tbody>
-          {tableRows(prompt, options).map((line, i) => (
+          {rows.map((line, i) => (
             <tr key={i}>
               {line.map((cell, j) => (
                 <td key={j}>{cell}</td>
@@ -22,5 +35,61 @@ export function ContentTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+export function TableEditor({ options }: { options: TableOptions }) {
+  const [cells, setCells] = useState(() => (options.length ? tableRows('', options) : []));
+  const [width, setWidth] = useState(cells[0]?.length ?? 2);
+  const [height, setHeight] = useState(cells.length || 2);
+  // Keep cropped cells until save, so reducing the dimensions is reversible.
+  const rows = Array.from({ length: height }, (_, i) =>
+    Array.from({ length: width }, (_, j) => cells[i]?.[j] ?? ''),
+  );
+  return (
+    <>
+      <div className="builder-dimensions">
+        <label>
+          Столбцы
+          <select value={width} onChange={(event) => setWidth(Number(event.target.value))}>
+            {[2, 3, 4, 5, 6].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Строки данных
+          <select value={height - 1} onChange={(event) => setHeight(Number(event.target.value) + 1)}>
+            {Array.from({ length: 19 }, (_, i) => (
+              <option key={i}>{i + 1}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="table builder-grid" role="region" aria-label="Ячейки таблицы" tabIndex={0}>
+        {rows.map((row, i) => (
+          <div key={i}>
+            <input type="hidden" name="row" value={JSON.stringify(row)} />
+            {row.map((cell, j) => (
+              <textarea
+                key={j}
+                rows={2}
+                maxLength={300}
+                required={!options.length && (i === 0 || (j === 0 && !row.some((cell) => cell.trim())))}
+                aria-label={i ? `Строка ${i}, столбец ${j + 1}` : `Заголовок ${j + 1}`}
+                placeholder={i ? '' : `Заголовок ${j + 1}`}
+                value={cell}
+                onChange={(event) => {
+                  const next = [...cells];
+                  next[i] = [...(cells[i] ?? [])];
+                  next[i][j] = event.target.value;
+                  setCells(next);
+                }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

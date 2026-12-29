@@ -124,6 +124,8 @@ it.each(['correct', 'accepted'] as const)(
     });
     expect(screen.getByText('В работе · 1')).toBeTruthy();
     expect(screen.getByText('Закрепление · шаг 2')).toBeTruthy();
+    expect(screen.getByText(step.prompt)).toBeTruthy();
+    expect(screen.queryByText(task.prompt)).toBeNull();
     expect(screen.getByText('Сохранено · morning')).toBeTruthy();
     expect(screen.queryByText(/old draft/)).toBeNull();
     for (const name of [/Продолжить/, 'У меня пять минут · главное задание'])
@@ -156,6 +158,11 @@ it('keeps submitted and class assignments separate and offers words without a pr
   renderList([done, { ...task, id: 8, mode: 'classwork', prompt: 'Class exercise' }]);
   expect(screen.getByRole('link', { name: /пять минут/ }).getAttribute('href')).toBe('#quick');
   expect(screen.getByText('В работе · 0')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Сдано · 1', pressed: true })).toBeTruthy();
+  expect(screen.getByText(task.prompt)).toBeTruthy();
+  expect(screen.queryByText('Class exercise')).toBeNull();
+  fireEvent.click(screen.getByText('В работе · 0'));
+  expect(screen.getByText('Сейчас нет заданий, которые нужно сдать.')).toBeTruthy();
   expect(screen.queryByText(task.prompt)).toBeNull();
   fireEvent.click(screen.getByText('Сдано · 1'));
   expect(await screen.findByText('Принято')).toBeTruthy();
@@ -182,15 +189,22 @@ it('keeps submitted and class assignments separate and offers words without a pr
 it('lets the router confirm leaving unsaved independent practice exactly once', async () => {
   const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
   renderList([]);
-  fireEvent.click(screen.getByText('Повторить'));
-  const answer = await screen.findByLabelText<HTMLTextAreaElement>('Ваш ответ');
+  const practice = screen.getByRole('link', { name: 'Практика' });
+  expect(practice.getAttribute('href')).toBe('#practice');
+  fireEvent.click(practice);
+  const answer = await screen.findByLabelText<HTMLInputElement>('Ваш ответ');
   expect(location.hash).toBe('#practice');
+  expect(screen.getByRole('heading', { name: 'Самостоятельная практика', level: 1 })).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'Подборка работ' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /пять минут/ })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Словарь' }).getAttribute('href')).toBe('#words');
+  const back = screen.getByRole('link', { name: 'Мои работы' });
   fireEvent.change(answer, { target: { value: 'day' } });
-  fireEvent.click(screen.getByText('В работе · 0'));
+  fireEvent.click(back);
   await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
   expect(location.hash).toBe('#practice');
   expect(answer.isConnected && answer.value).toBe('day');
-  fireEvent.click(screen.getByText('В работе · 0'));
+  fireEvent.click(back);
   await screen.findByText('Сейчас нет заданий, которые нужно сдать.');
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(location.hash).toBe('#works');

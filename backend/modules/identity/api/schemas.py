@@ -32,11 +32,15 @@ class Credentials(Input):
     password: Password
 
 
-class Redeem(Credentials):
+class InvitationCredentials(Credentials):
     token: Annotated[str, Field(min_length=1, max_length=512)]
 
 
-class TeacherSetup(Redeem):
+class Redeem(InvitationCredentials):
+    timezone: Zone | None = None
+
+
+class TeacherSetup(InvitationCredentials):
     name: Name
     studio_name: Name = "DiLMS"
     timezone: Zone = "UTC"
@@ -79,6 +83,7 @@ class StudioInfo(Schema):
 
 
 class Me(Schema):
+    username: str | None = None
     id: int
     role: Literal["teacher", "support", "student"]
     name: str
@@ -141,6 +146,7 @@ class StudioPatch(Patch):
 
 class NewStudent(Input):
     name: Name
+    notes: Text = ""
     timezone: Zone = "UTC"
     level: Annotated[str, Field(max_length=80)] = ""
     goal: Text = ""

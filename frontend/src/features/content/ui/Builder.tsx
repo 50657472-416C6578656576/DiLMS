@@ -1,57 +1,188 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUp, ArrowDown } from 'lucide-react';
-import { api, withKey, multipart } from '../../../shared/api/client';
+import { api, withKey, multipart, RequestError } from '../../../shared/api/client';
+import { toVoice } from '../../../shared/lib/wave';
 import { Field, Note, Form, value, number, files, ru, kindName } from '../../../shared/ui';
-import { tableRows } from '../model/table';
+import { Dialog } from '../../../shared/ui/Dialog';
+import { TableEditor } from './ContentTable';
 import { ChoiceOptions, splitLines } from './ChoiceOptions';
 import { identify, context, type Teacher, type Block } from '../api';
 
-function lines(data: FormData, key: string) {
-  return splitLines(value(data, key));
-}
 const types = Object.keys(ru.kinds);
 function isKind(kind: string): kind is Block['kind'] {
   return types.includes(kind);
 }
-export function Builder({ room, block }: { room: Teacher; block?: Block }) {
-  const [kind, setKind] = useState<Block['kind']>(block?.kind ?? 'gap');
-  const choice = kind === 'choice' || kind === 'multi';
-  const numeric = kind === 'order' || kind === 'match';
-  const options = numeric || kind === 'listening';
-  const upload = kind === 'listening' || kind === 'file';
-  const exercise = !['text', 'file', 'table', 'link'].includes(kind);
-  const key = exercise && !choice && !['open', 'voice'].includes(kind);
-  const optionsText =
-    block?.options.filter((item) => item.side !== 'right').map((item) => item.text) ?? [];
-  const rights = block?.options.filter((item) => item.side === 'right') ?? [];
-  const defaults = block?.answer_key.map((id) =>
-    typeof id === 'string'
-      ? id
-      : (kind === 'match' ? rights : block.options).findIndex((item) => item.id === id) + 1,
+function exercise(kind: string) {
+  return !['text', 'file', 'table', 'link'].includes(kind);
+}
+function invalid(field: string, message: string): never {
+  throw new RequestError(422, 'block.invalid', message, 0, [field]);
+}
+
+function ordered(data: FormData, parts: string[]) {
+  const key = value(data, 'key').trim();
+  // Preserve the saved solution when the teacher clears the field to reshuffle.
+  const source = key || value(data, 'saved_order');
+  const ids = source ? source.split(/[,\s]+/).map(Number) : parts.map((_, i) => i + 1);
+  if (
+    new Set(ids).size !== parts.length ||
+    ids.length !== parts.length ||
+    ids.some((id) => !Number.isInteger(id) || id < 1 || id > parts.length)
+  )
+    invalid('key', `Укажите каждый номер от 1 до ${parts.length} ровно один раз.`);
+  if (key) return ids;
+  const solution = ids.map((id) => id - 1);
+  // Form reuses this FormData on a network retry. Keep the permutation with the request.
+  let indices = data.getAll('permutation').map(Number);
+  if (!indices.length) {
+    indices = parts.map((_, i) => i);
+    for (let i = indices.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indices[i], indices[j]] = [indices[j]!, indices[i]!];
+    }
+    const unchanged = () => indices.every((id, i) => parts[id] === parts[i]);
+    const solved = () => indices.every((id, i) => parts[id] === parts[solution[i]!]);
+    // With only two choices the previous display may be the only unsolved one.
+    for (let shift = 1; shift < parts.length && (unchanged() || solved()); shift++) {
+      indices = [...solution.slice(shift), ...solution.slice(0, shift)];
+    }
+    indices.forEach((id) => data.append('permutation', String(id)));
+  }
+  const original = [...parts];
+  indices.forEach((id, i) => {
+    parts[i] = original[id]!;
+  });
+  return solution.map((id) => indices.indexOf(id) + 1);
+}
+
+function answers(data: FormData, kind: Block['kind']) {
+  const base = kind === 'table' ? data.getAll('row').map(String) : splitLines(value(data, 'options'));
+  const right = splitLines(value(data, 'right'));
+  let key: (number | string)[] = splitLines(value(data, 'key'));
+  if (kind === 'choice' || kind === 'multi') key = data.getAll('key').map(Number);
+  if (kind === 'match') {
+    if (base.length < 2 || base.length > 50 || base.length !== right.length)
+      invalid('right', 'Введите от 2 до 50 пар. В обеих колонках должно быть поровну строк.');
+    key = ordered(data, right).map((id) => id + base.length);
+  }
+  if (kind === 'order') {
+    if (base.length > 100 || new Set(base).size < 2)
+      invalid('options', 'Введите от 2 до 100 частей. Хотя бы две должны различаться.');
+    key = ordered(data, base);
+  }
+  if (
+    kind === 'listening' &&
+    (base.length !== key.length ||
+      !base.length ||
+      key.some((answer) =>
+        String(answer)
+          .split('|')
+          .some((part) => !part.trim()),
+      ))
+  )
+    invalid(
+      'key',
+      'Для каждого вопроса укажите ответ на отдельной строке. Проверьте варианты по обе стороны знака |.',
+    );
+  return {
+    options: [
+      ...base.map((text, index) => ({
+        id: index + 1,
+        text,
+        side: kind === 'match' ? ('left' as const) : null,
+      })),
+      ...right.map((text, index) => ({ id: base.length + index + 1, text, side: 'right' as const })),
+    ],
+    answer_key: key,
+  };
+}
+
+async function listeningFile(data: FormData, file: File) {
+  const prepared = data.get('prepared');
+  if (prepared instanceof File) return prepared;
+  if (typeof OfflineAudioContext === 'undefined') {
+    if (/\.wav$/i.test(file.name) || /audio\/(x-)?wav/.test(file.type)) return file;
+    invalid(
+      'attachments',
+      'Этот браузер не может преобразовать запись. Выберите WAV PCM16, моно, 16 кГц.',
+    );
+  }
+  try {
+    const wav = await toVoice(file, 10, false);
+    data.set('prepared', wav);
+    return wav;
+  } catch (error) {
+    if (error instanceof Error && error.message === 'voice.size')
+      invalid('attachments', 'Выберите аудиофайл до 32 МБ.');
+    if (error instanceof Error && error.message === 'voice.length')
+      invalid('attachments', 'Выберите запись до 10 минут.');
+    invalid('attachments', 'Не удалось прочитать запись. Попробуйте WAV или MP3.');
+  }
+}
+
+function Attachment({
+  listening,
+  current,
+}: {
+  listening: boolean;
+  current: Block['assets'][number] | undefined;
+}) {
+  const [file, setFile] = useState<File>();
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!listening || !file || !URL.createObjectURL) return;
+    const source = URL.createObjectURL(file);
+    setUrl(source);
+    return () => URL.revokeObjectURL(source);
+  }, [file, listening]);
+  const source = file ? url : current && '/api/v2/assets/' + current.id;
+  return (
+    <>
+      <Field
+        name="attachments"
+        type="file"
+        label={listening ? 'Аудиозапись' : 'Файл урока'}
+        accept={listening ? 'audio/*,.wav,.mp3,.m4a' : 'application/pdf,image/jpeg,image/png,image/webp'}
+        onChange={(event) => setFile(event.currentTarget.files?.[0])}
+        required={!current}
+      />
+      <small className="builder-file">
+        {listening
+          ? typeof OfflineAudioContext === 'undefined'
+            ? 'В этом браузере нужен WAV PCM16, моно, 16 кГц, до 10 минут.'
+            : 'До 10 минут и 32 МБ. Подойдут WAV или MP3.'
+          : 'PDF, JPG, PNG или WebP до 10 МБ. Изображения до 25 Мп.'}
+        {current && ` Если не выбрать новый файл, останется «${current.filename}».`}
+      </small>
+      {listening && source && (
+        <audio controls preload="none" src={source} aria-label="Запись для аудирования" />
+      )}
+    </>
   );
+}
+
+export function Builder({ room, block }: { room: Teacher; block?: Block }) {
+  const [lastKind, setLastKind] = useState<Block['kind']>('gap');
   const version = [
     room.lesson.id,
     room.lesson.material_id,
     room.lesson.version,
     block?.version ?? room.lesson.material_version,
+    block?.assignment?.id,
     block?.assignment?.version,
+    room.lesson.published,
   ].join('/');
   return (
     <Form
       label={block ? 'Сохранить новую редакцию' : 'Добавить блок'}
       reset={!block}
+      showOnEdit={!!block}
       version={version}
+      commandScope={[room.lesson.id, room.lesson.material_id, block?.id].join('/')}
+      replayAfterRefresh
       run={async (data, uuid) => {
-        const base = lines(data, 'options').map((text, index) => ({
-          id: index + 1,
-          text,
-          side: kind === 'match' ? ('left' as const) : null,
-        }));
-        const right = lines(data, 'right').map((text, index) => ({
-          id: base.length + index + 1,
-          text,
-          side: 'right' as const,
-        }));
+        const kind = value(data, 'kind');
+        if (!isKind(kind)) invalid('kind', 'Выберите формат блока.');
         const spec = {
           kind,
           prompt: value(data, 'prompt'),
@@ -60,23 +191,20 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
           url: value(data, 'url'),
           warmup: data.has('warmup'),
           minutes: number(data, 'minutes'),
-          options: [...base, ...right],
-          answer_key: choice
-            ? data.getAll('key').map(Number)
-            : numeric
-              ? value(data, 'key')
-                  .trim()
-                  .split(/[,\s]+/)
-                  .map((id) => Number(id) + (kind === 'match' ? base.length : 0))
-              : lines(data, 'key'),
+          ...answers(data, kind),
         };
+        const picked = data.get('attachments');
+        if (picked instanceof File && picked.name && !picked.size)
+          invalid('attachments', 'Выбран пустой файл. Выберите другой.');
         const attachments = files(data);
+        const audio =
+          kind === 'listening' && attachments[0] ? await listeningFile(data, attachments[0]) : undefined;
+        if (!block) setLastKind(kind);
         const input = {
           headers: withKey(uuid),
           ...(attachments.length
             ? {
-                bodySerializer:
-                  kind === 'listening' ? multipart([], attachments[0]) : multipart(attachments),
+                bodySerializer: kind === 'listening' ? multipart([], audio) : multipart(attachments),
               }
             : {}),
         };
@@ -98,51 +226,125 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
           });
       }}
     >
+      <BuilderFields room={room} block={block} initial={block?.kind ?? lastKind} />
+    </Form>
+  );
+}
+
+// Form remounts these fields together on reset or when the teacher loads a newer version.
+function BuilderFields({
+  room,
+  block: source,
+  initial,
+}: {
+  room: Teacher;
+  block: Block | undefined;
+  initial: Block['kind'];
+}) {
+  const [block] = useState(source);
+  const [kind, setKind] = useState(initial);
+  const choice = kind === 'choice' || kind === 'multi';
+  const numeric = kind === 'order' || kind === 'match';
+  const same = kind === block?.kind || (choice && (block?.kind === 'choice' || block?.kind === 'multi'));
+  const options = same ? (block?.options ?? []) : [];
+  const left = options.filter((item) => item.side !== 'right').map((item) => item.text);
+  const rights = options.filter((item) => item.side === 'right');
+  const defaults = same
+    ? block?.answer_key.map((id) =>
+        typeof id === 'string'
+          ? id
+          : (kind === 'match' ? rights : options).findIndex((item) => item.id === id) + 1,
+      )
+    : [];
+  const [rawTable, setRawTable] = useState(block?.kind === 'table' && !block.options.length);
+  const formats = block?.adaptation
+    ? ['gap', 'choice']
+    : block?.assignment
+      ? types.filter(exercise)
+      : types;
+  return (
+    <>
+      {block?.assignment && (
+        <p className="builder-revision">
+          Ученик начнёт задание заново. Предыдущие ответы и комментарии останутся в истории.
+          {block.assignment.mode === 'homework' && ' Срок и приоритет домашней работы сохранятся.'}
+          {block.adaptation && ' Примеры для закрепления останутся прежними.'}
+        </p>
+      )}
       <label>
         Формат
         <select
+          name="kind"
           value={kind}
           onChange={(event) => {
             if (isKind(event.target.value)) setKind(event.target.value);
           }}
         >
-          {types.map((kind) => (
-            <option value={kind} key={kind}>
-              {kindName(kind)}
+          {formats.map((item) => (
+            <option value={item} key={item}>
+              {kindName(item)}
             </option>
           ))}
         </select>
       </label>
+      {kind === 'table' && block?.kind !== 'table' && (
+        <label>
+          <input
+            type="checkbox"
+            checked={rawTable}
+            onChange={(event) => setRawTable(event.target.checked)}
+          />
+          Вставить строки через |
+        </label>
+      )}
       <Note
         name="prompt"
-        label={kind === 'table' ? 'Строки таблицы · разделяйте ячейки знаком |' : 'Текст блока'}
-        placeholder={kind === 'gap' ? 'The app doesn’t ___ after the update.' : ''}
-        defaultValue={
-          block?.kind === 'table' && block.options.length
-            ? [block.prompt, ...tableRows(block.prompt, block.options).map((row) => row.join('|'))].join(
-                '\n',
-              )
-            : block?.prompt
+        label={
+          kind === 'table'
+            ? rawTable
+              ? 'Строки таблицы · разделяйте ячейки знаком |'
+              : 'Название таблицы'
+            : 'Текст блока'
         }
+        placeholder={kind === 'gap' ? 'The app doesn’t ___ after the update.' : ''}
+        defaultValue={block?.prompt}
+        maxLength={16000}
         required
       />
-      {kind === 'link' && (
-        <Field name="url" type="url" label="Ссылка HTTPS" defaultValue={block?.url} required />
+      {kind === 'table' && (block?.kind !== 'table' || !rawTable) && (
+        <fieldset className="stack" hidden={rawTable} disabled={rawTable}>
+          <TableEditor options={options} />
+        </fieldset>
       )}
-      {upload && (
+      {kind === 'gap' && <small>Обозначьте пропуск тремя знаками подчёркивания ___.</small>}
+      {kind === 'link' && (
         <Field
-          name="attachments"
-          type="file"
-          label={kind === 'listening' ? 'WAV 16 кГц, моно' : 'Файл урока'}
-          accept={kind === 'listening' ? 'audio/wav' : 'application/pdf,image/jpeg,image/png,image/webp'}
-          required={block?.kind !== kind}
+          name="url"
+          type="url"
+          label="Ссылка HTTPS"
+          defaultValue={block?.url}
+          maxLength={2048}
+          required
         />
       )}
-      {choice && (
-        <ChoiceOptions multiple={kind === 'multi'} options={optionsText} answers={defaults ?? []} />
+      {(kind === 'listening' || kind === 'file') && (
+        <Attachment
+          key={kind + '-file'}
+          listening={kind === 'listening'}
+          current={same ? block?.assets[0] : undefined}
+        />
       )}
-      {options && (
+      {choice && <ChoiceOptions multiple={kind === 'multi'} options={left} answers={defaults ?? []} />}
+      {numeric && !defaults?.length && (
+        <small>
+          {kind === 'match'
+            ? 'Введите пары на одинаковых строках двух колонок. Для ученика правая колонка перемешается.'
+            : 'Введите части в правильном порядке. Для ученика они перемешаются.'}
+        </small>
+      )}
+      {(numeric || kind === 'listening') && (
         <Note
+          key={kind}
           name="options"
           label={
             kind === 'listening'
@@ -151,7 +353,7 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
                 ? 'Левая колонка по одному на строку'
                 : 'Варианты по одному на строку'
           }
-          defaultValue={optionsText.join('\n')}
+          defaultValue={left.join('\n')}
           required
         />
       )}
@@ -163,30 +365,57 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
           required
         />
       )}
-      {key && (
-        <Note
-          name="key"
-          label={
-            numeric
-              ? kind === 'match'
+      {numeric && (
+        <details key={kind + '-manual'} open={!!defaults?.length}>
+          <summary>Задать порядок вручную</summary>
+          <input type="hidden" name="saved_order" value={defaults?.join(' ') ?? ''} />
+          <Note
+            name="key"
+            label={
+              kind === 'match'
                 ? 'Номера пар справа в порядке левой колонки'
                 : 'Номера правильных вариантов через пробел'
-              : kind === 'listening'
-                ? 'Ответы по порядку вопросов'
-                : 'Ответы по одному на строку'
-          }
-          defaultValue={defaults?.join(numeric ? ' ' : '\n')}
-          required
-        />
+            }
+            defaultValue={defaults?.join(' ')}
+          />
+          <small>
+            {defaults?.length
+              ? 'Очистите поле, чтобы перемешать варианты и сохранить прежний ответ. Если изменили число строк, укажите новые номера.'
+              : 'С номерами варианты останутся в указанном порядке. Для перемешивания очистите поле.'}
+          </small>
+        </details>
       )}
-      {exercise && (
+      {(kind === 'gap' || kind === 'fix' || kind === 'listening') && (
         <>
-          <Note name="hint" label="Подсказка ученику" defaultValue={block?.hint} />
-          <Field name="skill" label="Навык" defaultValue={block?.skill} />
+          <Note
+            key={kind + '-answers'}
+            name="key"
+            label={kind === 'listening' ? 'Ответы по порядку вопросов' : 'Ответы по одному на строку'}
+            defaultValue={defaults?.join('\n')}
+            required
+          />
+          {kind === 'listening' && (
+            <small>
+              По одному ответу на вопрос. Варианты разделите знаком |, например bus | by bus.
+            </small>
+          )}
         </>
       )}
-      <Field name="minutes" type="number" min={0} max={120} defaultValue={block?.minutes ?? 0} />
-      {exercise && (
+      {exercise(kind) && (
+        <>
+          <Note name="hint" label="Подсказка ученику" defaultValue={block?.hint} maxLength={4000} />
+          <Field name="skill" label="Навык" defaultValue={block?.skill} maxLength={120} />
+        </>
+      )}
+      <Field
+        name="minutes"
+        label="Минут на блок"
+        type="number"
+        min={0}
+        max={120}
+        defaultValue={block?.minutes ?? 0}
+      />
+      {exercise(kind) && (
         <label>
           <input type="checkbox" name="warmup" defaultChecked={block?.warmup} /> Разминка
         </label>
@@ -197,7 +426,7 @@ export function Builder({ room, block }: { room: Teacher; block?: Block }) {
           {room.lesson.published ? 'Открыть ученику сразу' : 'Открыть ученику после публикации'}
         </label>
       )}
-    </Form>
+    </>
   );
 }
 
@@ -219,7 +448,9 @@ export function Controls({ room, block }: { room: Teacher; block: Block }) {
     <div className="stack">
       <div className="inline">
         <Form
-          label={block.visible ? 'Скрыть' : 'Открыть ученику'}
+          label={
+            block.visible ? 'Скрыть' : lesson.published ? 'Открыть ученику' : 'Открыть после публикации'
+          }
           secondary={block.visible}
           run={() =>
             api.PATCH('/api/v2/blocks/{block_id}', {
@@ -250,8 +481,8 @@ export function Controls({ room, block }: { room: Teacher; block: Block }) {
           disabled={index === blocks.length - 1}
           run={() => move(1)}
         />
-        <button className="link" onClick={() => setEditing(!editing)}>
-          {editing ? 'Закрыть редактор' : 'Изменить'}
+        <button type="button" className="link" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+          Изменить
         </button>
         {!block.assignment && (
           <Form
@@ -274,7 +505,11 @@ export function Controls({ room, block }: { room: Teacher; block: Block }) {
           />
         )}
       </div>
-      {editing && <Builder room={room} block={block} />}
+      {editing && (
+        <Dialog title="Редактирование блока" variant="sheet" onClose={() => setEditing(false)}>
+          <Builder room={room} block={block} />
+        </Dialog>
+      )}
     </div>
   );
 }

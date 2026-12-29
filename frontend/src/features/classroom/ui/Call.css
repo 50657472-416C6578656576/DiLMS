@@ -1,3 +1,72 @@
+.call {
+  container-type: inline-size;
+}
+.call .videos {
+  align-items: start;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.call .videos:has(.call-peer[hidden]) {
+  grid-template-columns: min(100%, 21rem);
+}
+.call .videos > div {
+  display: grid;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--ink);
+}
+.call .videos video {
+  grid-area: 1 / 1;
+  max-height: 52vh;
+  object-fit: contain;
+}
+.call-mirror {
+  transform: scaleX(-1);
+}
+.call .videos span {
+  grid-area: 1 / 1;
+  place-self: end start;
+  z-index: 1;
+  margin: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: #18312ce6;
+  color: var(--paper);
+  font-size: var(--size-label);
+}
+.call .videos button {
+  margin: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.call .inline [role='status']:empty {
+  display: none;
+}
+@container (max-width: 36rem) {
+  .call .videos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .call .videos .call-preview {
+    width: min(100%, 11rem);
+  }
+  .call .inline {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .call .inline label {
+    justify-content: center;
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+  .call .inline :is(button, small) {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 19rem) {
+  .call .inline label svg {
+    display: none;
+  }
+}
 .call-quick {
   position: fixed;
   z-index: 3;

@@ -22,29 +22,120 @@ const session: Session = {
   slogan: '',
   csrf_token: 'demo',
 };
-function openAccess() {
+function openAccess(state = session, changed = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <Access illustration={null} session={session} changed={vi.fn()} />
+      <Access illustration={null} session={state} changed={changed} />
     </QueryClientProvider>,
   );
   return userEvent.setup();
 }
+it('returns from an invitation to login and retries with the corrected password', async () => {
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockRejectedValueOnce(new RequestError(401, 'login.invalid', 'Проверьте имя и пароль'))
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  const changed = vi.fn();
+  const user = openAccess(session, changed);
+  await user.click(screen.getByText('У меня есть приглашение'));
+  expect(document.activeElement).toBe(screen.getByLabelText('Код приглашения'));
+  await user.click(screen.getByText('У меня есть аккаунт'));
+  expect(document.activeElement).toBe(screen.getByLabelText('Логин'));
+  const password = screen.getByLabelText('Пароль');
+  expect(password.hasAttribute('minlength')).toBe(false);
+  expect(password.hasAttribute('aria-describedby')).toBe(false);
+  await user.type(screen.getByLabelText('Логин'), 'pupil');
+  await user.type(password, 'typo');
+  await user.click(screen.getByText('Войти'));
+  await screen.findByRole('alert');
+  expect(document.activeElement).toBe(password);
+  expect(changed).not.toHaveBeenCalled();
+  await user.clear(password);
+  await user.type(password, 'fixture{Enter}');
+  expect(post).toHaveBeenLastCalledWith('/api/v2/session', {
+    body: { username: 'pupil', password: 'fixture' },
+  });
+  expect(changed).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('allows changing the entry form only once the submitted request has settled', async () => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(api, 'POST').mockImplementationOnce(async () => {
+    await pending;
+    throw new RequestError(401, 'login.invalid', 'Проверьте имя и пароль');
+  });
+  const user = openAccess();
+  await user.type(screen.getByLabelText('Логин'), 'pupil');
+  await user.type(screen.getByLabelText('Пароль'), 'fixture');
+  await user.click(screen.getByText('Войти'));
+  const invitation = screen.getByText('У меня есть приглашение');
+  await user.click(invitation);
+  expect(screen.queryByLabelText('Код приглашения')).toBeNull();
+  await act(async () => release());
+  await user.click(invitation);
+  expect(document.activeElement).toBe(screen.getByLabelText('Код приглашения'));
+});
+
+it('keeps teacher details through a rejected setup code and explains the new account fields', async () => {
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockRejectedValueOnce(new RequestError(403, 'invitation.invalid', 'Ошибка'))
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  const changed = vi.fn();
+  const user = openAccess({ ...session, setup_required: true, name: 'DiLMS' }, changed);
+  expect(screen.getByLabelText<HTMLInputElement>('Название студии').value).toBe('DiLMS');
+  const login = screen.getByLabelText('Логин');
+  const password = screen.getByLabelText<HTMLInputElement>('Пароль');
+  expect(login.getAttribute('aria-describedby')).toBe(screen.getByText(/Без пробелов/).id);
+  expect(password.getAttribute('aria-describedby')).toBe(screen.getByText(/От 8 символов/).id);
+  expect(password.minLength).toBe(8);
+  await user.type(screen.getByLabelText('Имя'), 'Аня');
+  const token = screen.getByLabelText('Код настройки');
+  await user.type(token, 'expired');
+  await user.type(login, 'teacher');
+  await user.type(password, 'demo-password');
+  await user.click(screen.getByRole('button', { name: 'Создать студию' }));
+  await screen.findByRole('alert');
+  expect(document.activeElement).toBe(token);
+  await user.clear(token);
+  await user.type(token, 'latest');
+  await user.click(screen.getByRole('button', { name: 'Создать студию' }));
+  expect(post).toHaveBeenLastCalledWith('/api/v2/setup/teacher', {
+    body: {
+      name: 'Аня',
+      studio_name: 'DiLMS',
+      timezone: expect.any(String),
+      username: 'teacher',
+      password: 'demo-password',
+      token: 'latest',
+    },
+  });
+  expect(changed).toHaveBeenCalledOnce();
+});
+
 it('keeps the existing support request when its replacement is cancelled', async () => {
   const post = vi
     .spyOn(api, 'POST')
     .mockResolvedValue({ data: { code: 'example-request' }, response: new Response() });
   const user = openAccess();
   await user.click(screen.getByText('Настроить поддержку'));
+  expect(document.activeElement).toBe(screen.getByText('Запросить код'));
+  expect(screen.getByText(/Для преподавания нужен отдельный аккаунт/)).toBeTruthy();
   expect(screen.getByText(/Заявка действует 15 минут.*за 10 минут/)).toBeTruthy();
   expect(screen.queryByLabelText('Пароль')).toBeNull();
   await user.click(screen.getByText('Запросить код'));
+  expect(document.activeElement).toBe(await screen.findByText('Скопировать код'));
   await user.click(await screen.findByText('Запросить новый код'));
   expect(screen.getByRole('dialog').textContent).toContain('Предыдущий код станет недействительным');
   await user.click(screen.getByRole('button', { name: 'Отмена' }));
   expect(post).toHaveBeenCalledTimes(1);
   expect(screen.getByDisplayValue('example-request')).toBeTruthy();
   await user.click(screen.getByText('Мне подтвердили доступ'));
+  expect(document.activeElement).toBe(screen.getByLabelText('Логин'));
   expect(screen.getByLabelText('Пароль').getAttribute('autocomplete')).toBe('new-password');
   expect(screen.queryByDisplayValue('example-request')).toBeNull();
 });
@@ -89,8 +180,14 @@ it('reveals a teacher code only after confirmation and makes a denied copy selec
   expect(post).toHaveBeenCalledExactlyOnceWith('/api/v2/admin/teacher-invitations');
 });
 it('preserves the proposed login and points to a new code after a rejected invitation', async () => {
-  vi.spyOn(api, 'POST').mockRejectedValue(new RequestError(403, 'invitation.invalid', 'Ошибка'));
-  const user = openAccess();
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockRejectedValueOnce(new RequestError(403, 'invitation.invalid', 'Ошибка'))
+    .mockRejectedValueOnce(new RequestError(409, 'username.taken', 'Логин занят'))
+    .mockRejectedValueOnce(new RequestError(422, 'password.weak', 'Выберите более сложный пароль'))
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  const changed = vi.fn();
+  const user = openAccess(session, changed);
   await user.click(screen.getByText('У меня есть приглашение'));
   await user.type(screen.getByLabelText('Код приглашения'), 'example');
   await user.type(screen.getByLabelText('Логин'), 'pupil');
@@ -99,6 +196,29 @@ it('preserves the proposed login and points to a new code after a rejected invit
   expect((await screen.findByRole('alert')).textContent).toContain('новое приглашение');
   expect(screen.getByDisplayValue('pupil')).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByLabelText('Код приглашения'));
+  await user.clear(screen.getByLabelText('Код приглашения'));
+  await user.paste(' latest ');
+  const submit = screen.getByRole('button', { name: 'Принять приглашение' });
+  await user.click(submit);
+  const login = screen.getByLabelText('Логин');
+  expect(document.activeElement).toBe(login);
+  await user.type(login, '2');
+  await user.click(submit);
+  const password = screen.getByLabelText('Пароль');
+  expect(document.activeElement).toBe(password);
+  await user.clear(password);
+  await user.type(password, 'better-fixture');
+  await user.click(submit);
+  expect(post).toHaveBeenLastCalledWith('/api/v2/invitations/redeem', {
+    body: {
+      token: 'latest',
+      username: 'pupil2',
+      password: 'better-fixture',
+      timezone: expect.any(String),
+    },
+  });
+  expect(changed).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 it('validates confirmation and changes the password without discarding a profile draft', async () => {
   const post = vi

@@ -47,10 +47,9 @@ export function MeaningFields({ item }: { item?: Entry }) {
           ref={translation}
           name="translation"
           label="Перевод"
-          required
           maxLength={500}
           defaultValue={item?.translation}
-          placeholder="наверстать"
+          placeholder="Можно добавить позже"
         />
         <Field
           name="topic"

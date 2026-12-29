@@ -1,81 +1,134 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { logout } from '../api';
-import { canLeave, go } from '../../../shared/lib/navigation';
-import { KeyRound, LogOut } from 'lucide-react';
+import { canLeave, safeUrl } from '../../../shared/lib/navigation';
+import { LogOut } from 'lucide-react';
 import { api, RequestError } from '../../../shared/api/client';
 import { useAccount } from '../../../shared/api/queries';
-import { Zone, Field, Form, value, number, ru } from '../../../shared/ui';
-import { Dialog } from '../../../shared/ui/Dialog';
-import { toast } from '../../../shared/ui/toast';
-import { Password } from './Access';
+import { Field, Form, Note, value, number, ru } from '../../../shared/ui';
+import { ChangePassword, type PasswordChanged } from './ChangePassword';
+import './Profile.css';
 
-type PasswordChanged = () => Promise<void>;
-export function ChangePassword({
-  passwordChanged,
-  direct = false,
+function ProfileZone({ zone }: { zone: string }) {
+  const zones = new Set([
+    zone,
+    'UTC',
+    ...(Intl.supportedValuesOf?.('timeZone') ?? [
+      'Europe/Moscow',
+      'Asia/Almaty',
+      'Asia/Shanghai',
+      'Europe/London',
+      'America/New_York',
+    ]),
+  ]);
+  return (
+    <label>
+      Часовой пояс
+      <select name="timezone" defaultValue={zone} required>
+        {Array.from(zones, (item) => (
+          <option key={item} value={item}>
+            {item.replaceAll('_', ' ')}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function StudioIntro({
+  name,
+  slogan,
+  onRestore,
 }: {
-  passwordChanged: PasswordChanged;
-  direct?: boolean;
+  name: string;
+  slogan: string;
+  onRestore: () => void;
 }) {
-  const user = useAccount();
-  const [open, setOpen] = useState(direct);
-  function close() {
-    setOpen(false);
-    if (direct) go('today');
-  }
+  const [title, setTitle] = useState(name);
+  const [text, setText] = useState(slogan);
+  const [preview, setPreview] = useState(false);
+  const id = useId();
   return (
     <>
-      <button
-        type="button"
-        className="quiet change-password"
-        aria-haspopup="dialog"
-        aria-label="Сменить пароль"
-        title="Сменить пароль"
-        onClick={() => setOpen(true)}
-      >
-        <KeyRound size={18} />
-        <span>Сменить пароль</span>
-      </button>
-      {open && (
-        <Dialog title="Сменить пароль" onClose={close}>
-          <Form
-            label="Сохранить пароль"
-            refresh={false}
-            success={false}
-            reset
-            run={async (form) => {
-              const next = value(form, 'new_password');
-              if (value(form, 'confirm_password') !== next)
-                throw new RequestError(422, 'password.mismatch', 'Пароли не совпадают.', 0, [
-                  'confirm_password',
-                ]);
-              try {
-                await api.POST('/api/v2/me/password', {
-                  body: { current_password: value(form, 'current_password'), new_password: next },
-                });
-              } catch (error) {
-                if (error instanceof RequestError && error.code.startsWith('password.'))
-                  throw new RequestError(error.status, error.code, error.message, error.retryAfter, [
-                    error.code === 'password.invalid' ? 'current_password' : 'new_password',
-                  ]);
-                throw error;
-              }
-              close();
-              toast('Пароль изменён. Остальные сеансы завершены.');
-              void passwordChanged();
-            }}
+      <Field
+        name="studio_name"
+        required
+        maxLength={150}
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+      />
+      <div className="profile-field">
+        <Note
+          name="slogan"
+          label="Слоган на странице входа"
+          rows={2}
+          maxLength={250}
+          aria-describedby={id + '-help'}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <small id={id + '-help'}>До 250 символов. Оставьте поле пустым, чтобы скрыть слоган.</small>
+        <div className="inline between">
+          <button
+            type="button"
+            className="link"
+            aria-expanded={preview}
+            aria-controls={id}
+            onClick={() => setPreview(!preview)}
           >
-            <p>
-              Вы останетесь в аккаунте <strong>{user.name}</strong> в этом браузере. На других
-              устройствах и в других браузерах нужно будет войти заново.
-            </p>
-            <Password name="current_password" label="Текущий пароль" login />
-            <Password name="new_password" label="Новый пароль" login={false} />
-            <Password name="confirm_password" label="Повторите новый пароль" login={false} />
-          </Form>
-        </Dialog>
-      )}
+            {preview ? 'Скрыть предпросмотр' : 'Предпросмотр'}
+          </button>
+          {text !== slogan && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setText(slogan);
+                onRestore();
+              }}
+            >
+              Вернуть сохранённый слоган
+            </button>
+          )}
+        </div>
+        <div id={id} className="profile-preview" hidden={!preview}>
+          <span className="eyebrow">Учебная студия</span>
+          <strong dir="auto">{title.trim() || 'DiLMS'}</strong>
+          <p dir="auto">{text.trim() || 'Слоган скрыт'}</p>
+        </div>
+      </div>
     </>
+  );
+}
+
+function MessengerField({ url }: { url: string }) {
+  const [draft, setDraft] = useState(url);
+  const hint = useId();
+  const link = /^https:\/\//i.test(draft) && safeUrl(draft);
+  return (
+    <div className="profile-field">
+      <Field
+        name="messenger_url"
+        label="Ссылка на мессенджер"
+        type="url"
+        pattern="[Hh][Tt][Tt][Pp][Ss]://.*"
+        placeholder="https://"
+        maxLength={2048}
+        autoCapitalize="none"
+        spellCheck={false}
+        aria-describedby={hint}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <small id={hint}>
+        Укажите HTTPS-ссылку на чат, чтобы ученики увидели кнопку «Написать преподавателю» в шапке
+        студии. Чтобы убрать кнопку, очистите поле.
+      </small>
+      {link && (
+        <a href={link} target="_blank" rel="noopener noreferrer">
+          Проверить ссылку
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -90,30 +143,57 @@ export function Profile({
 }) {
   const user = useAccount();
   const studio = 'studio' in user ? user.studio : null;
+  const [resetRevision, setResetRevision] = useState(0);
+  const account = useRef<HTMLElement>(null);
+  const hint = useId();
+  async function save(request: Promise<unknown>) {
+    try {
+      await request;
+    } catch (error) {
+      // The session owns both versions, so invalidating query data alone cannot resolve a conflict.
+      if (error instanceof RequestError && error.status === 409) {
+        await refresh();
+        throw new RequestError(
+          409,
+          error.code,
+          'Скопируйте нужные правки перед загрузкой новых настроек. При загрузке они пропадут.',
+        );
+      }
+      throw error;
+    }
+    await refresh();
+  }
   return (
     <main className="stack">
-      <h1>Настройки</h1>
-      {user.role === 'teacher' && <a href="#connections">Подключения и предложения →</a>}
-      <div className="columns">
+      <div className="inline between">
+        <h1>Настройки</h1>
+        {studio && (
+          <button type="button" className="link profile-jump" onClick={() => account.current?.focus()}>
+            Аккаунт ↓
+          </button>
+        )}
+      </div>
+      <div className="columns profile-layout">
         {user.role === 'student' && (
           <section className="paper stack">
             <h2>Профиль</h2>
             <Form
               showOnEdit
               version={user.version}
-              run={async (form) => {
-                await api.PATCH('/api/v2/me', {
-                  body: {
-                    expected_version: user.version,
-                    name: value(form, 'name'),
-                    timezone: value(form, 'timezone'),
-                  },
-                });
-                await refresh();
-              }}
+              run={(form) =>
+                save(
+                  api.PATCH('/api/v2/me', {
+                    body: {
+                      expected_version: user.version,
+                      name: value(form, 'name'),
+                      timezone: value(form, 'timezone'),
+                    },
+                  }),
+                )
+              }
             >
-              <Field name="name" defaultValue={user.name} required />
-              <Zone zone={user.timezone} />
+              <Field name="name" defaultValue={user.name} maxLength={150} required />
+              <ProfileZone zone={user.timezone} />
             </Form>
           </section>
         )}
@@ -122,71 +202,99 @@ export function Profile({
             <h2>Моя студия</h2>
             <Form
               showOnEdit
+              commandScope={String(resetRevision)}
               version={studio.version}
-              run={async (form) => {
-                await api.PATCH('/api/v2/studio', {
-                  body: {
-                    expected_version: studio.version,
-                    name: value(form, 'studio_name'),
-                    teacher: value(form, 'teacher'),
-                    timezone: value(form, 'timezone'),
-                    slogan: value(form, 'slogan'),
-                    voice_minutes: number(form, 'voice_minutes'),
-                    duration: number(form, 'duration'),
-                    mascot: form.has('mascot'),
-                    messenger_url: value(form, 'messenger_url'),
-                  },
-                });
-                await refresh();
-              }}
+              run={(form) =>
+                save(
+                  api.PATCH('/api/v2/studio', {
+                    body: {
+                      expected_version: studio.version,
+                      name: value(form, 'studio_name'),
+                      teacher: value(form, 'teacher'),
+                      timezone: value(form, 'timezone'),
+                      slogan: value(form, 'slogan'),
+                      voice_minutes: number(form, 'voice_minutes'),
+                      duration: number(form, 'duration'),
+                      mascot: form.has('mascot'),
+                      messenger_url: value(form, 'messenger_url'),
+                    },
+                  }),
+                )
+              }
             >
-              <Field name="teacher" label="Имя преподавателя" required defaultValue={studio.teacher} />
-              <Zone zone={studio.timezone} />
-              <Field name="studio_name" defaultValue={studio.name} required />
-              <Field name="slogan" label="Слоган" defaultValue={studio.slogan} />
-              <Field
-                name="messenger_url"
-                label="Мессенджер для учеников"
-                type="url"
-                pattern="https://.*"
-                placeholder="https://"
-                defaultValue={studio.messenger_url}
+              <StudioIntro
+                name={studio.name}
+                slogan={studio.slogan}
+                onRestore={() => setResetRevision((value) => value + 1)}
               />
-              <small>Ученики увидят ссылку в шапке студии. Чтобы убрать её, оставьте поле пустым.</small>
-              <Field
-                name="duration"
-                label="Продолжительность урока, мин"
-                type="number"
-                min={1}
-                max={120}
-                required
-                defaultValue={studio.duration}
-              />
-              <small>Для новых занятий. Расписание уже созданных уроков не изменится.</small>
-              <Field
-                name="voice_minutes"
-                label="Лимит голосового ответа, мин"
-                type="number"
-                min={1}
-                max={10}
-                required
-                defaultValue={studio.voice_minutes}
-              />
+              <MessengerField url={studio.messenger_url} />
+              <div className="profile-pair">
+                <Field
+                  name="teacher"
+                  label="Имя преподавателя"
+                  required
+                  maxLength={150}
+                  defaultValue={studio.teacher}
+                />
+                <ProfileZone zone={studio.timezone} />
+              </div>
+              <div className="profile-pair">
+                <div className="profile-field">
+                  <Field
+                    name="duration"
+                    label="Продолжительность урока, мин"
+                    type="number"
+                    min={1}
+                    max={120}
+                    aria-describedby={hint + '-duration'}
+                    required
+                    defaultValue={studio.duration}
+                  />
+                  <small id={hint + '-duration'}>
+                    От 1 до 120 минут для новых занятий. Расписание уже созданных уроков не изменится.
+                  </small>
+                </div>
+                <div className="profile-field">
+                  <Field
+                    name="voice_minutes"
+                    label="Лимит голосового ответа, мин"
+                    type="number"
+                    min={1}
+                    max={10}
+                    aria-describedby={hint + '-voice'}
+                    required
+                    defaultValue={studio.voice_minutes}
+                  />
+                  <small id={hint + '-voice'}>
+                    От 1 до 10 минут на один ответ. Уже отправленные записи сохранятся целиком.
+                  </small>
+                </div>
+              </div>
               <label>
                 <input type="checkbox" name="mascot" defaultChecked={studio.mascot} /> Показывать панду
               </label>
             </Form>
           </section>
         )}
-        <aside className="paper stack">
+        <aside className="paper stack profile-account" aria-label="Аккаунт" ref={account} tabIndex={-1}>
           <div>
             <div className="eyebrow">{ru.roles[user.role]}</div>
             <strong>{user.name}</strong>
+            {user.username && (
+              <p>
+                Логин · <b>{user.username}</b>
+              </p>
+            )}
           </div>
           {user.role === 'teacher' && (
-            <a className="button quiet" href="#drafts">
-              Материалы из чата
-            </a>
+            <>
+              <a className="button quiet" href="#connections">
+                Подключения и предложения
+              </a>
+              <a className="button quiet" href="#drafts">
+                Материалы из чата
+              </a>
+            </>
           )}
           <ChangePassword passwordChanged={passwordChanged} />
           <Form

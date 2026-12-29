@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, KeyRound, Plug } from 'lucide-react';
+import { ArrowLeft, ArrowUp, KeyRound, Plug, RefreshCw } from 'lucide-react';
 import { api, read, collect, RequestError, type Body } from '../../../shared/api/client';
 import { useAccount, useRead, useRefresh } from '../../../shared/api/queries';
-import { Form, Remote, Field, Problem, value } from '../../../shared/ui';
+import { Form, Remote, Field, Problem, Waiting, value } from '../../../shared/ui';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { dateLabel } from '../../../shared/lib/time';
 import { Drafts } from './Drafts';
@@ -52,7 +52,7 @@ function GrantsFields({ current }: { current?: Grants }) {
       ))}
       <small>
         {selected.read_lessons
-          ? 'Ответы и личные записи могут содержать персональные данные. Разрешайте доступ только к нужным материалам.'
+          ? 'Ответы и личные заметки могут содержать персональные данные. Черновики ответов учеников останутся закрыты. Личные записи в карточках — это заметки преподавателя в профилях учеников.'
           : 'Для доступа к ответам и личным записям сначала разрешите чтение материалов и расписания.'}
       </small>
     </>
@@ -83,11 +83,44 @@ async function connectionRequest<T>(request: Promise<T>, fallback: string) {
   }
 }
 
+function LocalAddress() {
+  const query = useRead(['tunnels'], (signal) => read(api.GET('/api/v2/tunnels', { signal })));
+  if (query.isPending) return <Waiting />;
+  if (query.isError)
+    return (
+      <div className="inline problem" role="alert">
+        Не удалось получить адрес MCP.
+        <button type="button" className="quiet" onClick={() => void query.refetch()}>
+          Повторить
+        </button>
+      </div>
+    );
+  return query.data.mcp_url ? (
+    <div className="mcp-direct stack">
+      <p>
+        Укажите этот адрес в настройках локального MCP-клиента. Вставьте ключ в поле Bearer-токена. Не
+        отправляйте токен в чат.
+      </p>
+      <CopyValue text={query.data.mcp_url} label="Скопировать адрес MCP" />
+    </div>
+  ) : (
+    <p>Адрес MCP в этой студии не настроен. Откройте рабочую студию с MCP по HTTPS.</p>
+  );
+}
+
+function jumpTo(target: HTMLElement | null) {
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView?.({ block: 'start' });
+}
+
 export function Connections() {
   const user = useAccount();
   const teacher = user.role === 'teacher';
   const draftImport = useRef<HTMLDetailsElement>(null);
+  const pageHeading = useRef<HTMLHeadingElement>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
   const localHeading = useRef<HTMLHeadingElement>(null);
+  const [showAddress, setShowAddress] = useState(false);
   const [issued, setIssued] = useState<{
     id: number;
     name: string;
@@ -128,16 +161,26 @@ export function Connections() {
       </main>
     );
 
+  function openImport() {
+    if (!draftImport.current) return;
+    draftImport.current.open = true;
+    draftImport.current.querySelector('textarea')?.focus();
+  }
+
   const local = (
     <section className="paper stack">
-      <h2 ref={localHeading} tabIndex={-1} className="inline">
+      <h2 ref={localHeading} tabIndex={-1} className="inline mcp-target">
         <KeyRound size={21} /> Локальный доступ
       </h2>
       <p>
         {teacher &&
-          'Для ChatGPT через туннель локальный токен не нужен. По умолчанию доступны только предложения. '}
+          'Для ChatGPT локальный токен не нужен. По умолчанию клиент может только читать и создавать черновики. '}
         Токен для MCP-клиента действует 30 дней. DiLMS покажет его только один раз.
       </p>
+      <details onToggle={(event) => setShowAddress(event.currentTarget.open)}>
+        <summary>Адрес MCP и настройка клиента</summary>
+        {showAddress && <LocalAddress />}
+      </details>
       <Form
         label="Создать подключение"
         reset
@@ -192,9 +235,23 @@ export function Connections() {
   );
   const list = (
     <section className="paper stack">
-      <h2 className="inline">
-        <Plug size={21} /> Мои подключения
-      </h2>
+      <div className="inline between">
+        <h2 ref={listHeading} tabIndex={-1} className="inline mcp-target">
+          <Plug size={21} /> Мои подключения
+        </h2>
+        <button
+          type="button"
+          className="link"
+          aria-label="Обновить подключения"
+          disabled={query.isFetching}
+          onClick={() => {
+            setNotice('');
+            void query.refetch();
+          }}
+        >
+          <RefreshCw size={16} className={query.isFetching ? 'spinner' : ''} /> Обновить
+        </button>
+      </div>
       {notice && !denied && (
         <p role="status" className="hint">
           {notice}
@@ -209,6 +266,9 @@ export function Connections() {
                   <div className="inline between">
                     <div className="mcp-description">
                       <h3>{item.name}</h3>
+                      {item.created_at && (
+                        <small>Создано {dateLabel(item.created_at, user.timezone)}</small>
+                      )}
                       <p>
                         {item.oauth ? 'OAuth · токен' : 'Локальный токен'} до{' '}
                         {dateLabel(item.expires_at, user.timezone)}
@@ -250,7 +310,9 @@ export function Connections() {
                   {teacher && (
                     <>
                       <p>{describeGrants(item.grants)}</p>
-                      {!item.oauth && (
+                      {item.oauth ? (
+                        <small>Чтобы изменить права, отзовите доступ и подключите клиент заново.</small>
+                      ) : (
                         <button
                           type="button"
                           className="link"
@@ -320,16 +382,26 @@ export function Connections() {
           </a>
         </div>
       )}
-      <h1>{teacher ? 'Подключения' : 'Подключения MCP'}</h1>
+      <div className="inline between">
+        <h1 ref={pageHeading} tabIndex={-1} className="mcp-target">
+          {teacher ? 'Подключения' : 'Подключения MCP'}
+        </h1>
+        {teacher && (
+          <nav className="mcp-jumps" aria-label="Разделы подключений">
+            <button type="button" className="quiet" onClick={() => jumpTo(listHeading.current)}>
+              Мои подключения
+            </button>
+            <button type="button" className="quiet" onClick={() => jumpTo(localHeading.current)}>
+              Локальный MCP
+            </button>
+            <button type="button" className="quiet" onClick={openImport}>
+              Импорт JSON
+            </button>
+          </nav>
+        )}
+      </div>
       {teacher && (
-        <Tunnels
-          connections={query.isSuccess ? query.data : undefined}
-          onImport={() => {
-            if (!draftImport.current) return;
-            draftImport.current.open = true;
-            draftImport.current.querySelector('textarea')?.focus();
-          }}
-        />
+        <Tunnels connections={query.isSuccess ? query.data : undefined} onImport={openImport} />
       )}
       {!teacher && (
         <p>
@@ -353,6 +425,13 @@ export function Connections() {
           </>
         )}
       </div>
+      {teacher && (
+        <div className="inline">
+          <button type="button" className="link" onClick={() => jumpTo(pageHeading.current)}>
+            <ArrowUp size={17} /> К настройке ChatGPT
+          </button>
+        </div>
+      )}
     </main>
   );
 }

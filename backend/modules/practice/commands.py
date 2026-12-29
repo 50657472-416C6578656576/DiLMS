@@ -61,6 +61,7 @@ class Hint(Strict):
 
 
 class Independent(Strict):
+    assisted: bool = False
     assignment_id: int
     expected_version: int
     answer: Answer

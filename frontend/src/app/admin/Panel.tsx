@@ -130,7 +130,10 @@ function Overview({ session, health }: { session: Session; health: Health }) {
       {session.setup_required && (
         <section className="paper stack">
           <h2>Приглашение преподавателю</h2>
-          <p>Передайте одноразовый код преподавателю для регистрации в этой студии.</p>
+          <p>
+            Передайте преподавателю адрес студии и отдельно одноразовый код. На одном устройстве откройте
+            студию в другом профиле браузера и выберите «Создать студию».
+          </p>
           <Invite />
         </section>
       )}
@@ -142,9 +145,11 @@ function Overview({ session, health }: { session: Session; health: Health }) {
 
 export default function Panel({
   drafts,
+  draftId = 0,
   ...props
 }: {
   drafts: boolean;
+  draftId?: number;
   session: Session;
   health: Health;
 }) {
@@ -155,7 +160,7 @@ export default function Panel({
         <ArrowLeft size={17} />К технической панели
       </a>
       <h1>Материалы из чата</h1>
-      <Drafts />
+      <Drafts draftId={draftId} />
     </main>
   );
 }

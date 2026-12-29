@@ -278,7 +278,7 @@ export function Form({
                 cause.denied)
             )
               await client.invalidateQueries();
-            if (commandScope === activeScope.current && refresh)
+            if (commandScope === activeScope.current && (refresh || replayAfterRefresh))
               snapshot.current = !(cause instanceof RequestError) || cause.uncertain ? command : null;
           } finally {
             locked.current = false;
@@ -339,7 +339,7 @@ export function Form({
                     : label}
             </button>
             {actions}
-            {done && !stale && success && (children || success !== ru.actions.saved) && (
+            {done && !busy && !stale && success && (children || success !== ru.actions.saved) && (
               <small role="status">{success}</small>
             )}
           </div>

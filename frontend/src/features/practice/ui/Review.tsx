@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { api, collect, read, withKey, RequestError } from '../../../shared/api/client';
 import { useAccount, useRead } from '../../../shared/api/queries';
 import { dateLabel, today } from '../../../shared/lib/time';
@@ -7,24 +7,164 @@ import { Assets } from '../../../shared/ui/Assets';
 import { editable, type Assignment, type Attempt } from '../api';
 import { AnswerEditor, type VoiceControl } from './AnswerEditor';
 import { display } from './AnswerField';
-import { HomeworkOptions } from './HomeworkOptions';
+import { HomeworkSettings } from './HomeworkOptions';
 
 type Part = 'comment' | 'decision' | 'grade';
 type Draft = { attempt: Attempt; parts: Set<Part> };
-type Tracking = { decisionPending?: boolean; onDirty?: (part: Part, dirty: boolean) => void };
+type Tracking = { onDirty?: (part: Part, dirty: boolean) => void };
+
+function gradeLabel(grade: Attempt['grade']) {
+  return (
+    (grade?.is_test ? 'Контрольная · ' : '') +
+    (grade?.score == null ? 'Без оценки' : grade.score + ' / 100')
+  );
+}
+
+function ReviewForm({
+  part,
+  onDirty,
+  readOnlyMessage,
+  ...props
+}: ComponentProps<typeof Form> & {
+  part: Part;
+  onDirty: Tracking['onDirty'];
+  readOnlyMessage?: string | undefined;
+}) {
+  const [reset, setReset] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  function change(next: boolean) {
+    setDirty(next);
+    onDirty?.(part, next);
+  }
+  if (readOnlyMessage && !dirty) return <small>{readOnlyMessage}</small>;
+  return (
+    <Form
+      {...props}
+      key={reset}
+      disabled={!!readOnlyMessage || !!props.disabled || (part !== 'decision' && !dirty)}
+      onDirtyChange={change}
+      actions={
+        dirty && (
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              change(false);
+              setReset((n) => n + 1);
+            }}
+          >
+            {
+              {
+                comment: 'Отменить правку комментария',
+                decision: 'Сбросить решение',
+                grade: 'Отменить правку оценки',
+              }[part]
+            }
+          </button>
+        )
+      }
+    />
+  );
+}
+
+export function AttemptGrade({
+  attempt,
+  onDirty,
+  readOnly = false,
+}: {
+  readOnly?: boolean;
+  attempt: Pick<Attempt, 'id' | 'grade'>;
+  onDirty?: Tracking['onDirty'];
+}) {
+  const params = { path: { attempt_id: attempt.id } };
+  return (
+    <ReviewForm
+      part="grade"
+      readOnlyMessage={readOnly ? 'Ответ из предыдущей редакции. Доступен только просмотр.' : undefined}
+      label={attempt.grade?.score != null ? 'Сохранить оценку' : 'Поставить оценку'}
+      onDirty={onDirty}
+      compare={<p>Сейчас сохранено · {gradeLabel(attempt.grade)}</p>}
+      secondary
+      version={attempt.grade?.version ?? null}
+      run={(form) =>
+        api.PUT('/api/v2/attempts/{attempt_id}/grade', {
+          params,
+          body: {
+            expected_version: attempt.grade?.version ?? null,
+            is_test: form.has('test'),
+            score: value(form, 'score') ? number(form, 'score') : null,
+          },
+        })
+      }
+    >
+      {readOnly ? (
+        <small role="status">
+          Ответ из предыдущей редакции. Сохранить оценку нельзя. Введённые баллы и отметка о контрольной
+          остаются здесь для сверки.
+        </small>
+      ) : (
+        <small>
+          Баллы можно поставить отдельно. Ученик увидит оценку, статус работы не изменится.
+          {attempt.grade?.score != null && ' Чтобы снять оценку, очистите поле и сохраните.'}
+        </small>
+      )}
+      <Field
+        disabled={readOnly}
+        name="score"
+        label="Баллы из 100"
+        type="number"
+        inputMode="numeric"
+        placeholder="Без оценки"
+        step={1}
+        min={0}
+        max={100}
+        defaultValue={attempt.grade?.score ?? ''}
+      />
+      <label>
+        <input type="checkbox" name="test" disabled={readOnly} defaultChecked={attempt.grade?.is_test} />{' '}
+        Контрольная работа
+      </label>
+    </ReviewForm>
+  );
+}
+
+function CopyExplanation() {
+  const [message, setMessage] = useState('');
+  async function copy(form: HTMLFormElement | null) {
+    const field = form?.elements.namedItem('body');
+    if (!(field instanceof HTMLTextAreaElement) || !field.value) return;
+    try {
+      await navigator.clipboard.writeText(field.value);
+      setMessage('Пояснение скопировано');
+    } catch {
+      field.focus();
+      field.select();
+      setMessage('Текст выделен. Скопируйте его через меню устройства.');
+    }
+  }
+  return (
+    <div className="inline">
+      <button type="button" className="quiet" onClick={(event) => void copy(event.currentTarget.form)}>
+        Скопировать пояснение
+      </button>
+      {message && <small role="status">{message}</small>}
+    </div>
+  );
+}
 
 function Review({
   work,
   attempt,
   expanded,
-  decisionPending,
   onDirty,
 }: { work: Assignment; attempt: Attempt; expanded: boolean } & Tracking) {
+  const [decisionPending, setDecisionPending] = useState(false);
   const canDecide =
     attempt.step === 0 &&
     !work.retired &&
     attempt.id === work.attempts[0]?.id &&
     ['submitted', 'correct', 'incorrect', 'accepted'].includes(work.status);
+  const [hasExplanation, setHasExplanation] = useState(false);
   const params = { path: { attempt_id: attempt.id } };
   const comment = attempt.feedback.find((item) => item.kind === 'comment');
   return (
@@ -38,10 +178,20 @@ function Review({
           </p>
         )}
         {(canDecide || decisionPending) && (
-          <Form
+          <ReviewForm
+            part="decision"
             label="Подтвердить решение"
             disabled={!canDecide}
-            onDirtyChange={(dirty) => onDirty?.('decision', dirty)}
+            onDirty={(part, dirty) => {
+              setDecisionPending(dirty);
+              if (!dirty) setHasExplanation(false);
+              onDirty?.(part, dirty);
+            }}
+            compare={
+              canDecide && (
+                <p>Статус работы · {statusName(work.status)}. Сверьте ответ перед отправкой.</p>
+              )
+            }
             version={work.version}
             run={(form, key) =>
               api.POST('/api/v2/attempts/{attempt_id}/feedback', {
@@ -57,18 +207,26 @@ function Review({
           >
             <label>
               Решение
-              <select name="decision">
+              <select name="decision" disabled={!canDecide}>
                 <option value="accepted">Принять</option>
                 <option value="returned">Вернуть на доработку</option>
               </select>
             </label>
-            <Note name="body" label="Пояснение" />
-          </Form>
+            <Note
+              name="body"
+              label="Пояснение"
+              maxLength={16000}
+              readOnly={!canDecide}
+              onChange={(event) => setHasExplanation(!!event.currentTarget.value)}
+            />
+            {!canDecide && hasExplanation && <CopyExplanation />}
+          </ReviewForm>
         )}
-        <Form
+        <ReviewForm
+          part="comment"
           label="Оставить комментарий"
           secondary
-          onDirtyChange={(dirty) => onDirty?.('comment', dirty)}
+          onDirty={onDirty}
           version={comment?.version ?? null}
           compare={<p>{comment?.body || 'Пусто'}</p>}
           run={(form, key) =>
@@ -83,40 +241,15 @@ function Review({
             })
           }
         >
-          <Note name="comment" label="Комментарий к попытке" defaultValue={comment?.body} />
-        </Form>
-        {attempt.step === 0 && (
-          <Form
-            label="Поставить оценку"
-            onDirtyChange={(dirty) => onDirty?.('grade', dirty)}
-            secondary
-            version={attempt.grade?.version ?? null}
-            run={(form) =>
-              api.PUT('/api/v2/attempts/{attempt_id}/grade', {
-                params,
-                body: {
-                  expected_version: attempt.grade?.version ?? null,
-                  is_test: form.has('test'),
-                  score: value(form, 'score') ? number(form, 'score') : null,
-                },
-              })
-            }
-          >
-            <small>Баллы можно поставить отдельно. Они не меняют статус работы.</small>
-            <Field
-              name="score"
-              label="Баллы из 100"
-              type="number"
-              min={0}
-              max={100}
-              defaultValue={attempt.grade?.score ?? ''}
-            />
-            <label>
-              <input type="checkbox" name="test" defaultChecked={attempt.grade?.is_test} /> Контрольная
-              работа
-            </label>
-          </Form>
-        )}
+          <Note
+            name="comment"
+            label="Комментарий к попытке"
+            defaultValue={comment?.body}
+            maxLength={16000}
+            required={!comment?.body}
+          />
+        </ReviewForm>
+        {attempt.step === 0 && <AttemptGrade attempt={attempt} onDirty={onDirty} />}
       </div>
     </details>
   );
@@ -135,6 +268,8 @@ function AttemptRow({
 } & Tracking) {
   const user = useAccount();
   const question = attempt.question ?? (attempt.step === 0 ? work : null);
+  const filesOnly =
+    attempt.assets.length > 0 && attempt.answer.type === 'text' && !attempt.answer.value.trim();
   const answer = question
     ? display(attempt.answer, question)
     : attempt.answer.type === 'text'
@@ -163,19 +298,18 @@ function AttemptRow({
         {dateLabel(attempt.submitted_at, user.timezone)} ·{' '}
         {attempt.assisted ? 'С подсказкой' : 'Самостоятельно'}
       </small>
-      <p className="answer">{answer}</p>
+      <p className="answer" dir="auto">
+        {filesOnly ? 'Ответ во вложениях' : answer}
+      </p>
       <Assets items={attempt.assets} />
-      {attempt.feedback.map((item) => (
-        <p key={item.id}>
-          <b>{item.kind === 'comment' ? 'Комментарий' : statusName(item.kind)}</b> {item.body}
-        </p>
-      ))}
-      {attempt.step === 0 && attempt.grade && (
-        <p>
-          {attempt.grade.is_test ? 'Контрольная · ' : ''}
-          {attempt.grade.score ?? '—'} / 100
-        </p>
-      )}
+      {attempt.feedback
+        .filter((item) => item.kind !== 'comment' || item.body.trim())
+        .map((item) => (
+          <p key={item.id}>
+            <b>{item.kind === 'comment' ? 'Комментарий' : statusName(item.kind)}</b> {item.body}
+          </p>
+        ))}
+      {attempt.step === 0 && attempt.grade && <p>{gradeLabel(attempt.grade)}</p>}
       {allow && user.role === 'teacher' && (
         <Review work={work} attempt={attempt} expanded={expanded} {...tracking} />
       )}
@@ -232,7 +366,10 @@ function History({ work }: { work: Assignment }) {
               {statusName(old.mode)} · Редакция {old.block_revision_id}
             </h3>
             <p>{old.prompt}</p>
-            <Attempts work={old} allow={old.block_revision_id === work.block_revision_id} />
+            <Attempts
+              work={old.id === work.id ? work : old}
+              allow={old.block_revision_id === work.block_revision_id}
+            />
           </section>
         ))
       }
@@ -280,7 +417,6 @@ function CurrentAttempts({ work, focused }: { work: Assignment; focused: boolean
           work={work}
           allow
           expanded={focused || !current}
-          decisionPending={!!parts?.has('decision')}
           onDirty={(part, dirty) => track(item, part, dirty)}
         />
       </div>
@@ -299,10 +435,17 @@ export function Practice({
   priority: number | null;
   focused?: boolean;
 }) {
-  const [history, setHistory] = useState(false);
+  const [history, setHistory] = useState<'open' | 'collapsed' | 'closed'>('closed');
+  const historyPanel = useRef<HTMLDivElement>(null);
+  function toggleHistory() {
+    if (history !== 'open') setHistory('open');
+    else
+      setHistory(
+        historyPanel.current?.querySelector('[data-dirty], [data-pending]') ? 'collapsed' : 'closed',
+      );
+  }
   const { role, timezone } = useAccount();
   const teacher = role === 'teacher';
-  const params = { path: { assignment_id: work.id } };
   const resubmitting = !teacher && editable(work.status) && !!work.attempts[0]?.feedback.length;
   const attempts = <CurrentAttempts work={work} focused={focused} />;
   // The step editor protects unsent input if the main answer is returned mid-edit.
@@ -313,6 +456,7 @@ export function Practice({
         <span className="badge">{statusName(work.mode)}</span>
         <strong>{statusName(work.status)}</strong>
         {work.priority && <b>★ Главное</b>}
+        {work.skill && <small>{work.skill}</small>}
         {work.due && (
           <time dateTime={work.due}>
             {work.due === today(timezone)
@@ -343,33 +487,16 @@ export function Practice({
       {!teacher && step && (
         <AnswerEditor key={work.id + '-' + step.step} work={work} voice={voice} step={step.step} />
       )}
-      {teacher && work.mode === 'homework' && (
-        <details>
-          <summary>Срок и приоритет</summary>
-          <Form
-            showOnEdit
-            version={[work.version, priority].join('/')}
-            run={(form) =>
-              api.PATCH('/api/v2/assignments/{assignment_id}', {
-                params,
-                body: {
-                  expected_version: work.version,
-                  due: value(form, 'due') || null,
-                  priority: form.has('priority'),
-                  previous_priority: priority,
-                },
-              })
-            }
-          >
-            <HomeworkOptions work={work} priority={priority} />
-          </Form>
-        </details>
-      )}
+      {teacher && work.mode === 'homework' && <HomeworkSettings work={work} priority={priority} />}
       {!resubmitting && attempts}
-      <button className="link" onClick={() => setHistory(!history)} aria-expanded={history}>
-        {history ? 'Скрыть историю' : 'История работы'}
+      <button className="link" onClick={toggleHistory} aria-expanded={history === 'open'}>
+        {history === 'open' ? 'Скрыть историю' : 'История работы'}
       </button>
-      {history && <History work={work} />}
+      {history !== 'closed' && (
+        <div ref={historyPanel} hidden={history !== 'open'}>
+          <History work={work} />
+        </div>
+      )}
     </section>
   );
 }

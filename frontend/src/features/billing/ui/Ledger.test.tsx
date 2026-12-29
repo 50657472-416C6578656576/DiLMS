@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, type Read, RequestError } from '../../../shared/api/client';
 import { Account, type Profile } from '../../../shared/api/queries';
+import { monthAt, today } from '../../../shared/lib/time';
+import { BillingOverview } from './BillingOverview';
 import { Ledger } from './Ledger';
 
 afterEach(cleanup);
@@ -21,6 +23,94 @@ const account = { student_id: 7, price: '25.00', currency: 'EUR', version: 4 };
 const statement: Statement = { account, balance: 2, items: [], next_cursor: null };
 const ledgerKey = [1, teacher.id, teacher.role, 'ledger', account.student_id];
 const button = (name: string) => screen.getByRole('button', { name });
+
+function overview(profile: Profile = teacher) {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Account.Provider value={{ user: profile, generation: 1 }}>
+        <BillingOverview />
+      </Account.Provider>
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+it('opens the studio summary on demand, keeps currencies separate and links each pupil to billing', async () => {
+  const month = today(teacher.timezone).slice(0, 7);
+  const accounts = [
+    { student_id: 7, name: 'Катя', price: '25.00', currency: 'EUR', balance: -1 },
+    { student_id: 9, name: 'Марк', price: null, currency: null, balance: 0 },
+  ];
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockResolvedValueOnce({
+      data: { month, income: { EUR: '50.00', USD: '14.00' }, accounts },
+      response: new Response(),
+    })
+    .mockResolvedValueOnce({
+      data: { month: monthAt(month, -1), income: {}, accounts },
+      response: new Response(),
+    });
+  const actor = overview();
+  expect(get).not.toHaveBeenCalled();
+  await actor.click(button('Сводка оплат'));
+  const dialog = within(screen.getByRole('dialog', { name: 'Оплаты студии' }));
+  await dialog.findByText('50.00 EUR');
+  expect(dialog.getByText('14.00 USD')).toBeTruthy();
+  expect(dialog.getByText(/по времени студии · UTC/)).toBeTruthy();
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/v2/billing', {
+    signal: expect.any(AbortSignal),
+    params: { query: { month, overview: true } },
+  });
+  expect(dialog.getByRole('link', { name: /Катя.*25.00 EUR.*Остаток · -1/ }).getAttribute('href')).toBe(
+    '#billing/7',
+  );
+  expect(dialog.getByRole('link', { name: /Марк.*Тариф не настроен/ }).getAttribute('href')).toBe(
+    '#billing/9',
+  );
+  await actor.click(button('Предыдущий месяц'));
+  await dialog.findByText('Платежей за этот месяц пока нет.');
+  expect(get).toHaveBeenLastCalledWith(
+    '/api/v2/billing',
+    expect.objectContaining({
+      params: { query: { month: monthAt(month, -1), overview: true } },
+    }),
+  );
+  expect(dialog.queryByText('14.00 USD')).toBeNull();
+  expect(dialog.getByText('Остаток · -1').dataset.low).toBe('true');
+  await actor.click(button('Закрыть'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(button('Сводка оплат'));
+});
+
+it('retries the overview and hides cached financial data when access is revoked', async () => {
+  const get = vi
+    .spyOn(api, 'GET')
+    .mockRejectedValueOnce(new RequestError(503, 'unavailable', 'Нет связи'))
+    .mockResolvedValueOnce({
+      data: { month: '2031-02', income: { EUR: '10.05' }, accounts: [] },
+      response: new Response(),
+    })
+    .mockRejectedValueOnce(new RequestError(403, 'forbidden', 'Нет доступа'));
+  const actor = overview();
+  await actor.click(button('Сводка оплат'));
+  await screen.findByText('Нет связи');
+  await actor.click(button('Повторить запрос'));
+  await screen.findByText('10.05 EUR');
+  expect(screen.getByRole('link', { name: 'К ученикам' }).getAttribute('href')).toBe('#students');
+  await actor.click(button('Обновить оплаты'));
+  await screen.findByText('Нет доступа');
+  expect(screen.queryByText('10.05 EUR')).toBeNull();
+  expect(get).toHaveBeenCalledTimes(3);
+});
+
+it.each(['student', 'support'] as const)('does not offer or load the overview for %s', (role) => {
+  const get = vi.spyOn(api, 'GET');
+  overview({ ...teacher, role });
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(get).not.toHaveBeenCalled();
+});
 
 function mount(initial: Statement = statement) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: 0 } } });
@@ -92,6 +182,52 @@ it('previews a signed adjustment, rejects zero and never posts money for it', as
   });
   await screen.findByText('Осталось занятий · -1');
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('replays a lost first rate response with the original version after a server refresh', async () => {
+  const put = vi
+    .spyOn(api, 'PUT')
+    .mockRejectedValueOnce(new RequestError(503, 'unavailable', 'Нет связи'))
+    .mockResolvedValueOnce({ data: account, response: new Response() });
+  const { actor, server } = mount({ ...statement, account: null, balance: 0 });
+  await actor.type(screen.getByLabelText('Стоимость занятия'), '25');
+  await actor.clear(screen.getByLabelText('Валюта'));
+  await actor.type(screen.getByLabelText('Валюта'), 'EUR');
+  server.data = statement;
+  await actor.click(button('Сохранить тариф'));
+  await actor.click(await screen.findByRole('button', { name: 'Повторить отправку' }));
+  await screen.findByText('Внести оплату');
+  expect(put).toHaveBeenCalledTimes(2);
+  expect(put.mock.calls[0]).toEqual(put.mock.calls[1]);
+  expect(put.mock.calls[1]?.[1]).toMatchObject({ body: { expected_version: null } });
+  expect(screen.queryByText('Данные изменились')).toBeNull();
+});
+
+it('keeps the original single-lesson quote when retrying without manual entry', async () => {
+  const post = vi
+    .spyOn(api, 'POST')
+    .mockRejectedValueOnce(new RequestError(503, 'unavailable', 'Нет связи'))
+    .mockResolvedValueOnce({ data: {}, response: new Response() });
+  const { actor, server } = mount();
+  await actor.click(button('Внести оплату'));
+  expect(screen.getByLabelText<HTMLInputElement>('Количество занятий').value).toBe('1');
+  expect(screen.getByLabelText<HTMLInputElement>('Сумма в EUR').value).toBe('25.00');
+  expect(screen.getByText('Останется занятий · 3')).toBeTruthy();
+  server.data = {
+    ...statement,
+    account: { ...account, version: 6, currency: 'USD', price: '9.00' },
+    balance: 3,
+  };
+  await actor.click(button('Записать оплату'));
+  expect(post.mock.calls[0]?.[1]).toMatchObject({
+    body: { kind: 'payment', lessons: 1, amount: '25.00' },
+  });
+  await screen.findByText('9.00 USD за занятие');
+  const retry = await screen.findByRole('button', { name: 'Повторить отправку' });
+  expect(screen.getByLabelText<HTMLInputElement>('Сумма в EUR').value).toBe('25.00');
+  expect(screen.getByText('Останется занятий · 3')).toBeTruthy();
+  await actor.click(retry);
+  expect(post.mock.calls[0]).toEqual(post.mock.calls[1]);
 });
 
 it('replays a lost payment response after the ledger has already advanced', async () => {
@@ -178,17 +314,24 @@ it('shows a compact journal with historical rates and all purchased lessons', as
     lessons: id === 4 ? 6 : -1,
     price: '10.00',
     currency: 'USD',
-    lesson_id: null,
+    lesson_id: id === 4 ? null : id + 3,
+    lesson_deleted: id === 1,
     note: 'Запись ' + id,
     created_at: '2031-02-01T10:00:00Z',
   }));
   const { actor } = mount({ ...statement, items });
   expect(screen.getByText('Оплачено всего · 6')).toBeTruthy();
   expect(screen.getAllByRole('article')).toHaveLength(4);
+  expect(
+    screen.getAllByRole('link', { name: 'К уроку' }).map((link) => link.getAttribute('href')),
+  ).toEqual(['#lesson/3', '#lesson/5', '#lesson/6']);
+  expect(screen.getByText('Занятие в корзине')).toBeTruthy();
+  expect(screen.getAllByText(/2031/)).toHaveLength(4);
   expect(screen.queryByText('Запись 4')).toBeNull();
   await actor.click(button('Показать ещё'));
   expect(screen.getByText('Запись 4')).toBeTruthy();
   expect(screen.getByText('60.00 USD')).toBeTruthy();
+  expect(screen.getByText('Пакет · +6 зан.')).toBeTruthy();
   expect(screen.getAllByText(/Тариф 10.00 USD/)).toHaveLength(5);
   expect(screen.queryByText('Показать ещё')).toBeNull();
 });

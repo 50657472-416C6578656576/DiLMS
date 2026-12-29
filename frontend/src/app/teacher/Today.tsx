@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, CalendarPlus, Clock3, EyeOff, UserPlus, Video } from 'lucide-react';
+import { BillingOverview } from '../../features/billing';
 import { listStudents } from '../../features/identity';
 import { PlanningActions, useLessons, type Lesson } from '../../features/planning';
 import { availableData, useAccount, useRead } from '../../shared/api/queries';
@@ -104,14 +105,12 @@ export default function Today() {
     queue.isSuccess &&
     queue.data.total > 0 &&
     !upcoming.some((item) => local(item.start, zone).startsWith(current));
-  const daily =
-    lessons.data?.filter(
-      (lesson) => lesson.status !== 'cancelled' && local(lesson.start, zone).startsWith(current),
-    ) ?? [];
+  const daily = lessons.data?.filter((lesson) => local(lesson.start, zone).startsWith(current)) ?? [];
   return (
     <main className="stack studio-today">
       <DayHeading>
         <div className="inline teacher-planning">
+          <BillingOverview />
           {people && !!roster.size && (
             <PlanningActions
               people={people}

@@ -3,7 +3,7 @@ import { Cable, Plus, RefreshCw } from 'lucide-react';
 import { api, read, RequestError, withKey, type Read } from '../../../shared/api/client';
 import { useAccount, useRead, useRefresh } from '../../../shared/api/queries';
 import { Field, Form, value, Waiting } from '../../../shared/ui';
-import { keys, platform } from '../model/setupInstruction';
+import { guide, keys, platform } from '../model/setupInstruction';
 import { ChatGPTSetup } from './ChatGPTSetup';
 import { CopyValue } from './CopyValue';
 import './integrations.css';
@@ -34,17 +34,40 @@ function tunnelError(cause: unknown) {
   return new RequestError(error?.status ?? 0, 'tunnel.change', message, error?.retryAfter);
 }
 
-function Credentials({ item, save, disabled }: { item?: ManagedTunnel; save: Save; disabled: boolean }) {
+function Credentials({
+  item,
+  save,
+  disabled,
+  onCancel,
+}: {
+  item?: ManagedTunnel;
+  save: Save;
+  disabled: boolean;
+  onCancel: () => void;
+}) {
   const key = useRef<HTMLInputElement>(null);
   const routes = useTunnelRoutes();
   return (
-    <div className="mcp-editor">
+    <div
+      className="mcp-editor"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || disabled) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onCancel();
+      }}
+    >
       <Form
         label={item ? 'Сохранить новый ключ' : 'Добавить'}
         version={item?.version ?? null}
         disabled={disabled}
         track={false}
         refresh={false}
+        actions={
+          <button type="button" className="quiet" disabled={disabled} onClick={onCancel}>
+            Отмена
+          </button>
+        }
         run={async (form, commandId) => {
           // Keep the secret out of FormData, React state and any retry snapshot.
           const api_key = key.current?.value.trim() ?? '';
@@ -167,7 +190,7 @@ function TunnelActions({
   editing: boolean;
   configured: boolean;
   canUseCredentials: boolean;
-  onRotate: () => void;
+  onRotate: (trigger: HTMLButtonElement) => void;
   save: Save;
   disabled: boolean;
   busy: boolean;
@@ -207,9 +230,9 @@ function TunnelActions({
           type="button"
           disabled={busy || (!editing && disabled)}
           aria-expanded={editing}
-          onClick={onRotate}
+          onClick={(event) => onRotate(event.currentTarget)}
         >
-          {editing ? 'Отмена' : 'Сменить ключ'}
+          {editing ? 'Скрыть форму' : 'Сменить ключ'}
         </button>
       )}
       <div className="mcp-danger">
@@ -267,6 +290,7 @@ export function Tunnels({
   const refresh = useRefresh();
   const query = useRead(['tunnels'], (signal) => read(api.GET('/api/v2/tunnels', { signal })), 15_000);
   const [editor, setEditor] = useState<'add' | number | null>(null);
+  const editorTrigger = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const denied = query.error instanceof RequestError && query.error.denied;
@@ -281,9 +305,15 @@ export function Tunnels({
     if (query.isError || !canUseCredentials || (editor === 'add' && full)) setEditor(null);
   }, [query.isError, canUseCredentials, editor, full]);
 
-  function toggle(target: 'add' | number) {
+  function toggle(target: 'add' | number, trigger: HTMLButtonElement) {
+    editorTrigger.current = trigger;
     setNotice('');
     setEditor(editor === target ? null : target);
+  }
+
+  function cancelEditor() {
+    setEditor(null);
+    editorTrigger.current?.focus();
   }
 
   const save: Save = async (command, success, revoke) => {
@@ -306,10 +336,10 @@ export function Tunnels({
       type="button"
       disabled={busy || (editor !== 'add' && query.isError)}
       aria-expanded={editor === 'add'}
-      onClick={() => toggle('add')}
+      onClick={(event) => toggle('add', event.currentTarget)}
     >
       {editor === 'add' ? (
-        'Отмена'
+        'Скрыть форму'
       ) : (
         <>
           <Plus size={18} /> Добавить туннель
@@ -356,7 +386,7 @@ export function Tunnels({
             </p>
           )}
           {admin && canAdd && editor === 'add' && !query.isError && (
-            <Credentials save={save} disabled={disabled} />
+            <Credentials save={save} disabled={disabled} onCancel={cancelEditor} />
           )}
           {items.length > 0 && (
             <ul className="mcp-list">
@@ -376,6 +406,20 @@ export function Tunnels({
                         <Status item={item} stale={query.isError} />
                       </div>
                       <CopyValue text={item.tunnel_id} label="Скопировать ID" />
+                      {admin && 'version' in item && item.last_seen !== undefined && (
+                        <small>
+                          {item.last_seen ? (
+                            <>
+                              Последняя связь ·{' '}
+                              <time dateTime={item.last_seen}>
+                                {new Date(item.last_seen).toLocaleString('ru-RU')}
+                              </time>
+                            </>
+                          ) : (
+                            'Связи ещё не было'
+                          )}
+                        </small>
+                      )}
                       {!admin &&
                         canUseCredentials &&
                         !query.isError &&
@@ -406,7 +450,7 @@ export function Tunnels({
                         editing={editor === item.id}
                         configured={configured}
                         canUseCredentials={canUseCredentials}
-                        onRotate={() => toggle(item.id)}
+                        onRotate={(trigger) => toggle(item.id, trigger)}
                         save={save}
                         disabled={disabled}
                         busy={busy}
@@ -414,7 +458,7 @@ export function Tunnels({
                     )}
                   </div>
                   {!query.isError && canUseCredentials && 'version' in item && editor === item.id && (
-                    <Credentials item={item} save={save} disabled={disabled} />
+                    <Credentials item={item} save={save} disabled={disabled} onCancel={cancelEditor} />
                   )}
                 </li>
               ))}
@@ -423,7 +467,9 @@ export function Tunnels({
           {!admin && canAdd && !query.isError && (
             <>
               <div className="inline">{addButton}</div>
-              {editor === 'add' && <Credentials save={save} disabled={disabled} />}
+              {editor === 'add' && (
+                <Credentials save={save} disabled={disabled} onCancel={cancelEditor} />
+              )}
             </>
           )}
           <div className="inline between">
@@ -439,14 +485,20 @@ export function Tunnels({
                     с правами Tunnels Read и Manage. Свяжите его с нужным рабочим пространством ChatGPT.
                   </li>
                   <li>
-                    Скопируйте Tunnel ID, выберите «Добавить туннель» и укажите ID и ограниченный ключ
-                    проекта.
+                    Скопируйте Tunnel ID и создайте{' '}
+                    <a href={keys} target="_blank" rel="noreferrer">
+                      отдельный ключ проекта
+                    </a>{' '}
+                    только с правами Tunnels Read и Use. В «Добавить туннель» укажите ID и ключ.
                   </li>
                   <li>
                     Дождитесь статуса «В сети». Каждый пользователь подтверждает доступ к DiLMS через
                     OAuth отдельно.
                   </li>
                 </ol>
+                <a href={guide} target="_blank" rel="noreferrer">
+                  Инструкция OpenAI
+                </a>
               </details>
             )}
             <small>

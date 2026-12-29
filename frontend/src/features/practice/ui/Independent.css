@@ -1,0 +1,25 @@
+.independent-round,
+.independent-footer {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-4);
+}
+.independent-round h2 {
+  scroll-margin-block: var(--space-6);
+}
+.independent-result {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--mint);
+  color: var(--accent);
+}
+.independent-result[data-correct='false'] {
+  background: var(--error-bg);
+  color: var(--error);
+}
+.independent-result .answer {
+  color: var(--ink);
+}
+.independent-footer h3,
+.independent-footer p {
+  font-size: 0.875rem;
+}

@@ -35,6 +35,56 @@ function Workspace({ team, setTeam }: { team: boolean; setTeam: (value: boolean)
   );
 }
 
+const readScopes = {
+  'lessons:read': 'Читать материалы и расписание',
+  'answers:read': 'Читать сданные ответы учеников',
+  'notes:read': 'Читать личные заметки к урокам',
+  'profile_notes:read': 'Читать личные записи в карточках учеников',
+};
+
+function OAuthScopes() {
+  const [selected, setSelected] = useState<string[]>([]);
+  const scopes = ['drafts', ...Object.keys(readScopes).filter((key) => selected.includes(key))].join(
+    ', ',
+  );
+  return (
+    <details className="mcp-guide">
+      <summary>Дополнительные права ChatGPT после проверки</summary>
+      <div className="mcp-direct stack">
+        <p>
+          Для первой проверки достаточно drafts. Если позже понадобится чтение, выберите только нужные
+          права для поля Base scopes. Ответы и заметки могут содержать персональные данные.
+        </p>
+        <fieldset>
+          <legend>Для доступа к ответам и заметкам нужны материалы</legend>
+          {Object.entries(readScopes).map(([scope, label]) => (
+            <label key={scope}>
+              <input
+                type="checkbox"
+                checked={selected.includes(scope)}
+                disabled={scope !== 'lessons:read' && !selected.includes('lessons:read')}
+                onChange={(event) => {
+                  if (event.target.checked) setSelected([...selected, scope]);
+                  else
+                    setSelected(
+                      scope === 'lessons:read' ? [] : selected.filter((item) => item !== scope),
+                    );
+                }}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <CopyValue key={scopes} text={scopes} label="Скопировать Base scopes" />
+        <small>
+          Копирование не меняет доступ. Подключите плагин заново и проверьте список прав в DiLMS перед
+          подтверждением.
+        </small>
+      </div>
+    </details>
+  );
+}
+
 function NewTunnelGuide({ available, team }: { available: boolean; team: boolean }) {
   return (
     <div className="mcp-new stack">
@@ -221,6 +271,7 @@ export function ChatGPTSetup({
               сети» показывает связь с туннелем. Нажмите «Обновить статус», чтобы увидеть выданный доступ
               в «Моих подключениях».
             </p>
+            {page?.chatgpt_cimd && <OAuthScopes key={String(team)} />}
           </section>
           {onImport && (
             <p>

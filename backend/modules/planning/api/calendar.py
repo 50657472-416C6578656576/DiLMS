@@ -5,7 +5,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from ninja import Query, Router, Status
 from shared.contracts import COMMAND
-from shared.errors import Problem, check_version, missing
+from shared.errors import Problem, check_version, missing, require
 from shared.pagination import page
 from shared.receipts import execute, request_key
 from shared.types import Actor
@@ -123,6 +123,13 @@ def create_lesson(request: HttpRequest, payload: s.NewLesson) -> Status[s.Teache
         slot = Slot(utc(payload.start), payload.duration)
         app.check_slots([slot])
         material = app.material_for(payload.student_id, payload.material_id, payload.title)
+        if payload.material_id is not None and payload.expected_published is not None:
+            require(
+                material.published == payload.expected_published,
+                409,
+                "calendar.publication",
+                "Доступ к теме изменился. Проверьте публикацию перед созданием встречи.",
+            )
         lesson = app.add_lesson(actor, material, slot, call_url=payload.call_url)
         transition(lesson, None)
         return {"id": lesson.pk}
