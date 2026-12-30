@@ -1,7 +1,72 @@
-.language-switch {
+.language-control,
+.language-options {
+  display: inline-flex;
+  align-items: center;
   flex: none;
-  padding-inline: var(--space-3);
+  gap: var(--space-1);
+}
+.language-options {
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.language-options label {
+  position: relative;
+  display: flex;
+  padding: 0;
+  gap: 0;
+  cursor: pointer;
+}
+.language-options label input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.language-options .language-switch,
+.language-options label span {
+  display: grid;
+  place-items: center;
+  min-height: var(--target);
+  min-width: 3rem;
+  padding: 0 var(--space-2);
+  background: transparent;
+  color: var(--soft);
+  font-size: var(--size-label);
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  border-radius: 10px;
+}
+.language-options .language-switch:hover,
+.language-options label:hover span {
+  background: var(--mint);
+  color: var(--hover);
+}
+.language-options .language-switch[aria-pressed='true'],
+.language-options input:checked + span {
+  background: var(--accent);
+  color: white;
+}
+.language-options input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.language-control .language-default {
+  width: var(--target);
+  padding: 0;
+  border-color: transparent;
+}
+.studio-language {
+  display: grid;
+  justify-items: start;
   gap: var(--space-2);
+}
+.studio-language legend {
+  margin-bottom: var(--space-2);
 }
 .access-heading {
   display: flex;
@@ -9,8 +74,4 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-.access-heading .language-switch {
-  padding-inline: var(--space-2);
-  font-size: var(--size-label);
 }

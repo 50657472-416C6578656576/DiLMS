@@ -1970,7 +1970,6 @@
   "Запись приостановлена": "Saving paused",
   "Работа закрыта": "Assignment closed",
   "Сохраните изменения или отмените их перед сменой языка.": "Save or discard your changes before switching languages.",
-  "Разрешите cookie для этой студии, чтобы изменить язык.": "Allow cookies for this studio to change the language.",
   "Сменить язык? Введённые данные формы не сохранятся.": "Switch languages? Any details entered on this form will be lost.",
   " значение поля «{0}»": " value of “{0}”",
   "Завершить все сеансы «{0}»?": "End all sessions for “{0}”?",
@@ -1983,5 +1982,12 @@
   "получит только слово или фразу «{0}».": "will only receive the word or phrase “{0}”.",
   "Проверьте урок перед сохранением слова. Сейчас выбран «{0}».": "Check the lesson before saving this word. Current selection “{0}”.",
   "Проверьте урок перед отправкой вопроса. Сейчас выбран «{0}».": "Check the lesson before sending your question. Current selection “{0}”.",
-  "«{0}»": "“{0}”"
+  "«{0}»": "“{0}”",
+  "Разрешите хранение данных вкладки, чтобы переключить язык до входа.": "Allow storage in this tab to switch languages before signing in.",
+  "Не удалось сохранить язык. Попробуйте ещё раз.": "Could not save your language. Please try again.",
+  "Язык сохранён. Обновите страницу после завершения правок.": "Language saved. Reload the page when you finish editing.",
+  "Язык интерфейса": "Interface language",
+  "Использовать язык студии": "Use the studio language",
+  "Язык студии по умолчанию": "Default studio language",
+  "Для страницы входа и пользователей, которые ещё не выбрали свой язык.": "Used on the sign-in page and for accounts without a personal language preference."
 }

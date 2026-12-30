@@ -42,6 +42,7 @@ function mount(role: Live['role'] = 'student', open = true, epoch = 1, status = 
             duration: 60,
             voice_minutes: 2,
             version: 1,
+            default_language: 'ru' as const,
             slogan: '',
             mascot: false,
             messenger_url: '',

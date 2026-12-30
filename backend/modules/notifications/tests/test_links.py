@@ -33,28 +33,30 @@ class NoticeLinks(StudioFixture, TestCase):
         self.work()
         (teacher,) = self.notices(self.owner, "upcoming")
         (pupil,) = self.notices(self.pupil, "homework")
-        self.owner.cookies["dilms_language"] = "en"
+        self.owner.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         self.assertEqual(
             self.notices(self.owner, "upcoming"), [teacher | {"title": f"Upcoming lesson · {title}"}]
         )
         self.assertEqual(teacher["student_name"], "Мария")
         self.assertEqual(self.owner.get(ROOT + "/home").json()["lessons"][0]["title"], title)
         self.assertEqual(self.notices(self.pupil, "homework"), [pupil])
-        self.pupil.cookies["dilms_language"] = "en"
+        self.pupil.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         self.assertEqual(
             self.notices(self.pupil, "homework"), [pupil | {"title": f"Homework · {title}"}]
         )
         read = self.pupil.post(ROOT + "/notifications/read", {"keys": [pupil["key"]]}, **key())
         self.assertEqual(read.status_code, 200)
-        self.pupil.cookies["dilms_language"] = "ru"
+        self.pupil.defaults["HTTP_X_DILMS_LANGUAGE"] = "ru"
         self.assertEqual(self.notices(self.pupil, "homework"), [pupil | {"read": True}])
-        self.other.cookies["dilms_language"] = "en"
+        self.other.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         self.assertEqual(self.notices(self.other, "homework"), [])
-        self.support.cookies["dilms_language"] = "en"
+        self.support.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         self.assertEqual(self.support.get(ROOT + "/home").status_code, 403)
 
     def test_english_balance_is_still_private_to_the_teacher(self) -> None:
-        self.owner.cookies["dilms_language"] = self.pupil.cookies["dilms_language"] = "en"
+        self.owner.defaults["HTTP_X_DILMS_LANGUAGE"] = self.pupil.defaults["HTTP_X_DILMS_LANGUAGE"] = (
+            "en"
+        )
         with patch(
             "modules.notifications.application.low_balances", return_value=[(self.student.pk, 2, 1)]
         ):
@@ -134,7 +136,7 @@ class NoticeLinks(StudioFixture, TestCase):
             self.assertEqual(self.notices(self.pupil, "soon"), [])
 
     def test_due_day_uses_pupil_zone_and_remains_read_after_midnight(self) -> None:
-        self.pupil.cookies["dilms_language"] = "en"
+        self.pupil.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         work = self.work()
         Student.objects.filter(pk=self.student.pk).update(timezone="Asia/Shanghai")
         Assignment.objects.filter(pk=work.pk).update(due=date(2031, 3, 2))
@@ -323,7 +325,7 @@ class NoticeLinks(StudioFixture, TestCase):
         )
         (item,) = self.notices(self.pupil, "report")
         self.assertEqual(item["title"], "Опубликован отчёт · 2031-04")
-        self.pupil.cookies["dilms_language"] = "en"
+        self.pupil.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         self.assertEqual(
             self.notices(self.pupil, "report"), [item | {"title": "Report published · 2031-04"}]
         )

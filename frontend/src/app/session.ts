@@ -1,3 +1,5 @@
+import { language } from '../shared/i18n';
+import { guestLanguage, setGuestLanguage } from '../shared/api/initialSession';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { clearTransport, waitForIdentity, setCsrf, RequestError } from '../shared/api/client';
@@ -46,6 +48,18 @@ export function useSession() {
             reset();
             history.replaceState(null, '', location.pathname);
             window.dispatchEvent(new Event('reset-route'));
+          }
+          if (next.user) setGuestLanguage();
+          // Only adopt a different language at a session boundary. Never reload an editor
+          // because another device changed the preference during a background check.
+          if (!view.current && next.session.language) {
+            const target = next.user
+              ? next.session.language
+              : (guestLanguage() ?? next.session.default_language);
+            if (target && target !== language) {
+              window.location.reload();
+              return false;
+            }
           }
           setCsrf(next.session.csrf_token);
           const updated = { ...next, generation: generation.current };

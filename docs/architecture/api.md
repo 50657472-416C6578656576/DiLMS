@@ -6,7 +6,12 @@ This draft defines the external contract for the Django Ninja schemas and genera
 
 ## Protocol rules
 
-The UI sends `X-DiLMS-Language` (`en` or `ru`) to keep errors and notifications in the language of the current tab. When the header is missing or invalid, the server uses the `dilms_language` cookie and defaults to Russian. The preference has no effect on access control, error codes, stored text or event identities.
+The UI sends `X-DiLMS-Language` (`en` or `ru`) to keep errors and notifications in the language of the current tab. This header never writes a preference. Without a valid header the server uses the account language, then the studio default, then Russian before setup. Language does not affect access control, error codes, stored teaching content or event identities.
+
+- `GET /session` returns the effective `language` and the studio’s `default_language`. The client uses this response before loading translated labels.
+- `GET /me` returns the signed-in user’s nullable `language`. Any active role can use `PUT /me/language` with `{"language":"ru"}`, `{"language":"en"}` or `{"language":null}` to follow the studio default. Only that account changes.
+- An explicit guest choice can initialize an unset preference at sign-in, setup or invitation redemption. It cannot replace an existing preference. The browser clears its temporary tab selection on sign-in. Legacy language cookies are ignored.
+- Only the teacher can update `default_language` with `PATCH /studio` and `expected_version`. The initial value for existing and new studios is `ru`.
 
 - Use the `/api/v2` prefix with no trailing slash. Use plural resource names and `snake_case` fields. HTTP GET and HEAD leave domain data unchanged. For operations with side effects, avoid redirects that append a slash.
 - For same-origin requests, the browser sends the Django session cookie and includes `X-CSRFToken` for unsafe methods, including sign-in and initial setup. `GET /session` initializes CSRF protection and reports the initial sign-in state without exposing personal data. Refresh the token after a session change. Set `Cache-Control: private, no-store` on private responses and files. The proxy must omit bodies, tokens, call URLs and parameters containing personal data from its logs.

@@ -24,6 +24,8 @@ const session: Session = {
   name: 'Тестовая студия',
   mascot: true,
   slogan: '',
+  language: 'ru' as const,
+  default_language: 'ru' as const,
   csrf_token: 'demo',
 };
 const key = [1, user.id, user.role, 'accounts'];

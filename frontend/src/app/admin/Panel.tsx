@@ -111,7 +111,7 @@ function Overview({ session, health }: { session: Session; health: Health }) {
           <h1>{tr('Техническая панель')}</h1>
         </div>
         <div className="inline admin-actions">
-          <Language />
+          <Language personal={user.language ?? null} />
           <button
             className="quiet"
             disabled={updating}

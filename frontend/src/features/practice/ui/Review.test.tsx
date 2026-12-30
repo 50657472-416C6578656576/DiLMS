@@ -18,6 +18,7 @@ const teacher: Profile = {
   timezone: 'UTC',
   studio: {
     name: 'Sample',
+    default_language: 'ru' as const,
     slogan: '',
     teacher: 'Teacher',
     timezone: 'UTC',

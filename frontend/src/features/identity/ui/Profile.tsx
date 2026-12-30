@@ -1,8 +1,8 @@
-import { Language } from '../../../shared/ui/Language';
-import { tr } from '../../../shared/i18n';
-import { useId, useRef, useState } from 'react';
+import { Language, StudioLanguage } from '../../../shared/ui/Language';
+import { language, tr } from '../../../shared/i18n';
+import { useEffect, useId, useRef, useState } from 'react';
 import { logout } from '../api';
-import { canLeave, safeUrl } from '../../../shared/lib/navigation';
+import { canLeave, hasUnsavedChanges, safeUrl } from '../../../shared/lib/navigation';
 import { LogOut } from 'lucide-react';
 import { api, RequestError } from '../../../shared/api/client';
 import { useAccount } from '../../../shared/api/queries';
@@ -151,6 +151,22 @@ export function Profile({
   const [resetRevision, setResetRevision] = useState(0);
   const account = useRef<HTMLElement>(null);
   const hint = useId();
+  const [editingStudio, setEditingStudio] = useState(false);
+  const savedDefault = useRef<string | null>(null);
+  useEffect(() => {
+    // Apply only our own successful change after Form releases its unsaved-edits guard.
+    if (editingStudio || !savedDefault.current) return;
+    const target = savedDefault.current;
+    savedDefault.current = null;
+    if (
+      !user.language &&
+      target === studio?.default_language &&
+      target !== language &&
+      !hasUnsavedChanges()
+    ) {
+      window.location.reload();
+    }
+  }, [editingStudio, studio?.default_language, user.language]);
   async function save(request: Promise<unknown>) {
     try {
       await request;
@@ -172,7 +188,7 @@ export function Profile({
     <main className="stack">
       <div className="inline between">
         <h1>{tr('Настройки')}</h1>
-        <Language />
+        <Language personal={user.language ?? null} />
         {studio && (
           <button type="button" className="link profile-jump" onClick={() => account.current?.focus()}>
             {tr('Аккаунт ↓')}
@@ -210,11 +226,14 @@ export function Profile({
               showOnEdit
               commandScope={String(resetRevision)}
               version={studio.version}
-              run={(form) =>
-                save(
+              onDirtyChange={setEditingStudio}
+              run={async (form) => {
+                const nextDefault = value(form, 'default_language') === 'en' ? 'en' : 'ru';
+                await save(
                   api.PATCH('/api/v2/studio', {
                     body: {
                       expected_version: studio.version,
+                      default_language: nextDefault,
                       name: value(form, 'studio_name'),
                       teacher: value(form, 'teacher'),
                       timezone: value(form, 'timezone'),
@@ -225,8 +244,9 @@ export function Profile({
                       messenger_url: value(form, 'messenger_url'),
                     },
                   }),
-                )
-              }
+                );
+                if (nextDefault !== studio.default_language) savedDefault.current = nextDefault;
+              }}
             >
               <StudioIntro
                 name={studio.name}
@@ -234,6 +254,7 @@ export function Profile({
                 onRestore={() => setResetRevision((value) => value + 1)}
               />
               <MessengerField url={studio.messenger_url} />
+              <StudioLanguage value={studio.default_language ?? 'ru'} />
               <div className="profile-pair">
                 <Field
                   name="teacher"

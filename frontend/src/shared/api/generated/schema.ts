@@ -1041,6 +1041,23 @@ export interface paths {
         patch: operations["modules_identity_api_edit_me"];
         trace?: never;
     };
+    "/api/v2/me/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose Language */
+        put: operations["modules_identity_api_choose_language"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/me/password": {
         parameters: {
             query?: never;
@@ -2488,6 +2505,8 @@ export interface components {
         };
         /** Credentials */
         Credentials: {
+            /** Language */
+            language?: ("ru" | "en") | null;
             password: components["schemas"]["Password"];
             username: components["schemas"]["Name"];
         };
@@ -2922,6 +2941,11 @@ export interface components {
         };
         /** @enum {string} */
         Kind: "text" | "link" | "file" | "table" | "gap" | "choice" | "multi" | "order" | "open" | "fix" | "voice" | "match" | "listening";
+        /** LanguageChoice */
+        LanguageChoice: {
+            /** Language */
+            language: ("ru" | "en") | null;
+        };
         /** Ledger */
         Ledger: {
             account: components["schemas"]["RateView"] | null;
@@ -3209,6 +3233,8 @@ export interface components {
         Me: {
             /** Id */
             id: number;
+            /** Language */
+            language?: ("ru" | "en") | null;
             /** Name */
             name: string;
             /**
@@ -4006,6 +4032,8 @@ export interface components {
         };
         /** Redeem */
         Redeem: {
+            /** Language */
+            language?: ("ru" | "en") | null;
             password: components["schemas"]["Password"];
             timezone?: components["schemas"]["Zone"] | null;
             /** Token */
@@ -4344,6 +4372,18 @@ export interface components {
             authenticated: boolean;
             /** Csrf Token */
             csrf_token: string;
+            /**
+             * Default Language
+             * @default ru
+             * @enum {string}
+             */
+            default_language: "ru" | "en";
+            /**
+             * Language
+             * @default ru
+             * @enum {string}
+             */
+            language: "ru" | "en";
             /** Mascot */
             mascot: boolean;
             /** Name */
@@ -4450,6 +4490,8 @@ export interface components {
         StudentMe: {
             /** Id */
             id: number;
+            /** Language */
+            language?: ("ru" | "en") | null;
             /** Messenger Url */
             messenger_url: string;
             /** Name */
@@ -4510,6 +4552,12 @@ export interface components {
         };
         /** StudioInfo */
         StudioInfo: {
+            /**
+             * Default Language
+             * @default ru
+             * @enum {string}
+             */
+            default_language: "ru" | "en";
             /** Duration */
             duration: number;
             /** Mascot */
@@ -4531,6 +4579,8 @@ export interface components {
         };
         /** StudioPatch */
         StudioPatch: {
+            /** Default Language */
+            default_language?: ("ru" | "en") | null;
             /** Duration */
             duration?: number | null;
             expected_version: components["schemas"]["Version"];
@@ -4752,6 +4802,8 @@ export interface components {
         TeacherMe: {
             /** Id */
             id: number;
+            /** Language */
+            language?: ("ru" | "en") | null;
             /** Name */
             name: string;
             /**
@@ -4832,6 +4884,8 @@ export interface components {
         };
         /** TeacherSetup */
         TeacherSetup: {
+            /** Language */
+            language?: ("ru" | "en") | null;
             name: components["schemas"]["Name"];
             password: components["schemas"]["Password"];
             /** @default DiLMS */
@@ -7108,6 +7162,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeacherMe"] | components["schemas"]["StudentMe"] | components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    modules_identity_api_choose_language: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageChoice"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageChoice"];
                 };
             };
         };

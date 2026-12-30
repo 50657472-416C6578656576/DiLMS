@@ -26,6 +26,7 @@ const teacher: Profile = {
   name: 'Teacher',
   studio: {
     name: 'Studio',
+    default_language: 'ru' as const,
     slogan: '',
     teacher: 'Teacher',
     duration: 60,

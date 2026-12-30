@@ -11,13 +11,14 @@ from ninja import Router, Status
 from shared.contracts import COMMAND
 from shared.errors import check_version, missing, require
 from shared.events import revoked
+from shared.language import Language
 from shared.pagination import page
 from shared.receipts import execute, request_key
 from shared.types import Actor
 
 from .. import application as app
-from ..models import Invitation, Student, Studio, SupportAdmin
-from ..public import actor_for, student_for, teacher_for, update_note
+from ..models import Invitation, LanguagePreference, Student, Studio, SupportAdmin
+from ..public import account_language, actor_for, student_for, teacher_for, update_note
 from . import schemas as s
 
 router = Router(tags=["identity"])
@@ -26,8 +27,10 @@ MeResponse = s.TeacherMe | s.StudentMe | s.Me
 
 def me(actor: Actor) -> MeResponse:
     user = User.objects.only("username").get(pk=actor.user_id)
+    personal = account_language(actor.user_id)
     if actor.role == "support":
         return s.Me(
+            language=personal,
             id=user.pk,
             role=actor.role,
             username=user.username,
@@ -39,6 +42,7 @@ def me(actor: Actor) -> MeResponse:
     studio = Studio.objects.get(pk=1)
     if actor.role == "teacher":
         return s.TeacherMe(
+            language=personal,
             username=user.username,
             id=actor.user_id,
             name=studio.teacher,
@@ -50,6 +54,7 @@ def me(actor: Actor) -> MeResponse:
     assert actor.student_id is not None
     student = student_for(actor, actor.student_id)
     return s.StudentMe(
+        language=personal,
         username=user.username,
         voice_minutes=studio.voice_minutes,
         id=actor.user_id,
@@ -87,7 +92,11 @@ def teacher_card(student: Student) -> s.TeacherCard:
 @router.get("/session", response=s.SessionInfo)
 def session_info(request: HttpRequest) -> s.SessionInfo:
     studio = Studio.objects.first()
+    default: Language = "en" if studio and studio.default_language == "en" else "ru"
+    personal = account_language(request.user.pk) if request.user.is_authenticated else None
     return s.SessionInfo(
+        language=personal or default,
+        default_language=default,
         authenticated=request.user.is_authenticated,
         setup_required=studio is None,
         support_setup_required=not SupportAdmin.objects.filter(user__isnull=False).exists(),
@@ -98,9 +107,18 @@ def session_info(request: HttpRequest) -> s.SessionInfo:
     )
 
 
+def signed_in(actor: Actor, payload: s.Credentials) -> MeResponse:
+    # A guest choice can initialise a profile, never overwrite a prior account choice.
+    if payload.language is not None:
+        LanguagePreference.objects.get_or_create(
+            user_id=actor.user_id, defaults={"language": payload.language}
+        )
+    return me(actor)
+
+
 @router.post("/session", response=MeResponse)
 def login_account(request: HttpRequest, payload: s.Credentials) -> MeResponse:
-    return me(app.sign_in(request, payload.username, payload.password))
+    return signed_in(app.sign_in(request, payload.username, payload.password), payload)
 
 
 @router.delete("/session", response={204: None})
@@ -121,7 +139,9 @@ def request_setup(request: HttpRequest) -> Status[s.SetupCode]:
 
 @router.post("/setup/support", response={201: MeResponse})
 def create_support(request: HttpRequest, payload: s.Credentials) -> Status[MeResponse]:
-    return Status(201, me(app.setup_support(request, payload.username, payload.password)))
+    return Status(
+        201, signed_in(app.setup_support(request, payload.username, payload.password), payload)
+    )
 
 
 @router.post("/setup/teacher", response={201: MeResponse})
@@ -135,7 +155,7 @@ def create_teacher(request: HttpRequest, payload: s.TeacherSetup) -> Status[MeRe
         payload.studio_name,
         payload.timezone,
     )
-    return Status(201, me(actor))
+    return Status(201, signed_in(actor, payload))
 
 
 @router.post("/admin/teacher-invitations", response={201: s.Invite})
@@ -149,6 +169,19 @@ def invite_owner(request: HttpRequest) -> Status[s.Invite]:
 @router.get("/me", response=MeResponse)
 def read_me(request: HttpRequest) -> MeResponse:
     return me(actor_for(request))
+
+
+@router.put("/me/language", response=s.LanguageChoice)
+@transaction.atomic
+def choose_language(request: HttpRequest, payload: s.LanguageChoice) -> s.LanguageChoice:
+    actor = actor_for(request)
+    if payload.language is None:
+        LanguagePreference.objects.filter(user_id=actor.user_id).delete()
+    else:
+        LanguagePreference.objects.update_or_create(
+            user_id=actor.user_id, defaults={"language": payload.language}
+        )
+    return payload
 
 
 @router.patch("/me", response=MeResponse)
@@ -320,7 +353,11 @@ def invite_student(request: HttpRequest, student_id: int) -> Status[s.Invite]:
 @router.post("/invitations/redeem", response={201: MeResponse})
 def register_student(request: HttpRequest, payload: s.Redeem) -> Status[MeResponse]:
     return Status(
-        201, me(app.redeem(request, payload.username, payload.password, payload.token, payload.timezone))
+        201,
+        signed_in(
+            app.redeem(request, payload.username, payload.password, payload.token, payload.timezone),
+            payload,
+        ),
     )
 
 

@@ -2230,6 +2230,21 @@
       "Credentials": {
         "additionalProperties": false,
         "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ru",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "password": {
             "$ref": "#/components/schemas/Password"
           },
@@ -3584,6 +3599,31 @@
         ],
         "type": "string"
       },
+      "LanguageChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ru",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "LanguageChoice",
+        "type": "object"
+      },
       "Ledger": {
         "properties": {
           "account": {
@@ -4378,6 +4418,21 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ru",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
           },
           "name": {
             "title": "Name",
@@ -6701,6 +6756,21 @@
       "Redeem": {
         "additionalProperties": false,
         "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ru",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "password": {
             "$ref": "#/components/schemas/Password"
           },
@@ -7709,6 +7779,24 @@
             "title": "Csrf Token",
             "type": "string"
           },
+          "default_language": {
+            "default": "ru",
+            "enum": [
+              "ru",
+              "en"
+            ],
+            "title": "Default Language",
+            "type": "string"
+          },
+          "language": {
+            "default": "ru",
+            "enum": [
+              "ru",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "mascot": {
             "title": "Mascot",
             "type": "boolean"
@@ -8037,6 +8125,21 @@
             "title": "Id",
             "type": "integer"
           },
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ru",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "messenger_url": {
             "title": "Messenger Url",
             "type": "string"
@@ -8288,6 +8391,15 @@
       },
       "StudioInfo": {
         "properties": {
+          "default_language": {
+            "default": "ru",
+            "enum": [
+              "ru",
+              "en"
+            ],
+            "title": "Default Language",
+            "type": "string"
+          },
           "duration": {
             "title": "Duration",
             "type": "integer"
@@ -8342,6 +8454,21 @@
       "StudioPatch": {
         "additionalProperties": false,
         "properties": {
+          "default_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ru",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Language"
+          },
           "duration": {
             "anyOf": [
               {
@@ -9016,6 +9143,21 @@
             "title": "Id",
             "type": "integer"
           },
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ru",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -9229,6 +9371,21 @@
       "TeacherSetup": {
         "additionalProperties": false,
         "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ru",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "name": {
             "$ref": "#/components/schemas/Name"
           },
@@ -13561,6 +13718,38 @@
           }
         },
         "summary": "Edit Me",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v2/me/language": {
+      "put": {
+        "operationId": "modules_identity_api_choose_language",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LanguageChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageChoice"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Choose Language",
         "tags": [
           "identity"
         ]

@@ -147,6 +147,7 @@ it('keeps teacher reminders tied to the correct pupil, ledger and submitted work
     timezone: 'UTC',
     studio: {
       name: 'Тест',
+      default_language: 'ru' as const,
       slogan: '',
       teacher: '',
       timezone: 'UTC',

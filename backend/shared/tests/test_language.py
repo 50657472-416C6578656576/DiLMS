@@ -2,23 +2,24 @@ import ast
 import json
 from pathlib import Path
 
-from django.test import Client, RequestFactory, SimpleTestCase
+from django.test import Client, RequestFactory, TestCase
 
 from shared.errors import Problem
 from shared.language import translate
 
 
-class LanguageTests(SimpleTestCase):
-    def test_cookie_selects_english_independently_of_browser_preferences(self) -> None:
-        for cookie, message in (
-            (None, "Войдите в систему"),
+class LanguageTests(TestCase):
+    def test_browser_settings_and_old_shared_cookies_do_not_set_an_account_language(self) -> None:
+        self.client.cookies["dilms_language"] = "en"
+        for header, message in (
+            ("", "Войдите в систему"),
             ("en", "Sign in to continue"),
-            ("en-US", "Войдите в систему"),
             ("ru", "Войдите в систему"),
+            ("invalid", "Войдите в систему"),
         ):
-            if cookie is not None:
-                self.client.cookies["dilms_language"] = cookie
-            response = self.client.get("/api/v2/home", HTTP_ACCEPT_LANGUAGE="en")
+            response = self.client.get(
+                "/api/v2/home", HTTP_ACCEPT_LANGUAGE="en", HTTP_X_DILMS_LANGUAGE=header
+            )
             self.assertEqual(response.status_code, 401)
             self.assertEqual(
                 response.json(), {"code": "session.required", "message": message, "details": {}}
@@ -26,21 +27,9 @@ class LanguageTests(SimpleTestCase):
             self.assertEqual(response["Cache-Control"], "private, no-store")
             self.assertNotIn("dilms_language", response.cookies)
 
-    def test_an_open_tab_keeps_its_language_after_another_tab_changes_the_cookie(self) -> None:
-        for cookie, tab, message in (
-            ("ru", "en", "Sign in to continue"),
-            ("en", "ru", "Войдите в систему"),
-            ("en", "invalid", "Sign in to continue"),
-        ):
-            self.client.cookies["dilms_language"] = cookie
-            response = self.client.get("/api/v2/home", HTTP_X_DILMS_LANGUAGE=tab)
-            self.assertEqual(response.status_code, 401)
-            self.assertEqual(response.json()["message"], message)
-            self.assertNotIn("dilms_language", response.cookies)
-
     def test_middleware_routing_and_validation_errors(self) -> None:
         client = Client(enforce_csrf_checks=True)
-        client.cookies["dilms_language"] = "en"
+        client.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         csrf = client.post("/api/v2/session", {}, content_type="application/json")
         self.assertEqual(csrf.status_code, 403)
         self.assertEqual(csrf.json()["message"], "Your session has expired. Refresh the page.")
@@ -54,7 +43,7 @@ class LanguageTests(SimpleTestCase):
         missing = client.get("/api/v2/missing")
         self.assertEqual(missing.status_code, 404)
         self.assertEqual(missing.json()["message"], "Item not found")
-        self.client.cookies["dilms_language"] = "en"
+        self.client.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         invalid = self.client.post(
             "/api/v2/session", {"invalid": "private-marker"}, content_type="application/json"
         )
@@ -66,7 +55,7 @@ class LanguageTests(SimpleTestCase):
 
     def test_shared_error_code_retains_distinct_messages_and_unchanged_details(self) -> None:
         request = RequestFactory().get("/")
-        request.COOKIES["dilms_language"] = "en"
+        request.META["HTTP_X_DILMS_LANGUAGE"] = "en"
         for source, english in (
             ("Обновите доску", "Refresh the board"),
             ("Проверьте последнюю запись", "Check the last entry on the board"),

@@ -20,6 +20,7 @@ it('copies a library choice into a single step and leaves other answers in place
     timezone: 'UTC',
     studio: {
       name: 'Sample',
+      default_language: 'ru' as const,
       slogan: '',
       teacher: 'Teacher',
       timezone: 'UTC',

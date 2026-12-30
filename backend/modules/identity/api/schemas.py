@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from ninja import Schema
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
+from shared.language import Language
 from shared.schemas import Input
 
 from ..domain import zone
@@ -27,7 +28,12 @@ type Version = Annotated[int, Field(ge=0)]
 type Password = Annotated[str, Field(min_length=1, max_length=256)]
 
 
+class LanguageChoice(Input):
+    language: Language | None
+
+
 class Credentials(Input):
+    language: Language | None = None
     username: Name
     password: Password
 
@@ -52,6 +58,8 @@ class PasswordChange(Input):
 
 
 class SessionInfo(Schema):
+    language: Language = "ru"
+    default_language: Language = "ru"
     authenticated: bool
     setup_required: bool
     support_setup_required: bool
@@ -71,6 +79,7 @@ class Invite(Schema):
 
 
 class StudioInfo(Schema):
+    default_language: Language = "ru"
     name: str
     teacher: str
     timezone: str
@@ -83,6 +92,7 @@ class StudioInfo(Schema):
 
 
 class Me(Schema):
+    language: Language | None = None
     username: str | None = None
     id: int
     role: Literal["teacher", "support", "student"]
@@ -134,6 +144,7 @@ class Patch(Expected):
 
 
 class StudioPatch(Patch):
+    default_language: Language | None = None
     name: Name | None = None
     teacher: Name | None = None
     timezone: Zone | None = None

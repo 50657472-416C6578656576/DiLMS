@@ -118,7 +118,7 @@ class ChatGPTTests(TestCase):
     def test_english_consent_preserves_account_and_reduces_grants(self) -> None:
         self.owner.username = "преподаватель"
         self.owner.save(update_fields=["username"])
-        self.client.cookies["dilms_language"] = "en"
+        self.client.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         self.params["scope"] = (
             "drafts lessons:read answers:read notes:read profile_notes:read offline_access"
         )
@@ -136,7 +136,7 @@ class ChatGPTTests(TestCase):
         self.assertIn("frame-ancestors 'none'", page["Content-Security-Policy"])
         self.assertIn("no-store", page["Cache-Control"])
         ticket = re.findall('name="ticket" value="([^"]+)"', page.content.decode())[0]
-        self.client.cookies["dilms_language"] = "ru"
+        self.client.defaults["HTTP_X_DILMS_LANGUAGE"] = "ru"
         result = self.client.post(AUTHORIZE, {"ticket": ticket, "decision": "drafts"})
         self.assertEqual(result.status_code, 302)
         code = OAuthCode.objects.get()
@@ -147,7 +147,10 @@ class ChatGPTTests(TestCase):
         admin = User.objects.create_user(username="support")
         SupportAdmin.objects.create(user=admin)
         self.client.force_login(admin)
-        self.client.cookies["dilms_language"] = "en"
+        saved = self.client.put(
+            "/api/v2/me/language", {"language": "en"}, content_type="application/json"
+        )
+        self.assertEqual(saved.status_code, 200)
         self.params["resource"] = ORIGIN + "/mcp"
         page = self.client.get(AUTHORIZE, self.params)
         self.assertContains(page, "technical administrator")
@@ -160,18 +163,18 @@ class ChatGPTTests(TestCase):
         self.assertEqual(denied.json(), {"error": "access_denied"})
 
     def test_consent_errors_follow_the_request_language(self) -> None:
-        self.client.cookies["dilms_language"] = "en"
+        self.client.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         self.document.status = 503
         failure = self.client.get(AUTHORIZE, self.params)
         self.assertContains(failure, "Could not verify the ChatGPT settings", status_code=503)
         self.assertNotContains(failure, ID, status_code=503)
         self.client.logout()
-        self.client.cookies["dilms_language"] = "en"
+        self.client.defaults["HTTP_X_DILMS_LANGUAGE"] = "en"
         login = self.client.get(AUTHORIZE, self.params)
         self.assertContains(login, "Sign in to continue", status_code=401)
         self.assertContains(login, "Open DiLMS", status_code=401)
         self.assertNotContains(login, ID, status_code=401)
-        self.client.cookies["dilms_language"] = "unknown"
+        self.client.defaults["HTTP_X_DILMS_LANGUAGE"] = "unknown"
         fallback = self.client.get(AUTHORIZE, self.params)
         self.assertContains(fallback, '<html lang="ru">', status_code=401)
         self.assertContains(fallback, "Войдите в систему", status_code=401)

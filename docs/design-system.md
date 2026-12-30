@@ -44,7 +44,7 @@ For teachers, “Vocabulary”, “Progress” and “Payments” appear next to
 
 ## Interface language
 
-The [language switch](../frontend/src/shared/ui/Language.tsx) appears on the sign-in screen, in settings and on the admin dashboard. It reloads the current route after checking for pending edits. A first-party `dilms_language` cookie selects English (`en`) or Russian (`ru`). Missing and unrecognized values use Russian.
+The [language switch](../frontend/src/shared/ui/Language.tsx) shows **RU** and **EN** together on the sign-in screen, in settings and on the admin dashboard. The active button stays highlighted and exposes `aria-pressed`. The control checks for pending edits, saves the account preference and reloads the same route. A reset arrow restores the studio default. The separate radio group in **My studio** uses the same visual treatment and saves with the other studio settings. A guest choice lasts only in the current tab until sign-in. Other open tabs keep their current language until reload so a change on another device cannot interrupt an edit.
 
 Use [tr](../frontend/src/shared/i18n.ts) for labels, hints, accessible names and messages. Add the English text to the [catalog](../frontend/src/shared/locale/en.json). Keep placeholders such as `{0}` intact and pass names and other dynamic values as arguments. Use the interface locale for display and the account time zone for lesson times. Keep date-only deadlines independent of time zones.
 

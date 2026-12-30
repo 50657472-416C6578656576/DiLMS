@@ -29,6 +29,7 @@ const user: Profile = {
   version: 1,
   timezone: 'UTC',
   studio: {
+    default_language: 'ru' as const,
     name: 'Тест',
     slogan: '',
     teacher: 'Преподаватель',

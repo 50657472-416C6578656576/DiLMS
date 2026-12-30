@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse, HttpResponseBase, HttpResponseForbidden
+from modules.identity.public import interface_language
 from shared.errors import Problem
 
 logger = logging.getLogger("dilms.request")
@@ -15,6 +16,8 @@ class PrivateResponse:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
+        # Resolve lazily after authentication, only when a response needs translated text.
+        request.resolve_language = interface_language  # type: ignore[attr-defined]
         request_id = uuid4().hex
         started = perf_counter_ns()
         response = self.dispatch(request)

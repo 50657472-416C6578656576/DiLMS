@@ -23,18 +23,21 @@ async function openForm(
   role: 'guest' | 'teacher' | 'student' | 'support',
   hash: string,
   data: Record<string, unknown> = {},
+  personal: 'ru' | 'en' | null = null,
 ) {
-  const studio = { name: 'Учебная студия', slogan: '', mascot: false };
+  const studio = { name: 'Учебная студия', slogan: '', mascot: false, default_language: 'ru' };
   const replies: Record<string, unknown> = {
     health: { status: 'ok', database: true, events: true },
     session: {
       ...studio,
+      language: personal ?? 'ru',
       authenticated: role !== 'guest',
       setup_required: false,
       support_setup_required: false,
       csrf_token: 'demo',
     },
     me: {
+      language: personal,
       id: 7,
       role,
       name: 'Test',
@@ -61,6 +64,12 @@ async function openForm(
   };
   await page.route('**/api/v2/**', (route) => {
     const path = new URL(route.request().url()).pathname.slice('/api/v2/'.length);
+    if (path === 'me/language' && route.request().method() === 'PUT' && role !== 'guest') {
+      const { language } = route.request().postDataJSON();
+      Object.assign(replies.session as object, { language: language ?? 'ru' });
+      Object.assign(replies.me as object, { language });
+      return route.fulfill({ json: { language } });
+    }
     return path in replies && route.request().method() === 'GET'
       ? route.fulfill({ json: replies[path] })
       : route.fulfill({ status: 404, json: {} });
@@ -324,10 +333,8 @@ for (const role of ['teacher', 'student'] as const) {
 }
 test('English teacher calendar and new student form keep names and localized dates', async ({
   page,
-  baseURL,
 }) => {
-  await page.context().addCookies([{ url: baseURL!, name: 'dilms_language', value: 'en' }]);
-  await openForm(page, 'teacher', 'calendar/3/0/2032-09');
+  await openForm(page, 'teacher', 'calendar/3/0/2032-09', {}, 'en');
   await expect(page.locator('.month-field span')).toContainText('September 2032');
   await expect(page.getByRole('button', { name: 'Monthly plan', exact: true })).toBeVisible();
   await fits(page);
@@ -377,12 +384,10 @@ test('support can switch to English and reach tunnel setup on a phone', async ({
 
 test('tabbing to the English series topics keeps the whole field inside the dialog', async ({
   page,
-  baseURL,
 }) => {
-  await page.context().addCookies([{ url: baseURL!, name: 'dilms_language', value: 'en' }]);
   await page.setViewportSize({ width: 320, height: 450 });
   await page.clock.setFixedTime(new Date('2032-09-05T05:10:00Z'));
-  await openForm(page, 'teacher', 'calendar/3/series/2032-09');
+  await openForm(page, 'teacher', 'calendar/3/series/2032-09', {}, 'en');
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[name=duration]').focus();
   for (let i = 0; i < 8 && !(await dialog.locator('input[name=count]:focus').count()); i++)
@@ -392,4 +397,33 @@ test('tabbing to the English series topics keeps the whole field inside the dial
   const titles = dialog.locator('textarea[name=titles]');
   await expect(titles).toBeFocused();
   await expect(titles).toBeInViewport({ ratio: 1 });
+});
+
+test('personal language can be reset independently of the studio switch', async ({ page }) => {
+  await openForm(page, 'teacher', 'settings', {}, 'en');
+  const english = page.getByRole('button', { name: 'English', exact: true });
+  const russian = page.getByRole('button', { name: 'Русский', exact: true });
+  await expect(english).toHaveText('EN');
+  await expect(russian).toHaveText('RU');
+  await expect(english).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('radio', { name: 'Русский' })).toBeChecked();
+  await fits(page);
+  const update = page.waitForRequest('**/api/v2/me/language');
+  await page.getByRole('button', { name: 'Use the studio language' }).click();
+  expect((await update).postDataJSON()).toEqual({ language: null });
+  await expect(page.getByRole('heading', { name: 'Настройки' })).toBeVisible();
+  await expect(russian).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.language-default')).toHaveCount(0);
+  await page.getByRole('radio', { name: 'English' }).check();
+  await expect(russian).toHaveAttribute('aria-pressed', 'true');
+  await fits(page);
+});
+
+test('failed account preference save leaves the current language selected', async ({ page }) => {
+  await openForm(page, 'student', 'settings');
+  await page.route('**/api/v2/me/language', (route) => route.fulfill({ status: 503, json: {} }));
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByText('Не удалось сохранить язык. Попробуйте ещё раз.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Русский' })).toHaveAttribute('aria-pressed', 'true');
+  await fits(page);
 });

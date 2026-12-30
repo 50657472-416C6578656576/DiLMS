@@ -8,6 +8,7 @@ class Studio(models.Model):
     owner = models.OneToOneField("auth.User", on_delete=models.RESTRICT)
     name = models.CharField(max_length=150, default="DiLMS")
     teacher = models.CharField(max_length=150, default="")
+    default_language = models.CharField(max_length=2, default="ru", db_default="ru")
     slogan = models.CharField(max_length=250, default="", blank=True)
     messenger_url = models.URLField(max_length=2048, blank=True)
     timezone = models.CharField(max_length=64, default="UTC")
@@ -20,8 +21,24 @@ class Studio(models.Model):
         db_table = "studio"
         constraints = [
             models.CheckConstraint(condition=Q(id=1), name="studio_singleton"),
+            models.CheckConstraint(
+                condition=Q(default_language__in=["ru", "en"]), name="studio_language"
+            ),
             models.CheckConstraint(condition=Q(duration__range=(1, 120)), name="studio_duration"),
             models.CheckConstraint(condition=Q(voice_minutes__range=(1, 10)), name="studio_voice"),
+        ]
+
+
+class LanguagePreference(models.Model):
+    """Missing rows inherit the studio language, including after a change of default."""
+
+    user = models.OneToOneField("auth.User", primary_key=True, on_delete=models.CASCADE)
+    language = models.CharField(max_length=2)
+
+    class Meta:
+        db_table = "language_preference"
+        constraints = [
+            models.CheckConstraint(condition=Q(language__in=["ru", "en"]), name="account_language"),
         ]
 
 

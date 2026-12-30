@@ -1,3 +1,4 @@
+import { guestLanguage } from '../../../shared/api/initialSession';
 import { Language } from '../../../shared/ui/Language';
 import { tr } from '../../../shared/i18n';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -239,7 +240,9 @@ export function Access({
             track={false}
             refresh={false}
             run={async (form) => {
+              const selected = guestLanguage();
               const credentials = {
+                ...(selected ? { language: selected } : {}),
                 username: value(form, 'username'),
                 password: value(form, 'password'),
               };

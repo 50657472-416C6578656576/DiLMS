@@ -5,15 +5,18 @@ from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from shared.errors import Problem, require
+from shared.language import Language
 from shared.types import Actor, StudentId, UserId
 
-from .models import Student, StudentNote, Studio, SupportAdmin
+from .models import LanguagePreference, Student, StudentNote, Studio, SupportAdmin
 
 __all__ = [
     "Student",
     "StudentNote",
     "Studio",
     "SupportAdmin",
+    "account_language",
+    "interface_language",
     "actor_for",
     "actor_for_user",
     "recheck_session",
@@ -21,6 +24,21 @@ __all__ = [
     "teacher_for",
     "update_note",
 ]
+
+
+def account_language(user_id: int) -> Language | None:
+    value = LanguagePreference.objects.filter(user_id=user_id).values_list("language", flat=True).first()
+    if value is None:
+        return None
+    return "en" if value == "en" else "ru"
+
+
+def interface_language(request: HttpRequest) -> Language:
+    if request.user.is_authenticated:
+        personal = account_language(request.user.pk)
+        if personal:
+            return personal
+    return "en" if Studio.objects.filter(default_language="en").exists() else "ru"
 
 
 def resolve_actor(user: User, *, support: bool, teacher: bool, student: Student | None) -> Actor:

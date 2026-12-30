@@ -1,20 +1,29 @@
 """Translate only trusted UI strings. Keep language local to the current request."""
 
+from collections.abc import Callable
 from typing import Literal
 
+from django.db import DatabaseError
 from django.http import HttpRequest
 
 Language = Literal["ru", "en"]
 
 
 def language(request: HttpRequest) -> Language:
-    # A running UI keeps its language even if another tab changes the preference.
+    # Keep open forms in their current language, even when a second device changes it.
     selected = request.headers.get("X-DiLMS-Language")
     if selected == "en":
         return "en"
     if selected == "ru":
         return "ru"
-    return "en" if request.COOKIES.get("dilms_language") == "en" else "ru"
+    resolve: Callable[[HttpRequest], Language] | None = getattr(request, "resolve_language", None)
+    if resolve and hasattr(request, "user"):
+        try:
+            return resolve(request)
+        except DatabaseError:
+            # Do not mask an original database error while formatting its response.
+            pass
+    return "ru"
 
 
 def translate(source: str, lang: Language) -> str:

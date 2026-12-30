@@ -21,6 +21,8 @@ const initial: Awaited<ReturnType<typeof inspect>> = {
     name: 'Студия',
     mascot: false,
     slogan: '',
+    language: 'ru' as const,
+    default_language: 'ru' as const,
     csrf_token: '',
   },
   user: {

@@ -24,6 +24,8 @@ const session: Session = {
   name: 'Тестовая студия',
   mascot: false,
   slogan: '',
+  language: 'ru' as const,
+  default_language: 'ru' as const,
   csrf_token: 'demo',
 };
 afterEach(() => {

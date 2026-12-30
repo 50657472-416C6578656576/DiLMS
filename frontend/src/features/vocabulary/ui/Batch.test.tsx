@@ -20,6 +20,7 @@ const user: Profile = {
   version: 1,
   studio: {
     name: 'Studio',
+    default_language: 'ru' as const,
     slogan: '',
     teacher: 'Teacher',
     duration: 60,

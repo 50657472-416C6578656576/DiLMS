@@ -18,6 +18,7 @@ const teacher = {
   version: 3,
   timezone: 'UTC',
   studio: {
+    default_language: 'ru' as const,
     name: 'Студия',
     slogan: 'First line\nSecond line',
     teacher: 'Учитель',
@@ -134,6 +135,7 @@ it('allows checking only HTTPS contacts and retains line breaks through a failed
       name: teacher.studio.name,
       teacher: teacher.name,
       expected_version: 3,
+      default_language: 'ru',
       timezone: 'UTC',
       slogan: teacher.studio.slogan,
       voice_minutes: 5,

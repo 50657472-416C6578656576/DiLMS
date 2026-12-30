@@ -20,6 +20,8 @@ const session: Session = {
   name: 'Студия',
   mascot: true,
   slogan: '',
+  language: 'ru' as const,
+  default_language: 'ru' as const,
   csrf_token: 'demo',
 };
 function openAccess(state = session, changed = vi.fn()) {

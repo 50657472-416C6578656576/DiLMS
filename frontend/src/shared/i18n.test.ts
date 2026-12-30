@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import en from './locale/en.json';
-import { readLanguage } from './i18n';
+import { guestLanguage, setGuestLanguage } from './api/initialSession';
 
 afterEach(() => {
-  document.cookie = 'dilms_language=; Max-Age=0; Path=/';
+  sessionStorage.clear();
   vi.resetModules();
 });
 it('keeps interface translations complete and preserves all interpolation slots', () => {
@@ -16,14 +16,17 @@ it('keeps interface translations complete and preserves all interpolation slots'
     if (!key.startsWith('Например, «Давай')) expect(translation, key).not.toMatch(/[а-яё]/iu);
   }
 });
-it('defaults to Russian and only accepts a known language', () => {
-  document.cookie = 'dilms_language=fr; Path=/';
-  expect(readLanguage()).toBe('ru');
-  document.cookie = 'dilms_language=en; Path=/';
-  expect(readLanguage()).toBe('en');
+it('uses only an explicit pre-login choice in the current tab', () => {
+  expect(guestLanguage()).toBeUndefined();
+  sessionStorage.setItem('dilms.guestLanguage', 'fr');
+  expect(guestLanguage()).toBeUndefined();
+  expect(setGuestLanguage('en')).toBe(true);
+  expect(guestLanguage()).toBe('en');
+  setGuestLanguage();
+  expect(guestLanguage()).toBeUndefined();
 });
 it('interpolates user text literally without translating or parsing it twice', async () => {
-  document.cookie = 'dilms_language=en; Path=/';
+  setGuestLanguage('en');
   vi.resetModules();
   const { tr, locale } = await import('./i18n');
   expect(locale).toBe('en-GB');

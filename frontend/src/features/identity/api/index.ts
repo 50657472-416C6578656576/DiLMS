@@ -1,10 +1,11 @@
+import { takeInitialSession } from '../../../shared/api/initialSession';
 import { api, read, collect, type Read } from '../../../shared/api/client';
 
 export async function inspect(): Promise<{
   session: Read<'/api/v2/session'>;
   user: Read<'/api/v2/me'> | null;
 }> {
-  const session = await read(api.GET('/api/v2/session'));
+  const session = takeInitialSession() ?? (await read(api.GET('/api/v2/session')));
   const user = session.authenticated ? await read(api.GET('/api/v2/me')) : null;
   return { session, user };
 }

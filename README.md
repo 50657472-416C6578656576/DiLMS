@@ -8,7 +8,7 @@ DiLMS is a self-hosted learning management system for one teacher and their stud
 
 ![Teacher dashboard with the next lesson, today's schedule and the review queue, using sample data](docs/images/teacher-workspace.png)
 
-**English and Russian.** Select **English** on the sign-in page, in **Settings**, or on the administrator’s **Overview**. To switch back, choose Russian in the same place. The studio remembers your choice in a first-party cookie for one year. Switching reloads the current page. Save or discard pending edits first. The default is Russian. The interface language is independent of lesson content, vocabulary practice direction and time zone.
+**English and Russian.** Choose **RU** or **EN** in **Settings** or on the administrator’s **Overview**. Your choice follows your account across devices. Use the reset arrow to follow the studio language again. The teacher sets the default under **Settings → My studio → Default studio language**. It starts as Russian and applies to the sign-in page and accounts without a personal choice. You can also switch on the sign-in page. An existing account preference takes priority after sign-in. Save pending edits before switching. Lesson content, vocabulary practice direction and time zone stay unchanged.
 
 | Workspace | What you can do |
 | --- | --- |
